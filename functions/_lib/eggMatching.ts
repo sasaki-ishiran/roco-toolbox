@@ -103,7 +103,8 @@ function visibleState(state: EggWorkflowState, accountId: string, members: Set<s
 }
 
 /**
- * 蛋仓同步（`stock-sync`）走合并写入：读最新 → 只改自己账号 + 角色的库存与水印 → CAS 重试。
+ * 蛋仓同步 / 获得时间回填（`stock-sync` / `stock-backfill`）走合并写入：
+ * 读最新 → 只改自己账号 + 角色的库存与水印 → CAS 重试。
  *
  * 为什么不吃 `baseVersion`（2026-11-26 线上 409）：
  * - 这份写入本来就是幂等合并——`applyEggAction` 的 stock-sync 分支只碰该 actor + gameAccountKey
@@ -112,7 +113,10 @@ function visibleState(state: EggWorkflowState, accountId: string, members: Set<s
  *   顶成 409，用户看到「小组数据已变化 + 蛋仓同步失败」；
  * - 所以这里改成像 `recordIngestedHomeEggs` 那样「冲突就重读再合并」，4 次仍被抢走才报错。
  *
- * 注意：只放宽 stock-sync，其他 action 继续吃 version 乐观锁。
+ * 2026-12-02：`stock-backfill` 只补自己的空获得时间、同样幂等，共用这条路径；
+ * 否则组里任何一次写都会把升级后的一次性回填顶掉。
+ *
+ * 注意：只放宽这两个蛋仓 action，其他 action 继续吃 version 乐观锁。
  */
 async function writeStockSyncMerge(input: {
   env: Env;
@@ -180,7 +184,7 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
      * 以前它和需求 / 接单共用 baseVersion，组里任何人一写、机器人一 ingest，蛋仓就 409。
      * 其他 action 仍然走下面的 version 乐观锁，别一起放宽。
      */
-    if (action.type === 'stock-sync') {
+    if (action.type === 'stock-sync' || action.type === 'stock-backfill') {
       return writeStockSyncMerge({ env, origin, groupId, accountId, action: body.action, now, members, current });
     }
     if (!Number.isSafeInteger(body.baseVersion)) return failCode(origin, 400, 'INVALID_INPUT', '缺少数据版本或操作');

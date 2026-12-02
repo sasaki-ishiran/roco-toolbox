@@ -162,6 +162,13 @@ test('eggs without a captured time omit the card row and say so in the detail',(
   expect(screen.getByTestId('detail-obtained-at').textContent).toBe('采集数据里没有获得时间');
 });
 
+test('家园蛋详情说明协议本身没有获得时间，不让人以为是采集漏了',()=>{
+  const home={...ordinary,id:'h',location:'home' as const};
+  render(<EggStockPanel eggs={[home]} species={[{gameId:3227,key:'p',name:'菊花梨',number:'1',eggGroups:[2]}]} busy={false} mutate={vi.fn()}/>);
+  fireEvent.click(screen.getByTestId('stock-card'));
+  expect(screen.getByTestId('detail-obtained-at').textContent).toBe('家园蛋协议没有获得时间，收进背包后才有');
+});
+
 test('目前还在家园的蛋也标自产，不再出现「在地家园」说法',()=>{
   const home={...ordinary,id:'h',provenance:'unknown' as const,location:'home' as const,greenNest:true,lastConfirmedAt:Date.parse('2026-11-17T23:02:00+08:00'),
     nature:'',confidence:'system' as const,labelSource:'system' as const,

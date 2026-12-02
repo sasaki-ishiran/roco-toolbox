@@ -367,8 +367,7 @@ describe('egg stock snapshots', () => {
     expect(next.eggs.find(e => e.id === 'old-bag')?.claimArrivedAt).toBeUndefined();
   });
 
-  test('金标准形状：2 颗不同种的家蛋收进背包后仍是 2 行，并带上获得时间', () => {
-    // 第一次：118 颗背包 + 2 颗不同物种的家蛋；第二次：120 颗背包 + 0 颗家蛋（2026-11-25 真实抓包）。
+  test('金标准形状：2 颗不同种的家蛋收进背包后仍是 2 行，并带上获得时间', () => {    // 第一次：118 颗背包 + 2 颗不同物种的家蛋；第二次：120 颗背包 + 0 颗家蛋（2026-11-25 真实抓包）。
     const bagEgg = (id: string, eggGameId: number): EggObservation =>
       egg({ id, eggGameId, provenance: 'unknown', obtainedAt: '2026-11-17T22:31:00Z' });
     const oldBag = Array.from({ length: 118 }, (_, index) => bagEgg(`bag${index}`, 3000 + index));
@@ -395,4 +394,29 @@ describe('egg stock snapshots', () => {
     expect(reconcile(second, { accountId: 'me', gameAccountKey: 'uid:1', capturedAt: 30,
       bag: part([...oldBag, bagEgg('bag118', 3103), bagEgg('bag119', 3436)]), home: part([]) }).eggs).toHaveLength(120);
   });
+});
+
+/* ── 获得时间：空串 / 非法值不能清掉已知值（2026-12-02，S7） ───────── */
+test('后续抓包 obtainedAt 为空串时保留已有获得时间', () => {
+  const first = reconcile(emptyEggStock(), { accountId: 'me', capturedAt: 10,
+    bag: part([egg({ obtainedAt: '2026-08-22T09:01:40.000Z' })]) });
+  const second = reconcile(first, { accountId: 'me', capturedAt: 20,
+    bag: part([egg({ obtainedAt: '' })]) });
+  expect(second.eggs[0].obtainedAt).toBe('2026-08-22T09:01:40.000Z');
+});
+
+test('后续抓包 obtainedAt 为非法字符串时保留已有获得时间', () => {
+  const first = reconcile(emptyEggStock(), { accountId: 'me', capturedAt: 10,
+    bag: part([egg({ obtainedAt: '2026-08-22T09:01:40.000Z' })]) });
+  const second = reconcile(first, { accountId: 'me', capturedAt: 20,
+    bag: part([egg({ obtainedAt: '不是时间' })]) });
+  expect(second.eggs[0].obtainedAt).toBe('2026-08-22T09:01:40.000Z');
+});
+
+test('更新的抓包带新的获得时间时覆盖旧值', () => {
+  const first = reconcile(emptyEggStock(), { accountId: 'me', capturedAt: 10,
+    bag: part([egg({ obtainedAt: '2026-08-22T09:01:40.000Z' })]) });
+  const second = reconcile(first, { accountId: 'me', capturedAt: 20,
+    bag: part([egg({ obtainedAt: '2026-11-25T00:06:50.000Z' })]) });
+  expect(second.eggs[0].obtainedAt).toBe('2026-11-25T00:06:50.000Z');
 });

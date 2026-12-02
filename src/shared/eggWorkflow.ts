@@ -2,6 +2,7 @@ import type { LegacyEggHistory } from './eggMigration';
 import type { PatrolTaskStatus } from './eggPatrol';
 import { isDemandBody, isDemandVoice } from './collectionGroups';
 import { canCirculateEgg, canMatchDemand, createDemand, type EggDemand, type EggParentInfo, type EggParentsInfo, type EggRecord } from './eggMatching';
+import { obtainedAtOf } from './eggObtainedAt';
 import {
   CHANCE_PER_TRADE, PAIR_CHANCE_WINDOW_MS, chanceOf, exchangeKeyOf, giftClaimBlockedReason, memberPairKeyOf,
   type EggChance, type EggGift,
@@ -88,13 +89,6 @@ const record = (value: unknown): Record<string, unknown> => {
 const str = (value: unknown): string => {
   if (typeof value !== 'string' || !value.trim() || value.length > 2048) throw new Error('标识无效');
   return value;
-};
-/** 获得时间只接受可解析的时间串；缺失或坏值一律当作没有，不阻塞老记录。 */
-const obtainedAtOf = (value: unknown): string | undefined => {
-  if (typeof value !== 'string') return undefined;
-  const text = value.trim();
-  if (!text || text.length > 40 || Number.isNaN(Date.parse(text))) return undefined;
-  return text;
 };
 /** 个体三维：只在形状对时保留前 3 项，坏值丢掉，不阻塞整条记录。 */
 function individualBonusesOf(value: unknown): { name: string; value: number }[] | undefined {
@@ -564,6 +558,36 @@ export function applyEggAction(previous: EggWorkflowState, groupId: string, acto
     if (appliedHome) state.watermarks[sideKey('home')] = timestamp;
     // 合并/状态继承之后才自动挂出：保留 reserved/transferred 的 listed=false，也只补 true。
     return autoListStock(state, actor, key);
+  }
+  /**
+   * 获得时间回填（2026-12-02，S7）。
+   *
+   * 只给「本账号 + 本游戏角色」下已存在、且 `obtainedAt` 为空的蛋补时间。
+   * 不回填家园蛋（协议没有这个字段），不覆盖已有非空值，不改 status / listed /
+   * provenance / 父母，也不推进 `stock-sync` 的水位：它是一条独立、幂等的补字段写入。
+   *
+   * 为什么不复用 `stock-sync`：`stock-sync` 按采集时间单调推进；旧采集会被水位拒绝，
+   * 而回填要的正是「用同一份旧快照补一个当年没写的字段」。单独 action 能把写入面
+   * 收窄到「一个空字段」，不会让其它字段绕过保护。
+   */
+  if (action.type === 'stock-backfill') {
+    const key = str(action.gameAccountKey);
+    if (!Array.isArray(action.eggs) || action.eggs.length > 2000) throw new Error('回填数量无效');
+    let changed = false;
+    for (const value of action.eggs) {
+      // 坏条目跳过，不阻塞整批：回填是尽力而为，客户端可能来自旧缓存。
+      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const item = value as Record<string, unknown>;
+      const id = typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 1024 ? item.id : '';
+      const obtainedAt = obtainedAtOf(item.obtainedAt);
+      if (!id || !obtainedAt) continue;
+      const egg = state.eggs.find(e => e.accountId === actor && e.gameAccountKey === key && e.id === id);
+      // 家园蛋协议本来就没有获得时间；只补背包蛋，且只补空。
+      if (!egg || egg.obtainedAt || (egg.location ?? 'bag') === 'home') continue;
+      egg.obtainedAt = obtainedAt;
+      changed = true;
+    }
+    return changed ? state : previous;
   }
   /**
    * F5（2026-11-25）：待认领家蛋的四个出口——认领 / 作废 / 拆开 / 手动标注父母本。

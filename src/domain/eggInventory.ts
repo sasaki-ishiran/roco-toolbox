@@ -1,4 +1,5 @@
 import { canCirculateEgg, type EggRecord } from '../shared/eggMatching';
+import { obtainedAtOf } from '../shared/eggObtainedAt';
 import { accountKeyOf, type AccountSnapshot, type BackupEgg } from './parseBackup';
 import { eggWeightOf } from './eggWeight';
 
@@ -7,7 +8,7 @@ export interface CapturedStockEgg extends EggRecord {
   accountName: string;
   itemConfId?: number;
   weightGrams: number;
-  obtainedAt: string;
+  obtainedAt?: string;
   listed: boolean;
   isOrdinary?:boolean; isShiny?:boolean; preciousEggType?:number; specialEggConfId?:number; appearanceType?:number; extensionType?:number; activityEggType?:string;
 }
@@ -57,7 +58,7 @@ export function inventoryFromSnapshot(snapshot: AccountSnapshot, accountId: stri
       confidence: 'system', kind: capturedEggKind(raw), specialCategory: capturedEggSpecialCategory(raw),
       status: 'available', listed: false,
       isOrdinary:raw.isOrdinary,isShiny:raw.isShiny,preciousEggType:raw.preciousEggType,specialEggConfId:raw.specialEggConfId,appearanceType:raw.appearanceType,extensionType:raw.extensionType,activityEggType:raw.activityEggType,
-      heightCm: raw.heightCm, weightGrams: raw.weightGrams, obtainedAt: raw.obtainedAt, itemConfId: raw.itemConfId });
+      heightCm: raw.heightCm, weightGrams: raw.weightGrams, obtainedAt: obtainedAtOf(raw.obtainedAt), itemConfId: raw.itemConfId });
   }
   return { gameAccountKey, capturedAt: Date.parse(snapshot.exportedAt || snapshot.importedAt),
     complete: snapshot.eggInventoryComplete === true && unresolvedCount === 0, eggs, unresolvedCount };
