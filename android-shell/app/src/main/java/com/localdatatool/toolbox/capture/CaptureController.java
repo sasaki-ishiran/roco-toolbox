@@ -66,10 +66,15 @@ public final class CaptureController {
         if (Build.VERSION.SDK_INT < 26) return "内置采集需要 Android 8 或以上，仍可手动导入文件";
         if (CaptureVpnService.STATE.busy()) return "采集正在进行或保存中";
         // 数量软上限（2026-12-04）：开始采集先自动清理旧原包，不再把用户拦在「已有 10 个」上。
+        // 顺序（2026-12-04 复审 P1）：先同步确认游戏已安装，再清理；没装游戏时一个文件都不动。
         // 清理结果随成功响应返回给网页，采集卡显示「已自动清理 N 个旧原包」。
         List<String> pruned;
         try {
-            pruned = CaptureVpnService.files(activity).prune();
+            pruned = CaptureStartGuard.verifyThenPrune(
+                () -> activity.getPackageManager().getApplicationInfo(CaptureVpnService.GAME_PACKAGE, 0),
+                CaptureVpnService.files(activity));
+        } catch (CaptureStartGuard.GameMissingException error) {
+            return error.getMessage();
         } catch (Exception error) {
             return "无法自动清理旧采集文件：" + CaptureVpnService.friendly(error);
         }
