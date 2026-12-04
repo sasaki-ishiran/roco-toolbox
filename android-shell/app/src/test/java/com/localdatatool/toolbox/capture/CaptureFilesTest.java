@@ -6,6 +6,8 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import static org.junit.Assert.*;
 
 public class CaptureFilesTest {
@@ -27,11 +29,77 @@ public class CaptureFilesTest {
         recovered.complete(file);
         assertTrue(recovered.valid(file));
     }
-    @Test public void noAutomaticDeletionAtFileLimit() throws Exception {
+    @Test public void softLimitPrunesOldestImportedCaptureBeforeCreating() throws Exception {
         CaptureFiles files = new CaptureFiles(temp.newFolder());
-        for (int i = 0; i < 10; i++) files.create();
-        try { files.create(); fail("must require user cleanup"); } catch (IOException expected) { }
-        assertEquals(10, files.list().size());
+        List<File> created = new ArrayList<>();
+        for (int i = 0; i < CaptureFiles.MAX_FILES; i++) {
+            File file = files.create();
+            files.complete(file);
+            created.add(file);
+        }
+        File oldest = created.get(0);
+        files.markImported(oldest.getName());
+        assertTrue(files.imported(oldest));
+
+        File fresh = files.create();
+
+        assertEquals("清理 + 新建后仍保持 10 个", CaptureFiles.MAX_FILES, files.list().size());
+        assertFalse("最旧的已导入原包应被自动删掉", oldest.exists());
+        assertFalse("已导入标记应一并清掉", new File(oldest.getPath() + ".imported").exists());
+        assertTrue("新文件要正常创建", fresh.exists());
+    }
+
+    @Test public void softLimitKeepsInterruptedAndTrimmedCaptures() throws Exception {
+        CaptureFiles files = new CaptureFiles(temp.newFolder());
+        for (int i = 0; i < CaptureFiles.MAX_FILES; i++) files.create(); // 全部带 .incomplete
+        try {
+            files.create();
+            fail("10 个都是中断包时不能自动清理，必须保留原报错");
+        } catch (IOException expected) {
+            assertTrue("报错要给可操作提示", expected.getMessage().contains("手动删除"));
+        }
+        assertEquals(CaptureFiles.MAX_FILES, files.list().size());
+    }
+
+    @Test public void softLimitDeletesOldCleanCaptureButKeepsNewestThree() throws Exception {
+        CaptureFiles files = new CaptureFiles(temp.newFolder());
+        List<File> created = new ArrayList<>();
+        for (int i = 0; i < CaptureFiles.MAX_FILES; i++) {
+            File file = files.create();
+            files.complete(file);
+            created.add(file);
+        }
+        List<File> before = files.list(); // 新 → 旧
+        files.create();
+        assertEquals(CaptureFiles.MAX_FILES, files.list().size());
+        assertFalse("最旧的干净原包被清理", before.get(9).exists());
+        for (int i = 0; i < CapturePrune.KEEP_NEWEST; i++) {
+            assertTrue("最新 3 个永远保留", before.get(i).exists());
+        }
+    }
+
+    @Test public void importedMarkerSurvivesReloadAndDeleteRemovesIt() throws Exception {
+        File directory = temp.newFolder();
+        CaptureFiles files = new CaptureFiles(directory);
+        File file = files.create();
+        files.complete(file);
+        files.markImported(file.getName());
+        assertTrue(new CaptureFiles(directory).imported(file));
+        files.delete(file.getName());
+        assertFalse(new File(file.getPath() + ".imported").exists());
+    }
+
+    @Test public void pruneReturnsDeletedNamesAndStopsAtSoftLimit() throws Exception {
+        CaptureFiles files = new CaptureFiles(temp.newFolder());
+        for (int i = 0; i < CaptureFiles.MAX_FILES; i++) {
+            File file = files.create();
+            files.complete(file);
+            if (i < 2) files.markImported(file.getName());
+        }
+        List<String> removed = files.prune();
+        assertEquals(CaptureFiles.MAX_FILES - 1, files.list().size());
+        assertEquals(1, removed.size());
+        assertTrue(files.list().stream().noneMatch((file) -> file.getName().equals(removed.get(0))));
     }
     @Test public void pcapLimitNeverWritesHalfARecord() throws Exception {
         File file = temp.newFile();

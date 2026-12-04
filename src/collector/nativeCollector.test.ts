@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { canDrawOverlay, collectorAction, notifyRareAlert, readCollectorState, readCaptureSnapshot, readCaptureSnapshotBytes, resetCaptureBytesCacheForTest, startCollectorCapture } from './nativeCollector';
+import { canDrawOverlay, collectorAction, markCaptureImported, notifyRareAlert, readCollectorState, readCaptureSnapshot, readCaptureSnapshotBytes, resetCaptureBytesCacheForTest, startCollectorCapture } from './nativeCollector';
 
 afterEach(() => { delete window.RocoCapture; vi.unstubAllGlobals(); });
 const state = { version: 1, supported: true, phase: 'idle', message: '', packets: 0, bytes: 0, files: [] };
@@ -23,7 +23,30 @@ describe('内置采集桥', () => {
     await expect(startCollectorCapture('battle')).rejects.toThrow('正在进行');
     startCapture.mockReturnValue('');
     await collectorAction('startCapture');
-    expect(startCapture).toHaveBeenLastCalledWith();
+    expect(startCapture).toHaveBeenLastCalledWith('full');
+  });
+  test('开始采集返回壳自动清理掉的旧原包；没有清理 / 旧壳时为空列表', async () => {
+    const startCapture = vi.fn(() => JSON.stringify({ pruned: ['capture-1.pcap', 'capture-2.pcap'] }));
+    window.RocoCapture = { getState: () => JSON.stringify(state), startCapture };
+    await expect(startCollectorCapture('full')).resolves.toEqual(['capture-1.pcap', 'capture-2.pcap']);
+    // 面板走 collectorAction 也要拿到清理结果，不能把 JSON 当报错
+    await expect(collectorAction('startCapture')).resolves.toEqual(['capture-1.pcap', 'capture-2.pcap']);
+    startCapture.mockReturnValue('');
+    await expect(startCollectorCapture('battle')).resolves.toEqual([]);
+  });
+  test('清理结果格式异常时按错误处理，不伪造成功', async () => {
+    window.RocoCapture = { getState: () => JSON.stringify(state), startCapture: () => '{"pruned":"x"}' };
+    await expect(startCollectorCapture('full')).rejects.toThrow('无法识别');
+  });
+  test('导入成功后回写「已导入」标记；旧壳没有该方法时静默跳过', async () => {
+    await expect(markCaptureImported('capture-123.pcap')).resolves.toBeUndefined();
+    const mark = vi.fn(() => '');
+    window.RocoCapture = { getState: () => JSON.stringify(state), markCaptureImported: mark };
+    await markCaptureImported('capture-123.pcap');
+    expect(mark).toHaveBeenCalledWith('capture-123.pcap');
+    // 写标记失败不能反过来把已完成的导入报成失败
+    mark.mockReturnValue('采集文件不存在');
+    await expect(markCaptureImported('capture-123.pcap')).resolves.toBeUndefined();
   });
   test('悬浮窗权限查询：新壳返回布尔，旧壳与异常按未知处理', async () => {
     await expect(canDrawOverlay()).resolves.toBeNull();

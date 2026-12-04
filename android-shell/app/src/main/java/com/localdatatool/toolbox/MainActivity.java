@@ -492,6 +492,8 @@ public class MainActivity extends Activity {
                     else if ("stopCapture".equals(action)) result = collector.stopCapture();
                     else if ("openGame".equals(action)) result = collector.openGame();
                     else if ("importCapture".equals(action)) result = collector.importCapture(id);
+                    // 网页导入成功后才回写「已导入」标记：自动清理时这类原包最先删（2026-12-04）
+                    else if ("markCaptureImported".equals(action)) result = collector.markCaptureImported(id);
                     else if ("shareCapture".equals(action)) result = collector.shareCapture(id);
                     else if ("deleteCapture".equals(action)) result = collector.deleteCapture(id);
                     else if ("notifyRareAlert".equals(action)) result = collector.notifyRareAlert(

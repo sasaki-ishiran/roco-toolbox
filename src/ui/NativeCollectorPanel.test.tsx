@@ -95,6 +95,35 @@ describe('内置采集入口', () => {
     expect(bridge.deleteCapture).toHaveBeenCalledWith(file.id);
     expect(bridge.deleteCapture).toHaveBeenCalledWith('capture-456.pcap');
   });
+  test('开始采集自动清理旧原包：采集卡显示一行提示，不再报错', async () => {
+    const bridge = setup();
+    bridge.startCapture.mockReturnValue(JSON.stringify({ pruned: ['capture-1.pcap', 'capture-2.pcap'] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '开始采集' })).toBeTruthy());
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '开始采集' })); });
+    const notice = await screen.findByTestId('capture-pruned-notice');
+    expect(notice).toHaveTextContent('已自动清理 2 个旧原包');
+    // 清理是正常行为：不能弹成错误
+    expect(screen.queryByText(/无法启动采集/)).toBeNull();
+  });
+  test('紧凑采集卡（我的页）也显示自动清理提示', async () => {
+    let state: CollectorState = { version: 1, supported: true, phase: 'idle', message: '准备采集', packets: 0, bytes: 0, files: [file] };
+    const bridge = {
+      getState: () => JSON.stringify(state),
+      startCapture: vi.fn(() => { state = { ...state, phase: 'capturing' }; return JSON.stringify({ pruned: ['capture-1.pcap'] }); }),
+      stopCapture: vi.fn(() => ''), openGame: vi.fn(() => ''), importCapture: vi.fn(() => ''),
+      shareCapture: vi.fn(() => ''), deleteCapture: vi.fn(() => ''),
+    };
+    window.RocoCapture = bridge;
+    render(<NativeCollectorPanel compact />);
+    fireEvent.click(await screen.findByTestId('native-collector-start'));
+    expect(await screen.findByTestId('capture-pruned-notice')).toHaveTextContent('已自动清理 1 个旧原包');
+  });
+  test('原包上限说明改成软上限：导入后保留，超过 10 个自动清理最旧的已导入原包', async () => {
+    setup();
+    await waitFor(() => expect(screen.getByTestId('native-collector')).toBeTruthy());
+    expect(screen.getByText('最多保留 10 个原包，每次上限 128 MiB；导入后保留；超过 10 个时自动清理最旧的已导入原包。')).toBeTruthy();
+    expect(screen.queryByText(/不会自动清理/)).toBeNull();
+  });
   test('老 Android 说明版本限制，桥错误可以重试', async () => {
     setup({ supported: false });
     await waitFor(() => expect(screen.getByText(/Android 8/)).toBeTruthy());

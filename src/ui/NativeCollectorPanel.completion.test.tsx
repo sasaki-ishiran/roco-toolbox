@@ -46,6 +46,7 @@ function setup() {
     startCapture: vi.fn(() => ''),
     openGame: vi.fn(() => ''),
     deleteCapture: vi.fn(() => ''),
+    markCaptureImported: vi.fn(() => ''),
   };
   window.RocoCapture = bridge;
   render(<NativeCollectorPanel />);
@@ -66,6 +67,57 @@ describe('采集完成自动停止与自动导入', () => {
     expect(dialog).toHaveTextContent('游戏数据已保存到本机');
     expect(within(dialog).getByRole('button', { name: '取消' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: '解析并导入' })).toBeNull();
+  });
+
+  test('自动导入成功后回写「已导入」标记，供壳自动清理旧原包', async () => {
+    const bridge = setup();
+    fireEvent.click(await screen.findByRole('button', { name: '模拟进度走满' }));
+    await waitFor(() => expect(bridge.markCaptureImported).toHaveBeenCalledWith(file.id));
+  });
+
+  test('手动「解析并导入」成功后回写「已导入」标记', async () => {
+    const state: CollectorState = {
+      version: 1, supported: true, phase: 'idle', message: '已停止并保存', packets: 2, bytes: 1234, files: [file],
+    };
+    const bridge = {
+      getState: () => JSON.stringify(state),
+      importCapture: vi.fn(() => { finishImport(); return ''; }),
+      shareCapture: vi.fn(() => ''),
+      startCapture: vi.fn(() => ''),
+      openGame: vi.fn(() => ''),
+      deleteCapture: vi.fn(() => ''),
+      markCaptureImported: vi.fn(() => ''),
+    };
+    window.RocoCapture = bridge;
+    render(<NativeCollectorPanel />);
+    const button = await screen.findByRole('button', { name: '解析并导入' });
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(bridge.markCaptureImported).toHaveBeenCalledWith(file.id));
+  });
+
+  test('导入失败不回写「已导入」标记', async () => {
+    const state: CollectorState = {
+      version: 1, supported: true, phase: 'idle', message: '已停止并保存', packets: 2, bytes: 1234, files: [file],
+    };
+    const bridge = {
+      getState: () => JSON.stringify(state),
+      importCapture: vi.fn(() => {
+        const operationId = beginImport();
+        updateImportOutcome(operationId, { local: 'failed' });
+        return '';
+      }),
+      shareCapture: vi.fn(() => ''),
+      startCapture: vi.fn(() => ''),
+      openGame: vi.fn(() => ''),
+      deleteCapture: vi.fn(() => ''),
+      markCaptureImported: vi.fn(() => ''),
+    };
+    window.RocoCapture = bridge;
+    render(<NativeCollectorPanel />);
+    const button = await screen.findByRole('button', { name: '解析并导入' });
+    await act(async () => { fireEvent.click(button); });
+    await waitFor(() => expect(screen.getByRole('button', { name: '解析并导入' })).not.toBeDisabled());
+    expect(bridge.markCaptureImported).not.toHaveBeenCalled();
   });
 
   test('同一个采集会话只自动停止、自动导入一次', async () => {
@@ -130,6 +182,7 @@ describe('采集完成自动停止与自动导入', () => {
       startCapture: vi.fn(() => ''),
       openGame: vi.fn(() => ''),
       deleteCapture: vi.fn(() => ''),
+      markCaptureImported: vi.fn(() => ''),
     };
     window.RocoCapture = bridge;
     const view = render(<NativeCollectorPanel />);
