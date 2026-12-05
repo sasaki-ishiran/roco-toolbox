@@ -15,6 +15,7 @@ import { computeStudCoverage, computeStudCoverageByAccount } from '../domain/stu
 import { computeStudRecommendations } from '../domain/suggestions';
 import type { OwnedPet } from '../domain/types';
 import { useCoverageSlots } from './useCoverageSlots';
+import { useCoverageFilter } from './coverageFilterStore';
 import { useMotherCriteria } from './motherCriteriaStore';
 import { useNatureOverrides } from './natureOverrideStore';
 import { useOwnedPets } from './useOwnedPets';
@@ -51,6 +52,8 @@ export function useCollectionSummary(): CollectionSummary {
   const { owned, all: allOwned } = useOwnedPets();
   const mode = useTargetMode();
   const motherCriteria = useMotherCriteria();
+  /** 2026-12-02：看板 / 母本 / 收集汇总共用同一个奖牌档位 */
+  const sharedGrade = useCoverageFilter().grades[0] ?? null;
   const natureOverrides = useNatureOverrides();
   const slots = useCoverageSlots();
 
@@ -78,7 +81,8 @@ export function useCollectionSummary(): CollectionSummary {
         {
           bodies: motherCriteria.bodies,
           voices: effectiveMotherVoices(motherCriteria.voices, mode),
-          grades: motherCriteria.grades,
+          // 2026-12-02：母本与看板共用同一档（原先读母本自己那份）
+          grades: sharedGrade ? [sharedGrade] : motherCriteria.grades,
           targetMode: mode,
           recommendedNatures: motherCriteria.recommendedNatures === true,
         },
@@ -86,7 +90,7 @@ export function useCollectionSummary(): CollectionSummary {
       ),
       total: motherGroups.length,
     }),
-    [motherGroups, owned, motherCriteria, mode, naturesOf],
+    [motherGroups, owned, motherCriteria, mode, naturesOf, sharedGrade],
   );
 
   const stud = useMemo(

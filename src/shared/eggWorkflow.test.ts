@@ -794,3 +794,67 @@ test('家园蛋与异色蛋不能送；被领走之后送蛋人不能单方撤�
   expect(() => applyEggAction(claimed, 'g', 'b', { type: 'gift-cancel', id: 'gift' }, 4)).toThrow(/领走|回收/);
   expect(claimed.eggs.find(egg => egg.id === 'give')?.status).toBe('reserved');
 });
+
+/* ── stock-backfill：只补空获得时间（2026-12-02，S7） ───────────────── */
+const backfillBase = () => applyEggAction(emptyEggWorkflow(), 'g', 'a', {
+  type: 'stock-sync', gameAccountKey: 'uid:1', capturedAt: 1, complete: true,
+  eggs: [stock('e', 3227)],
+}, 1);
+
+test('stock-backfill 只补空的获得时间，不改 status / listed / 水位', () => {
+  const base = backfillBase();
+  const fill = () => applyEggAction(base, 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e', obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  }, 2);
+  expect(fill).not.toThrow();
+  const filled = fill();
+  expect(filled.eggs[0].obtainedAt).toBe('2026-08-22T09:01:40.000Z');
+  expect(filled.eggs[0]).toMatchObject({ status: 'available', listed: false, provenance: 'unknown' });
+  expect(filled.watermarks).toEqual(base.watermarks);
+});
+
+test('stock-backfill 不覆盖已有非空获得时间', () => {
+  const withTime = applyEggAction(backfillBase(), 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e', obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  }, 2);
+  const second = applyEggAction(withTime, 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e', obtainedAt: '2026-11-25T00:06:50.000Z' }],
+  }, 3);
+  expect(second.eggs[0].obtainedAt).toBe('2026-08-22T09:01:40.000Z');
+  expect(second).toBe(withTime);
+});
+
+test('stock-backfill 忽略不存在 / 他人 / 其它角色 / 非法时间的条目', () => {
+  const base = backfillBase();
+  const noop = applyEggAction(base, 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'missing', obtainedAt: '2026-08-22T09:01:40.000Z' },
+      { id: 'e', obtainedAt: '不是时间' }],
+  }, 2);
+  expect(noop).toBe(base);
+  const otherRole = applyEggAction(base, 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:2',
+    eggs: [{ id: 'e', obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  }, 2);
+  expect(otherRole).toBe(base);
+  const otherActor = applyEggAction(base, 'g', 'b', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e', obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  }, 2);
+  expect(otherActor).toBe(base);
+});
+
+test('stock-backfill 不碰家园蛋', () => {
+  const base = applyEggAction(emptyEggWorkflow(), 'g', 'a', {
+    type: 'stock-sync', gameAccountKey: 'uid:1', capturedAt: 1, complete: false, homeComplete: true,
+    eggs: [{ ...stock('home', 3227), location: 'home' }],
+  }, 1);
+  const next = applyEggAction(base, 'g', 'a', {
+    type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'home', obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  }, 2);
+  expect(next).toBe(base);
+});

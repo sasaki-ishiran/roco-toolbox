@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
+import { heightMetersOf, weightKgOf } from '../domain/petFilters';
+import { petBodyMedalIcon, petVoiceMedalIcon, rarityIcon, voiceMedalName } from '../domain/petIcons';
+import { speciesDisplayName } from '../domain/speciesName';
+import { formatPercent } from './formatPercent';
+import { getMyPetsCardDetail, getMyPetsShowEggGroups, getMyPetsSizeUnit } from './myPetsFilterStore';
 import { PetCard } from './PetCard';
+import { PetCardPortrait } from './PetCardPortrait';
+import { useLandscape } from './useWideLandscape';
 
 export interface PetListProps {
   pets: OwnedPet[];
@@ -47,8 +54,18 @@ export function PetList({
   showCount = true,
   columns = 4,
 }: PetListProps) {
+  /**
+   * 竖屏四列用 2026-11-27 定稿的竖屏卡（原型：竖屏精灵背包卡片编辑器）；横屏保持原来的
+   * PetCard，原型口径是「只改竖屏四列」。2026-11-30 用户口径：移除三列/四列切换，竖屏固定四列。
+   */
+  const landscape = useLandscape();
+  const portraitMode = !landscape && columns === 4;
+  /**
+   * 三列放大版只给竖屏用；手机横屏也用三列，但那边要的是横屏大字卡（卡宽 ~139），
+   * 再叠 1.35 倍 zoom 会把卡撑大、还会把容器查询的宽度算成 103 而误走窄档（2026-11-30）。
+   */
   const zoomStyle: CSSProperties | undefined =
-    columns === 3 ? { zoom: THREE_COLUMN_ZOOM } : undefined;
+    columns === 3 && !landscape ? { zoom: THREE_COLUMN_ZOOM } : undefined;
 
   const [limit, setLimit] = useState(RENDER_CHUNK);
   const idleHandleRef = useRef<number | null>(null);
@@ -134,6 +151,8 @@ export function PetList({
   }, [cancelIdle]);
 
   const renderedPets = limit >= pets.length ? pets : pets.slice(0, limit);
+  /** 蛋组 / 图鉴号开关（默认关）：横屏与竖屏卡共用同一个筛选区开关 */
+  const showEggGroups = getMyPetsShowEggGroups();
 
   return (
     <div className="space-y-2">
@@ -143,20 +162,34 @@ export function PetList({
         </p>
       ) : null}
 
-      {/* 一行四张 / 三张：移动端保持紧凑卡片网格 */}
+      {/* 一行四张 / 三张：移动端保持紧凑卡片网格；竖屏四列按原型用 4px 间距 */}
       <ul
-        className={`grid gap-1.5 ${columns === 3 ? 'grid-cols-3' : columns === 4 ? 'grid-cols-4' : ''}`}
-        style={columns > 4 ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}
+        className={`grid ${portraitMode ? 'gap-1' : 'gap-1.5'} ${columns === 3 ? 'grid-cols-3' : columns === 4 ? 'grid-cols-4' : ''}`}
+        style={
+          columns === 3 || columns === 4
+            ? undefined
+            : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+        }
         data-testid="pet-list-items"
         data-columns={columns}
+        data-card-mode={portraitMode ? 'portrait' : 'standard'}
       >
         {renderedPets.map((pet, index) => (
           <li key={`${pet.account}-${pet.gameId}-${index}`} style={zoomStyle}>
-            <PetCard
-              pet={pet}
-              species={speciesByGameId.get(pet.gameId)}
-              eggGroupNames={eggGroupNames}
-            />
+            {portraitMode ? (
+              <PortraitPetCard
+                pet={pet}
+                species={speciesByGameId.get(pet.gameId)}
+                eggGroupNames={eggGroupNames}
+              />
+            ) : (
+              <PetCard
+                pet={pet}
+                species={speciesByGameId.get(pet.gameId)}
+                eggGroupNames={eggGroupNames}
+                showEggGroups={showEggGroups}
+              />
+            )}
           </li>
         ))}
       </ul>
@@ -170,5 +203,83 @@ export function PetList({
         </>
       ) : null}
     </div>
+  );
+}
+
+const PORTRAIT_RARITY_TEXT: Record<string, string> = {
+  shiny: '异色',
+  colorful: '炫彩',
+  'shiny-colorful': '异色炫彩',
+};
+
+/**
+ * 竖屏四列卡（2026-11-27 原型定稿）：组件几何在 PetCardPortrait，样式在
+ * index.css 的 .pet-card-portrait 段。蛋组显隐与「体重 / 身高」由筛选面板顶部的
+ * 快捷开关控制（默认蛋组隐藏、详情显示体重）；横屏和三列仍用 PetCard。
+ */
+function PortraitPetCard({
+  pet,
+  species,
+  eggGroupNames,
+}: {
+  pet: OwnedPet;
+  species: SpeciesEntry | undefined;
+  eggGroupNames: Record<number, string>;
+}) {
+  const displayName = speciesDisplayName(species, pet.name) || '未知精灵';
+  const avatarGameId = species?.gameId ?? pet.gameId;
+  const rarityKind = pet.isShiny && pet.isColorful
+    ? 'shiny-colorful'
+    : pet.isColorful
+      ? 'colorful'
+      : pet.isShiny
+        ? 'shiny'
+        : null;
+  const raritySrc = rarityIcon(rarityKind);
+  const rarityName = rarityKind ? PORTRAIT_RARITY_TEXT[rarityKind] : null;
+  const eggGroups = (species?.eggGroups ?? [])
+    .filter((group) => group >= 2 && group <= 15)
+    .map((group) => eggGroupNames[group] ?? `蛋组${group}`);
+  const bodyIcon = petBodyMedalIcon(pet.medalBody, pet.weightPercent);
+  const voiceIcon = petVoiceMedalIcon(pet.voiceDb);
+  const voiceName = voiceMedalName(pet.voiceDb);
+  const sizeValue = getMyPetsSizeUnit() === 'value';
+  const detailMetric = getMyPetsCardDetail();
+  const showEggGroups = getMyPetsShowEggGroups();
+  const kilograms = weightKgOf(species?.bodySize, pet.weightPercent);
+  const weightText =
+    sizeValue && kilograms !== null ? `${kilograms.toFixed(1)}kg` : formatPercent(pet.weightPercent);
+  const meters = heightMetersOf(species?.heightSize, pet.heightPercent);
+  const heightText =
+    sizeValue && meters !== null ? `${meters.toFixed(2)}m` : formatPercent(pet.heightPercent);
+  /** 原型：详情行只显示一个成长数据，默认体重，顶部可切身高。 */
+  const detailText = detailMetric === 'height' ? `高${heightText}` : `重${weightText}`;
+  const accountLine = pet.account ?? '—';
+  const boxLine = pet.boxGroup
+    ? `${pet.boxGroup}${pet.slotOrder != null ? `-${pet.slotOrder}` : ''}`
+    : '';
+  const position = boxLine ? `${accountLine}·${boxLine}` : accountLine;
+
+  return (
+    <PetCardPortrait
+      name={displayName}
+      gender={pet.gender}
+      avatarGameId={avatarGameId}
+      isShiny={Boolean(pet.isShiny)}
+      eggGroups={eggGroups}
+      showEggGroups={showEggGroups}
+      nature={pet.nature}
+      bodyIcon={bodyIcon}
+      bodyName={pet.medalBody}
+      voiceIcon={voiceIcon}
+      voiceName={voiceName}
+      voiceDb={pet.voiceDb}
+      raritySrc={raritySrc}
+      rarityName={rarityName}
+      detailText={detailText}
+      accountLine={accountLine}
+      boxLine={boxLine}
+      position={position}
+    />
   );
 }

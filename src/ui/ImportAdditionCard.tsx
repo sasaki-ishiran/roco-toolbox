@@ -2,6 +2,7 @@ import { AccountBlock, countOf } from './ImportResultCard';
 import { toggleCollapsedResult, useCollapsedResult } from './additionCardStore';
 import { useLastImportResult } from './useLastImportResult';
 import { sortByAccountName } from './accountOrder';
+import { STUDIO } from './studioSkin';
 
 /**
  * 看板顶部的「本次新增」卡片：导入 / 云同步后立刻告诉用户这次新进来的、够格进看板分类的精灵。
@@ -12,9 +13,10 @@ import { sortByAccountName } from './accountOrder';
  * 2026-10-07：展开态挪到 `additionCardStore`（按「收起的是哪一份结果」记），
  * 切页回来不再自动弹开；来了新结果仍会自动展开。
  */
-export function ImportAdditionCard() {
+export function ImportAdditionCard({ tone = 'default' }: { tone?: 'default' | 'studio' } = {}) {
   const results = useLastImportResult();
   const collapsed = useCollapsedResult();
+  const studio = tone === 'studio';
 
   if (results === null || results.length === 0) return null;
 
@@ -24,9 +26,12 @@ export function ImportAdditionCard() {
   const orderedResults = sortByAccountName(results, (account) => account.accountName);
 
   return (
-    <section data-testid="import-result" className="rounded-2xl bg-white p-4 shadow-sm">
+    <section
+      data-testid="import-result"
+      className={studio ? `${STUDIO.card} p-4` : 'rounded-2xl bg-white p-4 shadow-sm'}
+    >
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-sm font-medium text-slate-500">
+        <h2 className={studio ? 'text-[13px] font-semibold text-ink' : 'text-sm font-medium text-slate-500'}>
           本次新增{' '}
           <span className="text-xs font-normal text-slate-400">（符合看板分类）</span>
         </h2>

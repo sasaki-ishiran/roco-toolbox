@@ -74,6 +74,16 @@ function formatEggWeight(weightGrams?:number):string {
   if(typeof weightGrams!=='number'||!Number.isFinite(weightGrams)||weightGrams<=0)return '未采集';
   return `${Number((weightGrams/1000).toFixed(3))} kg`;
 }
+/**
+ * 详情里「没有获得时间」的原因要分开说（2026-12-02）：
+ * - 家园蛋：抓包协议本来就没有这个字段，收进背包 / 认领后才有；
+ * - 背包蛋：这次采集包里没有这颗蛋的时间，不能从「最后确认」推断。
+ */
+function missingObtainedAtText(egg:WorkflowEgg):string {
+  return egg.location==='home'
+    ? '家园蛋协议没有获得时间，收进背包后才有'
+    : '采集数据里没有获得时间';
+}
 interface EggGuideEntry {
   tier:number; eggGroups:string[]; genderRatio:string;
   big:number; max:number; small:number; min:number;
@@ -476,7 +486,7 @@ export function EggStockPanel({ eggs, species, busy, mutate, collapsibleFilterRa
         <div className={`grid ${landscape ? 'grid-cols-2' : 'grid-cols-3'} gap-x-2 gap-y-1 rounded-lg bg-slate-50 px-2 py-1.5`}>
           <div className="col-span-2 min-w-0">
             <span className="block text-[9px] leading-3 text-slate-400">获得时间</span>
-            <span className="block truncate text-[11px] leading-4 tabular-nums text-slate-700" title={formatEggObtainedAtFull(egg.obtainedAt)||'采集数据里没有获得时间'} data-testid="detail-obtained-at">{formatEggObtainedAtFull(egg.obtainedAt)||'采集数据里没有获得时间'}</span>
+            <span className="block truncate text-[11px] leading-4 tabular-nums text-slate-700" title={formatEggObtainedAtFull(egg.obtainedAt)||missingObtainedAtText(egg)} data-testid="detail-obtained-at">{formatEggObtainedAtFull(egg.obtainedAt)||missingObtainedAtText(egg)}</span>
           </div>
           {egg.location==='home'?<div className="min-w-0">
             <span className="block text-[9px] leading-3 text-slate-400">最后确认</span>

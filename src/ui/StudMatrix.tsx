@@ -328,7 +328,7 @@ export function StudMatrix({
               aria-pressed={item === grade}
               data-testid={`stud-matrix-grade-${item}`}
               className={`min-h-[28px] rounded-md px-1.5 text-[10px] leading-[1.6] ${
-                item === grade ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'
+                item === grade ? 'bg-emerald-600 text-on-accent' : 'bg-slate-100 text-slate-500'
               }`}
             >
               {GRADE_LABEL[item]}

@@ -437,3 +437,43 @@ test('蛋仓同步合并重试耗尽时给明确错误，不静默吞掉', async
     db.sql.close();
   }
 });
+
+test('stock-backfill 不吃 baseVersion，只补空的获得时间', async () => {
+  const db = database();
+  await call(db, 'a');
+  const created = await call(db, 'a', 'POST', { action: stockAction(1, [{ id: 'e1', eggGameId: 3227 }]) });
+  assert.equal(created.status, 200);
+  const before = created.body.version;
+  // 组员 B 发需求把组级 version 推走：回填仍应成功（不吃 baseVersion）
+  const seen = (await call(db, 'b')).body.version;
+  await call(db, 'b', 'POST', { baseVersion: seen,
+    action: { type: 'publish', demand: { id: 'dB', eggGameId: 3436, natures: ['固执'], body: '', voice: '', quantity: 1 } } });
+  const filled = await call(db, 'a', 'POST', { action: { type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e1', obtainedAt: '2026-08-22T09:01:40.000Z' }] } });
+  assert.equal(filled.status, 200);
+  assert.equal(filled.body.state.eggs[0].obtainedAt, '2026-08-22T09:01:40.000Z');
+  assert.ok(filled.body.version > before);
+  // 同一份回填再来一次：不改数据、不推 version
+  const again = await call(db, 'a', 'POST', { action: { type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'e1', obtainedAt: '2026-08-22T09:01:40.000Z' }] } });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.version, filled.body.version);
+  assert.equal(again.body.state.eggs[0].obtainedAt, '2026-08-22T09:01:40.000Z');
+  db.sql.close();
+});
+
+test('stock-backfill 不覆盖已有获得时间，也不改别人的行', async () => {
+  const db = database();
+  const first = await call(db, 'a');
+  await call(db, 'a', 'POST', { baseVersion: first.body.version,
+    action: stockAction(1, [{ id: 'a1', eggGameId: 3227, obtainedAt: '2026-01-01T00:00:00.000Z' }]) });
+  await call(db, 'b', 'POST', { baseVersion: (await call(db, 'b')).body.version,
+    action: stockAction(1, [{ id: 'b1', eggGameId: 3227 }]) });
+  const result = await call(db, 'a', 'POST', { action: { type: 'stock-backfill', gameAccountKey: 'uid:1',
+    eggs: [{ id: 'a1', obtainedAt: '2026-08-22T09:01:40.000Z' }, { id: 'b1', obtainedAt: '2026-08-22T09:01:40.000Z' }] } });
+  assert.equal(result.status, 200);
+  assert.equal(result.body.state.eggs.find(egg => egg.id === 'a1').obtainedAt, '2026-01-01T00:00:00.000Z');
+  const bRow = (await call(db, 'b')).body.state.eggs.find(egg => egg.id === 'b1');
+  assert.equal(bRow.obtainedAt, undefined);
+  db.sql.close();
+});

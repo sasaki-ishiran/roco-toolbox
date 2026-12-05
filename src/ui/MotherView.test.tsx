@@ -1,12 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MotherGroup } from '../domain/petFilters';
 import type { OwnedPet } from '../domain/types';
 import { DEFAULT_MOTHER_CRITERIA } from '../domain/motherCriteria';
 import { eggNatures } from '../domain/recommendedNatures';
 import { species } from '../data/catalog';
 import { MotherView } from './MotherView';
-import { getMotherCriteria, setMotherCriteria } from './motherCriteriaStore';
+import { setMotherCriteria } from './motherCriteriaStore';
 import { setTargetMode } from './targetModeStore';
 import { clearMotherPlan, mergeMotherPlan } from './motherPlanStore';
 import { getCoverageFilter, setTargetGrade } from './coverageFilterStore';
@@ -23,10 +23,23 @@ const groups: MotherGroup[] = [1, 2, 3, 4].map((id) => ({
   memberIndexes: [],
 }));
 
+/** 用例里临时模拟横屏，结束后复位，避免污染后续用例。 */
+const originalMotherMatchMedia = window.matchMedia;
+const originalInnerWidth = window.innerWidth;
+afterEach(() => {
+  window.matchMedia = originalMotherMatchMedia;
+  Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true });
+});
+
 beforeEach(() => {
   clearMotherPlan();
   setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA });
   setTargetMode('perfect');
+  // 共享档位是全局的：不归位会被上一条用例的档位污染（2026-12-02）
+  setTargetGrade('大婉');
+  // 整块打包按 window.innerWidth 算容量（jsdom 默认 1024）；默认按竖屏口径
+  Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
+  window.matchMedia = originalMotherMatchMedia;
 });
 
 describe('MotherView', () => {
@@ -173,6 +186,50 @@ describe('MotherView', () => {
     expect(onOpenInventory.mock.calls[0][0].heightRange).toBeUndefined();
   });
 
+  // 2026-12-05 用户口径：别的号已经收到这个性格的合格母本，本号未收集的卡上也要显示绿色
+  test('别的号已收集的性格，在未收集卡片上显示绿色', () => {
+    const recommended = eggNatures(species, 3003, {});
+    const collectedElsewhere = recommended[0] ?? '固执';
+    const untouched = recommended.find((nature) => nature !== collectedElsewhere);
+    const otherAccountPet: OwnedPet = {
+      gameId: 3003,
+      name: '火花',
+      gender: '母',
+      nature: collectedElsewhere,
+      voiceDb: 100,
+      medalBody: '大块头',
+      weightPercent: 100,
+      isShiny: false,
+      account: '账号乙',
+    };
+    const group: MotherGroup = {
+      chainKey: 'egg:3003',
+      eggGameId: 3003,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '火花',
+      number: '005',
+      eggGroups: [1],
+      memberIndexes: [],
+    };
+    render(
+      <MotherView
+        owned={[]}
+        allOwned={[otherAccountPet]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '巨灵组' }}
+        motherGroups={[group]}
+        mode="perfect"
+        status="missing"
+      />,
+    );
+
+    const natures = within(screen.getByTestId('mother-chain-row')).getByTestId('mother-card-natures');
+    expect(within(natures).getByText(collectedElsewhere)).toHaveClass('bg-emerald-100');
+    if (untouched) expect(within(natures).getByText(untouched)).toHaveClass('bg-slate-100');
+  });
+
   // 本地保留（2026-11-20）：体型按「奖牌 或 身高到顶到底」取并集，小不点档要能筛到无奖牌但身高 0% 的个体
   test('小不点档位带「零身高」并集标签', () => {
     const owned: OwnedPet[] = [
@@ -201,7 +258,7 @@ describe('MotherView', () => {
       memberIndexes: [0],
     };
     const onOpenInventory = vi.fn();
-    setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['小粗'] });
+    setTargetGrade('小粗');
     render(
       <MotherView
         owned={owned}
@@ -240,7 +297,7 @@ describe('MotherView', () => {
     expect(screen.queryByTestId('mother-chain-list')).toBeNull();
   });
 
-  test('大列表首屏只渲染部分蛋组，其余按需展开', () => {
+  test('大列表首屏只渲染部分蛋组，其余空闲时间补齐（无显示更多按钮）', async () => {
     const manyGroups: MotherGroup[] = Array.from({ length: 120 }, (_, index) => ({
       ...groups[0],
       chainKey: `egg:${index + 1}`,
@@ -260,10 +317,11 @@ describe('MotherView', () => {
       />,
     );
 
-    expect(screen.getAllByTestId('mother-chain-row').length).toBeLessThan(60);
-    const more = screen.getByRole('button', { name: /显示更多蛋组/ });
-    fireEvent.click(more);
-    expect(screen.getAllByTestId('mother-chain-row').length).toBeGreaterThan(60);
+    // 首屏不全挂，但也没有「显示更多蛋组」可点
+    expect(screen.getAllByTestId('mother-chain-row').length).toBeLessThan(120);
+    expect(screen.queryByTestId('mother-chain-show-more')).toBeNull();
+    // 空闲补齐后全部链都在
+    await waitFor(() => expect(screen.getAllByTestId('mother-chain-row')).toHaveLength(120));
   });
 
   test('「计划收集」折叠区已下线，计划中的链只留在未收集清单里', () => {
@@ -326,7 +384,7 @@ describe('MotherView', () => {
 
     const section = screen.getByTestId('mother-chain-group-1');
     // 2026-11-22：已收集也用 分子/分母（分子=已收集数，分母=该蛋组精灵数）
-    expect(section.textContent).toContain('已收集 1/1');
+    expect(section.textContent).toContain('1/1');
   });
 
 
@@ -395,7 +453,7 @@ test('没开只算推荐性格：分母是该蛋组全部精灵数，不随筛�
 
   // 清单里只列未收集的 2 条，但分母是这一组全部 3 只精灵
   const section = screen.getByTestId('mother-chain-group-1');
-  expect(section.textContent).toContain('已收集 1/3');
+  expect(section.textContent).toContain('1/3');
 });
 
 test('开了只算推荐性格：分母只算该蛋组内有推荐性格的精灵数', () => {
@@ -412,7 +470,7 @@ test('开了只算推荐性格：分母只算该蛋组内有推荐性格的精�
   );
 
   const section = screen.getByTestId('mother-chain-group-1');
-  expect(section.textContent).toContain('已收集 1/1');
+  expect(section.textContent).toContain('1/1');
 });
 
 test('开了只算推荐性格、该组没有推荐性格数据：分组头仍渲染并说明，分母不写非 0', () => {
@@ -443,7 +501,7 @@ test('开了只算推荐性格、该组没有推荐性格数据：分组头仍�
 
   // 链还在清单里（不剔），只是没有推荐性格数据 → 分组头要说明，而不是被漏算
   const section = screen.getByTestId('mother-chain-group-1');
-  expect(section.textContent).toContain('已收集 0/0');
+  expect(section.textContent).toContain('0/0');
   expect(section.textContent).toContain('本组暂无推荐性格数据');
   expect(section.textContent).not.toMatch(/已收集 0\/[1-9]/);
   expect(screen.getByTestId('mother-chain-row')).toBeTruthy();
@@ -461,7 +519,7 @@ test('已收集视图同口径：分子是已收集数，分母是该蛋组全�
   );
 
   const section = screen.getByTestId('mother-chain-group-1');
-  expect(section.textContent).toContain('已收集 1/3');
+  expect(section.textContent).toContain('1/3');
   expect(section.textContent).not.toContain('1 只');
 });
   test('已收集空态给「清除筛选」和「去未收集挑计划」两个出口', () => {
@@ -486,10 +544,10 @@ test('已收集视图同口径：分子是已收集数，分母是该蛋组全�
 });
 
 /**
- * 2026-11-22 用户口径：**判定跟所选档位走，覆盖度目标与母本判定互不影响**。
- * 母本页显示与判定必须同读母本 store；点档位不能顺手改看板 / 覆盖度的种公目标。
+ * 2026-12-02 用户口径：母本与看板**共用同一档奖牌**（旧口径「两处互不影响」废止）。
+ * 母本页显示与判定都读共享档位；点档位同时就是看板 / 覆盖度的种公目标。
  */
-describe('母本页奖牌显示与判定同源（R2-P1-01）', () => {
+describe('母本页与看板共用同一档奖牌', () => {
   beforeEach(() => {
     setTargetGrade('大婉');
   });
@@ -497,8 +555,8 @@ describe('母本页奖牌显示与判定同源（R2-P1-01）', () => {
   const motherGradePressed = (grade: string) =>
     screen.getByTestId(`mother-criteria-grade-${grade}`).getAttribute('aria-pressed');
 
-  test('显示读母本 store；点档位只写母本 store，不改覆盖度目标', () => {
-    // 看板 / 覆盖度的种公目标 = 大粗，母本自己的档位 = 小粗：两处故意选不一样
+  test('显示共享档位；点档位就是改看板 / 覆盖度的种公目标', () => {
+    // 母本旧数据里还存着「小粗」，但共享档位是大粗：只认共享档位
     setTargetGrade('大粗');
     setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['小粗'] });
 
@@ -513,17 +571,17 @@ describe('母本页奖牌显示与判定同源（R2-P1-01）', () => {
       />,
     );
 
-    // 高亮跟母本自己那份走，不再被看板目标顶掉
-    expect(motherGradePressed('小粗')).toBe('true');
-    expect(motherGradePressed('大粗')).toBe('false');
+    expect(motherGradePressed('大粗')).toBe('true');
+    expect(motherGradePressed('小粗')).toBe('false');
 
     fireEvent.click(screen.getByTestId('mother-criteria-grade-大婉'));
 
-    expect(getMotherCriteria().grades).toEqual(['大婉']);
-    expect(getCoverageFilter().grades).toEqual(['大粗']);
+    // 两处共用一份：母本页换档 = 看板换档
+    expect(getCoverageFilter().grades).toEqual(['大婉']);
+    expect(motherGradePressed('大婉')).toBe('true');
   });
 
-  test('「已收集」按母本档位判定，不跟看板目标走', () => {
+  test('「已收集」跟共享档位判定，换档后跟着变', () => {
     // 一只大粗母本；看板目标恰好是大粗，母本档位是大婉 → 这条链不算已收集
     const owned: OwnedPet[] = [
       {
@@ -549,8 +607,8 @@ describe('母本页奖牌显示与判定同源（R2-P1-01）', () => {
       eggGroups: [1],
       memberIndexes: [0],
     };
+    // 共享档位 = 大粗：这只母本正是大粗，应该算已收集
     setTargetGrade('大粗');
-    setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['大婉'] });
 
     render(
       <MotherView
@@ -563,7 +621,69 @@ describe('母本页奖牌显示与判定同源（R2-P1-01）', () => {
       />,
     );
 
-    expect(screen.getByTestId('mother-chain-summary').textContent).toContain('已收集 0');
+    expect(screen.getByTestId('mother-chain-summary').textContent).toContain('1');
+
+    // 换到「大婉」：母本页换档等于看板换档，这条链就不再算已收集
+    fireEvent.click(screen.getByTestId('mother-criteria-grade-大婉'));
+    expect(screen.getByTestId('mother-chain-summary').textContent).toContain('0');
+  });
+
+  /**
+   * 2026-12-02 回归：只断言顶部摘要会漏掉列表本身。
+   * 摘要是渲染期直接算的，而分区清单 `chainSections` 走 useMemo；
+   * 换档只改 `coverageFilter.grades`，如果 memo 依赖里没有共享档位，
+   * 摘要变了、下方「未收集 / 已收集」的条目却停在旧档位 —— 就是用户报的现象。
+   */
+  test('换档后未收集列表条目本身跟着变，不只是在摘要上变', () => {
+    const owned: OwnedPet[] = [
+      {
+        gameId: 3003,
+        name: '火花',
+        gender: '母',
+        nature: '固执',
+        voiceDb: -100,
+        medalBody: '大块头',
+        weightPercent: 100,
+        isShiny: false,
+        account: '账号甲',
+      },
+    ];
+    const group: MotherGroup = {
+      chainKey: 'egg:3003',
+      eggGameId: 3003,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '火花',
+      number: '005',
+      eggGroups: [1],
+      memberIndexes: [0],
+    };
+    setTargetGrade('大粗');
+
+    render(
+      <MotherView
+        owned={owned}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '巨灵组' }}
+        motherGroups={[group]}
+        mode="perfect"
+        status="missing"
+      />,
+    );
+
+    // 大粗档位下这条链已收集：未收集清单是空的
+    expect(screen.getByTestId('mother-chain-empty')).toBeTruthy();
+    expect(screen.queryAllByTestId('mother-chain-row')).toHaveLength(0);
+
+    // 换到大婉：同一只母本不再达标，这条链应回到未收集清单
+    fireEvent.click(screen.getByTestId('mother-criteria-grade-大婉'));
+    expect(screen.queryByTestId('mother-chain-empty')).toBeNull();
+    expect(screen.getAllByTestId('mother-chain-row')).toHaveLength(1);
+    expect(screen.getAllByTestId('mother-chain-row')[0]).toHaveAttribute(
+      'data-mother-status',
+      'uncollected',
+    );
   });
 });
 
@@ -658,5 +778,426 @@ describe('单选账号时其他号能补的母本', () => {
     const transfer = screen.getByTestId('gap-route-transfer');
     expect(transfer).toHaveTextContent('洛丝（5号）');
     expect(transfer).toHaveTextContent('30%');
+  });
+
+  // 2026-12-05 用户口径：只要真有配法就算可补，低于 30% 的线也不能画成未收集
+  test('本号只有低概率线也标成可补，弹窗给本号直配', () => {
+    const group: MotherGroup = {
+      chainKey: 'egg:3003',
+      eggGameId: 3003,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '火花',
+      number: '005',
+      eggGroups: [1],
+      memberIndexes: [],
+    };
+    const mother = {
+      key: '莱茵#1',
+      gameId: 3003,
+      name: '火花',
+      account: '莱茵',
+      gender: '母' as const,
+      nature: '开朗',
+      voiceDb: 100,
+      medalBody: '大块头',
+      box: '盒子1 第1位',
+    };
+    const father = {
+      ...mother,
+      key: '莱茵#2',
+      gender: '公' as const,
+      box: '盒子1 第2位',
+    };
+    const motherSuggestions = new Map([
+      [
+        '莱茵',
+        {
+          gapCount: 1,
+          pairings: [],
+          lowPairings: [
+            {
+              account: '莱茵',
+              grade: '大婉' as const,
+              eggGameId: 3003,
+              eggName: '火花',
+              groupIds: [1],
+              recommendedNatures: ['固执'],
+              mother,
+              father,
+              natureChance: 0.3,
+              femaleChance: 0.5,
+              motherGain: 0.15,
+              studGain: 0,
+              expectedValue: 0.15,
+              sameSpecies: false,
+              nestsNeeded: 1,
+            },
+          ],
+          tasks: [],
+          helps: [],
+          nestsUsed: 0,
+        },
+      ],
+    ]);
+
+    render(
+      <MotherView
+        owned={[]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '巨灵组' }}
+        motherGroups={[group]}
+        mode="perfect"
+        status="missing"
+        motherSuggestions={motherSuggestions}
+        accountNames={['莱茵']}
+        gapTarget={{ label: '目标 满分大婉', bodyMedal: '大块头', voiceDb: 100, weightPercent: 100 }}
+      />,
+    );
+
+    const row = screen.getByTestId('mother-chain-row');
+    expect(row).toHaveAttribute('data-mother-status', 'fillable');
+    expect(row.querySelector('article')).toHaveClass('bg-emerald-50');
+
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    expect(screen.getByTestId('gap-route-self')).toHaveTextContent('15%');
+  });
+
+  test('只能求助的少母蛋也标成可补，并计入其他号可补', () => {
+    const group: MotherGroup = {
+      chainKey: 'egg:3003',
+      eggGameId: 3003,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '火花',
+      number: '005',
+      eggGroups: [1],
+      memberIndexes: [],
+    };
+    const motherSuggestions = new Map([
+      [
+        '莱茵',
+        {
+          gapCount: 1,
+          pairings: [],
+          tasks: [],
+          helps: [
+            {
+              eggGameId: 3003,
+              eggName: '火花',
+              groupIds: [1],
+              recommendedNatures: ['固执'],
+              bestNatureChance: 1,
+              femaleChance: 0.2,
+              natureChances: [{ nature: '固执', chance: 0.2 }],
+              bestSourceAccount: '洛丝（5号）',
+              bestMother: {
+                key: '洛丝（5号）#1',
+                gameId: 3003,
+                name: '火花',
+                account: '洛丝（5号）',
+                gender: '母' as const,
+                nature: '固执',
+                voiceDb: 100,
+                medalBody: '大块头',
+                box: '盒子1 第1位',
+              },
+              bestFather: {
+                key: '洛丝（5号）#2',
+                gameId: 3003,
+                name: '火花',
+                account: '洛丝（5号）',
+                gender: '公' as const,
+                nature: '固执',
+                voiceDb: 100,
+                medalBody: '大块头',
+                box: '盒子1 第2位',
+              },
+            },
+          ],
+          lowPairings: [],
+          nestsUsed: 0,
+        },
+      ],
+    ]);
+
+    render(
+      <MotherView
+        owned={[]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '巨灵组' }}
+        motherGroups={[group]}
+        mode="perfect"
+        status="missing"
+        motherSuggestions={motherSuggestions}
+        accountNames={['莱茵']}
+        gapTarget={{ label: '目标 满分大婉', bodyMedal: '大块头', voiceDb: 100, weightPercent: 100 }}
+      />,
+    );
+
+    expect(screen.getByTestId('mother-fill-summary')).toHaveTextContent('其他号可补 1');
+    const row = screen.getByTestId('mother-chain-row');
+    expect(row).toHaveAttribute('data-mother-status', 'fillable');
+    expect(row.querySelector('article')).toHaveClass('bg-emerald-50');
+
+    // 少母蛋只是概率低，不是补不了：悬浮窗要给跨号传蛋，不能再报无法配对
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    expect(screen.queryByTestId('gap-unpairable')).toBeNull();
+    const transfer = screen.getByTestId('gap-route-transfer');
+    expect(transfer).toHaveTextContent('洛丝（5号）');
+    expect(transfer).toHaveTextContent('20%');
+  });
+});
+
+/**
+ * 2026-12-02 用户口径：未收集/已收集列表新增排序切换（按蛋组 / 按图鉴号），
+ * 默认「按蛋组」=原有行为；「按图鉴号」打散蛋组分区、整列按图鉴号升序。
+ * 收集中页保持现状，不显示排序条。
+ */
+describe('母本列表排序切换', () => {
+  const sortGroups: MotherGroup[] = [
+    { chainKey: 'egg:3005', eggGameId: 3005, collected: false, quality: false, motherClass: null, formLabel: '五号', number: '005', eggGroups: [1], memberIndexes: [] },
+    { chainKey: 'egg:3003', eggGameId: 3003, collected: false, quality: false, motherClass: null, formLabel: '三号', number: '003', eggGroups: [2], memberIndexes: [] },
+    { chainKey: 'egg:3002', eggGameId: 3002, collected: false, quality: false, motherClass: null, formLabel: '二号', number: '002', eggGroups: [1], memberIndexes: [] },
+    { chainKey: 'egg:3001', eggGameId: 3001, collected: false, quality: false, motherClass: null, formLabel: '一号', number: '001', eggGroups: [2], memberIndexes: [] },
+  ];
+  const renderView = (st: 'missing' | 'collected') => render(
+    <MotherView owned={[]} searchIndex={new Map()} eggGroupNames={{ 1: '甲组', 2: '乙组' }}
+      motherGroups={sortGroups} mode="perfect" status={st} />,
+  );
+  const titlesIn = (list: HTMLElement) =>
+    Array.from(list.querySelectorAll('[data-testid="mother-chain-row"] article')).map((a) => a.getAttribute('title'));
+
+  test('默认按蛋组：小组合并成行后两组仍独立、组内按图鉴号升序', () => {
+    renderView('missing');
+    expect(screen.getByTestId('mother-sort-group').getAttribute('aria-pressed')).toBe('true');
+    // AC-01 的水族3+虫1在 packs 用例里验合并；这里两组各 2 只合计 4，按首个蛋组 id 并成一行
+    expect(screen.getByTestId('mother-chain-group-1')).toBeTruthy();
+    expect(screen.queryByTestId('mother-chain-group-2')).toBeNull();
+    // 2026-12-02 用户口径：计数写在合并行**标题**，卡片上只留组名
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('甲组');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('0/2');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('乙组');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('0/2');
+    const mergedCards = screen
+      .getByTestId('mother-chain-group-list-1')
+      .querySelectorAll('[data-testid="mother-chain-row"]');
+    expect(within(mergedCards[0] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
+    expect(within(mergedCards[1] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
+    expect(within(mergedCards[2] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
+    expect(within(mergedCards[3] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
+    // 行内顺序：先甲组的链（按图鉴号），再乙组的链（按图鉴号）
+    expect(titlesIn(screen.getByTestId('mother-chain-group-list-1'))).toEqual(['二号', '五号', '一号', '三号']);
+  });
+
+  test('切到「按图鉴号」：打散成一组、整列按图鉴号升序', () => {
+    renderView('missing');
+    fireEvent.click(screen.getByTestId('mother-sort-number'));
+    expect(screen.getByTestId('mother-sort-number').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByTestId('mother-chain-group-1')).toBeNull();
+    expect(screen.queryByTestId('mother-chain-group-2')).toBeNull();
+    expect(titlesIn(screen.getByTestId('mother-chain-group-list-all'))).toEqual(['一号', '二号', '三号', '五号']);
+  });
+
+  test('收集中页不显示排序条', () => {
+    render(
+      <MotherView owned={[]} searchIndex={new Map()} eggGroupNames={{ 1: '甲组' }}
+        motherGroups={sortGroups} mode="perfect" status="collecting" />,
+    );
+    expect(screen.queryByTestId('mother-sort-bar')).toBeNull();
+  });
+});
+
+/**
+ * 2026-12-02「按蛋组排序 · 整块打包成行」页面级验收（方案 AC-01~AC-08）。
+ * 数据用未收集链；按主蛋组分组后交给 packEggGroupsIntoRows 合并同一行的蛋组。
+ */
+describe('母本未收集 · 蛋组整块打包成行', () => {
+  const makeGroup = (id: number, groupId: number, number: string): MotherGroup => ({
+    chainKey: `egg:${id}`,
+    eggGameId: id,
+    collected: false,
+    quality: false,
+    motherClass: null,
+    formLabel: `精灵${id}`,
+    number,
+    eggGroups: [groupId],
+    memberIndexes: [],
+  });
+  const eggGroupNames = { 1: '水族', 2: '虫', 3: '飞行', 4: '陆地' };
+  const renderPacking = (motherGroups: MotherGroup[], landscape = false) => {
+    if (landscape) {
+      window.matchMedia = ((query: string) => ({
+        matches: query.includes('landscape'),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia;
+      Object.defineProperty(window, 'innerWidth', { value: 844, configurable: true });
+    }
+    return render(
+      <MotherView owned={[]} searchIndex={new Map()} eggGroupNames={eggGroupNames}
+        motherGroups={motherGroups} mode="perfect" status="missing" />,
+    );
+  };
+  const cardsOf = (testId: string) =>
+    Array.from(screen.getByTestId(testId).querySelectorAll('[data-testid="mother-chain-row"] article'))
+      .map((article) => article.getAttribute('title'));
+
+  test('AC-01 水族3+虫1（合计4）合并到同一 section，计数落在各组首卡', () => {
+    renderPacking([
+      makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 1, '003'),
+      makeGroup(4, 2, '004'),
+    ]);
+    // 2026-12-02 口径：合并行标题带每组 x/y；卡片只写组名
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('虫');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('0/1');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('水族');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('0/3');
+    expect(cardsOf('mother-chain-group-list-2')).toHaveLength(4);
+    const cards = screen
+      .getByTestId('mother-chain-group-list-2')
+      .querySelectorAll('[data-testid="mother-chain-row"]');
+    expect(within(cards[0] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('虫');
+    expect(within(cards[1] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('水族');
+    expect(within(cards[3] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('水族');
+    expect(screen.queryByTestId('mother-chain-group-1')).toBeNull();
+  });
+
+  // 2026-12-02 用户口径：x/y 只写在行标题；双组卡的两个组各自带计数
+  test('一张卡属于两个蛋组时，两个组各自在标题里带 x/y', () => {
+    const dual: MotherGroup[] = [
+      { chainKey: 'egg:3005', eggGameId: 3005, collected: false, quality: false, motherClass: null, formLabel: '双组', number: '005', eggGroups: [1, 2], memberIndexes: [] },
+      { chainKey: 'egg:3006', eggGameId: 3006, collected: false, quality: false, motherClass: null, formLabel: '甲组二', number: '006', eggGroups: [1], memberIndexes: [] },
+      { chainKey: 'egg:3007', eggGameId: 3007, collected: false, quality: false, motherClass: null, formLabel: '乙组一', number: '007', eggGroups: [2], memberIndexes: [] },
+    ];
+    render(
+      <MotherView owned={[]} searchIndex={new Map()} eggGroupNames={{ 1: '甲组', 2: '乙组' }}
+        motherGroups={dual} mode="perfect" status="missing" />,
+    );
+
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('乙组');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('0/1');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('甲组');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('0/2');
+    const dualRow = screen
+      .getAllByTestId('mother-chain-row')
+      .find((row) => row.querySelector('article')?.getAttribute('title') === '双组');
+    expect(dualRow).toBeTruthy();
+    const shown = within(dualRow as HTMLElement).getByTestId('mother-card-egg-groups').textContent;
+    expect(shown).toBe('甲组乙组');
+  });
+  test('AC-02 水族3+飞行2（合计5>4）拆成两个 section', () => {
+    renderPacking([
+      makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 1, '003'),
+      makeGroup(4, 3, '004'), makeGroup(5, 3, '005'),
+    ]);
+    expect(screen.getByTestId('mother-chain-group-1').textContent).not.toContain('飞行');
+    expect(screen.getByTestId('mother-chain-group-3').textContent).toContain('飞行');
+    expect(cardsOf('mother-chain-group-list-1')).toHaveLength(3);
+    expect(cardsOf('mother-chain-group-list-3')).toHaveLength(2);
+  });
+
+  test('AC-03 大组5>4 独占 section，切成 4+1 两行，不与前后共享', () => {
+    // 前面只有一个水族(2只)，后面虫(1只)与水族合计 3≤4 共享一个 section；
+    // 中间陆地 5 只 >4 独占，不与前后共享。
+    renderPacking([
+      ...Array.from({ length: 2 }, (_, i) => makeGroup(20 + i, 1, String(20 + i))),
+      ...Array.from({ length: 5 }, (_, i) => makeGroup(10 + i, 4, String(10 + i))),
+      makeGroup(30, 2, '030'),
+    ]);
+    const section = screen.getByTestId('mother-chain-group-4');
+    expect(section.textContent).toContain('陆地');
+    const list = screen.getByTestId('mother-chain-group-list-4');
+    expect(list.style.gridTemplateColumns).toMatch(/^repeat\(4,\s*minmax\(0,\s*1fr\)\)$/);
+    expect(list.querySelectorAll(':scope > [data-testid="mother-egg-group-row"]')).toHaveLength(2);
+    expect(cardsOf('mother-chain-group-list-4')).toHaveLength(5);
+    // 大组把前后小组隔开：水族、虫各自成 section，都不与大组共享
+    // 2026-12-02 口径：虫(1)+水族(2) 先聚一行，首组=2
+    expect(screen.queryByTestId('mother-chain-group-1')).toBeNull();
+    expect(screen.getByTestId('mother-chain-group-2').textContent).toContain('虫');
+  });
+
+  test('AC-04 竖屏 section 内 ul 保留 grid-cols-4 锚点', () => {
+    renderPacking([makeGroup(1, 1, '001')]);
+    expect(screen.getByTestId('mother-chain-group-list-1')).toHaveClass('grid-cols-4');
+    expect(screen.getByTestId('mother-chain-group-list-1')).toHaveAttribute('data-chain-capacity', '4');
+  });
+
+  // 2026-12-02 用户口径：移除「显示更多蛋组」，多出来的分区靠空闲时间补齐
+  test('不再提供「显示更多蛋组」：空闲后全部链都渲染出来', async () => {
+    renderPacking(Array.from({ length: 10 }, (_, i) => makeGroup(1 + i, 1 + (i % 6), String(1 + i))));
+    expect(screen.queryByTestId('mother-chain-show-more')).toBeNull();
+    await waitFor(() => expect(screen.getAllByTestId('mother-chain-row')).toHaveLength(10));
+    expect(screen.queryAllByTestId('mother-chain-skeleton')).toHaveLength(0);
+  });
+
+  test('AC-05 横屏按宽度增加列数，列宽均分铺满', () => {
+    renderPacking([
+      ...Array.from({ length: 3 }, (_, i) => makeGroup(1 + i, 1, String(1 + i))),
+      ...Array.from({ length: 3 }, (_, i) => makeGroup(4 + i, 2, String(4 + i))),
+    ], true);
+    const list = screen.getByTestId('mother-chain-group-list-1');
+    expect(Number(list.getAttribute('data-chain-capacity'))).toBeGreaterThan(4);
+    expect(list.style.gridTemplateColumns).toMatch(/^repeat\(\d+,\s*minmax\(0,\s*1fr\)\)$/);
+    expect(screen.getByTestId('mother-sort-bar')).toBeTruthy();
+  });
+
+  test('AC-06 按图鉴号模式不受打包影响：单个 list-all、整列升序', () => {
+    renderPacking([
+      makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 2, '003'),
+    ]);
+    fireEvent.click(screen.getByTestId('mother-sort-number'));
+    expect(screen.getByTestId('mother-chain-group-list-all')).toHaveClass('grid-cols-4');
+    expect(cardsOf('mother-chain-group-list-all')).toEqual(['精灵1', '精灵2', '精灵3']);
+  });
+
+  test('AC-07 反向：小组整块不跨行拆散填满', () => {
+    renderPacking([
+      makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 1, '003'),
+      makeGroup(4, 3, '004'), makeGroup(5, 3, '005'),
+    ]);
+    const first = screen.getByTestId('mother-chain-group-1');
+    const second = screen.getByTestId('mother-chain-group-3');
+    expect(cardsOf('mother-chain-group-list-1')).toEqual(['精灵1', '精灵2', '精灵3']);
+    expect(cardsOf('mother-chain-group-list-3')).toEqual(['精灵4', '精灵5']);
+    expect(first.textContent).not.toContain('飞行');
+    expect(second.textContent).not.toContain('水族');
+  });
+
+  // 2026-12-02 用户口径：“已收集，也要复用”：同一套整块打包与按组计数标题
+  test('已收集也复用整块打包与按组计数的标题', () => {
+    const owned: OwnedPet[] = [
+      { gameId: 3005, name: '火花', gender: '母', nature: '固执', voiceDb: 100, medalBody: '大块头', weightPercent: 100, isShiny: false, account: '账号甲' },
+      { gameId: 3001, name: '水蓝', gender: '母', nature: '固执', voiceDb: 100, medalBody: '大块头', weightPercent: 100, isShiny: false, account: '账号甲' },
+    ];
+    const collectedGroups: MotherGroup[] = [
+      { chainKey: 'egg:3005', eggGameId: 3005, collected: true, quality: true, motherClass: '大婉', formLabel: '五号', number: '005', eggGroups: [1], memberIndexes: [0] },
+      { chainKey: 'egg:3002', eggGameId: 3002, collected: false, quality: false, motherClass: null, formLabel: '二号', number: '002', eggGroups: [1], memberIndexes: [] },
+      { chainKey: 'egg:3001', eggGameId: 3001, collected: true, quality: true, motherClass: '大婉', formLabel: '一号', number: '001', eggGroups: [2], memberIndexes: [1] },
+    ];
+    render(
+      <MotherView owned={owned} searchIndex={new Map()} eggGroupNames={{ 1: '甲组', 2: '乙组' }}
+        motherGroups={collectedGroups} mode="perfect" status="collected" />,
+    );
+
+    // 甲组只收了 1 条（分母仍是该组 2 条），乙组 1/1；两条合到同一行，计数写在标题里
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('甲组');
+    expect(screen.getByTestId('mother-group-title-1').textContent).toContain('1/2');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('乙组');
+    expect(screen.getByTestId('mother-group-title-2').textContent).toContain('1/1');
+    const rows = screen.getAllByTestId('mother-chain-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
+    expect(within(rows[1]).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
+    // 已收集同样按容量排一行（竖屏 4），不会退回默认 4 列以外的折行
+    expect(screen.getByTestId('mother-chain-group-list-1')).toHaveAttribute('data-chain-capacity', '4');
+    expect(screen.queryByTestId('mother-chain-group-2')).toBeNull();
   });
 });

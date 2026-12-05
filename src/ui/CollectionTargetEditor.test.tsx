@@ -34,36 +34,33 @@ describe('CollectionTargetEditor', () => {
     expect(getMotherCriteria()).toEqual(motherBefore);
   });
 
-  test('母本分区：组合奖牌写回原 store（单选），种公目标不变', () => {
+  test('母本分区：组合奖牌写共享档位（与看板同一份）', () => {
     renderEditor('mothers');
     expect(screen.getByRole('dialog', { name: '调整母本达标条件' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '种公目标' })).toBeNull();
-    const gradesBefore = [...getCoverageFilter().grades];
 
-    // 点另一个档位是「换过去」，不是累加
+    // 2026-12-02：母本与看板共用一份档位，这里换档就是看板换档
     fireEvent.click(screen.getByTestId('editor-mother-grade-小婉'));
-    expect(getMotherCriteria().grades).toEqual(['小婉']);
-
-    expect(getCoverageFilter().grades).toEqual(gradesBefore);
+    expect(getCoverageFilter().grades).toEqual(['小婉']);
   });
 
   test('组合奖牌强制单选：换档位只留最后点的那个，再点已选中的不清空', () => {
     renderEditor('mothers');
     fireEvent.click(screen.getByTestId('editor-mother-grade-大粗'));
-    expect(getMotherCriteria().grades).toEqual(['大粗']);
+    expect(getCoverageFilter().grades).toEqual(['大粗']);
 
     fireEvent.click(screen.getByTestId('editor-mother-grade-小粗'));
-    expect(getMotherCriteria().grades).toEqual(['小粗']);
+    expect(getCoverageFilter().grades).toEqual(['小粗']);
 
-    // 2026-11-22 口径：再点已选中的那个保持选中，不再清空
+    // 2026-12-02 口径：再点已选中的那个保持选中，不再清空
     fireEvent.click(screen.getByTestId('editor-mother-grade-小粗'));
-    expect(getMotherCriteria().grades).toEqual(['小粗']);
+    expect(getCoverageFilter().grades).toEqual(['小粗']);
     expect(screen.getByTestId('editor-mother-grade-小粗')).toHaveAttribute('aria-pressed', 'true');
 
-    // 恢复默认按钮才把它改回「未设置组合」
+    // 恢复默认按钮把共享档位复位成「大婉」
     fireEvent.click(screen.getByTestId('editor-reset-mothers'));
+    expect(getCoverageFilter().grades).toEqual(['大婉']);
     expect(getMotherCriteria().voices).toEqual(DEFAULT_MOTHER_CRITERIA.voices);
-    expect(getMotherCriteria().grades).toBeUndefined();
   });
 
   test('母本达标模式切换更新组合奖牌图标与声音条件', () => {
@@ -72,12 +69,12 @@ describe('CollectionTargetEditor', () => {
     const perfectVoice = screen.getByTestId('editor-mother-grade-大婉').querySelectorAll('img')[1];
     expect(perfectVoice).toHaveAttribute('src', '/ui/medals/1026-max.png');
 
-    // 明确选一档再切模式：store 里存的是规范值（追满分 = +100 / -100），切到双牌后按双牌语义映射
+    // 明确选一档再切模式：档位不变，声音奖牌图标按模式语义切换
     fireEvent.click(screen.getByTestId('editor-mother-grade-大粗'));
-    expect(getMotherCriteria().voices).toEqual(['-100']);
+    expect(getCoverageFilter().grades).toEqual(['大粗']);
 
     fireEvent.click(screen.getByTestId('editor-mother-mode-medal'));
-    expect(getMotherCriteria().voices).toEqual(['粗嗓门']);
+    expect(getCoverageFilter().grades).toEqual(['大粗']);
     expect(
       screen.getByTestId('editor-mother-grade-大粗').querySelectorAll('img')[1]?.getAttribute('src'),
     ).not.toContain('max');

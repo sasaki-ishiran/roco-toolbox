@@ -15,7 +15,7 @@ import { groupMothersByEgg } from '../domain/petFilters';
 import { computeStudCoverage } from '../domain/studCoverage';
 import { parseBackup } from '../domain/parseBackup';
 import { eggGroupNames, species, targetNaturePool, targetNatures } from '../data/catalog';
-import { getCoverageFilter, toggleFilterGrade } from './coverageFilterStore';
+import { getCoverageFilter, setTargetGrade, toggleFilterGrade } from './coverageFilterStore';
 import { setMotherCriteria } from './motherCriteriaStore';
 import { useCollectionSummary } from './useCollectionSummary';
 
@@ -70,25 +70,34 @@ describe('useCollectionSummary', () => {
     expect(result.current.stud.groupCount).toBe(expectedStud.groupCount);
   });
 
-  test('改母本达标条件会改个人母本进度（与看板同源）', () => {
+  test('改共享档位会改个人母本进度（与看板同源）', () => {
     const { result } = renderHook(() => useCollectionSummary());
     const before = result.current.mother.collected;
 
-    // fixture 里唯一的达标母本是「大块头 + 100dB」：换成小不点 / -100 后应下降
-    act(() => setMotherCriteria({ bodies: ['小不点'], voices: ['-100'] }));
-    expect(result.current.mother.collected).toBe(
-      expectedMother({ bodies: ['小不点'], voices: ['-100'] }),
-    );
+    // 默认共享档位「大婉」，换成「大粗」后按大粗重数
+    act(() => setTargetGrade('大粗'));
+
+    const owned = loadOwned();
+    const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
+    const groups = groupMothersByEgg(owned, speciesByGameId, species, 'perfect');
+    const expected = countQualifiedMotherChains(groups, owned, {
+      bodies: DEFAULT_MOTHER_CRITERIA.bodies as never,
+      voices: effectiveMotherVoices(DEFAULT_MOTHER_CRITERIA.voices, 'perfect'),
+      grades: ['大粗'],
+      targetMode: 'perfect',
+    });
+    expect(result.current.mother.collected).toBe(expected);
     expect(result.current.mother.collected).not.toBe(before);
   });
 
-  test('清空种公目标不抹掉母本进度，也不影响母本分母', () => {
+  test('清空档位后母本回退旧口径，分母不变', () => {
     const { result } = renderHook(() => useCollectionSummary());
     const motherBefore = { ...result.current.mother };
 
-    act(() => toggleFilterGrade('大婉')); // 档位清空 → 没有种公槽位
+    // 正常界面已不允许取消奖牌；这里模拟旧数据 / 云端清空
+    act(() => toggleFilterGrade('大婉'));
     expect(result.current.stud.groupCount).toBe(0);
-    expect(result.current.mother).toEqual(motherBefore);
+    expect(result.current.mother.total).toBe(motherBefore.total);
 
     act(() => toggleFilterGrade('大婉'));
   });

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { SettingsSection } from './SettingsSection';
 import { makeCtx } from '../testContext';
 import { clearLocalData } from '../../clearLocalData';
+import { THEMES } from '../../theme/themeStore';
 
 vi.mock('../../clearLocalData', () => ({
   clearLocalData: vi.fn().mockResolvedValue(undefined),
@@ -91,5 +92,49 @@ describe('更多与设置区块', () => {
     render(<SettingsSection ctx={makeCtx()} hostname="test.roco-toolbox.pages.dev" />);
     fireEvent.click(screen.getByTestId('diagnostic-export-capture'));
     await waitFor(() => expect(screen.getByTestId('diagnostic-export-message')).toHaveTextContent('还没有本机采集文件'));
+  });
+
+  test('外观画风：3:1 卡片网格，10 档各自带本档底色，点一下就切档', () => {
+    render(<SettingsSection ctx={makeCtx()} />);
+    fireEvent.click(screen.getByTestId('profile-settings-theme'));
+
+    const cards = screen.getAllByTestId(/^theme-option-/);
+    expect(cards).toHaveLength(THEMES.length);
+    expect(screen.getByTestId('theme-grid')).toHaveClass('grid-cols-2');
+    for (const card of cards) expect(card.className).toContain('aspect-[3/1]');
+
+    // 卡底直接用该档的页底色，深色档自动转白字
+    expect(cards[0]).toHaveStyle({ backgroundColor: 'rgb(248, 250, 252)' });
+    const dark = screen.getByTestId('theme-option-editorial');
+    expect(dark).toHaveStyle({ backgroundColor: 'rgb(20, 18, 15)' });
+    expect(dark).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(dark);
+    expect(screen.getByTestId('theme-option-editorial')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('profile-settings-theme')).toHaveTextContent('暗黑刊物');
+
+    // 收尾切回默认，避免污染其它用例
+    fireEvent.click(screen.getByTestId('theme-option-native'));
+  });
+
+  test('横屏时外观卡一行最多三个', () => {
+    const backup = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('landscape'),
+      media: query,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      render(<SettingsSection ctx={makeCtx()} />);
+      fireEvent.click(screen.getByTestId('profile-settings-theme'));
+      expect(screen.getByTestId('theme-grid')).toHaveClass('grid-cols-3');
+    } finally {
+      window.matchMedia = backup;
+    }
   });
 });

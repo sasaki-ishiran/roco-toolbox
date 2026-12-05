@@ -5,7 +5,9 @@ import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.net.*;
 import android.os.*;
+import android.util.Log;
 import androidx.core.app.NotificationCompat;
+import com.localdatatool.toolbox.BuildConfig;
 import com.localdatatool.toolbox.MainActivity;
 import com.localdatatool.toolbox.R;
 import java.io.*;
@@ -33,6 +35,50 @@ public final class CaptureVpnService extends VpnService {
     /** 前台服务自持解码宿主（采集中、Activity 在后台时接管；见 {@link NativeDecodeHost}）。 */
     private NativeDecodeHost decodeHost;
     private final Handler hostHandler = new Handler(Looper.getMainLooper());
+
+    /**
+     * debug 专用接线探针（armOnly，2026-12-02）：没有真实 VpnService 时，也让
+     * MainActivity.onPause 走**同一条** {@link #startBackgroundDecode()} 拉起宿主，
+     * 供设备浸泡覆盖「Activity → 服务 → host」这段接线。只由 src/debug 的浸泡入口注入。
+     */
+    public interface ArmOnlyFactory {
+        NativeDecodeHost create();
+    }
+
+    private static volatile ArmOnlyFactory armOnlyFactory;
+    private static volatile NativeDecodeHost armOnlyHost;
+
+    /** 注入 / 清除 armOnly 宿主工厂；正式包（BuildConfig.DEBUG == false）里是空操作。 */
+    public static void setArmOnlyFactoryForDebug(ArmOnlyFactory factory) {
+        if (!BuildConfig.DEBUG) return;
+        armOnlyFactory = factory;
+        if (factory == null) armOnlyStop();
+    }
+
+    private static void armOnlyStart() {
+        ArmOnlyFactory factory = armOnlyFactory;
+        if (!BuildConfig.DEBUG || factory == null || armOnlyHost != null || !STATE.busy()) return;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (armOnlyFactory != factory || armOnlyHost != null) return;
+            try {
+                NativeDecodeHost host = factory.create();
+                if (host.start()) {
+                    armOnlyHost = host;
+                    Log.i("RocoPerf", "armOnly host started by MainActivity.onPause");
+                }
+            } catch (Exception | LinkageError error) {
+                Log.w("RocoPerf", "armOnly host failed: " + friendly(error));
+            }
+        });
+    }
+
+    private static void armOnlyStop() {
+        NativeDecodeHost host = armOnlyHost;
+        if (host == null) return;
+        armOnlyHost = null;
+        host.stop();
+    }
+
     public static CaptureFiles files(Context context) throws IOException {
         return new CaptureFiles(new File(context.getFilesDir(), "captures"));
     }
@@ -45,11 +91,13 @@ public final class CaptureVpnService extends VpnService {
     public static void startBackgroundDecode() {
         CaptureVpnService service = active;
         if (service != null) service.hostHandler.post(service::startDecodeHost);
+        else armOnlyStart();
     }
     /** 回到前台 / 采集结束：释放宿主，交回页面解码（采集结束时另由 {@link OverlayBus#hide()} 收起窗口）。 */
     public static void stopBackgroundDecode() {
         CaptureVpnService service = active;
         if (service != null) service.hostHandler.post(() -> service.stopDecodeHost(false));
+        else armOnlyStop();
     }
     private void startDecodeHost() {
         if (Build.VERSION.SDK_INT < 26 || !STATE.busy()) return;

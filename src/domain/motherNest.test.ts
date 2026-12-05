@@ -63,8 +63,77 @@ const plan = (account: string, nestsUsed = 0, slots: Array<{ key: string }> = []
 });
 
 describe('母本配窝建议', () => {
-  test('本号只能 30%（公不同性格）→ 不占窝，只列低概率灰卡（2026-11-20 用户口径）', () => {
-    // 母带开朗、公带踏实：推荐性格只能带 30%，纯母蛋也要求 60%，不值得占窝
+  test('本号只有一方带推荐性格（30%）→ 放学院小窝 100% 遗传，算正经可配（2026-12-05 用户口径）', () => {
+    // 母带开朗、公带踏实：普通窝只有 30%；带推荐性格的那只放进学院小窝就是 100% × 出母 50% = 50%
+    const mother = mk(801, '母', '开朗', '甲');
+    const father = mk(801, '公', '踏实', '甲');
+    const result = buildMotherNestSuggestions({
+      species,
+      owned: [mother, father],
+      mode: 'perfect',
+      grade: '大婉',
+      criteria,
+      academyNest: true,
+      naturesOf,
+      coverageByAccount: new Map([['甲', coverage(cell(6, '踏实'))]]),
+      plans: [plan('甲')],
+    });
+    const account = result.get('甲')!;
+    expect(account.pairings).toHaveLength(1);
+    const pairing = account.pairings[0];
+    expect(pairing.eggName).toBe('喵喵');
+    expect(pairing.academy).toBe(true);
+    expect(pairing.natureChance).toBe(1);
+    expect(pairing.motherGain).toBeCloseTo(0.5);
+    // 学院那只住学院小窝，不占普通窝；只有配对方占 1 个窝
+    expect(pairing.nestsNeeded).toBe(1);
+    expect(account.lowPairings).toEqual([]);
+    // 已经算正经配窝，不在求助里重复
+    expect(account.helps).toEqual([]);
+  });
+
+  test('窝位排不下的本号线仍保留配法（noRoomPairings）', () => {
+    // 804 是只出母的蛋：母带开朗、公带踏实，真实概率 30% 刚好够；母本本身不达标，所以算缺口
+    const mother = mk(804, '母', '开朗', '甲');
+    const father = mk(804, '公', '踏实', '甲');
+    const result = buildMotherNestSuggestions({
+      species,
+      owned: [mother, father],
+      mode: 'perfect',
+      grade: '大婉',
+      criteria,
+      naturesOf: (gameId) => (gameId === 804 ? ['踏实'] : []),
+      coverageByAccount: new Map([['甲', coverage()]]),
+      plans: [plan('甲', 11)],
+    });
+    const account = result.get('甲')!;
+    expect(account.pairings).toEqual([]);
+    expect(account.noRoomPairings).toHaveLength(1);
+    expect(account.noRoomPairings![0].motherGain).toBeCloseTo(0.3);
+  });
+
+  test('本号有直配时仍保留跨号传蛋（2026-12-05 用户口径）', () => {
+    const selfMother = mk(804, '母', '开朗', '甲');
+    const selfFather = mk(804, '公', '踏实', '甲');
+    const donorMother = mk(804, '母', '踏实', '乙');
+    const donorFather = mk(804, '公', '踏实', '乙');
+    const result = buildMotherNestSuggestions({
+      species,
+      owned: [selfMother, selfFather, donorMother, donorFather],
+      mode: 'perfect',
+      grade: '大婉',
+      criteria,
+      naturesOf: (gameId) => (gameId === 804 ? ['踏实'] : []),
+      coverageByAccount: new Map([['甲', coverage()], ['乙', coverage()]]),
+      plans: [plan('甲'), plan('乙')],
+    });
+    const account = result.get('甲')!;
+    expect(account.pairings).toHaveLength(1);
+    const task = account.tasks.find((item) => item.eggGameId === 804)!;
+    expect(task.sourceAccount).toBe('乙');
+  });
+
+  test('默认（看板）不启用学院档：一方带推荐性格仍只列低概率', () => {
     const mother = mk(801, '母', '开朗', '甲');
     const father = mk(801, '公', '踏实', '甲');
     const result = buildMotherNestSuggestions({
@@ -79,12 +148,30 @@ describe('母本配窝建议', () => {
     });
     const account = result.get('甲')!;
     expect(account.pairings).toEqual([]);
-    expect(account.nestsUsed).toBe(0);
     expect(account.lowPairings).toHaveLength(1);
-    expect(account.lowPairings![0].eggName).toBe('喵喵');
     expect(account.lowPairings![0].motherGain).toBeCloseTo(0.15);
-    // 已经有低概率灰卡，不在求助里重复
-    expect(account.helps).toEqual([]);
+  });
+
+  test('别的号只有一方带推荐性格 → 学院小窝 100% 性格传蛋（2026-12-05 用户口径）', () => {
+    const receiver = mk(801, '公', '固执', '甲');
+    const donorMother = mk(801, '母', '开朗', '乙');
+    const donorFather = mk(801, '公', '固执', '乙');
+    const result = buildMotherNestSuggestions({
+      species,
+      owned: [receiver, donorMother, donorFather],
+      mode: 'perfect',
+      grade: '大婉',
+      criteria,
+      academyNest: true,
+      naturesOf: (gameId) => (gameId === 801 ? ['固执'] : []),
+      coverageByAccount: new Map([['甲', coverage()], ['乙', coverage()]]),
+      plans: [plan('甲'), plan('乙')],
+    });
+    const task = result.get('甲')!.tasks.find((item) => item.eggGameId === 801)!;
+    expect(task.academy).toBe(true);
+    expect(task.natureChance).toBe(1);
+    expect(task.femaleChance).toBeCloseTo(0.5);
+    expect(task.chance).toBeCloseTo(0.5);
   });
 
   test('母本体型不达标 → 本号内不给线（换公也补不回来）', () => {
@@ -200,7 +287,7 @@ describe('母本配窝建议', () => {
     );
   });
 
-  test('2:8 的蛋：性格 60% 也只有 12%（× 出母 20%）→ 不给传蛋，改求助', () => {
+  test('2:8 的蛋：性格 100% 也只有 20%（× 出母 20%）→ 不给传蛋，改求助', () => {
     const receiver = mk(802, '公', '固执', '甲');
     const donorMother = mk(802, '母', '固执', '乙');
     const donorFather = mk(802, '公', '固执', '乙');
@@ -210,6 +297,7 @@ describe('母本配窝建议', () => {
       mode: 'perfect',
       grade: '大婉',
       criteria,
+      academyNest: true,
       naturesOf,
       coverageByAccount: new Map([['甲', coverage()], ['乙', coverage()]]),
       plans: [plan('甲'), plan('乙')],
@@ -217,11 +305,17 @@ describe('母本配窝建议', () => {
     const account = result.get('甲')!;
     expect(account.tasks).toEqual([]);
     const help = account.helps.find((item) => item.eggGameId === 802)!;
-    expect(help.bestNatureChance).toBeCloseTo(0.6);
+    // 学院小窝把性格做成 100%，真实概率 = 出母 20%
+    expect(help.bestNatureChance).toBe(1);
     expect(help.femaleChance).toBeCloseTo(0.2);
+    expect(help.natureChances).toEqual([{ nature: '固执', chance: 0.2 }]);
+    // 悬浮窗要靠 sourceAccount 之外的最优配对画跨号线
+    expect(help.bestSourceAccount).toBe('乙');
+    expect(help.bestMother?.account).toBe('乙');
+    expect(help.bestFather?.account).toBe('乙');
   });
 
-  test('只出母的蛋（出母 100%）：性格 30% 不够 60% → 不占窝，只列低概率（2026-11-20 用户口径）', () => {
+  test('只出母的蛋（出母 100%）：一方带推荐性格 + 学院小窝 = 100% → 算正经可配（2026-12-05 用户口径）', () => {
     const mother = mk(804, '母', '开朗', '甲');
     const father = mk(804, '公', '踏实', '甲');
     const result = buildMotherNestSuggestions({
@@ -230,16 +324,19 @@ describe('母本配窝建议', () => {
       mode: 'perfect',
       grade: '大婉',
       criteria,
+      academyNest: true,
       naturesOf: (gameId) => (gameId === 804 ? ['踏实'] : []),
       coverageByAccount: new Map([['甲', coverage()]]),
       plans: [plan('甲')],
     });
     const account = result.get('甲')!;
-    // 只有一方带推荐性格 = 30%，纯母蛋 30% 太低，要双方都带（60%）才算推荐
-    expect(account.pairings).toEqual([]);
-    expect(account.lowPairings).toHaveLength(1);
-    expect(account.lowPairings![0].motherGain).toBeCloseTo(0.3);
-    // 已经有低概率本号内线，不在求助里重复
+    // 学院小窝放带「踏实」的公 → 性格 100%，纯母蛋 100% × 出母 100% = 100%
+    expect(account.pairings).toHaveLength(1);
+    expect(account.pairings[0].academy).toBe(true);
+    expect(account.pairings[0].natureChance).toBe(1);
+    expect(account.pairings[0].motherGain).toBeCloseTo(1);
+    expect(account.lowPairings).toEqual([]);
+    // 已经有正经本号内线，不在求助里重复
     expect(account.helps).toEqual([]);
   });
 

@@ -32,6 +32,8 @@
     stopCapture: () => call('stopCapture'),
     openGame: () => call('openGame'),
     importCapture: (id) => call('importCapture', id),
+    // 导入成功后回写「已导入」标记：超过 10 个时优先自动清理这类原包（2026-12-04）
+    markCaptureImported: (id) => call('markCaptureImported', id),
     shareCapture: (id) => call('shareCapture', id),
     deleteCapture: (id) => call('deleteCapture', id),
     notifyRareAlert: (title, body) => call('notifyRareAlert', undefined, { title, body }),

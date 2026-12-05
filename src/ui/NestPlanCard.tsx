@@ -707,7 +707,7 @@ function NestPickButton({
       <span
         className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 transition-colors ${
           picked
-            ? 'border-emerald-500 bg-emerald-500 text-white'
+            ? 'border-emerald-500 bg-emerald-500 text-on-accent'
             : 'border-slate-300 bg-white active:bg-slate-100'
         }`}
       >
@@ -1222,6 +1222,7 @@ export function NestPlanCard({
   motherSuggestions,
   onSeekHelp,
   section,
+  tone = 'default',
   targetBodyMedal,
   targetVoiceDb,
   studRecommendationsByAccount,
@@ -1230,6 +1231,8 @@ export function NestPlanCard({
   accountFilterActive = false,
 }: {
   plans: NestPlan[];
+  /** 皮肤：'studio' = 极简工作室（选中胶囊纯黑）；默认不变 */
+  tone?: 'default' | 'studio';
   emptyNote?: string;
   /** 每个号自己还差几个种公目标（按号各算，2026-11-18） */
   gapsByAccount?: ReadonlyMap<string, number>;
@@ -1747,7 +1750,9 @@ export function NestPlanCard({
                       data-testid={`stud-tab-${item.key}`}
                       className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         selected
-                          ? 'bg-sky-600 text-white'
+                          ? tone === 'studio'
+                            ? 'bg-accent text-on-accent'
+                            : 'bg-sky-600 text-white'
                           : 'bg-slate-100 text-slate-600 active:bg-slate-200'
                       }`}
                     >
@@ -1755,7 +1760,11 @@ export function NestPlanCard({
                       {item.count != null ? (
                         <span
                           className={`ml-1 text-[10px] ${
-                            selected ? 'text-sky-100' : 'text-slate-400'
+                            selected
+                              ? tone === 'studio'
+                                ? 'text-slate-300'
+                                : 'text-sky-100'
+                              : 'text-slate-400'
                           }`}
                         >
                           {item.count}

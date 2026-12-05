@@ -1,4 +1,4 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useMemo, useRef, useState } from 'react';
 import { TARGET_MODE_LABELS, type TargetMode } from '../domain/petFilters';
 import {
   effectiveMotherVoices,
@@ -19,7 +19,7 @@ import { GapFillDialog, type GapTargetView } from './GapFillDialog';
 import { findStudGapFill, type GapFill } from '../domain/gapFill';
 import { mergeMotherPlan } from './motherPlanStore';
 import { useMotherSuggestions } from './useMotherSuggestions';
-import { useLandscape, useWideLandscape } from './useWideLandscape';
+import { useLandscape } from './useWideLandscape';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { useOwnedPets } from './useOwnedPets';
 import { sortAccountNames } from './accountOrder';
@@ -31,6 +31,7 @@ import { toggleAccount, toggleAllAccounts, useAccountFilter } from './accountFil
 import { removeStudTransferTask, useStudTransferTasks } from './studTransferTaskStore';
 import { TargetGradeSelector } from './TargetGradeSelector';
 import type { NavigationIntent } from './navigation';
+import { STUDIO } from './studioSkin';
 
 export interface DashboardProps {
   /** 统一导航入口（2026-10-24）：看板只发意图，不直接改别页状态 */
@@ -66,15 +67,17 @@ function saveLeftCollapsed(collapsed: boolean): void {
 export function Dashboard({ onNavigate }: DashboardProps) {
   /** 横屏才允许折叠右侧信息栏；竖屏保持原来的上下堆叠（2026-11-21 用户口径） */
   const landscape = useLandscape();
-  const wideLandscape = useWideLandscape();
-  const [leftCollapsedState, setLeftCollapsedState] = useState(readLeftCollapsed);
-  const leftCollapsed = landscape && leftCollapsedState;
+  /** 右栏（账号 / 目标 / 进度）是否展开；旧键记的是「收起」，这里取反兼容老用户 */
+  const [accountRailOpen, setAccountRailOpen] = useState(() => !readLeftCollapsed());
+  const leftCollapsed = landscape && !accountRailOpen;
   const setLeftCollapsed = (collapsed: boolean) => {
     saveLeftCollapsed(collapsed);
-    setLeftCollapsedState(collapsed);
+    setAccountRailOpen(!collapsed);
   };
   const [actionPanel, setActionPanel] = useState<'mothers' | 'studs'>('studs');
   const [accountSelectorOpen, setAccountSelectorOpen] = useState(false);
+  /** 标题栏点账号时把右栏滚回顶部，否则账号选择器可能开在视口外 */
+  const accountColumnRef = useRef<HTMLDivElement | null>(null);
   /** 奖牌口径说明默认收起：点「追双牌」右边的问号再展开（2026-11-20 用户口径） */
   const [targetHelpOpen, setTargetHelpOpen] = useState(false);
   /**
@@ -119,18 +122,19 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   );
   const motherCriteria = useMotherCriteria();
   /**
-   * 母本进度只认母本页自己的奖牌口径（上游 R7b-H01）：看板的目标档位是种公 / 覆盖度的，
-   * 拿它算母本会把「看板改档位 → 母本已收集数字跟着变」这种跨页联动带回来。
+   * 2026-12-02 用户口径：母本与看板「目标奖牌组合」共用同一档。
+   * 以前这里读母本页自己的 `motherCriteria.grades`，看板改档位母本卡不动；
+   * 现在统一取共享档位，只在共享档位为空（旧数据）时退回母本旧口径。
    */
   const motherEffectiveCriteria: MotherCriteria = useMemo(
     () => ({
       bodies: motherCriteria.bodies,
       voices: effectiveMotherVoices(motherCriteria.voices, mode),
-      grades: motherCriteria.grades,
+      grades: selectedGrade ? [selectedGrade] : motherCriteria.grades,
       targetMode: mode,
       recommendedNatures: motherCriteria.recommendedNatures === true,
     }),
-    [motherCriteria, mode],
+    [motherCriteria, mode, selectedGrade],
   );
   /** 种公阵列里手动加入的跨号补种公任务（2026-11-03） */
   const transferTasks = useStudTransferTasks();
@@ -280,7 +284,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   /** 配窝卡区块：宽屏双面板与窄屏共用，section 决定种公 / 母本口径。 */
   const nestCard = (section: 'studs' | 'mothers') => (
             <section
-              className="rounded-2xl bg-white p-4 shadow-sm"
+              className={`${STUDIO.card} p-4`}
               data-testid="nest-summary"
               data-tour="dashboard-nest"
             >
@@ -296,6 +300,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 selectedAccounts={selectedAccountNames}
                 accountFilterActive={selectedAccountCount < accounts.length}
                 section={section}
+                tone="studio"
                 targetBodyMedal={gapTargetBody}
                 targetVoiceDb={gapTargetVoiceDb}
                 onSeekHelp={() => onNavigate({ type: 'open-groups', groupType: 'mother' })}
@@ -337,27 +342,28 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </section>
   );
 
+  /** 右栏开关：固定在「母本缺口」下方（2026-11-29 用户口径）。 */
+  const railToggle = (
+    <button
+      type="button"
+      onClick={() => setLeftCollapsed(accountRailOpen)}
+      aria-expanded={accountRailOpen}
+      data-testid="dashboard-rail-toggle"
+      className="dashboard-rail-toggle"
+    >
+      {accountRailOpen ? '收起右栏' : '展开右栏'}
+    </button>
+  );
+
   return (
     <main
-      className="mx-auto max-w-md space-y-2 p-3"
+      className={`mx-auto max-w-md space-y-3 p-3 ${STUDIO.page}`}
       data-testid="dashboard-page"
       data-left-collapsed={leftCollapsed ? 'true' : 'false'}
+      data-account-open={accountRailOpen ? 'true' : 'false'}
     >
       {/* 右侧信息栏：账号 / 目标奖牌 / 进度 / 本次新增。横屏时这一栏自己滚（2026-11-21 用户口径） */}
-      <div className="dashboard-left space-y-2">
-        {landscape ? (
-          <div className="dashboard-left-tools">
-            <button
-              type="button"
-              onClick={() => setLeftCollapsed(true)}
-              data-testid="dashboard-left-collapse"
-              aria-label="收起右栏"
-              className="min-h-[28px] rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-500 shadow-sm"
-            >
-              收起右栏 ›
-            </button>
-          </div>
-        ) : null}
+      <div className="dashboard-left space-y-2" ref={accountColumnRef}>
       {noSelectedAccounts ? (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800" data-testid="dashboard-empty-accounts">
           当前未选中任何账号，请在下方「账号」里选择。
@@ -365,12 +371,12 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       ) : null}
 
       <section
-        className="rounded-2xl bg-white p-3 shadow-sm"
+        className={`${STUDIO.hero} p-4`}
         data-testid="target-mode"
         data-tour="dashboard-target"
       >
         <div
-          className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2"
+          className="flex items-center gap-2"
           data-testid="dashboard-target-header"
         >
           {accounts.length > 0 ? (
@@ -379,13 +385,13 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               onClick={() => setAccountSelectorOpen((open) => !open)}
               aria-expanded={accountSelectorOpen}
               aria-controls={accountSelectorOpen ? 'dashboard-account-options' : undefined}
-              className={`flex min-h-[32px] min-w-0 w-full items-center gap-1 rounded-lg border px-2 text-xs text-slate-700 shadow-sm hover:border-emerald-300 ${
-                accountSelectorOpen ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-white'
+              className={`flex min-h-[32px] min-w-0 max-w-full items-center gap-1 rounded-xl border bg-[color:var(--color-hero-track)] px-2.5 text-xs text-[color:var(--color-hero-ink)] ${
+                'border-[color:var(--color-hero-line)]'
               }`}
               data-testid="dashboard-account-summary"
               title={`${selectedAccountNames.join('、')} (${selectedAccountCount}/${accounts.length})`}
             >
-              <span className="flex min-w-0 flex-1 items-center">
+              <span className="flex min-w-0 items-center">
                 <span
                   className={`truncate ${
                     selectedAccountNames.length > 1 ? 'max-w-[45%] shrink-0' : 'min-w-0 flex-1'
@@ -400,66 +406,27 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 ) : null}
               </span>
               <span className="shrink-0">({selectedAccountCount}/{accounts.length})</span>
-              <span aria-hidden className="shrink-0 text-[10px] text-slate-400">
+              <span aria-hidden className="shrink-0 text-[10px] text-[color:var(--color-hero-sub)]">
                 {accountSelectorOpen ? '⌃' : '⌄'}
               </span>
             </button>
           ) : null}
-          <SegmentedControl
-            label="目标模式"
-            value={mode}
-            options={(['perfect', 'medal'] as TargetMode[]).map((value) => ({
-              value,
-              label: TARGET_MODE_LABELS[value],
-            }))}
-            onValueChange={(next) => setTargetMode(next as TargetMode)}
-            optionTestId={(value) => `target-mode-${value}`}
-            className="w-[120px] shrink-0"
-          />
-          <button
-            type="button"
-            onClick={() => setTargetHelpOpen((open) => !open)}
-            aria-expanded={targetHelpOpen}
-            aria-label="目标说明"
-            title="目标说明"
-            data-testid="dashboard-target-help"
-            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold ${
-              targetHelpOpen
-                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                : 'border-slate-200 bg-white text-slate-500'
-            }`}
-          >
-            ?
-          </button>
+
+
         </div>
-        {targetHelpOpen ? (
-          <div
-            className="mt-2 space-y-1 rounded-xl border border-slate-100 bg-slate-50/70 p-2 text-[11px] leading-4 text-slate-500"
-            data-testid="dashboard-target-help-panel"
-          >
-            <p data-testid="dashboard-target-voice-note">
-              {mode === 'perfect'
-                ? '追满分即满声：婉转声 +100、粗嗓门 -100。'
-                : '追双牌按声音奖牌判定：婉转声 ≥96、粗嗓门 ≤-96。'}
-            </p>
-            <p data-testid="dashboard-target-body-note">
-              大块头对应身高 100%，小不点对应身高 0%。
-            </p>
-          </div>
-        ) : null}
         {accountSelectorOpen && accounts.length > 0 ? (
           <div
-            className="mt-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2"
+            className="mt-2 rounded-xl border border-[color:var(--color-hero-line)] bg-[color:var(--color-hero-track)] p-2"
             data-testid="dashboard-account-selector"
             id="dashboard-account-options"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-500">至少选择一个账号</span>
+              <span className="text-[11px] text-[color:var(--color-hero-sub)]">至少选择一个账号</span>
               {selectedAccountCount < accounts.length ? (
                 <button
                   type="button"
                   onClick={() => toggleAllAccounts(accounts)}
-                  className="text-[11px] font-medium text-emerald-700"
+                  className="text-[11px] font-medium text-[color:var(--color-hero-ink)]"
                   data-testid="dashboard-account-select-all"
                 >
                   全选
@@ -480,8 +447,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                     onClick={() => toggleAccount(account)}
                     className={`min-h-[32px] min-w-0 truncate rounded-lg border px-2 text-left text-xs ${
                       selected
-                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                        : 'border-slate-200 bg-white text-slate-500'
+                        ? 'border-[color:var(--color-hero-ink)] bg-[color:var(--color-hero-ink)] text-[color:var(--color-hero)]'
+                        : 'border-[color:var(--color-hero-line)] bg-transparent text-[color:var(--color-hero-sub)]'
                     } disabled:cursor-not-allowed`}
                     data-testid={`dashboard-account-${account}`}
                   >
@@ -492,47 +459,103 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
         ) : null}
-        <div className="mt-3 space-y-2" data-testid="dashboard-target-combinations">
+          <div className="mt-4 grid grid-cols-2 gap-4">
+          <ProgressCard
+            title="种公全收集"
+            numerator={stud.passedGroups}
+            denominator={stud.groupCount}
+            hint={`${coverageFilter.groupIds.length} 个蛋组 · 组内目标全达标才算通`}
+            onClick={() =>
+              onNavigate({ type: 'open-collection', location: { kind: 'studs', view: 'coverage' } })
+            }
+            actionTestId="progress-card-action-stud"
+            tone="studio-dark"
+          />
+          <ProgressCard
+            title="母本全收集"
+            numerator={collectedMothers}
+            denominator={motherGroups.length}
+            hint="已收集 = 有达标母本的蛋；达标条件可自定义"
+            onClick={() =>
+              onNavigate({ type: 'open-collection', location: { kind: 'mothers', status: 'missing' } })
+            }
+            actionTestId="progress-card-action-mother"
+            tone="studio-dark"
+          />
+        </div>
+      </section>
+
+      <section
+        className={`${STUDIO.card} p-3`}
+        data-testid="dashboard-target-grades"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-[11px] tracking-[0.06em] text-ink-muted">目标奖牌组合</h2>
+          <div className="flex shrink-0 items-center gap-2">
+            <SegmentedControl
+              label="目标模式"
+              value={mode}
+              options={(['perfect', 'medal'] as TargetMode[]).map((value) => ({
+                value,
+                label: TARGET_MODE_LABELS[value],
+              }))}
+              onValueChange={(next) => setTargetMode(next as TargetMode)}
+              optionTestId={(value) => `target-mode-${value}`}
+              tone="studio"
+              className="w-[120px] shrink-0"
+            />
+
+            <button
+              type="button"
+              onClick={() => setTargetHelpOpen((open) => !open)}
+              aria-expanded={targetHelpOpen}
+              aria-label="目标说明"
+              title="目标说明"
+              data-testid="dashboard-target-help"
+              className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold ${
+                targetHelpOpen
+                  ? 'border-ink/20 bg-surface-sunken text-ink'
+                  : 'border-line bg-surface text-ink-muted'
+              }`}
+            >
+              ?
+            </button>
+          </div>
+        </div>
+        {targetHelpOpen ? (
+          <div
+            className="mt-2 space-y-1 rounded-xl border border-white/10 bg-white/[0.06] p-2 text-[11px] leading-4 text-slate-500"
+            data-testid="dashboard-target-help-panel"
+          >
+            <p data-testid="dashboard-target-voice-note">
+              {mode === 'perfect'
+                ? '追满分即满声：婉转声 +100、粗嗓门 -100。'
+                : '追双牌按声音奖牌判定：婉转声 ≥96、粗嗓门 ≤-96。'}
+            </p>
+            <p data-testid="dashboard-target-body-note">
+              大块头对应身高 100%，小不点对应身高 0%。
+            </p>
+          </div>
+        ) : null}
+        <div className="mt-2" data-testid="dashboard-target-combinations">
           <TargetGradeSelector
             mode={mode}
             selectedGrades={selectedGrade ? [selectedGrade] : []}
-            onSelect={(grade) => setTargetGrade(selectedGrade === grade ? null : grade)}
+            onSelect={(grade) => setTargetGrade(grade)}
             label="目标奖牌组合（公母共用）"
+            tone="studio"
             testIdPrefix="dashboard-target"
           />
         </div>
         {coverageFilter.grades.length === 0 ? (
           <p className="mt-1 text-[11px] text-amber-600" data-testid="target-grade-empty">
-            未选体型或声音目标：种公覆盖度与配窝没有槽位；母本按自己的达标条件单独计算，不受影响。
+            未选体型或声音目标：种公覆盖度与配窝没有槽位；母本按旧默认（四档全含）计算。
           </p>
         ) : null}
       </section>
 
-      <div className="grid grid-cols-2 gap-3">
-        <ProgressCard
-          title="种公全收集"
-          numerator={stud.passedGroups}
-          denominator={stud.groupCount}
-          hint={`${coverageFilter.groupIds.length} 个蛋组 · 组内目标全达标才算通`}
-          onClick={() =>
-            onNavigate({ type: 'open-collection', location: { kind: 'studs', view: 'coverage' } })
-          }
-          actionTestId="progress-card-action-stud"
-        />
-        <ProgressCard
-          title="母本全收集"
-          numerator={collectedMothers}
-          denominator={motherGroups.length}
-          hint="已收集 = 有达标母本的蛋；达标条件可自定义"
-          onClick={() =>
-            onNavigate({ type: 'open-collection', location: { kind: 'mothers', status: 'missing' } })
-          }
-          actionTestId="progress-card-action-mother"
-        />
-      </div>
-
       {/* 本次新增：最新一次导入的明细，可收起；历史在「我的 · 游戏数据」 */}
-      <ImportAdditionCard />
+      <ImportAdditionCard tone="studio" />
 
       {uncataloguedCount > 0 ? (
         <section className="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">
@@ -545,56 +568,90 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
       </div>
 
-      {wideLandscape && landscape && !leftCollapsed ? (
-        <div className="dashboard-panels" data-testid="dashboard-main-column">
-          <div className="dashboard-panel">
-            <h2 className="dashboard-panel-title mx-auto py-1 text-center text-sm font-medium text-slate-700">
-              种公推荐
-            </h2>
-            <div className="dashboard-panel-scroll space-y-2">
-              {/* 2026-11-22：种公推荐网格已从看板撤掉，这一栏只放配窝建议 */}
-              {owned.length > 0 ? nestCard('studs') : null}
-            </div>
-          </div>
-          <div className="dashboard-panel">
-            <h2 className="dashboard-panel-title mx-auto py-1 text-center text-sm font-medium text-slate-700">
-              母本缺口
-            </h2>
-            <div className="dashboard-panel-scroll space-y-2">
-              {owned.length > 0 ? nestCard('mothers') : null}
-            </div>
-          </div>
-        </div>
-      ) : (
+      {/*
+        横屏右侧标题栏（2026-11-29 用户口径）：账号 / 种公推荐 / 母本缺口 / 收起右栏。
+        账号行显示当前账号名与 (x/n)，点开时展开右栏并打开账号选择器；
+        两块面板不再并排，主区一次只显示标题栏选中的一块。
+      */}
+      {landscape ? (
+        <aside
+          className="dashboard-rail"
+          data-testid="dashboard-rail"
+          aria-label="看板标题栏"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const opening = !accountSelectorOpen;
+              setAccountSelectorOpen(opening);
+              if (opening) {
+                if (!accountRailOpen) setLeftCollapsed(false);
+                if (accountColumnRef.current) accountColumnRef.current.scrollTop = 0;
+              }
+            }}
+            aria-expanded={accountSelectorOpen}
+            aria-controls={accountSelectorOpen ? 'dashboard-account-options' : undefined}
+            disabled={accounts.length === 0}
+            title={
+              accounts.length > 0
+                ? `${selectedAccountNames.join('、')} (${selectedAccountCount}/${accounts.length})`
+                : '还没有账号'
+            }
+            data-testid="dashboard-rail-account"
+            className="dashboard-rail-account"
+          >
+            <span className="dashboard-rail-account-name">
+              {selectedAccountNames[0] ?? (accounts.length > 0 ? '选择账号' : '无账号')}
+            </span>
+            {selectedAccountNames.length > 1 ? (
+              <span className="dashboard-rail-account-more">等 {selectedAccountNames.length} 个</span>
+            ) : null}
+            <span className="dashboard-rail-account-count">
+              ({selectedAccountCount}/{accounts.length})
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActionPanel('studs')}
+            aria-pressed={actionPanel === 'studs'}
+            data-testid="dashboard-rail-studs"
+            className="dashboard-rail-item"
+          >
+            种公推荐
+          </button>
+          <button
+            type="button"
+            onClick={() => setActionPanel('mothers')}
+            aria-pressed={actionPanel === 'mothers'}
+            data-testid="dashboard-rail-mothers"
+            className="dashboard-rail-item"
+          >
+            母本缺口
+          </button>
+          {railToggle}
+        </aside>
+      ) : null}
+
       <div
         className={landscape ? 'dashboard-narrow-body' : 'dashboard-body'}
         data-testid="dashboard-main-column"
       >
-        <div className="dashboard-narrow-switch" data-testid="dashboard-action-switch" data-tour="dashboard-actions">
-          <SegmentedControl
-            label="看板行动"
-            value={actionPanel}
-            options={[
-              { value: 'studs', label: '种公推荐' },
-              { value: 'mothers', label: '母本缺口' },
-            ]}
-            onValueChange={(value) => setActionPanel(value as 'mothers' | 'studs')}
-            optionTestId={(value) => `dashboard-action-${value}`}
-            className="w-full"
-          />
-          {/* 「显示右栏」贴切换条右侧（2026-11-21 用户口径），不再占最左边 */}
-          {landscape && leftCollapsed ? (
-            <button
-              type="button"
-              onClick={() => setLeftCollapsed(false)}
-              data-testid="dashboard-left-expand"
-              aria-label="显示右栏"
-              className="min-h-[28px] shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-[11px] text-slate-500 shadow-sm"
-            >
-              ‹ 显示右栏
-            </button>
-          ) : null}
-        </div>
+        {!landscape ? (
+          <div className="dashboard-narrow-switch" data-testid="dashboard-action-switch" data-tour="dashboard-actions">
+            <SegmentedControl
+              label="看板行动"
+              value={actionPanel}
+              options={[
+                { value: 'studs', label: '种公推荐' },
+                { value: 'mothers', label: '母本缺口' },
+              ]}
+              onValueChange={(value) => setActionPanel(value as 'mothers' | 'studs')}
+              optionTestId={(value) => `dashboard-action-${value}`}
+              tone="studio"
+              className="w-full"
+            />
+          </div>
+        ) : null}
 
         <div className="dashboard-narrow-scroll space-y-2">
       {/* 配窝建议是产品亮点（2026-10-25 用户要求放回看板）：直接展示完整摆位与配对，
@@ -605,7 +662,6 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </div>
         </div>
       </div>
-      )}
 
       <GapFillDialog
         target={gapDialog?.target ?? null}

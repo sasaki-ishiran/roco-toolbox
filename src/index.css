@@ -16,6 +16,18 @@ html {
 body {
   padding-bottom: env(safe-area-inset-bottom);
   overflow-wrap: break-word;
+  /* 全站画风（2026-12-02）：未自设底色的页面跟随当前档位 */
+  background: var(--color-page);
+}
+
+/* 官方素材（精灵头像 / 奖牌 / 图标）声明只按浅色渲染：
+   部分浏览器（Via / Android WebView）的强制暗色会重绘图片，把精灵头像洗成发白、低饱和；
+   这一条只让图片退出该处理，页面仍跟随用户的强制暗色设置，不需要关闭它。
+   必须用元素级声明：页面级 color-scheme: only light 会让整页退出强制暗色（浅色画风下整页变亮）。 */
+img,
+svg,
+canvas {
+  color-scheme: only light;
 }
 
 /* 长名字（精灵名 + 形态）在窄屏要能换行，不能溢出 */
@@ -48,7 +60,6 @@ span {
 }
 
 /* 折叠控件默认只在横屏出现（竖屏仍是原来的单列布局） */
-.dashboard-left-tools { display: none; }
 .collection-rail-toggle { display: none; }
 
 /* ==========================================================================
@@ -64,12 +75,12 @@ span {
   div.sticky.top-0 {
     position: fixed; inset: 0 auto 0 0; width: 6.2rem; z-index: 60;
     display: flex; flex-direction: column;
-    background: #fff; border-right: 1px solid #e2e8f0;
+    background: rgb(var(--p-white)); border-right: 1px solid rgb(var(--p-slate-200));
   }
   div.sticky.top-0 > header { display: contents; }
   div.sticky.top-0 header h1 {
     order: 1; width: 100%; text-align: center; font-size: 0.92rem;
-    padding: 0.7rem 0 0.6rem; border-bottom: 1px solid #e2e8f0;
+    padding: 0.7rem 0 0.6rem; border-bottom: 1px solid rgb(var(--p-slate-200));
   }
   div.sticky.top-0 nav[data-tour="tab-nav"] {
     order: 2; position: static; width: 100%;
@@ -79,16 +90,16 @@ span {
     flex: 0 0 auto; width: 100%; min-height: 2.9rem; font-size: 0.88rem;
     border: 0; border-left: 3px solid transparent; border-radius: 0;
   }
-  div.sticky.top-0 nav[data-tour="tab-nav"] > button + button { border-top: 1px solid #f1f5f9; }
+  div.sticky.top-0 nav[data-tour="tab-nav"] > button + button { border-top: 1px solid rgb(var(--p-slate-100)); }
   div.sticky.top-0 nav[data-tour="tab-nav"] > button[aria-current="page"] {
-    border-left-color: #059669; background: #ecfdf5;
+    border-left-color: rgb(var(--p-emerald-600)); background: rgb(var(--p-emerald-50));
   }
   div.sticky.top-0 header > div {
     order: 3; margin-top: auto; width: 100%;
     display: flex; flex-direction: column; gap: 0.4rem;
-    padding: 0.5rem 0.45rem 0.6rem; border-top: 1px solid #e2e8f0;
+    padding: 0.5rem 0.45rem 0.6rem; border-top: 1px solid rgb(var(--p-slate-200));
   }
-  div.sticky.top-0 header > div > * + * { padding-top: 0.4rem; border-top: 1px solid #f1f5f9; }
+  div.sticky.top-0 header > div > * + * { padding-top: 0.4rem; border-top: 1px solid rgb(var(--p-slate-100)); }
   div.sticky.top-0 header button {
     width: 100%; min-height: 2.5rem; font-size: 0.82rem;
     padding: 0 0.3rem; border-radius: 0.5rem;
@@ -100,17 +111,18 @@ span {
     max-width: none; margin: 0; padding: 0 0.9rem 0.8rem 7rem;
   }
 
-  /* ---- 看板：左栏固定 24rem（=384px），右栏双面板；三块各自独立滚动 ----
-     左栏（账号 / 奖牌 / 进度 / 本次新增）和右侧两个面板互不牵扯：
-     页面本身不滚，里面的三列各滚各的，标题栏放在滚动区外，卡片滚不上去。 */
+  /* ---- 看板：主区 + 右栏（账号 / 目标 / 进度）+ 最右 5.6rem 标题栏 ----
+     横屏主区一次只显示一块配窝面板；标题栏切换种公推荐 / 母本缺口，
+     账号行在栏顶，下面紧跟收起 / 展开右栏。页面本身不滚，各栏自己滚。 */
   main[data-testid="dashboard-page"] {
     display: grid;
-    /* 配窝卡在左、账号 / 进度信息栏在右（2026-11-21 用户口径：左右互换） */
-    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
-    column-gap: 1rem; row-gap: 0;
+    /* 配窝卡在左、账号 / 进度信息栏在中、标题栏贴右缘 */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem) 5.6rem;
+    column-gap: 0.75rem; row-gap: 0;
     align-items: stretch;
     height: 100vh; height: 100dvh;
     overflow: hidden;
+    padding-right: 0;
     padding-bottom: 0.4rem;
   }
   main[data-testid="dashboard-page"] > * { margin-top: 0; }
@@ -120,39 +132,16 @@ span {
     overflow-y: auto; overscroll-behavior: contain;
     padding-left: 0.35rem;
   }
-  /* 左栏收起：右栏独占整宽，改成「切换条 + 单面板」，配窝卡一行两组（2026-11-21 用户口径） */
+  /* 右栏收起：主区独占，标题栏贴到右缘 */
   main[data-testid="dashboard-page"][data-left-collapsed="true"] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 5.6rem;
   }
   main[data-testid="dashboard-page"][data-left-collapsed="true"] > .dashboard-left {
     display: none;
   }
-  main[data-testid="dashboard-page"][data-left-collapsed="true"] > .dashboard-narrow-body,
-  main[data-testid="dashboard-page"][data-left-collapsed="true"] > .dashboard-panels {
+  main[data-testid="dashboard-page"][data-left-collapsed="true"] > .dashboard-narrow-body {
     grid-column: 1;
   }
-  .dashboard-left-tools { display: flex; justify-content: flex-end; padding-top: 0.25rem; }
-  .dashboard-left-tools > button { min-width: 0; }
-  main[data-testid="dashboard-page"] > .dashboard-panels {
-    grid-column: 1; grid-row: 1;
-    min-width: 0; min-height: 0; height: 100%;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    column-gap: 0;
-  }
-  .dashboard-panels > .dashboard-panel {
-    display: flex; flex-direction: column;
-    min-width: 0; min-height: 0;
-  }
-  .dashboard-panels > .dashboard-panel:first-child { padding-right: 0.9rem; }
-  .dashboard-panels > .dashboard-panel + .dashboard-panel {
-    border-left: 1px solid #e2e8f0; padding-left: 0.9rem;
-  }
-  .dashboard-panel-title { flex: 0 0 auto; background: #fff; }
-  .dashboard-panel-scroll {
-    flex: 1 1 auto; min-height: 0;
-    overflow-y: auto; overscroll-behavior: contain;
-  }
-  /* 窄横屏 / 4:3：右栏是「切换条 + 当前页」，切换条固定在滚动区上方 */
   main[data-testid="dashboard-page"] > .dashboard-narrow-body {
     grid-column: 1; grid-row: 1;
     min-width: 0; min-height: 0; height: 100%;
@@ -160,14 +149,76 @@ span {
   }
   .dashboard-narrow-switch {
     flex: 0 0 auto; display: flex; align-items: center; gap: 0.4rem;
-    background: #fff; padding-bottom: 0.35rem;
+    background: rgb(var(--p-white)); padding-bottom: 0.35rem;
   }
   .dashboard-narrow-switch > button { flex: 0 0 auto; }
   .dashboard-narrow-scroll {
     flex: 1 1 auto; min-height: 0;
     overflow-y: auto; overscroll-behavior: contain;
   }
-  /* 左栏收起后右栏很宽：配窝卡一行两组（2026-11-21 用户口径） */
+
+  /* ---- 右侧标题栏（2026-11-29 用户口径） ----
+     账号名 + (已选/总数) 在栏顶，点开时展开右栏并打开账号选择器；
+     中间是两块面板的切换，「收起右栏 / 展开右栏」固定在面板下方。 */
+  main[data-testid="dashboard-page"] > .dashboard-rail {
+    grid-column: 3; grid-row: 1;
+    align-self: stretch; min-height: 0;
+    display: flex; flex-direction: column; align-items: stretch;
+    gap: 0.35rem;
+    padding: 0.45rem 0.3rem 0.5rem;
+    background: rgb(var(--p-white));
+    border-left: 1px solid rgb(var(--p-slate-200));
+    overflow: hidden;
+  }
+  main[data-testid="dashboard-page"][data-left-collapsed="true"] > .dashboard-rail {
+    grid-column: 2;
+  }
+  .dashboard-rail-account {
+    flex: 0 0 auto;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.1rem;
+    width: 100%; min-height: 2.9rem; padding: 0.3rem 0.2rem;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.5rem;
+    background: rgb(var(--p-white));
+    font-size: 0.68rem; line-height: 1.2; color: rgb(var(--p-slate-700));
+  }
+  .dashboard-rail-account[aria-expanded="true"] {
+    border-color: rgb(var(--p-emerald-300)); background: rgb(var(--p-emerald-50));
+  }
+  .dashboard-rail-account:disabled { opacity: 0.6; cursor: not-allowed; }
+  .dashboard-rail-account-name {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-weight: 600;
+  }
+  .dashboard-rail-account-more { font-size: 0.6rem; color: rgb(var(--p-slate-500)); }
+  .dashboard-rail-account-count { font-size: 0.62rem; color: rgb(var(--p-slate-500)); }
+  .dashboard-rail-toggle {
+    flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 2.2rem; padding: 0.2rem;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.5rem;
+    background: rgb(var(--p-slate-50));
+    font-size: 0.72rem; line-height: 1.2; color: rgb(var(--p-slate-600));
+    text-align: center; word-break: break-all;
+  }
+  .dashboard-rail-toggle[aria-expanded="false"] {
+    border-color: rgb(var(--p-emerald-200)); background: rgb(var(--p-emerald-50)); color: rgb(var(--p-emerald-700)); font-weight: 600;
+  }
+  .dashboard-rail-item {
+    flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 2.9rem; padding: 0.2rem;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.75rem;
+    background: rgb(var(--p-white));
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    font-size: 0.8rem; line-height: 1.2; color: rgb(var(--p-slate-700));
+    text-align: center; word-break: break-all; white-space: normal;
+  }
+  .dashboard-rail-item[aria-pressed="true"] {
+    border-color: rgb(var(--p-emerald-500)); background: rgb(var(--p-emerald-50)); color: rgb(var(--p-emerald-700)); font-weight: 600;
+  }
+
+  /* 右栏收起后主区很宽：配窝卡一行两组（2026-11-21 用户口径） */
   main[data-testid="dashboard-page"][data-left-collapsed="true"]
     .dashboard-narrow-scroll [data-testid="breed-list"],
   main[data-testid="dashboard-page"][data-left-collapsed="true"]
@@ -201,12 +252,12 @@ span {
     display: flex; align-items: center; justify-content: center;
     width: 100%; min-height: 2.2rem;
     margin-top: -0.15rem; padding: 0 0.3rem;
-    border: 1px solid #e2e8f0; border-radius: 0.5rem;
-    background: #f8fafc; color: #475569;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.5rem;
+    background: rgb(var(--p-slate-50)); color: rgb(var(--p-slate-600));
     font-size: 0.72rem; line-height: 1;
   }
   nav[aria-label="收集视图"] > div > button.collection-rail-toggle[aria-expanded="false"] {
-    color: #047857; border-color: #a7f3d0; background: #ecfdf5;
+    color: rgb(var(--p-emerald-700)); border-color: rgb(var(--p-emerald-200)); background: rgb(var(--p-emerald-50));
   }
   .collection-scope[data-rail-collapsed="true"] .collection-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -259,7 +310,7 @@ span {
     position: fixed; inset: 0 0 0 auto; width: 5.6rem; z-index: 60;
     display: flex; flex-direction: column;
     max-width: none; margin: 0; padding: 0.45rem 0.3rem 0.5rem;
-    background: #fff; border-left: 1px solid #e2e8f0;
+    background: rgb(var(--p-white)); border-left: 1px solid rgb(var(--p-slate-200));
   }
   nav[aria-label="收集视图"] > div {
     display: flex; flex-direction: column; gap: 0.35rem; width: 100%;
@@ -322,14 +373,8 @@ span {
   }
 }
 
-/* 4:3 这类窄横屏：双面板上下叠，避免右侧配窝卡被压扁 */
+/* 4:3 这类窄横屏：共用种公三张并排 */
 @media (orientation: landscape) and (max-width: 1120px) {
-  /* 单面板：一次显示一页（切换条在 .dashboard-narrow-switch 里） */
-  .dashboard-panels { grid-template-columns: 1fr; row-gap: 0.6rem; }
-  .dashboard-panels > .dashboard-panel:first-child { padding-right: 0; }
-  .dashboard-panels > .dashboard-panel + .dashboard-panel { border-left: 0; padding-left: 0; }
-
-  /* 4:3 单面板时右栏够宽，共用种公三张并排；宽屏两栏放不下，保持两列 */
   .shared-stud-cards { grid-template-columns: repeat(3, 10rem); }
 }
 
@@ -427,44 +472,6 @@ span {
   }
 }
 
-/* ==========================================================================
-   宽横屏（≥1120）：看板把「推荐 / 配窝」并排成两栏，切换条占整行
-   （2026-11-21 用户口径；窄横屏仍是单栏 + 切换条）
-   ========================================================================== */
-@media (orientation: landscape) and (min-width: 1120px) {
-  main[data-testid="dashboard-page"] > .dashboard-narrow-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 1rem;
-    height: 100%;
-    min-height: 0;
-  }
-  main[data-testid="dashboard-page"] > .dashboard-narrow-body > .dashboard-narrow-switch {
-    grid-column: 1 / -1;
-  }
-  main[data-testid="dashboard-page"] > .dashboard-narrow-body > .dashboard-narrow-scroll {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-    overflow-y: auto;
-  }
-  main[data-testid="dashboard-page"] > .dashboard-narrow-body > .dashboard-narrow-scroll > * {
-    min-width: 0;
-    margin-top: 0;
-  }
-}
-
-@media (orientation: landscape) and (min-width: 1120px) {
-  /* 推荐面板为空（如看板停在「母本缺口」）时，配窝面板独占整行，不留空栏 */
-  main[data-testid="dashboard-page"] > .dashboard-narrow-body
-    > .dashboard-narrow-scroll:has(> .dashboard-panel:empty) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 /* 精灵卡：身高体重一行放不下时略缩字号；账号与背包位置各占一行（2026-11-21 用户口径） */
 @container (max-width: 120px) {
   [data-testid="pet-card-sizes"] { font-size: 7px; line-height: 9px; }
@@ -534,12 +541,12 @@ span {
     display: flex; flex-direction: column; align-items: center; gap: 0.35rem;
     min-height: 100%;
     padding: 0.2rem 0 0.2rem 0.45rem;
-    border-left: 1px solid #e2e8f0;
+    border-left: 1px solid rgb(var(--p-slate-200));
   }
   /* 标题也一行两个字（2026-11-22 用户口径）：我的 / 蛋仓 */
   .egg-stock-rail-title {
     width: 2.6em; margin: 0.15rem 0; text-align: center;
-    font-size: 12px; font-weight: 600; color: #1e293b;
+    font-size: 12px; font-weight: 600; color: rgb(var(--p-slate-800));
     line-height: 1.3; word-break: break-all; white-space: normal;
   }
   /* 按钮一行两个字：返回家园 / 收起筛选 折成 2×2（2026-11-22 用户口径） */
@@ -548,12 +555,12 @@ span {
     display: flex; align-items: center; justify-content: center;
     width: 2.6em; padding: 0.4rem 0; text-align: center;
     line-height: 1.35; word-break: break-all; white-space: normal;
-    border: 1px solid #e2e8f0; border-radius: 0.5rem;
-    background: #f8fafc; font-size: 11px; color: #475569;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.5rem;
+    background: rgb(var(--p-slate-50)); font-size: 11px; color: rgb(var(--p-slate-600));
   }
-  .egg-stock-rail-back { background: #fff; }
+  .egg-stock-rail-back { background: rgb(var(--p-white)); }
   .egg-stock-rail-toggle[aria-expanded="false"] {
-    color: #047857; border-color: #a7f3d0; background: #ecfdf5;
+    color: rgb(var(--p-emerald-700)); border-color: rgb(var(--p-emerald-200)); background: rgb(var(--p-emerald-50));
   }
   .egg-stock-layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr) 2.6rem; }
   .egg-stock-layout[data-collapsed="true"] .egg-stock-filters { display: none; }
@@ -583,7 +590,7 @@ span {
     position: absolute; right: 100%; top: 0; margin-right: 0.4rem; z-index: 30;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem;
     width: 16rem; max-width: 70vw; max-height: 60dvh; overflow-y: auto;
-    padding: 0.5rem; border: 1px solid #f1f5f9; border-radius: 0.75rem; background: #fff;
+    padding: 0.5rem; border: 1px solid rgb(var(--p-slate-100)); border-radius: 0.75rem; background: rgb(var(--p-white));
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
 
@@ -612,14 +619,14 @@ span {
   nav[aria-label="收集视图"] > div > button.collection-sim-bag-toggle {
     display: flex; align-items: center; justify-content: center;
     min-height: 2.6rem; padding: 0.2rem;
-    border: 1px solid #047857; border-radius: 0.6rem;
-    background: #047857; color: #ecfdf5;
+    border: 1px solid rgb(var(--p-emerald-700)); border-radius: 0.6rem;
+    background: rgb(var(--p-emerald-700)); color: rgb(var(--p-emerald-50));
     font-size: 0.8rem; font-weight: 600; line-height: 1.2;
   }
-  nav[aria-label="收集视图"] > div > button.collection-sim-bag-toggle:active { background: #065f46; }
+  nav[aria-label="收集视图"] > div > button.collection-sim-bag-toggle:active { background: rgb(var(--p-emerald-800)); }
   nav[aria-label="收集视图"] > div > button.collection-sim-bag-toggle[aria-pressed="true"] {
-    background: #065f46; border-color: #34d399;
-    box-shadow: inset 0 0 0 2px #6ee7b7;
+    background: rgb(var(--p-emerald-800)); border-color: rgb(var(--p-emerald-300));
+    box-shadow: inset 0 0 0 2px rgb(var(--p-emerald-300));
   }
 
 }
@@ -640,7 +647,7 @@ span {
    只占屏幕左侧 2/3；一页必须放下 6 × 5 = 30 个精灵，不滚动。
    卡片从上到下 = 头像 / 名字 / 性别+性格 / 奖牌 / 声音 dB。 */
 main.mx-auto.max-w-md.collection-sim-page {
-  background: #f0fdf4;
+  background: rgb(var(--p-emerald-50));
 }
 
 @media (orientation: landscape) {
@@ -666,15 +673,15 @@ main.mx-auto.max-w-md.collection-sim-page {
 }
 .sim-shell-filters {
   flex: 1 1 auto; min-width: 0;
-  height: 100dvh; overflow: hidden; background: #fff;
-  border-left: 1px solid #d1fae5;
+  height: 100dvh; overflow: hidden; background: rgb(var(--p-white));
+  border-left: 1px solid rgb(var(--p-emerald-100));
   container-type: inline-size;
 }
 
 /* 只渲染筛选栏时的容器：整栏自己滚，去掉原右栏的 sticky / 网格定位 */
 .inventory-filter-only {
   height: 100%; min-height: 0;
-  overflow-y: auto; background: #fff;
+  overflow-y: auto; background: rgb(var(--p-white));
 }
 .inventory-filter-only-rail {
   position: static; top: auto; max-height: none;
@@ -727,7 +734,7 @@ main.mx-auto.max-w-md.collection-sim-page {
   flex: 0 0 auto;
   display: flex; align-items: center; gap: 0.3rem;
   min-height: 1.8rem; padding: 0.15rem 0.4rem;
-  border-bottom: 1px solid #d1fae5; background: #fff;
+  border-bottom: 1px solid rgb(var(--p-emerald-100)); background: rgb(var(--p-white));
 }
 
 .sim-page-accounts {
@@ -739,25 +746,25 @@ main.mx-auto.max-w-md.collection-sim-page {
 
 .sim-page-account {
   flex: 1 1 auto; min-width: max-content; min-height: 1.4rem; padding: 0 0.35rem;
-  border: 1px solid #d1fae5; border-radius: 0.35rem;
-  background: #f8fafc; color: #475569;
+  border: 1px solid rgb(var(--p-emerald-100)); border-radius: 0.35rem;
+  background: rgb(var(--p-slate-50)); color: rgb(var(--p-slate-600));
   font-size: 0.62rem; line-height: 1.1; white-space: nowrap;
   text-align: center;
 }
 .sim-page-account[aria-pressed="true"] {
-  border-color: #6ee7b7; background: #d1fae5;
-  color: #065f46; font-weight: 700;
+  border-color: rgb(var(--p-emerald-300)); background: rgb(var(--p-emerald-100));
+  color: rgb(var(--p-emerald-800)); font-weight: 700;
 }
 
 .sim-page-account-single {
   flex: 1 1 auto; min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 0.62rem; color: #047857;
+  font-size: 0.62rem; color: rgb(var(--p-emerald-700));
 }
 
 .sim-page-box {
   flex: 0 0 auto;
-  color: #047857; font-size: 0.62rem;
+  color: rgb(var(--p-emerald-700)); font-size: 0.62rem;
   white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 
@@ -783,12 +790,12 @@ main.mx-auto.max-w-md.collection-sim-page {
 .sim-std-card {
   position: relative;
   width: 100%; height: 100%; max-height: 120px;
-  overflow: hidden; border: 1px solid #e2e8f0; border-radius: 0.5rem;
-  background: #fff; box-shadow: 0 1px 1px rgb(15 23 42 / 0.04);
+  overflow: hidden; border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.5rem;
+  background: rgb(var(--p-white)); box-shadow: 0 1px 1px rgb(15 23 42 / 0.04);
 }
-.sim-std-card.sim-card-female { background: #fdf2f8; border-color: #fbcfe8; }
-.sim-std-card.sim-card-male { background: #f0f9ff; border-color: #bae6fd; }
-.sim-std-card.sim-card-unknown { background: #f8fafc; border-color: #e2e8f0; }
+.sim-std-card.sim-card-female { background: rgb(var(--p-pink-50)); border-color: rgb(var(--p-pink-200)); }
+.sim-std-card.sim-card-male { background: rgb(var(--p-sky-50)); border-color: rgb(var(--p-sky-200)); }
+.sim-std-card.sim-card-unknown { background: rgb(var(--p-slate-50)); border-color: rgb(var(--p-slate-200)); }
 .sim-std-top, .sim-std-right { display: contents; }
 
 /* 16:9：布局编辑器导出的第一组数值 */
@@ -802,7 +809,7 @@ main.mx-auto.max-w-md.collection-sim-page {
 }
 .sim-std-no {
   position: absolute; left: 2.5%; top: 4.5%;
-  font-size: 8.97px; line-height: 1; font-weight: 600; color: #475569;
+  font-size: 8.97px; line-height: 1; font-weight: 600; color: rgb(var(--p-slate-600));
   white-space: nowrap;
 }
 .sim-std-eggs {
@@ -812,16 +819,16 @@ main.mx-auto.max-w-md.collection-sim-page {
 }
 .sim-std-eggs > span {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 0 1px; border-radius: 2px; background: #e0f2fe; color: #075985;
+  padding: 0 1px; border-radius: 2px; background: rgb(var(--p-sky-100)); color: rgb(var(--p-sky-800));
 }
 .sim-std-nature {
   position: absolute; right: 1%; top: 2.5%;
   display: flex; align-items: center; justify-content: flex-end; gap: 1px;
-  font-size: 11.33px; line-height: 1; color: #475569;
+  font-size: 11.33px; line-height: 1; color: rgb(var(--p-slate-600));
 }
 .sim-std-nature-text {
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  padding: 0 1px; border-radius: 2px; background: #fef3c7; color: #92400e;
+  padding: 0 1px; border-radius: 2px; background: rgb(var(--p-amber-100)); color: rgb(var(--p-amber-800));
 }
 .sim-std-medals {
   position: absolute; right: 1.5%; top: 21%;
@@ -831,17 +838,22 @@ main.mx-auto.max-w-md.collection-sim-page {
 .sim-std-medals img { width: 1.5em; height: 1.5em; object-fit: contain; }
 .sim-std-db {
   position: absolute; right: 1.5%; top: 39%;
-  font-size: 11.33px; line-height: 1; color: #64748b;
+  font-size: 11.33px; line-height: 1; color: rgb(var(--p-slate-500));
   text-align: right; white-space: nowrap;
 }
+
+/* 没有奖牌时声音上移到奖牌行，不留一条空行（2026-11-30 用户口径）。
+   两段式选择器比特异性高于 @media 里的 .sim-std-db，窄屏数值不用另写一遍。 */
+.sim-std-no-medal .sim-std-db { top: 21%; }
+
 .sim-std-name {
   position: absolute; left: 0; top: 66%; width: 100%;
-  font-size: 12.75px; line-height: 1; font-weight: 600; color: #1e293b;
+  font-size: 12.75px; line-height: 1; font-weight: 600; color: rgb(var(--p-slate-800));
   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sim-std-details {
   position: absolute; left: 0; top: 83%; width: 100%;
-  font-size: 12.28px; line-height: 1; color: #475569;
+  font-size: 12.28px; line-height: 1; color: rgb(var(--p-slate-600));
   text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
@@ -862,9 +874,9 @@ main.mx-auto.max-w-md.collection-sim-page {
 .sim-standard-empty {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; max-height: 120px;
-  border: 1px dashed #a7f3d0; border-radius: 0.5rem;
+  border: 1px dashed rgb(var(--p-emerald-200)); border-radius: 0.5rem;
   background: rgb(255 255 255 / 0.35);
-  color: #86efac; font-size: 0.58rem;
+  color: rgb(var(--p-emerald-300)); font-size: 0.58rem;
 }
 .sim-standard-empty-no { line-height: 1; }
 .sim-page-grid {
@@ -874,99 +886,97 @@ main.mx-auto.max-w-md.collection-sim-page {
   grid-template-rows: repeat(5, minmax(0, 1fr));
   gap: clamp(2px, 0.5vw, 6px);
   padding: 0.15rem 0.2rem 0.2rem;
-  --sim-name: clamp(8px, 1.7vh, 12px);
-  --sim-nature: clamp(7px, 1.4vh, 10px);
-  --sim-gender: clamp(8px, 1.7vh, 12px);
-  --sim-medal: clamp(8px, 1.7vh, 12px);
-  --sim-db: clamp(6px, 1.2vh, 8px);
-  --sim-gap: clamp(0.5px, 0.2vh, 2px);
-  --sim-pad: clamp(1px, 0.5vh, 4px);
-  --sim-avatar-max: clamp(34px, 9vh, 64px);
 }
 
+/* 卡片版式（2026-11-27 用户导出的编辑器 JSON）
+   头像放大到左上，性格 / 奖牌 / 声音贴右上，名字全宽居中。
+   坐标按 844×390 下的 70×62 卡片录入；字号用 cqw 跟卡片宽度走，
+   位置用百分比，换到 19.5:9 / 21:9 时不跑版。 */
 .sim-card {
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--sim-gap);
+  position: relative;
   height: 100%; min-width: 0; min-height: 0; overflow: hidden;
-  padding: var(--sim-pad) 2px;
-  border: 1px solid #dbe7e2; border-radius: clamp(3px, 0.8vh, 8px);
-  background: #fff; box-shadow: 0 1px 1px rgba(15, 23, 42, 0.06);
+  padding: 0;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 22%;
+  background: rgb(var(--p-white)); box-shadow: 0 1px 1px rgba(15, 23, 42, 0.06);
   text-align: center;
+  container-type: size;
 }
 
 /* 卡片底色跟性别走（和精灵背包 / 配窝卡同一套颜色） */
-.sim-card-female { background: #fdf2f8; border-color: #fbcfe8; }
-.sim-card-male { background: #f0f9ff; border-color: #bae6fd; }
-.sim-card-unknown { background: #f8fafc; border-color: #e2e8f0; }
+.sim-card-female { background: rgb(var(--p-pink-50)); border-color: rgb(var(--p-pink-200)); }
+.sim-card-male { background: rgb(var(--p-sky-50)); border-color: rgb(var(--p-sky-200)); }
+.sim-card-unknown { background: rgb(var(--p-slate-50)); border-color: rgb(var(--p-slate-200)); }
 
-.sim-card-body {
-  display: flex; align-items: center; gap: 2px;
-  width: 100%; min-width: 0;
-}
+/* 两层容器只承担 DOM 结构，卡片里全部按编辑器坐标绝对定位 */
+.sim-card-body, .sim-card-stats { display: contents; }
 
 .sim-card-avatar {
-  flex: 0 0 auto;
+  position: absolute; left: 1.32%; top: 6.66%;
+  width: 60.8%; aspect-ratio: 1;
   display: flex; align-items: center; justify-content: center;
-  width: min(55%, var(--sim-avatar-max)); aspect-ratio: 1;
-}
-
-.sim-card-stats {
-  flex: 1 1 auto; min-width: 0;
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
-  gap: 1px;
 }
 .sim-card-avatar [data-testid="pet-avatar"],
 .sim-card-avatar [data-testid="pet-avatar-fallback"] {
-  width: 100%; height: 100%; font-size: 0.6rem;
+  width: 100%; height: 100%; font-size: clamp(6px, 8cqw, 14px);
 }
 
 .sim-card-name {
-  width: 100%; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: #0f172a; font-size: var(--sim-name); font-weight: 700; line-height: 1.05;
+  position: absolute; left: 1.47%; top: calc(77.4% - 4px); width: 100%;
+  padding: 2px 2px 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: rgb(var(--p-slate-900)); font-size: clamp(6.5px, 11.72cqw, 12px); font-weight: 700; line-height: 1.4;
   text-align: center;
 }
 
 .sim-card-nature {
+  position: absolute; left: 57.1%; top: 13.96%;
   display: flex; align-items: center; justify-content: flex-start; gap: 1px;
-  max-width: 100%; color: #475569;
-  font-size: var(--sim-nature); line-height: 1;
+  color: rgb(var(--p-slate-600));
+  font-size: clamp(6.5px, 11.72cqw, 12px); line-height: 1;
 }
 .sim-card-nature > span:first-child {
-  width: var(--sim-gender); height: var(--sim-gender);
-  font-size: calc(var(--sim-gender) * 0.72);
+  width: clamp(6.5px, 11.72cqw, 12px); height: clamp(6.5px, 11.72cqw, 12px);
+  font-size: calc(clamp(6.5px, 11.72cqw, 12px) * 0.72);
 }
 .sim-card-nature-text {
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  border-radius: 0.15rem; background: #fef3c7; color: #92400e;
-  padding: 0 0.1rem;
+  min-width: 0; white-space: nowrap;
+  border-radius: 2px; background: rgb(var(--p-amber-100)); color: rgb(var(--p-amber-800));
+  padding: 0 1px; line-height: 1.4;
 }
 
 .sim-card-medals {
-  flex: 0 0 auto;
+  position: absolute; left: 63%; top: 31.58%;
   display: flex; align-items: center; justify-content: flex-start; gap: 1px;
-  min-height: var(--sim-medal);
 }
 .sim-card-medals img {
-  width: var(--sim-medal); height: var(--sim-medal); object-fit: contain;
+  width: clamp(7px, 14.65cqw, 16px); height: clamp(7px, 14.65cqw, 16px);
+  object-fit: contain;
 }
 
 .sim-card-db {
-  color: #64748b; font-size: var(--sim-db); line-height: 1;
+  position: absolute; left: 60.9%; top: 53.85%;
+  color: rgb(var(--p-slate-500)); font-size: clamp(5.5px, 10.25cqw, 11px); line-height: 1;
   white-space: nowrap; font-variant-numeric: tabular-nums; text-align: left;
 }
 
+/* 没有奖牌时，声音直接贴着性格下方（2026-11-27 用户口径） */
+.sim-card-no-medal .sim-card-db {
+  top: calc(13.96% + 1.4 * clamp(6.5px, 11.72cqw, 12px) + 1px);
+}
+
 .sim-card-empty {
-  justify-content: center;
-  border-style: dashed; border-color: #a7f3d0;
+  display: flex; align-items: center; justify-content: center;
+  border-style: dashed; border-color: rgb(var(--p-emerald-200));
   background: rgba(255, 255, 255, 0.35);
-  color: #86efac; font-size: var(--sim-db);
+  color: rgb(var(--p-emerald-300)); font-size: 6px;
 }
 
 .sim-page-empty {
   display: flex; align-items: center; justify-content: center;
   height: 100%; padding: 1rem;
 }
-.sim-page-empty-text { font-size: 0.8rem; color: #64748b; }
+.sim-page-empty-text { font-size: 0.8rem; color: rgb(var(--p-slate-500)); }
 
 .sim-page-footer {
   flex: 0 0 auto;
@@ -974,7 +984,7 @@ main.mx-auto.max-w-md.collection-sim-page {
   display: flex; align-items: center; justify-content: center;
   gap: 0.3rem;
   min-height: 2rem; padding: 0.2rem 0.4rem;
-  border-top: 1px solid #d1fae5; background: #fff;
+  border-top: 1px solid rgb(var(--p-emerald-100)); background: rgb(var(--p-white));
 }
 
 .sim-page-pager {
@@ -985,10 +995,17 @@ main.mx-auto.max-w-md.collection-sim-page {
 .sim-page-nav {
   flex: 0 0 auto;
   width: 1.5rem; height: 1.5rem; border-radius: 0.35rem;
-  border: 1px solid #d1fae5; background: #f0fdf4;
-  color: #047857; font-size: 0.9rem; line-height: 1;
+  border: 1px solid rgb(var(--p-emerald-100)); background: rgb(var(--p-emerald-50));
+  color: rgb(var(--p-emerald-700)); font-size: 0.9rem; line-height: 1;
 }
 .sim-page-nav:disabled { opacity: 0.35; }
+
+/* ±10 跳页：比单页箭头宽一点，字号小一号（2026-11-30 用户口径） */
+.sim-page-jump {
+  width: auto; min-width: 1.6rem; padding: 0 0.2rem;
+  font-size: 0.55rem; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 .sim-page-chips {
   flex: 0 1 auto; min-width: 0;
@@ -1000,55 +1017,124 @@ main.mx-auto.max-w-md.collection-sim-page {
 .sim-page-chip {
   flex: 0 0 auto;
   min-width: 1.4rem; height: 1.4rem; padding: 0 0.2rem;
-  border: 1px solid #d1fae5; border-radius: 0.3rem;
-  background: #f8fafc; color: #64748b;
+  border: 1px solid rgb(var(--p-emerald-100)); border-radius: 0.3rem;
+  background: rgb(var(--p-slate-50)); color: rgb(var(--p-slate-500));
   font-size: 0.58rem; line-height: 1; font-variant-numeric: tabular-nums;
 }
 .sim-page-chip[aria-current="page"] {
-  border-color: #059669; background: #059669; color: #fff; font-weight: 700;
+  border-color: rgb(var(--p-emerald-600)); background: rgb(var(--p-emerald-600)); color: rgb(var(--p-white)); font-weight: 700;
 }
 
 .sim-page-count {
-  position: absolute; right: 0.4rem; top: 50%;
-  transform: translateY(-50%);
-  max-width: 36%;
+  flex: 0 0 auto; margin-left: 0.3rem;
+  max-width: 30%;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: #64748b; font-size: 0.62rem;
-}
-
-@media (orientation: landscape) and (max-height: 480px) {
-  .sim-page-grid {
-    --sim-name: 8px;
-    --sim-nature: 7px;
-    --sim-gender: 8px;
-    --sim-medal: 9px;
-    --sim-db: 7px;
-    --sim-gap: 0.5px;
-    --sim-pad: 1px;
-  }
+  color: rgb(var(--p-slate-500)); font-size: 0.62rem;
 }
 
 /* 超矮横屏（如 568×320）：整页再收一档，仍保证 30 个都在一页内 */
 @media (orientation: landscape) and (max-height: 380px) {
-  .sim-page-grid { --sim-avatar-max: 22px; }
   .sim-page-header { min-height: 1.7rem; padding: 0.1rem 0.3rem; gap: 0.2rem; }
   .sim-page-footer { min-height: 1.7rem; padding: 0.1rem 0.3rem; }
   .sim-page-count { display: none; }
   .sim-page-nav { width: 1.3rem; height: 1.3rem; }
+  .sim-page-jump { min-width: 1.35rem; font-size: 0.48rem; padding: 0 0.1rem; }
   .sim-page-chip { min-width: 1.2rem; height: 1.2rem; }
-  .sim-page-grid {
-    --sim-name: 6px;
-    --sim-nature: 5px;
-    --sim-gender: 6px;
-    --sim-medal: 6px;
-    --sim-db: 5px;
-    --sim-gap: 0.5px;
-    --sim-pad: 1px;
+}
+
+/* ==========================================================================
+   精灵背包 · 16:9 / 16:10 横屏大字版（2026-11-27 用户 JSON）
+   - 只作用于精灵背包卡（PetCard 带 pet-card-inventory）
+   - 竖屏 / 4:3 横屏不变
+   - 卡高仍 104、圆角 12、内边距 4、描边 1、性别底色不变
+   ========================================================================== */
+@media (orientation: landscape) and (min-aspect-ratio: 16/10) {
+  @container (min-width: 96px) {
+  /* 卡头：图鉴号 / 蛋组 9，性格 11，奖牌 18，分贝 8 */
+  .pet-card-inventory [data-testid="pet-card-header"] {
+    max-height: 53px;
+    font-size: 9px;
+    line-height: 1.15;
   }
-  .sim-card-body { gap: 1px; }
-  .sim-card-avatar { width: 45%; }
-  .sim-card-stats { gap: 0.5px; }
-  .sim-card-nature-text { padding: 0 0.05rem; }
+  .pet-card-inventory [data-testid="pet-card-egg-groups"] > span {
+    font-size: 9px;
+    line-height: 1.25;
+    padding: 0 2px;
+  }
+  .pet-card-inventory [data-testid="pet-card-natures"] > span {
+    height: auto;
+    min-height: 0;
+    font-size: 11px;
+    line-height: 1.2;
+    padding: 0 2px;
+  }
+  .pet-card-inventory [data-testid="pet-card-medals"] img,
+  .pet-card-inventory [data-testid="pet-card-rarity"] {
+    width: 18px;
+    height: 18px;
+  }
+  .pet-card-inventory [data-testid="pet-card-voice"] {
+    font-size: 8px;
+    line-height: 10px;
+  }
+
+  /* 头像 58，卡片居中后上移 21、左移 1 */
+  .pet-card-inventory [data-testid="pet-card-avatar"] {
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    transform: translate(calc(-50% - 1px), calc(-50% - 21px));
+  }
+  .pet-card-inventory [data-testid="pet-card-avatar"] [data-testid="pet-avatar"],
+  .pet-card-inventory [data-testid="pet-card-avatar"] [data-testid="pet-avatar-fallback"] {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* 名字 14 / 57；身高体重 10 / 74；底注 10、18 高、一行 */
+  .pet-card-inventory h3 {
+    top: 57px;
+    height: 17px;
+    font-size: 14px;
+    line-height: 17px;
+  }
+  .pet-card-inventory [data-testid="pet-card-details-row"] {
+    top: 74px;
+    height: 14px;
+  }
+  .pet-card-inventory [data-testid="pet-card-sizes"] {
+    font-size: 10px;
+    line-height: 13px;
+  }
+  .pet-card-inventory [data-testid="pet-card-footer"] {
+    height: 18px;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .pet-card-inventory [data-testid="pet-card-footer"] > span {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    font-size: 10px;
+    line-height: 12px;
+  }
+  .pet-card-inventory [data-testid="pet-card-footer"] > span > span {
+    display: inline-block;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pet-card-inventory [data-testid="pet-card-footer"] > span > span + span::before {
+    content: '·';
+    margin-right: 2px;
+    color: rgb(var(--p-slate-300));
+  }
+  }
 }
 
 /* ==========================================================================
@@ -1075,7 +1161,19 @@ main.mx-auto.max-w-md.collection-sim-page {
    - 账号名可截断（省略号），背包位置不截断；两段始终同一行
    - 只作用于精灵背包卡（PetCard 带 pet-card-inventory）；竖屏 / 4:3 横屏不变
    ========================================================================== */
-@media (orientation: landscape) and (min-width: 1280px) and (min-aspect-ratio: 16/10) {
+@media (orientation: landscape) and (min-aspect-ratio: 16/10) {
+  /* 卡高从 104 压到 92、再压到 86（2026-12-02 用户口径）；竖屏与 4:3 横屏不受影响。
+     注意：卡片自身是查询容器（li > article 带 container-type），高度不能写在 @container 里。 */
+  .pet-card-inventory { height: 86px; }
+
+  /* 容器 <88 的窄卡（小屏横屏，仍走基础几何）整体上移 18px，适配 86 高；
+     卡片内所有元素都被下面 @container 里的横屏几何覆盖，这两条不会互相干扰。 */
+  .pet-card-inventory [data-testid="pet-card-avatar"] { top: 0; }
+  .pet-card-inventory h3 { top: 48px; }
+  .pet-card-inventory [data-testid="pet-card-details-row"] { top: 60px; }
+  .pet-card-inventory [data-testid="pet-card-footer"] { height: 16px; }
+
+  @container (min-width: 88px) {
   /* 卡头：图鉴号 / 蛋组 9，性格 10.5，奖牌 16，分贝 9.5 */
   .pet-card-inventory [data-testid="pet-card-header"] {
     max-height: 56px;
@@ -1095,7 +1193,7 @@ main.mx-auto.max-w-md.collection-sim-page {
     padding: 1px 2px;
   }
   .pet-card-inventory [data-testid="pet-card-medals"] {
-    gap: 6px;
+    gap: 0;
     margin-top: 2px;
   }
   .pet-card-inventory [data-testid="pet-card-medals"] img,
@@ -1108,11 +1206,11 @@ main.mx-auto.max-w-md.collection-sim-page {
     line-height: 11px;
   }
 
-  /* 头像 58，贴顶；名字紧贴在头像下沿，不留空档 */
+  /* 头像 50，贴顶；名字紧贴在头像下沿，不留空档 */
   .pet-card-inventory [data-testid="pet-card-avatar"] {
-    top: 1px;
-    width: 58px;
-    height: 58px;
+    top: 0;
+    width: 50px;
+    height: 50px;
     transform: translateX(-50%);
   }
   .pet-card-inventory [data-testid="pet-card-avatar"] [data-testid="pet-avatar"],
@@ -1121,23 +1219,23 @@ main.mx-auto.max-w-md.collection-sim-page {
     height: 100%;
   }
 
-  /* 名字 12.75 / 56；身高体重 10.5 / 73；底注 9.5、17 高、一行 */
+  /* 名字 12 / 44；身高体重 10.5 / 57；底注 9.5、16 高、贴底（与体重行间距 0） */
   .pet-card-inventory h3 {
-    top: 56px;
-    height: 16px;
-    font-size: 12.75px;
-    line-height: 16px;
+    top: 44px;
+    height: 13px;
+    font-size: 12px;
+    line-height: 13px;
   }
   .pet-card-inventory [data-testid="pet-card-details-row"] {
-    top: 73px;
+    top: 57px;
     height: 13px;
   }
   .pet-card-inventory [data-testid="pet-card-sizes"] {
     font-size: 10.5px;
-    line-height: 13px;
+    line-height: 12px;
   }
   .pet-card-inventory [data-testid="pet-card-footer"] {
-    height: 17px;
+    height: 16px;
     font-size: 9.5px;
     line-height: 11px;
   }
@@ -1148,7 +1246,7 @@ main.mx-auto.max-w-md.collection-sim-page {
     justify-content: center;
     gap: 2px;
     width: 100%;
-    color: #64748b;
+    color: rgb(var(--p-slate-500));
     font-size: 9.5px;
     line-height: 11px;
   }
@@ -1173,7 +1271,7 @@ main.mx-auto.max-w-md.collection-sim-page {
   .pet-card-inventory [data-testid="pet-card-footer"] > span > span + span::before {
     content: '·';
     margin-right: 2px;
-    color: #cbd5e1;
+    color: rgb(var(--p-slate-300));
   }
 
   /* 六列 + 16:10 时卡宽只有 115：整体收一档，避免文字压到精灵上 */
@@ -1184,10 +1282,320 @@ main.mx-auto.max-w-md.collection-sim-page {
     .pet-card-inventory [data-testid="pet-card-medals"] img,
     .pet-card-inventory [data-testid="pet-card-rarity"] { width: 13px; height: 13px; }
     .pet-card-inventory [data-testid="pet-card-voice"] { font-size: 8px; line-height: 9px; }
-    .pet-card-inventory [data-testid="pet-card-avatar"] { width: 46px; height: 46px; }
-    .pet-card-inventory h3 { top: 52px; font-size: 11px; }
-    .pet-card-inventory [data-testid="pet-card-details-row"] { top: 69px; }
-    .pet-card-inventory [data-testid="pet-card-sizes"] { font-size: 9.5px; }
-    .pet-card-inventory [data-testid="pet-card-footer"] > span { font-size: 8.5px; line-height: 10px; }
+    .pet-card-inventory [data-testid="pet-card-avatar"] { width: 48px; height: 48px; }
+    .pet-card-inventory h3 { top: 44px; height: 13px; font-size: 11px; line-height: 13px; }
+    .pet-card-inventory [data-testid="pet-card-details-row"] { top: 57px; }
+    .pet-card-inventory [data-testid="pet-card-sizes"] { font-size: 10px; line-height: 12px; }
+    .pet-card-inventory [data-testid="pet-card-footer"] > span { font-size: 9px; line-height: 11px; }
   }
+  }
+}
+
+/* ==========================================================================
+   精灵背包 · 竖屏四列卡（2026-11-27 原型定稿，2026-11-30 落地）
+   - 原型：原型/编辑器/竖屏精灵背包卡片编辑器.html（实现提醒：只改竖屏四列，横屏不动）
+   - 几何取自原型 computed：卡高 121、圆角 14、内边距 4、描边 1；
+     头像 58@10（2026-12-02 由 64 缩小、保持垂直居中）、名字 12px@63（槽 15）、详情 10px@81（槽 12）、底注 28@93
+   - 组件：src/ui/PetCardPortrait.tsx；只由 PetList 在竖屏四列时渲染
+   ========================================================================== */
+.pet-card-portrait {
+  position: relative;
+  height: 121px;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 14px;
+  background: rgb(var(--p-white));
+  padding: 4px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  color: rgb(var(--p-slate-900));
+}
+
+/* 按性别着色（原型 tint 默认开）：母粉 / 公蓝 / 未知灰 */
+.pet-card-portrait[data-gender="母"] {
+  background: rgb(var(--p-pink-50));
+  border-color: rgb(var(--p-pink-200));
+  --pc-gender-c: rgb(var(--p-pink-600));
+  --pc-chip-bg: rgb(var(--p-pink-100));
+}
+.pet-card-portrait[data-gender="公"] {
+  background: rgb(var(--p-sky-50));
+  border-color: rgb(var(--p-sky-200));
+  --pc-gender-c: rgb(var(--p-sky-600));
+  --pc-chip-bg: rgb(var(--p-sky-100));
+}
+.pet-card-portrait[data-gender="未知"] {
+  background: rgb(var(--p-slate-50));
+  border-color: rgb(var(--p-slate-200));
+  --pc-gender-c: rgb(var(--p-slate-500));
+  --pc-chip-bg: rgb(var(--p-slate-100));
+}
+
+/* 头部通栏：左蛋组 + 声音，右性别 + 性格 → 奖牌 → 稀有度（都不留空位） */
+.pet-card-portrait .pc-head {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 4px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  align-items: start;
+  max-height: 72px;
+  overflow: hidden;
+  font-size: 7.5px;
+  line-height: 1.15;
+}
+.pet-card-portrait .pc-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pet-card-portrait .pc-right {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.pet-card-portrait .pc-eggs {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pet-card-portrait .pc-egg {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 2px;
+  border-radius: 2px;
+  background: rgb(var(--p-sky-100));
+  color: rgb(var(--p-sky-800));
+  font-size: 7.5px;
+  line-height: 1.25;
+}
+.pet-card-portrait .pc-voice {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 1px;
+  border-radius: 3px;
+  background: var(--pc-chip-bg, rgb(var(--p-slate-50)));
+  color: rgb(var(--p-slate-900));
+  font-size: 8px;
+  line-height: 1.25;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pet-card-portrait .pc-natureline {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.pet-card-portrait .pc-gender {
+  flex: 0 0 auto;
+  font-size: 8.5px;
+  line-height: 1;
+  color: var(--pc-gender-c, rgb(var(--p-slate-500)));
+}
+.pet-card-portrait .pc-nature {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 0;
+  border-radius: 3px;
+  background: rgb(var(--p-amber-100));
+  color: rgb(var(--p-amber-800));
+  font-size: 7.5px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.pet-card-portrait .pc-medals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0;
+}
+.pet-card-portrait .pc-medal {
+  display: block;
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+.pet-card-portrait .pc-rarity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px;
+  border-radius: 4px;
+  background: var(--pc-chip-bg, rgb(var(--p-slate-50)));
+  line-height: 0;
+}
+.pet-card-portrait .pc-rarity img {
+  display: block;
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+
+/* 头像 58@10、名字 15@63、详情 12@81、底注 28@93 */
+.pet-card-portrait .pc-avatar {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  width: 58px;
+  height: 58px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+.pet-card-portrait .pc-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.pet-card-portrait .pc-name {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 63px;
+  height: 15px;
+  line-height: 15px;
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: rgb(var(--p-slate-900));
+  white-space: nowrap;
+  overflow: hidden;
+  z-index: 2;
+}
+.pet-card-portrait .pc-name-text {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pet-card-portrait .pc-detail {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  top: 81px;
+  height: 12px;
+  line-height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-align: center;
+  z-index: 2;
+}
+.pet-card-portrait .pc-detail-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: rgb(var(--p-slate-600));
+}
+.pet-card-portrait .pc-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  font-size: 9px;
+  line-height: 1.3;
+  color: rgb(var(--p-slate-600));
+  z-index: 2;
+}
+.pet-card-portrait .pc-footer-inner {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+.pet-card-portrait .pc-footer-inner > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pet-card-portrait .pc-box:empty {
+  display: none;
+}
+
+/*
+ * 旧规则是按 pet-card-* testid 写的卡内字号（@container max-width:92px 会压到 6px/8px，
+ * 见文件上方「精灵卡：身高体重一行放不下时略缩字号」），竖屏卡宽度 86.5 会被命中并把
+ * 详情 / 底注压小、行高不足导致 CJK 裁字头。这里用 .pet-card-portrait 前缀提高特异性，
+ * 保持原型字号：详情 10/12、底注 9/11.7、声音 8、头像 58。
+ */
+.pet-card-portrait [data-testid="pet-card-sizes"],
+.pet-card-portrait .pc-detail-text {
+  font-size: 10px;
+  line-height: 12px;
+}
+.pet-card-portrait [data-testid="pet-card-position"],
+.pet-card-portrait .pc-footer-inner {
+  font-size: 9px;
+  line-height: 1.3;
+}
+.pet-card-portrait [data-testid="pet-card-voice"],
+.pet-card-portrait .pc-voice {
+  font-size: 8px;
+  line-height: 1.25;
+}
+.pet-card-portrait [data-testid="pet-card-avatar"],
+.pet-card-portrait .pc-avatar {
+  width: 58px;
+  height: 58px;
+}
+
+/* ==========================================================================
+   精灵背包 · 手机横屏复用仿真背包的筛选页（2026-11-30 用户口径）
+   - 主区 2fr + 筛选页 1fr，与仿真背包一致；主区从约 300px 回到约 430px
+   - 筛选页用 .inventory-filter-only 的紧凑版式（同仿真背包右栏）
+   - 只作用于手机横屏（<1120 且 16:10 以上）；宽横屏保持已确认的 22rem 右栏 + 5/6 列
+   ========================================================================== */
+@media (orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10) {
+  .collection-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); column-gap: 0; }
+  .collection-layout > .inventory-filter-only {
+    grid-column: 2; grid-row: 1;
+    min-width: 0; height: 100dvh; overflow: hidden;
+    background: rgb(var(--p-white)); border-left: 1px solid rgb(var(--p-slate-200));
+  }
+  .collection-scope[data-rail-collapsed="true"] .collection-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 极简工作室皮肤（2026-12-02）：看板挂着时整屏浅灰，内容短也不会露出白底。
+   只认 data-testid，不靠类名；页面切走后自动失效。 */
+body:has(main[data-testid='dashboard-page']) {
+  background: var(--color-page);
 }

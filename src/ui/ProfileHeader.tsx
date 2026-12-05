@@ -46,7 +46,7 @@ const BTN =
   'inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile px-s2 text-meta font-semibold transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 /** 原型 `.btn`：白底 + 绿色字描边；`.btn.primary`：绿底白字 */
 const BTN_SOFT = `${BTN} border border-accent-line bg-surface text-accent-strong`;
-const BTN_PRIMARY = `${BTN} border border-accent bg-accent text-white active:bg-accent-strong`;
+const BTN_PRIMARY = `${BTN} border border-accent bg-accent text-on-accent active:bg-accent-strong`;
 const BTN_ACTIVE = ' ring-2 ring-accent-line';
 
 /** 角色 chip：原型 `.role-chip`（10px、米白底、行内昵称）。 */

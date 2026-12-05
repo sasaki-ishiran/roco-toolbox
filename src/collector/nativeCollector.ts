@@ -36,6 +36,8 @@ declare global {
       requestOverlayPermission?: () => string | Promise<string>;
       /** 采集模式透传给原生；旧壳忽略该参数，按完整采集处理 */
       startCapture?: (mode?: StartCaptureMode) => string | Promise<string>;
+      /** 导入成功后回写「已导入」标记：超过 10 个时优先自动清理这类原包（新壳，2026-12-04） */
+      markCaptureImported?: (id: string) => string | Promise<string>;
       /** 系统悬浮窗权限查询（仅新壳）：返回 "true" / "false" */
       canDrawOverlay?: () => string | Promise<string>;
       /**
@@ -211,13 +213,15 @@ async function fetchCaptureDelta(
   }
   return new Uint8Array(await response.arrayBuffer());
 }
-export async function collectorAction(action: CollectorAction, id?: string): Promise<void> {
+export async function collectorAction(action: CollectorAction, id?: string): Promise<string[]> {
   const bridge = window.RocoCapture;
   if (!bridge || typeof bridge[action] !== 'function') throw new Error('请更新安卓版小布助手后使用内置采集');
   if (id != null && !/^capture-[0-9]+\.pcap$/.test(id)) throw new Error('无效的采集文件');
   const call = bridge[action] as (id?: string) => string | Promise<string>;
+  if (action === 'startCapture') return startCollectorCapture('full');
   const error = await (id == null ? call() : call(id));
   if (error) throw new Error(error);
+  return [];
 }
 
 /**
@@ -227,11 +231,39 @@ export async function collectorAction(action: CollectorAction, id?: string): Pro
  * 避免 20 分钟采集动辄 20MB+；「我的」页仍走 `collectorAction('startCapture')`，即完整采集。
  * 旧壳没有该参数时忽略，行为与之前一致。
  */
-export async function startCollectorCapture(mode: StartCaptureMode = 'full'): Promise<void> {
+export async function startCollectorCapture(mode: StartCaptureMode = 'full'): Promise<string[]> {
   const bridge = window.RocoCapture;
   if (!bridge || typeof bridge.startCapture !== 'function') throw new Error('请更新安卓版小布助手后使用内置采集');
-  const error = await bridge.startCapture(mode);
-  if (error) throw new Error(error);
+  return parsePrunedCaptures(await bridge.startCapture(mode));
+}
+
+/**
+ * 新壳（2026-12-04）开始采集时先自动清理旧原包，成功响应从空串变成
+ * `{"pruned":["capture-….pcap"]}`；旧壳 / 没有清理时仍是空串。
+ * 返回清理掉的文件名，供采集卡显示「已自动清理 N 个旧原包」。
+ */
+function parsePrunedCaptures(raw: string | undefined): string[] {
+  if (raw == null || raw === '') return [];
+  if (!raw.trimStart().startsWith('{')) throw new Error(raw);
+  let parsed: { pruned?: unknown };
+  try { parsed = JSON.parse(raw) as { pruned?: unknown }; }
+  catch { throw new Error('采集已启动，但清理结果无法识别'); }
+  if (!Array.isArray(parsed.pruned)
+    || parsed.pruned.some((name) => typeof name !== 'string' || !/^capture-[0-9]+\.pcap$/.test(name))) {
+    throw new Error('采集已启动，但清理结果无法识别');
+  }
+  return parsed.pruned as string[];
+}
+
+/**
+ * 导入成功后告诉壳「这个原包已导入」（新壳，2026-12-04）。
+ * 壳据此写 .imported 标记，满 10 个时优先自动清理这些原包。
+ * 旧壳没有该方法 / 写标记失败都不影响导入结果，静默跳过。
+ */
+export async function markCaptureImported(id: string): Promise<void> {
+  const mark = window.RocoCapture?.markCaptureImported;
+  if (typeof mark !== 'function') return;
+  try { await mark(id); } catch { /* 标记失败不影响已完成的导入 */ }
 }
 
 /**

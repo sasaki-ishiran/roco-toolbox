@@ -66,12 +66,16 @@ export interface MotherNestPairing {
   recommendedNatures: string[];
   mother: NestPet;
   father: NestPet;
-  /** 子代拿到推荐性格的概率（公带 0.3 / 双方同性格 0.6 / 学院不在本模块建模） */
+  /** 子代拿到推荐性格的概率（公带 0.3 / 双方同性格 0.6 / 学院小窝 1） */
   natureChance: number;
   /** 子代是母的概率（按蛋物种性别比例；缺数据按 5:5） */
   femaleChance: number;
   /** 母本收益 = 推荐性格概率 × 出母率 */
   motherGain: number;
+  /** 这条线走学院小窝（带推荐性格的那只放进去，性格 100% 遗传） */
+  academy?: boolean;
+  /** 进学院小窝的是母本还是公（只有一个绿窝，界面只标这一只） */
+  academyParent?: 'mother' | 'father';
   /** 同种时这条线同时补上的种公期望（否则 0） */
   studGain: number;
   /** 母本 + 种公，排序与界面「期望」都用它 */
@@ -97,6 +101,10 @@ export interface MotherNestTask {
   femaleChance: number;
   /** 对性母概率 = natureChance × femaleChance（界面排序用这个，不用 15% / 30%） */
   chance: number;
+  /** 源号走学院小窝：带推荐性格的那只放进去，性格 100% 遗传 */
+  academy?: boolean;
+  /** 进学院小窝的是母本还是公（只有一个绿窝，界面只标这一只） */
+  academyParent?: 'mother' | 'father';
   /** 目标号已经有同种（同一颗蛋）的目标档位公：蛋到手孵成母本后直接和它配窝 */
   sameSpecies: boolean;
 }
@@ -121,6 +129,10 @@ export interface MotherHelpItem {
   father?: NestPet;
   /** 每个推荐性格的实际到手概率（已乘出母比例）；卡头按推荐性格逐个写 */
   natureChances?: Array<{ nature: string; chance: number }>;
+  /** 全设备最好的一对在哪个号（可能不是本号）：悬浮窗拿它画低概率跨号线 */
+  bestSourceAccount?: string;
+  bestMother?: NestPet;
+  bestFather?: NestPet;
 }
 
 export interface MotherNestAccount {
@@ -133,6 +145,11 @@ export interface MotherNestAccount {
   helps: MotherHelpItem[];
   /** 本号内概率不到 30% 的线：列出来让用户知道能配，但不占窝（2026-11-20 用户口径） */
   lowPairings?: MotherNestPairing[];
+  /**
+   * 概率够、但这一轮窝位排不下的本号线（2026-12-05）。
+   * 不占窝、不进计划，但「怎么补」仍要能画出来。
+   */
+  noRoomPairings?: MotherNestPairing[];
   /** 本号母本配窝新占的窝数（已从剩余窝位里扣过） */
   nestsUsed: number;
 }
@@ -157,6 +174,11 @@ export interface MotherNestInput {
   >;
   /** 每个号已排的种公方案：用来算新占几个窝，以及「这个号已有同种种公」 */
   plans?: readonly MotherNestPlanUsage[];
+  /**
+   * 是否把学院小窝（100% 遗传性格）计入判定（2026-12-05）。
+   * 只在收集 → 母本页打开；看板保持原来的普通窝口径。
+   */
+  academyNest?: boolean;
 }
 
 interface MotherNestPlanUsage {
@@ -378,7 +400,17 @@ const bestPairInAccount = (
 };
 
 export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, MotherNestAccount> {
-  const { species, owned, mode, grade, criteria, naturesOf, coverageByAccount, plans = [] } = input;
+  const {
+    species,
+    owned,
+    mode,
+    grade,
+    criteria,
+    naturesOf,
+    coverageByAccount,
+    plans = [],
+    academyNest = false,
+  } = input;
   const byGameId = new Map(species.map((entry) => [entry.gameId, entry]));
   const plansByAccount = new Map(plans.map((plan) => [plan.account, plan]));
 
@@ -423,8 +455,8 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
     }
 
     // —— 本号内：目标档位母本已有、只是没达标（推荐性格）——
-    // 2026-11-19 用户口径：低于 60% 的线不占窝。本号内永远只有 30%（母本性格不对，公最多带 30%），
-    // 所以这一段实际上会全部落到下面的「传蛋 / 向小组求助」。
+    // 2026-12-05 用户口径：普通窝只有一方带推荐性格时，把那只放进学院小窝按 100% 遗传，
+    // 真实概率 = 出母比例；仍不到 30% 的才落到下面的「传蛋 / 向小组求助」。
     const pairings: MotherNestPairing[] = [];
     /** 本号内概率不到 30% 的线：只展示，不占窝（2026-11-20） */
     const lowPairings: MotherNestPairing[] = [];
@@ -448,8 +480,18 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
         );
         if (!best) continue;
         const femaleChance = genderShareOf(egg, '母');
-        const motherGain = best.natureChance * femaleChance;
+        const academyGain = best.natureChance > 0 ? femaleChance : 0;
+        const useAcademy =
+          academyNest &&
+          best.natureChance < MIN_NATURE_CHANCE &&
+          academyGain >= MIN_MOTHER_CHANCE;
+        const motherGain = useAcademy ? academyGain : best.natureChance * femaleChance;
         const sameSpecies = eggOf(best.father, byGameId) === eggGameId;
+        const motherKey = account + '#' + index.pets.indexOf(best.mother);
+        const fatherKey = account + '#' + index.pets.indexOf(best.father);
+        // 学院线：带推荐性格的那只住学院小窝，不占普通窝；只有配对方要占一个窝
+        const carrierIsMother = recommended.includes(best.mother.nature);
+        const partnerPlaced = index.placedKeys.has(carrierIsMother ? fatherKey : motherKey);
         const pairing: MotherNestPairing = {
           account,
           grade,
@@ -459,19 +501,23 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
           recommendedNatures: recommended,
           mother: toNestPet(best.mother, `${account}#${index.pets.indexOf(best.mother)}`, byGameId),
           father: toNestPet(best.father, `${account}#${index.pets.indexOf(best.father)}`, byGameId),
-          natureChance: best.natureChance,
+          natureChance: useAcademy ? 1 : best.natureChance,
           femaleChance,
           motherGain,
+          academy: useAcademy || undefined,
+          academyParent: useAcademy ? (carrierIsMother ? 'mother' : 'father') : undefined,
           studGain: best.studGain,
           expectedValue: motherGain + best.studGain,
           sameSpecies,
-          nestsNeeded:
-            (index.placedKeys.has(`${account}#${index.pets.indexOf(best.mother)}`) ? 0 : 1) +
-            (index.placedKeys.has(`${account}#${index.pets.indexOf(best.father)}`) ? 0 : 1),
+          nestsNeeded: useAcademy
+            ? partnerPlaced
+              ? 0
+              : 1
+            : (index.placedKeys.has(motherKey) ? 0 : 1) +
+              (index.placedKeys.has(fatherKey) ? 0 : 1),
         };
-        // 2026-11-20 用户口径：纯母蛋 30% 太低，推荐性格要双方都带（60%）；
-        // 真实概率 = 性格概率 × 出母比例；任一不够都只列为低概率，不占窝
-        if (best.natureChance < MIN_NATURE_CHANCE || motherGain < MIN_MOTHER_CHANCE) {
+        // 2026-12-05：真实概率已按普通窝 / 学院窝取高的那条算，不到 30% 才只列低概率
+        if (motherGain < MIN_MOTHER_CHANCE) {
           lowPairings.push(pairing);
         } else {
           pairings.push(pairing);
@@ -487,8 +533,13 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
     // 本号内的线要占窝：按期望从高到低，占得下的才收；占不下的不硬塞
     let nestsLeft = Math.max(0, index.nestsTotal - index.nestsUsed);
     const accepted: MotherNestPairing[] = [];
+    /** 占不下窝的线：不占窝，但「怎么补」要能看到配法 */
+    const noRoom: MotherNestPairing[] = [];
     for (const pairing of pairings) {
-      if (pairing.nestsNeeded > nestsLeft) continue;
+      if (pairing.nestsNeeded > nestsLeft) {
+        noRoom.push(pairing);
+        continue;
+      }
       nestsLeft -= pairing.nestsNeeded;
       accepted.push(pairing);
     }
@@ -501,7 +552,8 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
     const taskEggs = new Set<number>();
     for (const egg of eggEntries) {
       const eggGameId = egg.gameId;
-      if (servedEggs.has(eggGameId) || index.qualifiedEggs.has(eggGameId)) continue;
+      // 2026-12-05：本号已有直配也保留跨号线，两个号能配就都让用户看见
+      if (index.qualifiedEggs.has(eggGameId)) continue;
       const eggGroups = (egg.eggGroups ?? []).filter(isBreedableGroup);
       const recommended = [...naturesOf(eggGameId)];
       // 推荐性格为空的蛋不参与跨号传蛋：本号内配对与 helps 都跳过它，
@@ -509,40 +561,7 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
       if (recommended.length === 0) continue;
       const femaleChance = genderShareOf(egg, '母');
       let bestTask: MotherNestTask | null = null;
-      for (const [sourceAccount, source] of indexes) {
-        if (sourceAccount === account) continue;
-        const bestPair = bestPairInAccount(source, eggGameId, eggGroups, recommended, byGameId);
-        if (
-          !bestPair ||
-          bestPair.natureChance < MIN_NATURE_CHANCE ||
-          bestPair.natureChance * femaleChance < MIN_MOTHER_CHANCE
-        ) {
-          continue;
-        }
-        const task: MotherNestTask = {
-          account,
-          grade,
-          eggGameId,
-          eggName: speciesDisplayName(egg, egg.name),
-          groupIds: [...eggGroups].sort((a, b) => a - b),
-          recommendedNatures: recommended,
-          sourceAccount,
-          mother: toNestPet(
-            bestPair.mother,
-            `${sourceAccount}#${source.pets.indexOf(bestPair.mother)}`,
-            byGameId,
-          ),
-          father: toNestPet(
-            bestPair.father,
-            `${sourceAccount}#${source.pets.indexOf(bestPair.father)}`,
-            byGameId,
-          ),
-          natureChance: bestPair.natureChance,
-          femaleChance,
-          chance: bestPair.natureChance * femaleChance,
-          sameSpecies: index.maleEggs.has(eggGameId),
-        };
-        // 跨号也优先八大公（2026-11-19）：概率一样时别把非八大的公推给用户
+      const considerTask = (task: MotherNestTask): void => {
         if (
           !bestTask ||
           task.chance > bestTask.chance ||
@@ -554,6 +573,63 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
             Number(task.sameSpecies) > Number(bestTask.sameSpecies))
         ) {
           bestTask = task;
+        }
+      };
+      const makeTask = (
+        sourceAccount: string,
+        source: AccountIndex,
+        bestPair: { mother: OwnedPet; father: OwnedPet; natureChance: number },
+        useAcademy: boolean,
+      ): MotherNestTask => ({
+        account,
+        grade,
+        eggGameId,
+        eggName: speciesDisplayName(egg, egg.name),
+        groupIds: [...eggGroups].sort((a, b) => a - b),
+        recommendedNatures: recommended,
+        sourceAccount,
+        mother: toNestPet(
+          bestPair.mother,
+          sourceAccount + '#' + source.pets.indexOf(bestPair.mother),
+          byGameId,
+        ),
+        father: toNestPet(
+          bestPair.father,
+          sourceAccount + '#' + source.pets.indexOf(bestPair.father),
+          byGameId,
+        ),
+        natureChance: useAcademy ? 1 : bestPair.natureChance,
+        femaleChance,
+        chance: useAcademy ? femaleChance : bestPair.natureChance * femaleChance,
+        academy: useAcademy || undefined,
+        academyParent: useAcademy
+          ? recommended.includes(bestPair.mother.nature)
+            ? 'mother'
+            : 'father'
+          : undefined,
+        sameSpecies: index.maleEggs.has(eggGameId),
+      });
+      // 第一轮：普通窝就够 30% 的源号（不占学院名额）
+      for (const [sourceAccount, source] of indexes) {
+        if (sourceAccount === account) continue;
+        const bestPair = bestPairInAccount(source, eggGameId, eggGroups, recommended, byGameId);
+        if (
+          !bestPair ||
+          bestPair.natureChance < MIN_NATURE_CHANCE ||
+          bestPair.natureChance * femaleChance < MIN_MOTHER_CHANCE
+        ) {
+          continue;
+        }
+        considerTask(makeTask(sourceAccount, source, bestPair, false));
+      }
+      // 第二轮（2026-12-05 用户口径）：普通窝凑不出来时，源号把带推荐性格的那只放进
+      // 学院小窝 -> 性格 100%，真实概率 = 100% x 出母比例；仍不到 30% 的不算传蛋。
+      if (academyNest && !bestTask && femaleChance >= MIN_MOTHER_CHANCE) {
+        for (const [sourceAccount, source] of indexes) {
+          if (sourceAccount === account) continue;
+          const bestPair = bestPairInAccount(source, eggGameId, eggGroups, recommended, byGameId);
+          if (!bestPair || bestPair.natureChance <= 0) continue;
+          considerTask(makeTask(sourceAccount, source, bestPair, true));
         }
       }
       if (bestTask) {
@@ -585,29 +661,39 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
       }
       const eggGroups = (egg.eggGroups ?? []).filter(isBreedableGroup);
       const recommended = [...naturesOf(eggGameId)];
+      if (recommended.length === 0) continue;
       const femaleChance = genderShareOf(egg, '母');
       // 本号自己的一对：有就用真实母本/种公填卡；没有就只写缺口，右边换成小组求助卡
       const selfPair = bestPairInAccount(index, eggGameId, eggGroups, recommended, byGameId);
       // 全设备最好的一对：决定「最好」概率和推荐性格的到手概率
       let bestPair = selfPair;
+      let bestIndex: AccountIndex | null = selfPair ? index : null;
+      let bestSourceAccount: string | null = selfPair ? account : null;
       for (const [sourceAccount, source] of indexes) {
         if (sourceAccount === account) continue;
         const pair = bestPairInAccount(source, eggGameId, eggGroups, recommended, byGameId);
-        if (pair && (!bestPair || pair.natureChance > bestPair.natureChance)) bestPair = pair;
+        if (pair && (!bestPair || pair.natureChance > bestPair.natureChance)) {
+          bestPair = pair;
+          bestIndex = source;
+          bestSourceAccount = sourceAccount;
+        }
       }
+      // 学院小窝（2026-12-05）：带推荐性格的那只放进去就是 100% 遗传
       const bestNatureChance = bestPair
-        ? recommendedNatureChance(bestPair.mother.nature, bestPair.father.nature, recommended)
+        ? academyNest
+          ? 1
+          : recommendedNatureChance(bestPair.mother.nature, bestPair.father.nature, recommended)
         : 0;
       // 连母本都没有的蛋不在这里刷屏（它们本来就在「母本全收集」的未收集里）
       if (bestNatureChance <= 0) continue;
-      const natureChances = recommended
-        .map((nature) => ({
-          nature,
-          chance:
-            recommendedNatureChance(bestPair!.mother.nature, bestPair!.father.nature, [nature]) *
+      const natureChances = recommended.map((nature) => ({
+        nature,
+        chance: academyNest
+          ? (bestPair!.mother.nature === nature || bestPair!.father.nature === nature ? 1 : 0) *
+            femaleChance
+          : recommendedNatureChance(bestPair!.mother.nature, bestPair!.father.nature, [nature]) *
             femaleChance,
-        }))
-;
+      }));
       helps.push({
         eggGameId,
         eggName: speciesDisplayName(egg, egg.name),
@@ -630,6 +716,21 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
               ),
             }
           : {}),
+        ...(bestPair && bestIndex && bestSourceAccount
+          ? {
+              bestSourceAccount,
+              bestMother: toNestPet(
+                bestPair.mother,
+                bestSourceAccount + '#' + bestIndex.pets.indexOf(bestPair.mother),
+                byGameId,
+              ),
+              bestFather: toNestPet(
+                bestPair.father,
+                bestSourceAccount + '#' + bestIndex.pets.indexOf(bestPair.father),
+                byGameId,
+              ),
+            }
+          : {}),
       });
     }
     /** 求助也要按「性格 × 公母比例」的真实概率排，和配窝卡的卡头一个口径 */
@@ -646,10 +747,11 @@ export function buildMotherNestSuggestions(input: MotherNestInput): Map<string, 
       gapCount,
       pairings: accepted,
       lowPairings,
+      noRoomPairings: noRoom,
       // 2026-11-24 用户口径：跨号传蛋不再在数据层截成 5 条，交给界面先放 5 条、
       // 点「显示更多」每次 +20 条（见 NestPlanCard）。否则界面想展开也没有数据可展。
       tasks,
-      helps: helps.slice(0, 20),
+      helps,
       nestsUsed: accepted.reduce((sum, pairing) => sum + pairing.nestsNeeded, 0),
     });
   }

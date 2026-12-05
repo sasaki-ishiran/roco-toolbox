@@ -4,10 +4,16 @@ import App from './App';
 // 设计 tokens（DESIGN1，2026-11-28）：只定义 :root 变量，不加任何选择器规则，
 // 现有页面的 class 生成结果与渲染结果都不变；原语（src/ui/kit）与后续区块从这里取值。
 import './ui/kit/tokens.css';
+// 全站画风（2026-12-02）：七档色板变量 + 语义色覆盖，必须在 tokens.css 之后加载。
+import './ui/theme/themes.css';
 import './index.css';
+import { applyTheme, readTheme } from './ui/theme/themeStore';
 import { reloadWhenUpdated } from './pwa/autoUpdate';
 import { NativeDecoderPage } from './nativeDecoder/NativeDecoderPage';
 import { isNativeDecoderMode } from './nativeDecoder/nativeDecoderMode';
+
+// 首屏渲染前先把 <html data-theme> 写上，避免先闪原生色再跳成用户选的档。
+applyTheme(readTheme());
 
 // 部署新版本后自动刷新一次，省得手机用户自己找"刷新"（旧页面跑的是旧 JS）
 if ('serviceWorker' in navigator) {

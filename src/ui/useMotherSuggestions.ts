@@ -44,6 +44,8 @@ export function useMotherSuggestions(
    * 不传 = 返回全部账号（老调用方 / 全选）。
    */
   selectedAccounts?: readonly string[],
+  /** 收集 → 母本页打开学院小窝口径；看板不传，保持普通窝口径（2026-12-05） */
+  options?: { academyNest?: boolean },
 ): MotherSuggestionsView {
   const { owned, allOwned, mode, coverageByAccount, plans } = summary;
   const coverageFilter = useCoverageFilter();
@@ -53,19 +55,19 @@ export function useMotherSuggestions(
   const selectedGrade = coverageFilter.grades[coverageFilter.grades.length - 1] ?? null;
 
   /**
-   * 「已收集」判定必须和母本页同一份（`MotherView` 的 effectiveCriteria），
-   * 否则会出现「页面说已收集、怎么补还推这一颗」：单选莱茵时实测差 1 条
-   * （2026-11-24）。配窝档位仍由 coverageFilter 的 selectedGrade 单独决定。
+   * 「已收集」判定必须和看板卡、母本页同一份（2026-12-02 用户口径：两处共用一档），
+   * 否则会出现「卡上说没收集、怎么补还推这一颗」：单选莱茵时实测差 1 条
+   * （2026-11-24）。共享档位为空（旧数据）时才回退母本旧口径。
    */
   const collectionCriteria: MotherCriteria = useMemo(
     () => ({
       bodies: motherCriteria.bodies,
       voices: effectiveMotherVoices(motherCriteria.voices, mode),
-      grades: motherCriteria.grades,
+      grades: selectedGrade ? [selectedGrade] : motherCriteria.grades,
       targetMode: mode,
       recommendedNatures: motherCriteria.recommendedNatures === true,
     }),
-    [motherCriteria, mode],
+    [motherCriteria, mode, selectedGrade],
   );
   const effectiveCriteria: MotherCriteria = useMemo(
     () => ({
@@ -97,6 +99,7 @@ export function useMotherSuggestions(
       naturesOf,
       coverageByAccount,
       plans,
+      academyNest: options?.academyNest === true,
     });
     if (!selectedKey) return built;
     const wanted = new Set(selectedKey.split('\u0000'));
@@ -111,6 +114,7 @@ export function useMotherSuggestions(
     coverageByAccount,
     plans,
     selectedKey,
+    options?.academyNest,
   ]);
 
   const bodyMedal = selectedGrade ? GRADE_BODY[selectedGrade] : null;

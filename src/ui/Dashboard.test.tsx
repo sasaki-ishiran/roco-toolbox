@@ -17,13 +17,12 @@ import { resetNestPicksForTest } from './nestPicksStore';
 const h = vi.hoisted(() => ({
   summary: null as unknown as CollectionSummary,
   accounts: ['测试甲'],
-  /** 宽横屏：看板会同时挂两栏（左「种公推荐」、右「母本缺口」） */
-  wide: false,
+  /** 横屏看板会挂右侧标题栏 */
   landscape: false,
 }));
 
 vi.mock('./useWideLandscape', () => ({
-  useWideLandscape: () => h.wide,
+  useWideLandscape: () => false,
   useLandscape: () => h.landscape,
   useTabletLandscape: () => false,
 }));
@@ -91,7 +90,6 @@ const demoPlan: NestPlan = {
 beforeEach(() => {
   resetStudTransferTasksForTest();
   resetNestPicksForTest();
-  h.wide = false;
   h.landscape = false;
   h.accounts = ['测试甲'];
   toggleAllAccounts([]);
@@ -277,9 +275,10 @@ describe('Dashboard（看板）', () => {
     expect(screen.queryByTestId('dashboard-target-multiple-note')).toBeNull();
     expect(screen.queryByTestId('dashboard-clear-studs-target')).toBeNull();
 
-    // 再点已选中的组合 = 取消选择（与母本页同一口径）
+    // 2026-12-02 用户口径：奖牌不允许取消——再点已选中的保持选中
     fireEvent.click(screen.getByTestId('dashboard-target-grade-大粗'));
-    expect(getCoverageFilter().grades).toEqual([]);
+    expect(getCoverageFilter().grades).toEqual(['大粗']);
+    expect(screen.getByTestId('dashboard-target-grade-大粗')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('主页奖牌图标会随目标模式显示对应声音奖牌', () => {
@@ -297,7 +296,7 @@ describe('Dashboard（看板）', () => {
     );
   });
 
-  test('看板母本进度只跟母本页奖牌走，看板目标档位不再影响它', () => {
+  test('看板母本进度跟共享档位走，换档位数字随之变化', () => {
     setTargetMode('perfect');
     setTargetGrade('大婉');
     setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['大婉'] });
@@ -350,14 +349,14 @@ describe('Dashboard（看板）', () => {
     const progress = screen.getByTestId('progress-card-action-mother');
     expect(progress).toHaveTextContent('2 / 3');
 
-    // 看板目标档位是种公 / 覆盖度的目标：改了它，母本数字不动
+    // 2026-12-02：母本与看板共用一档，看板换档母本卡立刻跟着变
     fireEvent.click(screen.getByTestId('dashboard-target-grade-大粗'));
     expect(getCoverageFilter().grades).toEqual(['大粗']);
-    expect(progress).toHaveTextContent('2 / 3');
+    expect(progress).toHaveTextContent('1 / 3');
 
-    // 母本页把奖牌改成「大粗」后，看板随之变化（两页同一来源）
+    // 母本旧数据里那份档位（motherCriteria.grades）不再参与判定
     act(() => {
-      setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['大粗'] });
+      setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA, grades: ['大婉'] });
     });
     expect(progress).toHaveTextContent('1 / 3');
 
@@ -369,7 +368,7 @@ describe('Dashboard（看板）', () => {
     });
   });
 
-  test('母本页未设置组合时，看板按体型 / 声音判定（四档全含）', () => {
+  test('看板母本只按共享档位判定，不再退回四档全含', () => {
     setTargetMode('perfect');
     setTargetGrade('大婉');
     setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA });
@@ -414,7 +413,8 @@ describe('Dashboard（看板）', () => {
       }) as never),
     };
     render(<Dashboard onNavigate={vi.fn()} />);
-    expect(screen.getByTestId('progress-card-action-mother')).toHaveTextContent('3 / 3');
+    // 2026-12-02：不再四档全含，只看共享档位「大婉」→ 只有大块头 +100 那只达标
+    expect(screen.getByTestId('progress-card-action-mother')).toHaveTextContent('1 / 3');
   });
 
   test('看板用账号摘要替代蛋组与性格设置入口', () => {
@@ -611,28 +611,61 @@ describe('Dashboard（看板）', () => {
     expect(screen.getByTestId('breed-list')).toBeTruthy();
   });
 
-  /**
-   * R2-P1-02（2026-11-22）：宽横屏两栏各挂一份配窝卡，窝数勾选以前各记一份、
-   * 后写的覆盖先写的（刷新后勾选消失）。
-   *
-   * 这条只守**结构**：宽横屏确实同时挂两栏，且勾选落在同一份存储上；
-   * 「一栏勾、另一栏立刻同步」的行为用例在 `NestPlanCard.test.tsx`
-   * （两栏同时渲染的同一棵树上断言，本文件里母本栏没有内容可报窝数）。
-   */
-  test('宽横屏同时挂两栏配窝卡，窝数勾选落在同一份存储上', () => {
-    h.wide = true;
+  test('横屏右侧标题栏：账号名在顶、收起右栏贴上方、两块面板切换', () => {
     h.landscape = true;
     h.summary = { ...h.summary, plans: [demoPlan] };
     render(<Dashboard onNavigate={vi.fn()} />);
 
-    const panels = screen.getAllByTestId('nest-summary');
-    expect(panels).toHaveLength(2);
+    const rail = screen.getByTestId('dashboard-rail');
+    const account = within(rail).getByTestId('dashboard-rail-account');
+    const toggle = within(rail).getByTestId('dashboard-rail-toggle');
+    const studs = within(rail).getByTestId('dashboard-rail-studs');
+    const mothers = within(rail).getByTestId('dashboard-rail-mothers');
 
-    fireEvent.click(within(panels[0]).getByTestId('nest-pick'));
+    // 账号行带账号名与已选 / 总数；竖栏里不再出现「看板」按钮
+    expect(account).toHaveTextContent('测试甲');
+    expect(account).toHaveTextContent('(1/1)');
+    expect(toggle).toHaveTextContent('收起右栏');
+    expect(within(rail).queryByText('看板', { exact: true })).toBeNull();
 
-    // 两栏共用同一个 key（老 key roco.nestPicks.v1），只记这一份：后写不再覆盖先写
+    // 顺序：账号 → 种公推荐 → 母本缺口 → 收起右栏
+    const order = [account, studs, mothers, toggle];
+    for (let i = 1; i < order.length; i += 1) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+
+    // 横屏只挂一块配窝面板，由标题栏切换
+    expect(screen.getAllByTestId('nest-summary')).toHaveLength(1);
+    expect(studs).toHaveAttribute('aria-pressed', 'true');
+
+    // 窝数勾选仍落在同一份本机存储
+    fireEvent.click(within(screen.getByTestId('nest-summary')).getByTestId('nest-pick'));
     const stored = JSON.parse(localStorage.getItem('roco.nestPicks.v1') ?? '{}');
     expect(Object.values(stored)).toEqual([true]);
-    expect(within(panels[0]).getByTestId('breed-account-name')).toHaveTextContent('用 2/11 个窝');
+
+    fireEvent.click(mothers);
+    expect(mothers).toHaveAttribute('aria-pressed', 'true');
+    expect(studs).toHaveAttribute('aria-pressed', 'false');
+
+    // 收起右栏：主区属性变化，按钮改「展开右栏」，仍在母本缺口下方
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('dashboard-page')).toHaveAttribute('data-left-collapsed', 'true');
+    const expandToggle = within(rail).getByTestId('dashboard-rail-toggle');
+    expect(expandToggle).toHaveTextContent('展开右栏');
+    expect(
+      mothers.compareDocumentPosition(expandToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // 点账号名：展开右栏并打开账号选择器，按钮仍在母本缺口下方
+    fireEvent.click(account);
+    expect(screen.getByTestId('dashboard-page')).toHaveAttribute('data-left-collapsed', 'false');
+    const collapseToggle = within(rail).getByTestId('dashboard-rail-toggle');
+    expect(collapseToggle).toHaveTextContent('收起右栏');
+    expect(
+      mothers.compareDocumentPosition(collapseToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId('dashboard-account-selector')).toBeVisible();
   });
 });

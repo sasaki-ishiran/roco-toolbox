@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { collectorAction, isDesktopShell, readCaptureDevices, readCollectorState, selectCaptureDevice, type CaptureDeviceList, type CollectorAction, type CollectorState } from '../collector/nativeCollector';
+import { collectorAction, isDesktopShell, markCaptureImported, readCaptureDevices, readCollectorState, selectCaptureDevice, type CaptureDeviceList, type CollectorAction, type CollectorState } from '../collector/nativeCollector';
 import { clearAutoImportCompletion, requestAutoImport, useAutoImport, type AutoImportStage } from '../collector/autoImportFlow';
 import { markCaptureOrigin, observeCollectorState, useCaptureOrigin } from '../collector/captureOriginStore';
 import { recordCaptureImport } from '../collector/captureHistoryStore';
@@ -63,6 +63,8 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
   /** 先同步判断有没有采集桥：没有桥时首屏直接给说明卡，避免异步检查后再更新造成闪烁 */
   const [checked, setChecked] = useState(() => typeof window === 'undefined' || !window.RocoCapture);
   const [actionError, setActionError] = useState<string | null>(null);
+  /** 开始采集时壳自动清理了旧原包（2026-12-04）：只在采集卡显示一行，不算错误 */
+  const [prunedNotice, setPrunedNotice] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   /** 原包批量删除（2026-11-06）：勾选 + 全选，逐条调用原生删除 */
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(() => new Set());
@@ -95,6 +97,8 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
       const session = importSession.current;
       if (session) {
         importSession.current = null;
+        // 导入成功才回写「已导入」标记：壳自动清理时优先删这些原包（失败 / 取消不写）
+        if (outcome.local === 'saved') void markCaptureImported(session);
         void recordManualImport(session, outcome.local === 'saved' ? 'ok' : 'failed');
       }
     }
@@ -166,7 +170,10 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
   const action = async (name: CollectorAction, id?: string): Promise<boolean> => {
     setActionError(null);
     // 从本页点「开始采集」：这路采集是导入导向（数据收齐自动停止并导入，原有行为）
-    if (name === 'startCapture') markCaptureOrigin('profile');
+    if (name === 'startCapture') {
+      markCaptureOrigin('profile');
+      setPrunedNotice(null);
+    }
     if (name === 'importCapture') {
       if (importing || importLock.current) return false;
       importLock.current = true;
@@ -179,7 +186,11 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
     }
     if (name === 'startCapture' || name === 'stopCapture') setState((current) => current ? { ...current, phase: name === 'startCapture' ? 'starting' : 'stopping' } : current);
     try {
-      await collectorAction(name, id);
+      const pruned = await collectorAction(name, id);
+      // 壳在开始采集前自动清理了旧原包：给一行提示，不弹错误（2026-12-04）
+      if (name === 'startCapture' && (pruned?.length ?? 0) > 0) {
+        setPrunedNotice(`已自动清理 ${pruned.length} 个旧原包`);
+      }
       return true;
     }
     catch (cause) {
@@ -307,6 +318,8 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
           采集文件 {visibleFiles.length} 个
         </p>
 
+        {prunedNotice ? <p className="text-caption text-emerald-700" data-testid="capture-pruned-notice">{prunedNotice}</p> : null}
+
         {helpOpen ? (
           <div className="space-y-s2 rounded-tile bg-surface-sunken p-s3" data-testid="native-collector-help-body">
             <p className="text-caption text-ink-soft">
@@ -331,7 +344,7 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
                 {rareAlertOn ? '已开启' : '已关闭'}
               </Button>
             </div>
-            <p className="text-caption text-ink-muted">最多保留 10 个原包，每次上限 128 MiB；导入后仍保留，不会自动清理。</p>
+            <p className="text-caption text-ink-muted">最多保留 10 个原包，每次上限 128 MiB；导入后保留；超过 10 个时自动清理最旧的已导入原包。</p>
           </div>
         ) : null}
       </section>
@@ -419,6 +432,7 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
           </div>
         </>}
         <StateNotice kind={state.phase === 'failed' ? 'error' : 'cached'} title={state.message || '准备采集'} />
+        {prunedNotice ? <p className="text-xs text-emerald-700" data-testid="capture-pruned-notice">{prunedNotice}</p> : null}
         <CaptureProgressView state={state} live={liveMode} rareAlertOn={rareAlertOn} onReady={() => requestAutoImport(state.fileId)} />
         {AUTO_STAGE_LABEL[autoStage] ? (
           <p className="text-xs text-emerald-700" data-testid="capture-auto-status">{AUTO_STAGE_LABEL[autoStage]}</p>
@@ -429,7 +443,7 @@ export function NativeCollectorPanel({ compact = false }: NativeCollectorPanelPr
           </p>
         ) : null}
         {busy ? <p className="text-xs text-slate-500">已记录 {state.packets} 包 · {sizeLabel(state.bytes)}。数量不代表数据已收齐。</p> : null}
-        <p className="text-xs text-slate-500">最多保留 10 个原包，每次上限 128 MiB；导入后仍保留，不会自动清理。</p>
+        <p className="text-xs text-slate-500">最多保留 10 个原包，每次上限 128 MiB；导入后保留；超过 10 个时自动清理最旧的已导入原包。</p>
         {visibleFiles.length === 0 ? <p className="text-sm text-slate-500">还没有本机采集文件</p> : <>
           <div className="flex flex-wrap items-center justify-between gap-2" data-testid="capture-file-bulk">
             <label className="flex min-h-[32px] items-center gap-1.5 text-xs text-slate-600">

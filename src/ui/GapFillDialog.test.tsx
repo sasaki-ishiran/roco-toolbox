@@ -83,13 +83,14 @@ describe('GapFillDialog', () => {
     expect(screen.queryByTestId('gap-unpairable')).toBeNull();
   });
 
-  test('目标卡吃满剩余宽度、求助卡固定 112px，网页宽屏也不留右边空位（母本 / 种公两条复用线同一套）', () => {
+  test('目标卡与下方配窝精灵卡同宽，精灵卡与计划卡靠拢居中（母本 / 种公两条复用线同一套）', () => {
     const { unmount } = render(
       <GapFillDialog target={target} fill={emptyFill} onClose={() => {}} />,
     );
     const row = screen.getByTestId('gap-top-row');
-    // 布局用上游评审版的 grid：目标卡那列 minmax(0,1fr)，求助卡那列固定 112px
-    expect(row).toHaveClass('grid-cols-[minmax(0,1fr)_112px]');
+    // 目标卡那列与下方配窝卡同宽（50% 减掉路线卡的内边距和间距），求助卡那列固定 112px
+    expect(row).toHaveClass('grid-cols-[calc(50%_-_10px)_112px]');
+    expect(row).toHaveClass('justify-center');
     // 两张卡都吃满各自那一列：不能被 max-w 把整行截短（网页宽屏会留一大块空位）
     expect(row).not.toHaveClass('max-w-[326px]');
     expect(screen.getByTestId('gap-target-card')).toHaveClass('w-full');
@@ -105,9 +106,77 @@ describe('GapFillDialog', () => {
         onClose={() => {}}
       />,
     );
-    expect(screen.getByTestId('gap-top-row')).toHaveClass('grid-cols-[minmax(0,1fr)_112px]');
+    expect(screen.getByTestId('gap-top-row')).toHaveClass('grid-cols-[calc(50%_-_10px)_112px]');
     expect(screen.getByTestId('gap-help-card')).toHaveClass('w-full');
   });
+
+  test('母本配窝卡写出子代概率的性格与性别拆解', () => {
+    render(
+      <GapFillDialog
+        target={target}
+        fill={{
+          self: route({ natureChance: 0.6, genderChance: 0.5, chance: 0.3 }),
+          transfer: null,
+          helpChance: null,
+        }}
+        onClose={() => {}}
+      />,
+    );
+    // 右上角概率区：总概率 + 对应性格 + 性别（性别带底色），不写「性格/性别」字样
+    const chance = screen.getByTestId('gap-route-chance');
+    // 只有一个算好的概率，后面只写性格和性别，不再带自己的百分比
+    expect((chance.textContent?.match(/%/g) ?? [])).toHaveLength(1);
+    expect(chance).toHaveTextContent('30%');
+    // 三者同一行：概率 + 性格 + 性别图标，整行用性别底色
+    expect(chance).toHaveClass('flex');
+    expect(chance).not.toHaveClass('flex-col');
+    expect(chance).toHaveClass('bg-pink-100');
+    expect(within(chance).getByTestId('gap-route-nature')).toHaveTextContent('聪明');
+    // 字色保持原来的：概率 slate、性格 amber，不跟着底色变
+    expect(within(chance).getByText('30%')).toHaveClass('text-slate-800');
+    expect(within(chance).getByTestId('gap-route-nature')).toHaveClass('text-amber-900');
+    // 性别是图标（GenderMark 的 ♀，title 写性别），不是文字
+    expect(within(chance).getByTitle('母')).toHaveTextContent('♀');
+    expect(chance).not.toHaveTextContent('性格');
+    expect(chance).not.toHaveTextContent('性别');
+  });
+
+  test('走学院小窝的配窝卡用绿色边框标出来', () => {
+    render(
+      <GapFillDialog
+        target={target}
+        fill={{
+          self: route({ academyParent: 'mother' }),
+          transfer: route({ kind: 'transfer', sourceAccount: '云舟', academyParent: 'mother' }),
+          helpChance: null,
+        }}
+        onClose={() => {}}
+      />,
+    );
+    const self = screen.getByTestId('gap-route-self');
+    expect(self).toHaveAttribute('data-academy', 'mother');
+    // 只有一个绿窝：绿框和「绿窝」标签只落在进学院的那只（母本）上
+    const cards = within(self).getAllByTestId('breed-pet-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].className).toContain('border-emerald-500');
+    expect(cards[1].className).not.toContain('border-emerald-500');
+    expect(within(self).getByTestId('gap-route-academy')).toHaveTextContent('绿窝');
+    expect(within(self).getAllByTestId('gap-route-academy')).toHaveLength(1);
+    expect(screen.getByTestId('gap-route-transfer')).toHaveAttribute('data-academy', 'mother');
+  });
+
+  test('普通配窝卡没有绿框', () => {
+    render(
+      <GapFillDialog target={target} fill={{ self: route(), transfer: null, helpChance: null }} onClose={() => {}} />,
+    );
+    const self = screen.getByTestId('gap-route-self');
+    expect(self).not.toHaveAttribute('data-academy');
+    expect(within(self).queryByTestId('gap-route-academy')).toBeNull();
+    for (const card of within(self).getAllByTestId('breed-pet-card')) {
+      expect(card.className).not.toContain('border-emerald-500');
+    }
+  });
+
 
   test('两条路线概率不同时，求助卡写最高概率和总路线数', () => {
     render(

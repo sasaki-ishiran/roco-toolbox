@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { EggMatchingError } from '../../api/eggMatching';
 import { useEggStockSync } from './useEggStockSync';
-import { emptyEggWorkflow } from '../../shared/eggWorkflow';
+import { emptyEggWorkflow, type WorkflowEgg } from '../../shared/eggWorkflow';
 
 /**
  * 蛋仓同步的错误口径（2026-11-26，D3 / R4）。
@@ -57,4 +57,133 @@ test('失败的采集不会自己重发，人工重试才会', async () => {
   expect(mutate).toHaveBeenCalledTimes(1);
   await act(async () => { result.current.retrySync(); });
   await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+});
+
+/* ── 获得时间回填（2026-12-02，S7） ─────────────────────────────────
+ *
+ * 旧行是修复前写进库的：有 lastConfirmedAt、没有 obtainedAt。本机快照里同一颗蛋
+ * 明明有获得时间，但采集时间不再比服务端水位新，所以普通的 stock-sync 被跳过。
+ * 这里要求升级后第一次打开蛋仓时补一次 stock-backfill；只补空，成功后写标记。
+ */
+const capturedAt = Date.parse('2026-11-25T00:06:50Z');
+const eggId = JSON.stringify(['uid:1001', '900000']);
+const stockEgg = (over: Partial<WorkflowEgg> = {}): WorkflowEgg => ({
+  id: eggId, accountId: 'a', gameAccountKey: 'uid:1001', eggGameId: 3002,
+  nature: '', body: 'unknown', voice: 'unknown', kind: 'ordinary', provenance: 'unknown',
+  status: 'available', location: 'bag', listed: false, labelSource: 'unknown',
+  confidence: 'system', lastConfirmedAt: capturedAt, weightGrams: 5000, heightCm: 50, ...over,
+});
+const capture = (over: Record<string, unknown> = {}) => ({
+  accountName: '甲', gameId: 1001, exportedAt: new Date(capturedAt).toISOString(),
+  importedAt: new Date(capturedAt + 1).toISOString(), pets: [], eggInventoryComplete: true,
+  eggs: [{ petName: '水蓝蓝', speciesPetId: 3002, externalEggId: '900000', weightGrams: 5000,
+    heightCm: 50, obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  ...over,
+});
+const apiWithEggs = (eggs: WorkflowEgg[], mutate: (action: unknown) => Promise<unknown>) => ({
+  data: { version: 5, state: { ...emptyEggWorkflow(), eggs } }, busy: false, mutate,
+});
+const BACKFILL_MARKER = 'roco.eggTimeBackfill.v1';
+
+test('服务端旧行缺获得时间、本机快照有值：即使采集时间不新也发一次 stock-backfill', async () => {
+  localStorage.clear();
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg()], mutate), groupId: 'g', me: 'a', snapshots: [capture()],
+  }));
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+  expect(mutate.mock.calls[0][0]).toMatchObject({
+    type: 'stock-backfill', gameAccountKey: 'uid:1001',
+    eggs: [{ id: eggId, obtainedAt: '2026-08-22T09:01:40.000Z' }],
+  });
+});
+
+test('超过 2000 条时按 2000 分片回填', async () => {
+  localStorage.clear();
+  const count = 2001;
+  const idOf = (index: number) => JSON.stringify(['uid:1001', `egg-${index}`]);
+  const eggs = Array.from({ length: count }, (_, index) => stockEgg({ id: idOf(index) }));
+  const localEggs = Array.from({ length: count }, (_, index) => ({
+    petName: '水蓝蓝', speciesPetId: 3002, externalEggId: `egg-${index}`,
+    weightGrams: 5000, heightCm: 50, obtainedAt: '2026-08-22T09:01:40.000Z',
+  }));
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs(eggs, mutate), groupId: 'g', me: 'a',
+    snapshots: [capture({ eggs: localEggs })],
+  }));
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2), { timeout: 3000 });
+  const sizes = mutate.mock.calls.map((call) => (call[0] as { eggs: unknown[] }).eggs.length);
+  expect(sizes).toEqual([2000, 1]);
+});
+
+test('回填成功后写标记：同一 group+account+key 再次打开不再重复发', async () => {
+  localStorage.clear();
+  const first = vi.fn().mockResolvedValue(undefined);
+  const one = renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg()], first), groupId: 'g', me: 'a', snapshots: [capture()],
+  }));
+  await waitFor(() => expect(first).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(localStorage.getItem(BACKFILL_MARKER)).toContain('g'));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  one.unmount();
+
+  const second = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg()], second), groupId: 'g', me: 'a', snapshots: [capture()],
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(second).not.toHaveBeenCalled();
+});
+
+test('本机快照没有可补的时间时，不发回填请求', async () => {
+  localStorage.clear();
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg()], mutate), groupId: 'g', me: 'a',
+    snapshots: [capture({ eggs: [{ petName: '水蓝蓝', speciesPetId: 3002, externalEggId: '900000',
+      weightGrams: 5000, heightCm: 50 }] })],
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(mutate).not.toHaveBeenCalled();
+  expect(localStorage.getItem(BACKFILL_MARKER)).toBeNull();
+});
+
+test('回填失败不写标记，retrySync 会重发', async () => {
+  localStorage.clear();
+  const mutate = vi.fn().mockRejectedValueOnce(new Error('网络异常')).mockResolvedValueOnce(undefined);
+  const { result } = renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg()], mutate), groupId: 'g', me: 'a', snapshots: [capture()],
+  }));
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(result.current.syncError).toContain('获得时间回填失败'));
+  expect(localStorage.getItem(BACKFILL_MARKER)).toBeNull();
+  await act(async () => { result.current.retrySync(); });
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(2));
+});
+
+test('已有非空获得时间的行不会被回填覆盖', async () => {
+  localStorage.clear();
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg({ obtainedAt: '2026-01-01T00:00:00.000Z' })], mutate),
+    groupId: 'g', me: 'a', snapshots: [capture()],
+  }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(mutate).not.toHaveBeenCalled();
+});
+
+test('真正更新的采集仍走普通 stock-sync，并带上获得时间', async () => {
+  localStorage.clear();
+  const newer = Date.parse('2026-12-02T00:00:00Z');
+  const mutate = vi.fn().mockResolvedValue(undefined);
+  renderHook(() => useEggStockSync({
+    api: apiWithEggs([stockEgg({ lastConfirmedAt: Date.parse('2026-11-20T00:00:00Z') })], mutate),
+    groupId: 'g', me: 'a',
+    snapshots: [capture({ exportedAt: new Date(newer).toISOString(), importedAt: new Date(newer + 1).toISOString() })],
+  }));
+  await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+  const action = mutate.mock.calls[0][0] as { type: string; eggs: Array<{ id: string; obtainedAt?: string }> };
+  expect(action.type).toBe('stock-sync');
+  expect(action.eggs.find((egg) => egg.id === eggId)?.obtainedAt).toBe('2026-08-22T09:01:40.000Z');
 });

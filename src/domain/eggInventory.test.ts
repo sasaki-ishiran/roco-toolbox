@@ -46,3 +46,14 @@ test('captured egg measurements and concrete unavailable category are forwarded'
     kind:'shiny', specialCategory:'shiny', heightCm:23, weightGrams:900,
   });
 });
+
+test('empty or invalid obtained time is not forwarded as a string',()=>{
+  const empty=inventoryFromSnapshot({...snapshot,eggs:[{
+    petName:'菊花梨',speciesPetId:3227,externalEggId:'1',weightGrams:2320,obtainedAt:'',
+  }]},'a');
+  expect(empty.eggs[0].obtainedAt).toBeUndefined();
+  const bad=inventoryFromSnapshot({...snapshot,eggs:[{
+    petName:'菊花梨',speciesPetId:3227,externalEggId:'2',weightGrams:2320,obtainedAt:'不是时间',
+  }]},'a');
+  expect(bad.eggs[0].obtainedAt).toBeUndefined();
+});

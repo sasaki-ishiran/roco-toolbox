@@ -4,7 +4,7 @@ import { hasAutoImported, hasAutoStopped, markAutoImported, markAutoStopped, unm
 import { isNearbyOwnedSession } from './captureOriginStore';
 import { recordCaptureImport } from './captureHistoryStore';
 import { getLiveMode } from './liveModeStore';
-import { collectorAction, isDesktopShell, readCollectorState } from './nativeCollector';
+import { collectorAction, isDesktopShell, markCaptureImported, readCollectorState } from './nativeCollector';
 
 /**
  * 全局自动导入流程（2026-11-07 还原：数据收齐 → 自动停止 → 保存 → 导入工具箱）。
@@ -133,6 +133,8 @@ async function run(session: string): Promise<void> {
     });
     recordCaptureImport({ status: 'failed', session, sizeMiB, addedRoles: null });
   } else {
+    // 导入成功才回写「已导入」标记：壳自动清理时优先删这些原包（失败 / 超时不写）
+    void markCaptureImported(session);
     store.set({ ...current, stage: 'done', completion: { session }, completionError: null });
     recordCaptureImport({ status: 'ok', session, sizeMiB, addedRoles: null });
   }

@@ -138,7 +138,7 @@ function PetRow({ label, pet, testId }: { label: string; pet: PetRef; testId?: s
       <span className="flex w-[4.6rem] shrink-0 items-center">
         <span
           className={`flex-1 rounded px-1.5 py-0.5 text-center text-[10px] leading-none ${
-            label === '学院小窝' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'
+            label === '学院小窝' ? 'bg-emerald-600 text-on-accent' : 'bg-slate-100 text-slate-500'
           }`}
         >
           {label}

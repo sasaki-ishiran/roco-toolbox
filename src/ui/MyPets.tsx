@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   buildChainSearchIndex,
@@ -39,13 +39,13 @@ import {
   setMyPetsHeightRange,
   setMyPetsSelected,
   setMyPetsSizeUnit,
-  setMyPetsColumns,
-  hasChosenColumns,
+  setMyPetsCardDetail,
+  setMyPetsShowEggGroups,
   useMyPetsFilters,
 } from './myPetsFilterStore';
-import { useLandscape, useWideLandscape } from './useWideLandscape';
-import { columnsForCollapsedRail } from './petGridColumns';
+import { useLandscape, usePhoneLandscape, useSixteenTenLandscape } from './useWideLandscape';
 import { setPersonalQuery, usePersonalList } from './listViewStore';
+import { inventoryColumns } from './petGridColumns';
 
 /** 筛选维度顺序；稀有度单独占一行。 */
 const FILTER_DIMENSIONS: Array<{ kind: string; label: string }> = [
@@ -398,7 +398,8 @@ export function MyPets({
     heightRange,
     sizeUnit,
     eggGroupMatchMode,
-    columns,
+    detailMetric,
+    showEggGroups,
   } = useMyPetsFilters();
   const [showAllNatures, setShowAllNatures] = useState(false);
   // 搜索是本次会话的临时查看条件（切页保留、重启清空），放 listViewStore
@@ -416,61 +417,21 @@ export function MyPets({
       speciesDisplayName(entry, pet.name).toLowerCase();
     return text.includes(query);
   };
-  /** 宽横屏（≥1120 横屏）才给 5 / 6 列；竖屏一律按原来的 3 / 4 列 */
-  const wideLandscape = useWideLandscape();
-  /** 宽屏且用户没手动选过列数时默认五列（2026-11-21 用户口径） */
-  useEffect(() => {
-    if (wideLandscape && !hasChosenColumns() && columns === 4) setMyPetsColumns(5);
-  }, [wideLandscape, columns]);
-  const effectiveColumns = wideLandscape ? columns : (Math.min(columns, 4) as 3 | 4);
-
+  /** 宽横屏（≥1120 横屏）才给 5 / 6 列；竖屏固定四列（2026-11-30 用户口径：移除三列/四列切换） */
   /**
-   * 收起筛选右栏（2026-11-23 用户口径）：空出来的宽度用来多排几张卡，
-   * 卡片宽度保持收起前的样子，不再把卡片拉宽；只有横屏才有这条右栏。
+   * 手机横屏（2026-11-30 用户口径）：筛选改成仿真背包那套「主区 2/3 + 筛选页 1/3」紧凑版式，
+   * 主区从约 300px 回到约 430px；卡片是否用横屏大字几何由卡宽（容器查询）决定。
    */
   const landscape = useLandscape();
+  const phoneLandscape = usePhoneLandscape();
+  const sixteenTen = useSixteenTenLandscape();
+  /**
+   * 卡片比例两态一致（2026-12-02 用户口径）：16:10 以上横屏展开筛选排 4 列、
+   * 收起排 6 列，两态卡宽一致；规则集中在 inventoryColumns（可单测）。
+   */
+  const effectiveColumns = inventoryColumns({ landscape, sixteenTen, railCollapsed });
+
   const mainRef = useRef<HTMLDivElement | null>(null);
-  const [collapsedColumns, setCollapsedColumns] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    if (!railCollapsed || !landscape) {
-      setCollapsedColumns(null);
-      return;
-    }
-    const main = mainRef.current;
-    if (!main) return;
-    const measure = () => {
-      const collapsedWidth = main.clientWidth;
-      if (!(collapsedWidth > 0)) return;
-      const rootFont =
-        Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      // 横屏收集页右栏 22rem + 栏间距 1rem（见 index.css 的 .collection-layout）
-      const expandedWidth = collapsedWidth - rootFont * 23;
-      const list = main.querySelector<HTMLElement>('[data-testid="pet-list-items"]');
-      // 列表还没渲染（数据未到 / 筛选为空）时按 PetList 的 gap-1.5 兜底
-      const gap =
-        (list && Number.parseFloat(getComputedStyle(list).columnGap)) || rootFont * 0.375;
-      const next = columnsForCollapsedRail({
-        baseColumns: effectiveColumns,
-        expandedWidth,
-        collapsedWidth,
-        gap,
-      });
-      setCollapsedColumns(next > effectiveColumns ? next : null);
-    };
-    measure();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(main);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-    // accounts 从 0 变成有值时主区才挂上（空数据先渲染空态），要重新量一次
-  }, [railCollapsed, landscape, effectiveColumns, accounts.length]);
   const { tags, index } = useMemo(
     () => buildTagIndex(owned, speciesByGameId, eggGroupNames),
     [owned, speciesByGameId],
@@ -847,7 +808,7 @@ export function MyPets({
 
   const filterRail = (
     <div
-      className={`collection-rail space-y-1${filtersOnly ? ' inventory-filter-only-rail' : ''}`}
+      className={`collection-rail space-y-1${filtersOnly || phoneLandscape ? ' inventory-filter-only-rail' : ''}`}
       data-testid="inventory-filter-rail"
     >
           {/* 搜索常显、独立于高级筛选（2026-10-24 统一控件） */}
@@ -893,7 +854,7 @@ export function MyPets({
                     aria-pressed={sizeUnit === value}
                     onClick={() => setMyPetsSizeUnit(value)}
                     className={`min-h-[23px] whitespace-nowrap rounded px-1.5 text-[10px] font-medium transition ${
-                      sizeUnit === value ? 'bg-emerald-500 text-white shadow' : 'text-slate-500'
+                      sizeUnit === value ? 'bg-emerald-500 text-on-accent shadow' : 'text-slate-500'
                     }`}
                     data-testid={`card-size-${value}`}
                   >
@@ -902,25 +863,45 @@ export function MyPets({
                 ))}
               </span>
             </div>
+            {/* 竖屏四列卡：详情行只显示一个成长数据（原型默认体重，2026-11-30 用户口径） */}
             <div
-            className="flex items-center gap-0.5 rounded-md bg-slate-100 p-0.5"
-            data-testid="card-columns-toggle"
-          >
-            {(wideLandscape ? ([3, 4, 5, 6] as const) : ([3, 4] as const)).map((count) => (
-              <button
-                key={count}
-                type="button"
-                aria-pressed={columns === count}
-                onClick={() => setMyPetsColumns(count)}
-                className={`min-h-[23px] whitespace-nowrap rounded px-2 text-[10px] font-medium transition ${
-                  columns === count ? 'bg-emerald-500 text-white shadow' : 'text-slate-500'
-                }`}
-                data-testid={`card-columns-${count}`}
-              >
-                {count === 3 ? '三列' : count === 4 ? '四列' : count === 5 ? '五列' : '六列'}
-              </button>
-            ))}
-          </div>
+              className="flex shrink-0 flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-md bg-slate-100 p-0.5"
+              data-testid="card-detail-toggle"
+            >
+              {(
+                [
+                  ['weight', '体重'],
+                  ['height', '身高'],
+                ] as const
+              ).map(([value, text]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={detailMetric === value}
+                  onClick={() => setMyPetsCardDetail(value)}
+                  className={`min-h-[23px] whitespace-nowrap rounded px-1.5 text-[10px] font-medium transition ${
+                    detailMetric === value ? 'bg-emerald-500 text-on-accent shadow' : 'text-slate-500'
+                  }`}
+                  data-testid={`card-detail-${value}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            {/* 蛋组标签默认隐藏，顶部按钮切换（原型「实现提醒」） */}
+            <button
+              type="button"
+              aria-pressed={showEggGroups}
+              onClick={() => setMyPetsShowEggGroups(!showEggGroups)}
+              className={`min-h-[23px] shrink-0 whitespace-nowrap rounded-md border px-1.5 text-[10px] font-medium transition ${
+                showEggGroups
+                  ? 'border-emerald-500 bg-emerald-500 text-on-accent shadow'
+                  : 'border-slate-200 bg-slate-100 text-slate-500'
+              }`}
+              data-testid="card-egg-groups-toggle"
+            >
+              蛋组
+            </button>
           </>
         }
       >
@@ -1001,7 +982,13 @@ export function MyPets({
   return (
     <main className="mx-auto max-w-md space-y-1 px-4 pb-4 pt-0.5" data-testid="collection-inventory">
       <div className="collection-layout">
-        {filterRail}
+        {phoneLandscape ? (
+          <aside className="inventory-filter-only" data-testid="collection-filter-compact">
+            {filterRail}
+          </aside>
+        ) : (
+          filterRail
+        )}
         <div className="collection-main space-y-1" ref={mainRef}>
       {visiblePets.length === 0 ? (
         libraryPets.length === 0 ? (
@@ -1020,7 +1007,7 @@ export function MyPets({
           speciesByGameId={speciesByGameId}
           eggGroupNames={eggGroupNames}
           showCount={false}
-          columns={collapsedColumns ?? effectiveColumns}
+          columns={effectiveColumns}
         />
       )}
         </div>

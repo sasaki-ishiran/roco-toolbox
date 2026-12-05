@@ -1,4 +1,5 @@
 import { canCirculateEgg, type EggRecord } from '../../shared/eggMatching';
+import { obtainedAtOf } from '../../shared/eggObtainedAt';
 import { hasAcademyParent } from '../../shared/eggWorkflow';
 
 /** Normalized trusted-adapter input, not raw capture JSON or user-edited form data. */
@@ -118,7 +119,7 @@ export function reconcileEggStock(state: EggStockState, snapshot: EggStockSnapsh
       kind: observation.kind ?? home.kind,
       parents: home.parents ?? observation.parents,
       location: 'bag',
-      obtainedAt: observation.obtainedAt ?? home.obtainedAt,
+      obtainedAt: obtainedAtOf(observation.obtainedAt) ?? home.obtainedAt,
       heightCm: observation.heightCm ?? home.heightCm,
       weightGrams: observation.weightGrams ?? home.weightGrams,
       itemConfId: observation.itemConfId ?? home.itemConfId,
@@ -188,7 +189,7 @@ export function reconcileEggStock(state: EggStockState, snapshot: EggStockSnapsh
             heightCm: observation.heightCm ?? current.heightCm,
             weightGrams: observation.weightGrams ?? current.weightGrams,
             itemConfId: observation.itemConfId ?? current.itemConfId,
-            obtainedAt: observation.obtainedAt ?? current.obtainedAt,
+            obtainedAt: obtainedAtOf(observation.obtainedAt) ?? current.obtainedAt,
             lastConfirmedAt: Math.max(current.lastConfirmedAt, snapshot[location]?.capturedAt ?? snapshot.capturedAt) };
           if (observation.parents) updated.parents = observation.parents;
           if (observation.labelSource === 'system' && updated.labelSource !== 'manual') updated.labelSource = 'system';
@@ -207,7 +208,7 @@ export function reconcileEggStock(state: EggStockState, snapshot: EggStockSnapsh
         heightCm: observation.heightCm ?? old?.heightCm,
         weightGrams: observation.weightGrams ?? old?.weightGrams,
         itemConfId: observation.itemConfId ?? old?.itemConfId,
-        obtainedAt: observation.obtainedAt ?? old?.obtainedAt,
+        obtainedAt: obtainedAtOf(observation.obtainedAt) ?? old?.obtainedAt,
         capturedEggId: observation.capturedEggId ?? old?.capturedEggId,
         // 新进背包的蛋记一次「首次进包」时间，认领页右列只列这一批（旧蛋不铺）。
         // 已存在的行保留原值、没有也不补：升级前就在库里的几百颗旧蛋不能被当成「本次新进」。

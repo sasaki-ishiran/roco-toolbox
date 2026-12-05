@@ -6,6 +6,7 @@ import {
   voiceMedalLabel,
 } from '../domain/petIcons';
 import type { GapFill, GapRoute } from '../domain/gapFill';
+import { GenderMark } from './GenderMark';
 import { PairingPetCard } from './NestPlanCard';
 import { PetAvatar } from './PetAvatar';
 import { StudStack } from './StudStack';
@@ -240,31 +241,76 @@ function RouteBlock({
   missingNote,
   collectedGroupIds,
   onAddToPlan,
+  showBreakdown = false,
 }: {
   route: GapRoute;
   title: string;
   missingNote: string;
   collectedGroupIds: ReadonlySet<number>;
   onAddToPlan?: (route: GapRoute) => void;
+  /** 母本缺口：拆出性格 / 性别两项概率（种公缺口不重复写 100%） */
+  showBreakdown?: boolean;
 }) {
+  /** 这条线实际对应的推荐性格：优先取父母任一方带的那一个 */
+  const carriedNature =
+    route.recommendedNatures.find(
+      (nature) => route.mother.nature === nature || route.father.nature === nature,
+    ) ??
+    route.recommendedNatures[0] ??
+    route.mother.nature;
   return (
     <section
       className={`rounded-xl border-l-4 px-2 py-2 ${
         route.kind === 'self' ? 'border-amber-400 bg-slate-50' : 'border-sky-400 bg-slate-50'
       }`}
       data-testid={`gap-route-${route.kind}`}
+      data-academy={route.academyParent}
       aria-label={missingNote}
     >
       <div className="flex items-center gap-1.5">
         <span className="text-[11px] font-semibold text-slate-600">{title}</span>
         <GapRouteFlow route={route} />
-        <span className="ml-auto shrink-0 text-[11px] font-bold text-slate-800" data-testid="gap-route-chance">
-          {percent(route.chance)}
+        <span
+          className={`ml-auto flex shrink-0 items-center gap-1 leading-3 ${
+            showBreakdown ? 'rounded bg-pink-100 px-1.5 py-0.5' : ''
+          }`}
+          data-testid="gap-route-chance"
+        >
+          <span className="text-[11px] font-bold text-slate-800">
+            {percent(route.chance)}
+          </span>
+          {showBreakdown ? (
+            <>
+              <span className="text-[9px] font-medium leading-3 text-amber-900" data-testid="gap-route-nature">
+                {carriedNature}
+              </span>
+              <GenderMark gender="母" />
+            </>
+          ) : null}
         </span>
       </div>
       <div className="mt-1.5 grid grid-cols-2 gap-1">
-        <PairingPetCard pet={route.mother} collectedGroupIds={collectedGroupIds} />
-        <PairingPetCard pet={route.father} collectedGroupIds={collectedGroupIds} />
+        {[
+          { pet: route.mother, academy: route.academyParent === 'mother' },
+          { pet: route.father, academy: route.academyParent === 'father' },
+        ].map((card) => (
+          <div key={card.pet.key} className="relative min-w-0">
+            {card.academy ? (
+              <span
+                className="absolute -top-2 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded bg-emerald-100 px-1 text-[9px] leading-3 font-semibold text-emerald-700"
+                data-testid="gap-route-academy"
+                title="这只进学院小窝：性格 100% 遗传"
+              >
+                绿窝
+              </span>
+            ) : null}
+            <PairingPetCard
+              pet={card.pet}
+              collectedGroupIds={collectedGroupIds}
+              academy={card.academy}
+            />
+          </div>
+        ))}
       </div>
       {onAddToPlan ? (
         <div className="mt-1 flex justify-end">
@@ -393,7 +439,7 @@ export function GapFillDialog({
             </div>
           ) : (
           <div
-            className="mt-2 grid grid-cols-[minmax(0,1fr)_112px] gap-2"
+            className="mt-2 grid grid-cols-[calc(50%_-_10px)_112px] justify-center gap-2"
             data-testid="gap-top-row"
           >
             <TargetCard target={target} />
@@ -439,6 +485,7 @@ export function GapFillDialog({
                     route={fill.self}
                     title="本号直配"
                     missingNote={missingNote}
+                    showBreakdown={mother}
                     collectedGroupIds={collectedGroupIds}
                     onAddToPlan={onAddToPlan}
                   />
@@ -450,6 +497,7 @@ export function GapFillDialog({
                     route={fill.transfer}
                     title="跨号传蛋"
                     missingNote={missingNote}
+                    showBreakdown={mother}
                     collectedGroupIds={collectedGroupIds}
                     onAddToPlan={onAddToPlan}
                   />

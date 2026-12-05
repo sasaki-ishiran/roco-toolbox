@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { petAvatarUrl } from '../domain/petAvatar';
 
 /** 尺寸只允许这几档，用静态类名（Tailwind 不能拼字符串） */
-export type PetAvatarSize = 20 | 24 | 32 | 36 | 40 | 44 | 48 | 52 | 56 | 62 | 64 | 66 | 72;
+export type PetAvatarSize = 20 | 24 | 32 | 36 | 40 | 44 | 48 | 52 | 56 | 58 | 62 | 64 | 66 | 72;
 
 const SIZE_CLASS: Record<PetAvatarSize, string> = {
   20: 'h-5 w-5 text-[10px]',
@@ -14,6 +14,7 @@ const SIZE_CLASS: Record<PetAvatarSize, string> = {
   48: 'h-12 w-12 text-sm',
   52: 'h-[52px] w-[52px] text-base',
   56: 'h-14 w-14 text-lg',
+  58: 'h-[58px] w-[58px] text-base',
   62: 'h-[62px] w-[62px] text-lg',
   64: 'h-16 w-16 text-lg',
   66: 'h-[66px] w-[66px] text-lg',

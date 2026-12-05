@@ -355,7 +355,7 @@ export default function App() {
       {isDesktopShell() ? null : <BattleHudOrb />}
       {importOutcome.local === 'importing' ? (
         <div
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900/85 px-4 py-2 text-xs text-white shadow-lg"
+          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900/85 px-4 py-2 text-xs text-surface shadow-lg"
           role="status"
           data-testid="import-busy"
         >

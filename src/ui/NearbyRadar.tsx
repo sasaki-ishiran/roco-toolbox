@@ -7,14 +7,14 @@ const KIND_COLOR: Record<string, string> = {
   colorful: '#ec4899',
   big: '#0ea5e9',
   small: '#0ea5e9',
-  high: '#059669',
-  low: '#059669',
+  high: 'var(--color-accent)',
+  low: 'var(--color-accent)',
 };
 const KIND_PRIORITY = ['pollution', 'shiny', 'colorful', 'big', 'small', 'high', 'low'];
 
 function colorOf(kinds: readonly string[]): string {
   for (const kind of KIND_PRIORITY) if (kinds.includes(kind)) return KIND_COLOR[kind];
-  return '#475569';
+  return 'var(--color-ink-soft)';
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -60,7 +60,7 @@ export function NearbyRadar({ radar, className }: NearbyRadarProps) {
       role="img"
       aria-label="附近精灵雷达"
     >
-      <circle cx={center} cy={center} r={radius} fill="#ecfdf5" stroke="#d1fae5" />
+      <circle cx={center} cy={center} r={radius} fill="var(--color-accent-soft)" stroke="var(--color-accent-line)" />
       {rings.map((ratio) => (
         <circle
           key={ratio}
@@ -68,21 +68,21 @@ export function NearbyRadar({ radar, className }: NearbyRadarProps) {
           cy={center}
           r={radius * ratio}
           fill="none"
-          stroke="#a7f3d0"
+          stroke="var(--color-accent-line)"
           strokeDasharray={ratio === 1 ? undefined : '3 3'}
         />
       ))}
-      <line x1={center} y1={center - radius} x2={center} y2={center + radius} stroke="#d1fae5" />
-      <line x1={center - radius} y1={center} x2={center + radius} y2={center} stroke="#d1fae5" />
+      <line x1={center} y1={center - radius} x2={center} y2={center + radius} stroke="var(--color-accent-line)" />
+      <line x1={center - radius} y1={center} x2={center + radius} y2={center} stroke="var(--color-accent-line)" />
       {/* 有朝向时正上方是人物面朝方向，不能再标「北」（2026-11-10） */}
-      <text x={center} y={16} textAnchor="middle" fontSize="10" fill="#94a3b8">{radar.heading == null ? '北 ↑' : '朝向 ↑'}</text>
+      <text x={center} y={16} textAnchor="middle" fontSize="10" fill="var(--color-ink-faint)">{radar.heading == null ? '北 ↑' : '朝向 ↑'}</text>
       {rings.map((ratio) => (
         <text
           key={`label-${ratio}`}
           x={center + 5}
           y={center - radius * ratio + 4}
           fontSize="9"
-          fill="#64748b"
+          fill="var(--color-ink-muted)"
         >
           {`${Math.round(radar.maxDistanceM * ratio)}m`}
         </text>
@@ -100,8 +100,8 @@ export function NearbyRadar({ radar, className }: NearbyRadarProps) {
         ].filter(Boolean).join(' · ');
         return (
           <g key={point.key}>
-            {point.alert ? <circle cx={cx} cy={cy} r={9} fill="none" stroke="#e11d48" strokeWidth={2} /> : null}
-            <circle cx={cx} cy={cy} r={6} fill={colorOf(point.kinds)} stroke="#ffffff" strokeWidth={1.5}>
+            {point.alert ? <circle cx={cx} cy={cy} r={9} fill="none" stroke="var(--color-danger-strong)" strokeWidth={2} /> : null}
+            <circle cx={cx} cy={cy} r={6} fill={colorOf(point.kinds)} stroke="var(--color-surface)" strokeWidth={1.5}>
               <title>{detail}</title>
             </circle>
           </g>
@@ -113,7 +113,7 @@ export function NearbyRadar({ radar, className }: NearbyRadarProps) {
           x={center + Math.max(-1, Math.min(1, point.nx)) * radius + 8}
           y={center + Math.max(-1, Math.min(1, point.ny)) * radius + 3}
           fontSize="9"
-          fill="#0f172a"
+          fill="var(--color-ink)"
         >
           {point.name}
         </text>

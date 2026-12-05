@@ -77,18 +77,19 @@ function MothersBranch({
   filterCollapsed: boolean;
 }) {
   const summary = useCollectionSummary();
-  const { owned, motherGroups, mode } = summary;
+  const { owned, allOwned, motherGroups, mode } = summary;
   const { accounts } = useOwnedPets();
   const { excluded } = useAccountFilter();
   const accountNames = accounts.filter((name) => !excluded.has(name));
   /** 悬浮窗与看板共用同一份母本建议（2026-11-19） */
   const { suggestions, targetLabel, bodyMedal, voiceTarget, voiceDb, weightPercent } =
-    useMotherSuggestions(summary, accountNames);
+    useMotherSuggestions(summary, accountNames, { academyNest: true });
 
   return (
     <main className="mx-auto max-w-md space-y-2 p-3">
       <MotherView
         owned={owned}
+        allOwned={allOwned}
         searchIndex={searchIndex}
         eggGroupNames={eggGroupNames}
         motherGroups={motherGroups}

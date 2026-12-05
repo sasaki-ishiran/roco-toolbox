@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.util.Log;
 
 import com.localdatatool.toolbox.capture.BattleOverlayController;
+import com.localdatatool.toolbox.capture.CaptureVpnService;
 import com.localdatatool.toolbox.capture.NativeDecodeHost;
 import com.localdatatool.toolbox.capture.OverlayBus;
 
@@ -36,6 +37,10 @@ final class SoakRuntime {
 
     /** 停宿主 / 收悬浮窗 / 停回放 / 结束入口 Activity（服务 onDestroy 调用，幂等）。 */
     static synchronized void stop() {
+        // armOnly 模式下宿主由 CaptureVpnService 持有（模拟 MainActivity.onPause 接线）：
+        // 先清工厂再释放，避免 Stop 之后又被拉起
+        CaptureVpnService.setArmOnlyFactoryForDebug(null);
+        CaptureVpnService.stopBackgroundDecode();
         if (host != null) {
             host.stop();
             host = null;

@@ -166,5 +166,46 @@ describe('PetCard 头像', () => {
   });
 });
 
+describe('PetCard 横屏卡：蛋组 / 编号开关与声音贴合', () => {
+  test('蛋组与图鉴号默认不显示，打开开关后一起显示', () => {
+    const { container, rerender } = render(
+      <PetCard
+        pet={pet}
+        species={species}
+        eggGroupNames={{ 6: '动物组', 9: '植物组' }}
+        showEggGroups={false}
+      />,
+    );
+    expect(container).not.toHaveTextContent('No.002');
+    expect(container).not.toHaveTextContent('动物组');
+    expect(screen.getByTestId('pet-card-egg-groups')).toBeEmptyDOMElement();
+
+    rerender(
+      <PetCard
+        pet={pet}
+        species={species}
+        eggGroupNames={{ 6: '动物组', 9: '植物组' }}
+        showEggGroups
+      />,
+    );
+    expect(container).toHaveTextContent('No.002');
+    expect(container).toHaveTextContent('动物组');
+  });
+
+  test('没有体型 / 声音奖牌时不留空行，分贝直接跟在性格下', () => {
+    render(
+      <PetCard
+        pet={{ ...pet, medalBody: '', voiceDb: 50 }}
+        species={species}
+        eggGroupNames={{}}
+      />,
+    );
+    const medals = screen.getByTestId('pet-card-medals');
+    expect(medals.querySelectorAll('img')).toHaveLength(0);
+    // 第一个子节点就是分贝文字（不再有空奖牌行占位）
+    expect(medals.firstElementChild).toBe(screen.getByTestId('pet-card-voice'));
+  });
+});
+
 
 

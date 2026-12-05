@@ -90,8 +90,8 @@ export function NestLayoutSvg({
             width={CELL}
             height={CELL}
             rx={2}
-            fill={slot.academy ? '#059669' : '#ffffff'}
-            stroke={slot.academy ? '#047857' : '#cbd5e1'}
+            fill={slot.academy ? 'var(--color-accent)' : 'var(--color-surface)'}
+            stroke={slot.academy ? 'var(--color-accent-strong)' : 'var(--color-line-strong)'}
             strokeWidth={0.6}
             strokeDasharray={slot.missing ? '1.6 1.2' : undefined}
           />
@@ -126,7 +126,7 @@ export function NestLayoutSvg({
               y={y + CELL / 2 - 0.5}
               textAnchor="middle"
               fontSize={2.3}
-              fill={slot.academy ? '#ffffff' : '#334155'}
+              fill={slot.academy ? 'var(--color-surface)' : 'var(--color-ink)'}
             >
               {shortName(slot.name)}
             </text>
@@ -135,7 +135,7 @@ export function NestLayoutSvg({
               y={y + CELL / 2 + 2.8}
               textAnchor="middle"
               fontSize={2.4}
-              fill={slot.academy ? '#a7f3d0' : slot.gender === '公' ? '#0284c7' : slot.gender === '母' ? '#db2777' : '#94a3b8'}
+              fill={slot.academy ? 'var(--color-accent-line)' : slot.gender === '公' ? '#0284c7' : slot.gender === '母' ? '#db2777' : 'var(--color-ink-faint)'}
             >
               {genderText}
             </text>

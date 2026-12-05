@@ -26,6 +26,8 @@ export interface GapRoute {
   genderChance: number;
   /** 真实概率 = 性格概率 × 性别比例 */
   chance: number;
+  /** 学院小窝里放的是母本还是公（只有一个绿窝，界面只标这一只） */
+  academyParent?: 'mother' | 'father';
 }
 
 export interface GapFill {
@@ -55,7 +57,10 @@ export function findMotherGapFill(
     if (!entry) continue;
 
     if (!self) {
-      const pairing = entry.pairings.find((item) => item.eggGameId === eggGameId);
+      const pairing =
+        entry.pairings.find((item) => item.eggGameId === eggGameId) ??
+        entry.lowPairings?.find((item) => item.eggGameId === eggGameId) ??
+        entry.noRoomPairings?.find((item) => item.eggGameId === eggGameId);
       if (pairing) {
         self = {
           kind: 'self',
@@ -66,6 +71,7 @@ export function findMotherGapFill(
           natureChance: pairing.natureChance,
           genderChance: pairing.femaleChance,
           chance: pairing.motherGain,
+          academyParent: pairing.academyParent,
         };
       }
     }
@@ -83,6 +89,7 @@ export function findMotherGapFill(
           natureChance: task.natureChance,
           genderChance: task.femaleChance,
           chance: task.chance,
+          academyParent: task.academyParent,
         };
       }
     }
@@ -91,6 +98,32 @@ export function findMotherGapFill(
     if (help) {
       const chance = help.bestNatureChance * help.femaleChance;
       helpChance = helpChance == null ? chance : Math.max(helpChance, chance);
+      // 低概率但确实有配法（少母蛋）：画成跨号传蛋路线，不再只说「无法配对」
+      if (
+        !transfer &&
+        help.bestMother &&
+        help.bestFather &&
+        help.bestSourceAccount &&
+        help.bestSourceAccount !== account
+      ) {
+        transfer = {
+          kind: 'transfer',
+          account,
+          sourceAccount: help.bestSourceAccount,
+          mother: help.bestMother,
+          father: help.bestFather,
+          recommendedNatures: help.recommendedNatures,
+          natureChance: help.bestNatureChance,
+          genderChance: help.femaleChance,
+          chance,
+          academyParent:
+            help.bestNatureChance >= 1 && help.bestMother && help.bestFather
+              ? help.recommendedNatures.includes(help.bestMother.nature)
+                ? 'mother'
+                : 'father'
+              : undefined,
+        };
+      }
     }
   }
 

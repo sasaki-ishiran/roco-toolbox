@@ -172,7 +172,7 @@ export function BattleHudOrb() {
         type="button"
         data-testid="battle-overlay-permission"
         onClick={() => { requestOverlayPermission().catch(() => { /* 打不开就保持提示，用户可去系统设置手动开 */ }); }}
-        className="fixed bottom-24 left-3 right-3 z-[60] rounded-xl bg-slate-800 px-3 py-2 text-left text-xs text-white shadow-lg"
+        className="fixed bottom-24 left-3 right-3 z-[60] rounded-xl bg-slate-800 px-3 py-2 text-left text-xs text-surface shadow-lg"
       >
         开启「显示在其他应用上层」后，战斗提醒会浮在游戏上方
       </button>
@@ -258,7 +258,7 @@ export function BattleHudOrb() {
                     {rowFields.map((field) => (
                       <span
                         key={field.text}
-                        className={`${chip} ${field.primary ? 'bg-slate-800 font-semibold text-white' : ''} ${field.hot ? chipHot : ''}`}
+                        className={`${chip} ${field.primary ? 'bg-slate-800 font-semibold text-surface' : ''} ${field.hot ? chipHot : ''}`}
                       >
                         {field.text}
                       </span>

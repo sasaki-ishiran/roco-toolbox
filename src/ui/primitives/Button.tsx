@@ -11,7 +11,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: 'bg-emerald-600 text-white active:bg-emerald-700',
+  primary: 'bg-emerald-600 text-on-accent active:bg-emerald-700',
   secondary: 'border border-slate-200 bg-white text-slate-600',
   text: 'text-emerald-700',
   danger: 'border border-rose-200 bg-white text-rose-600',

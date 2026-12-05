@@ -4,6 +4,7 @@ import { DEFAULT_MOTHER_CRITERIA, motherVoicesForMode } from '../domain/motherCr
 import {
   resetCoverageFilter,
   setNatureMode,
+  setTargetGrade,
   toggleAllCustomNatures,
   toggleCustomNature,
   toggleFilterGroup,
@@ -157,23 +158,25 @@ export function CollectionTargetEditor({ open, section, onClose }: CollectionTar
           <div className="space-y-3" data-testid="editor-mothers">
             <ScopeSummary
               scope="我的母本达标条件"
-              criteria="影响个人母本进度与看板；不影响种公目标，也不改小组口径"
+              criteria="与看板共用同一档奖牌；改这里等于改看板的目标档位"
             />
 
             <MotherCriteriaMedals testIdPrefix="editor-mother" />
 
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                // 2026-12-02：判定只认共享档位，恢复默认必须连它一起复位，否则按钮不起作用
+                setTargetGrade('大婉');
                 setMotherCriteria({
                   ...DEFAULT_MOTHER_CRITERIA,
                   voices: motherVoicesForMode(mode),
-                })
-              }
+                });
+              }}
               data-testid="editor-reset-mothers"
               className="min-h-[28px] text-xs font-medium text-emerald-700"
             >
-              恢复默认（大块头+小不点 × {mode === 'perfect' ? '+100/-100' : '婉转声/粗嗓门'}）
+              恢复默认（大婉）
             </button>
           </div>
         )}

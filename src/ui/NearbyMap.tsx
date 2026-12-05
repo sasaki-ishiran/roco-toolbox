@@ -9,8 +9,8 @@ const KIND_COLOR: Record<string, string> = {
   colorful: '#ec4899',
   big: '#0ea5e9',
   small: '#0ea5e9',
-  high: '#059669',
-  low: '#059669',
+  high: 'var(--color-accent)',
+  low: 'var(--color-accent)',
 };
 const KIND_PRIORITY = ['pollution', 'shiny', 'colorful', 'big', 'small', 'high', 'low'];
 const KIND_LABEL: Record<string, string> = {
@@ -20,7 +20,7 @@ const KIND_LABEL: Record<string, string> = {
 
 const colorOf = (kinds: readonly string[]): string => {
   for (const kind of KIND_PRIORITY) if (kinds.includes(kind)) return KIND_COLOR[kind];
-  return '#475569';
+  return 'var(--color-ink-soft)';
 };
 const kindText = (kinds: readonly string[]) => kinds.map((kind) => KIND_LABEL[kind] || kind).join('·');
 

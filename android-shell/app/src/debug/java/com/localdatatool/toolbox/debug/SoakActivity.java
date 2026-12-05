@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.util.Log;
 
 import com.localdatatool.toolbox.capture.BattleOverlayController;
+import com.localdatatool.toolbox.capture.CaptureVpnService;
 import com.localdatatool.toolbox.capture.NativeDecodeHost;
 import com.localdatatool.toolbox.capture.OverlayBus;
 
@@ -35,7 +36,19 @@ public final class SoakActivity extends Activity {
             String fixture = getIntent().getStringExtra("fixture");
             if (fixture == null || fixture.isEmpty()) fixture = "soak.pcap";
             int growKb = getIntent().getIntExtra("growKb", 32);
+            boolean armOnly = getIntent().getBooleanExtra("armOnly", false);
             SoakReplay replay = SoakReplay.start(this, fixture, growKb);
+            if (armOnly) {
+                // 接线浸泡：不在这里建宿主，只把工厂注入 CaptureVpnService；
+                // 由脚本再启动 MainActivity，按 HOME 后走真实的
+                // MainActivity.onPause -> CaptureVpnService.startBackgroundDecode() -> host。
+                final android.content.Context app = getApplicationContext();
+                CaptureVpnService.setArmOnlyFactoryForDebug(
+                    () -> new NativeDecodeHost(app, SoakReplay.ORIGIN, true));
+                SoakRuntime.hold(replay, null, null, this);
+                Log.i(TAG, "soak armOnly armed: waiting for MainActivity.onPause");
+                return;
+            }
             BattleOverlayController controller = new BattleOverlayController(this);
             OverlayBus.bind(controller);
             NativeDecodeHost host = new NativeDecodeHost(this, SoakReplay.ORIGIN, true);

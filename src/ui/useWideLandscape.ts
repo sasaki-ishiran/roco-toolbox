@@ -93,3 +93,51 @@ export function useHomePairSplit(): boolean {
   }, []);
   return split;
 }
+
+/**
+ * 手机横屏（2026-11-30 用户口径「和宽横屏的卡片样式一致」）：
+ * 横屏、宽 <1120、宽高比 ≥16:10 的窄横屏。主区只剩约 300px，四列时卡宽 70，
+ * 放不下横屏大字几何（头像 58 / 名字 12.75）；改两列后卡宽约 145，与宽横屏实测的 148 一致，
+ * 收起筛选后由 `columnsForCollapsedRail` 自动回到四列（约 155）。
+ */
+const PHONE_LANDSCAPE_QUERY =
+  '(orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10)';
+
+/**
+ * 16:10 以上横屏（精灵背包横屏大字卡与「展开 4 列 / 收起 6 列」同一断点）。
+ * 样式侧的 `(orientation: landscape) and (min-aspect-ratio: 16/10)` 必须与这里一致。
+ */
+const SIXTEEN_TEN_LANDSCAPE_QUERY =
+  '(orientation: landscape) and (min-aspect-ratio: 16/10)';
+
+export function useSixteenTenLandscape(): boolean {
+  const [wide, setWide] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(SIXTEEN_TEN_LANDSCAPE_QUERY).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(SIXTEEN_TEN_LANDSCAPE_QUERY);
+    const onChange = () => setWide(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return wide;
+}
+
+export function usePhoneLandscape(): boolean {
+  const [phone, setPhone] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(PHONE_LANDSCAPE_QUERY).matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(PHONE_LANDSCAPE_QUERY);
+    const onChange = () => setPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return phone;
+}

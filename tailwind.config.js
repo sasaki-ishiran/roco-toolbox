@@ -12,6 +12,94 @@ export default {
        * - 新名字只给 src/ui/kit/* 与后续区块用。
        */
       colors: {
+        /* 全站画风（2026-12-02）：原始调色板改为引用主题变量，存量 bg-white / text-slate-500 自动跟随。
+           变量定义在 src/ui/theme/themes.css，值为 RGB 三元组。 */
+        white: 'rgb(var(--p-white) / <alpha-value>)',
+        slate: {
+          50: 'rgb(var(--p-slate-50) / <alpha-value>)',
+          100: 'rgb(var(--p-slate-100) / <alpha-value>)',
+          200: 'rgb(var(--p-slate-200) / <alpha-value>)',
+          300: 'rgb(var(--p-slate-300) / <alpha-value>)',
+          400: 'rgb(var(--p-slate-400) / <alpha-value>)',
+          500: 'rgb(var(--p-slate-500) / <alpha-value>)',
+          600: 'rgb(var(--p-slate-600) / <alpha-value>)',
+          700: 'rgb(var(--p-slate-700) / <alpha-value>)',
+          800: 'rgb(var(--p-slate-800) / <alpha-value>)',
+          900: 'rgb(var(--p-slate-900) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：项目里在用但主题没定义的色阶，取最接近的已定义档，
+             避免这些类因未映射而直接掉色；暗色档里也还能跟着主题走。 */
+          950: 'rgb(var(--p-slate-900) / <alpha-value>)',
+        },
+        emerald: {
+          50: 'rgb(var(--p-emerald-50) / <alpha-value>)',
+          100: 'rgb(var(--p-emerald-100) / <alpha-value>)',
+          200: 'rgb(var(--p-emerald-200) / <alpha-value>)',
+          300: 'rgb(var(--p-emerald-300) / <alpha-value>)',
+          500: 'rgb(var(--p-emerald-500) / <alpha-value>)',
+          600: 'rgb(var(--p-emerald-600) / <alpha-value>)',
+          700: 'rgb(var(--p-emerald-700) / <alpha-value>)',
+          800: 'rgb(var(--p-emerald-800) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：400 取 500、900/950 取 800 */
+          400: 'rgb(var(--p-emerald-500) / <alpha-value>)',
+          900: 'rgb(var(--p-emerald-800) / <alpha-value>)',
+          950: 'rgb(var(--p-emerald-800) / <alpha-value>)',
+        },
+        amber: {
+          50: 'rgb(var(--p-amber-50) / <alpha-value>)',
+          100: 'rgb(var(--p-amber-100) / <alpha-value>)',
+          200: 'rgb(var(--p-amber-200) / <alpha-value>)',
+          300: 'rgb(var(--p-amber-300) / <alpha-value>)',
+          600: 'rgb(var(--p-amber-600) / <alpha-value>)',
+          700: 'rgb(var(--p-amber-700) / <alpha-value>)',
+          800: 'rgb(var(--p-amber-800) / <alpha-value>)',
+          // 性格 chip 的深字（卡里一直用）：欠了这条，暗色档会变成深棕压深底
+          900: 'rgb(var(--p-amber-900) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：400 取 300、500 取 600 */
+          400: 'rgb(var(--p-amber-300) / <alpha-value>)',
+          500: 'rgb(var(--p-amber-600) / <alpha-value>)',
+        },
+        // 性别粉：母本精灵卡 / 配窝卡 / 背包卡底色与性别标注（2026-12-02 可读性）
+        pink: {
+          50: 'rgb(var(--p-pink-50) / <alpha-value>)',
+          100: 'rgb(var(--p-pink-100) / <alpha-value>)',
+          200: 'rgb(var(--p-pink-200) / <alpha-value>)',
+          300: 'rgb(var(--p-pink-300) / <alpha-value>)',
+          600: 'rgb(var(--p-pink-600) / <alpha-value>)',
+          800: 'rgb(var(--p-pink-800) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：400 取 300、500 取 600、700/900/950 取 800 */
+          400: 'rgb(var(--p-pink-300) / <alpha-value>)',
+          500: 'rgb(var(--p-pink-600) / <alpha-value>)',
+          700: 'rgb(var(--p-pink-800) / <alpha-value>)',
+          900: 'rgb(var(--p-pink-800) / <alpha-value>)',
+          950: 'rgb(var(--p-pink-800) / <alpha-value>)',
+        },
+        rose: {
+          50: 'rgb(var(--p-rose-50) / <alpha-value>)',
+          100: 'rgb(var(--p-rose-100) / <alpha-value>)',
+          200: 'rgb(var(--p-rose-200) / <alpha-value>)',
+          300: 'rgb(var(--p-rose-300) / <alpha-value>)',
+          600: 'rgb(var(--p-rose-600) / <alpha-value>)',
+          700: 'rgb(var(--p-rose-700) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：400 取 300、500 取 600、800/900/950 取 700 */
+          400: 'rgb(var(--p-rose-300) / <alpha-value>)',
+          500: 'rgb(var(--p-rose-600) / <alpha-value>)',
+          800: 'rgb(var(--p-rose-700) / <alpha-value>)',
+          900: 'rgb(var(--p-rose-700) / <alpha-value>)',
+          950: 'rgb(var(--p-rose-700) / <alpha-value>)',
+        },
+        sky: {
+          50: 'rgb(var(--p-sky-50) / <alpha-value>)',
+          100: 'rgb(var(--p-sky-100) / <alpha-value>)',
+          200: 'rgb(var(--p-sky-200) / <alpha-value>)',
+          300: 'rgb(var(--p-sky-300) / <alpha-value>)',
+          600: 'rgb(var(--p-sky-600) / <alpha-value>)',
+          700: 'rgb(var(--p-sky-700) / <alpha-value>)',
+          800: 'rgb(var(--p-sky-800) / <alpha-value>)',
+          /* 兜底（2026-12-05 摘取补）：400 取 300、500 取 600、900 取 800 */
+          400: 'rgb(var(--p-sky-300) / <alpha-value>)',
+          500: 'rgb(var(--p-sky-600) / <alpha-value>)',
+          900: 'rgb(var(--p-sky-800) / <alpha-value>)',
+        },
         ink: {
           DEFAULT: 'var(--color-ink)',
           strong: 'var(--color-ink-strong)',
@@ -28,6 +116,7 @@ export default {
         page: 'var(--color-page)',
         line: {
           DEFAULT: 'var(--color-line)',
+          soft: 'var(--color-line-soft)',
           strong: 'var(--color-line-strong)',
         },
         accent: {
@@ -35,6 +124,10 @@ export default {
           strong: 'var(--color-accent-strong)',
           soft: 'var(--color-accent-soft)',
           line: 'var(--color-accent-line)',
+        },
+        // 强调色底上的前景色（酸柠档是黑字、暗黑档是深墨字、其余是白字）
+        on: {
+          accent: 'var(--color-on-accent)',
         },
         warn: {
           DEFAULT: 'var(--color-warn)',

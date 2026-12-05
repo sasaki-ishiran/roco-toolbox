@@ -31,7 +31,7 @@ const INPUT =
 const ACTIONS = 'mt-auto flex gap-s2 pt-s3';
 const BTN =
   'inline-flex min-h-9 flex-1 items-center justify-center rounded-tile border px-s2 text-body font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
-const BTN_PRIMARY = `${BTN} border-accent bg-accent text-white active:bg-accent-strong`;
+const BTN_PRIMARY = `${BTN} border-accent bg-accent text-on-accent active:bg-accent-strong`;
 const BTN_GHOST = `${BTN} border-line bg-surface text-ink-muted font-medium active:bg-surface-sunken`;
 const ROW = 'flex min-h-[38px] items-center gap-s2 border-t border-line-soft text-meta text-ink-soft first:border-t-0';
 const CHIP_ON = 'inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong';

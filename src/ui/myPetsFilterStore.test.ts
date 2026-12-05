@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 /**
@@ -236,5 +237,63 @@ describe('重置只清精灵背包的标签', () => {
     expect([...s.getMyPetsSelected()]).toEqual([]);
     expect(s.getMyPetsHeightRange()).toEqual({ min: 0, max: 100 });
     expect(localStorage.getItem(KEY)).toBe(JSON.stringify({ selected: [] }));
+  });
+});
+
+describe('竖屏卡显示开关（体重/身高、蛋组）', () => {
+  test('默认身高、蛋组隐藏；写盘后可读回', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ detailMetric: 'weight', showEggGroups: true }));
+    const store = await import('./myPetsFilterStore');
+    expect(store.getMyPetsCardDetail()).toBe('weight');
+    expect(store.getMyPetsShowEggGroups()).toBe(true);
+  });
+
+  test('脏值退回默认：身高 / 隐藏', async () => {
+    localStorage.setItem(KEY, JSON.stringify({ detailMetric: 'bogus', showEggGroups: 'yes' }));
+    const store = await import('./myPetsFilterStore');
+    expect(store.getMyPetsCardDetail()).toBe('height');
+    expect(store.getMyPetsShowEggGroups()).toBe(false);
+  });
+
+  test('切换后写入 localStorage', async () => {
+    const store = await import('./myPetsFilterStore');
+    store.setMyPetsCardDetail('weight');
+    store.setMyPetsShowEggGroups(true);
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    expect(saved.detailMetric).toBe('weight');
+    expect(saved.showEggGroups).toBe(true);
+  });
+});
+
+/**
+ * 2026-12-02 用户报障：收集页精灵背包只能显示 20 只、滑不动。
+ * 根因是每次 store 通知都返回新的 heightRange 对象，依赖它的 visiblePets
+ * 跟着换新数组，PetList 误判「结果集变了」把已渲染数量重置回 20 并取消续载。
+ * 这里锁住：无关通知（展开筛选、切卡片显示）不得换 heightRange 引用；
+ * 只有真正改身高才换。
+ */
+describe('筛选通知不换 heightRange 引用（续载不被重置）', () => {
+  test('展开筛选 / 切卡片显示不换引用，改身高才换', async () => {
+    const store = await import('./myPetsFilterStore');
+    const { result, unmount } = renderHook(() => store.useMyPetsFilters());
+    const first = result.current.heightRange;
+
+    act(() => {
+      store.setMyPetsFiltersOpen(!store.getMyPetsFiltersOpen());
+    });
+    expect(result.current.heightRange).toBe(first);
+
+    act(() => {
+      store.setMyPetsSizeUnit('value');
+      store.setMyPetsCardDetail('weight');
+    });
+    expect(result.current.heightRange).toBe(first);
+
+    act(() => {
+      store.setMyPetsHeightRange({ min: 10, max: 90 });
+    });
+    expect(result.current.heightRange).not.toBe(first);
+    expect(result.current.heightRange).toEqual({ min: 10, max: 90 });
+    unmount();
   });
 });

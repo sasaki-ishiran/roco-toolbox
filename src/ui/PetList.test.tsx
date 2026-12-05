@@ -2,6 +2,7 @@ import { act, configure, fireEvent, render, screen, waitFor } from '@testing-lib
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
 import { PetList } from './PetList';
+import { resetMyPetsFiltersForTest, setMyPetsCardDetail, setMyPetsShowEggGroups } from './myPetsFilterStore';
 
 // 全量并行跑时 jsdom 的 setTimeout(0) 会被拖慢，waitFor 默认 1s 偶发超时；
 // 这里把等待上限抬到 3s —— 只放宽等待，不放宽任何断言（2026-11-28）。
@@ -18,9 +19,26 @@ beforeEach(() => {
   vi.stubGlobal('cancelIdleCallback', () => {});
 });
 
+const originalMatchMedia = window.matchMedia;
+
 afterEach(() => {
+  window.matchMedia = originalMatchMedia;
   vi.unstubAllGlobals();
 });
+
+/** 让 useLandscape 读到指定横竖屏；jsdom 默认没有 matchMedia（= 竖屏）。 */
+function stubLandscape(matches: boolean) {
+  window.matchMedia = ((query: string) => ({
+    matches,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+}
 
 
 const pets: OwnedPet[] = Array.from({ length: 21 }, (_, index): OwnedPet => ({
@@ -89,6 +107,7 @@ describe('PetList（全部展示，不分页）', () => {
       },
       configurable: true,
     });
+    resetMyPetsFiltersForTest();
   });
 
   afterEach(() => {
@@ -162,5 +181,62 @@ describe('PetList（全部展示，不分页）', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(60);
     });
+  });
+
+  test('竖屏四列用竖屏卡（2026-11-27 原型），网格间距 4px', () => {
+    stubLandscape(false);
+    const { container } = render(<PetList {...props} />);
+    expect(container.querySelectorAll('.pet-card-portrait')).toHaveLength(20);
+    expect(container.querySelector('.pet-card-inventory')).toBeNull();
+    const list = screen.getByTestId('pet-list-items');
+    expect(list).toHaveAttribute('data-card-mode', 'portrait');
+    expect(list.className).toContain('gap-1');
+  });
+
+  test('横屏保持原来的精灵背包标准卡', () => {
+    stubLandscape(true);
+    const { container } = render(<PetList {...props} />);
+    expect(container.querySelector('.pet-card-portrait')).toBeNull();
+    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(20);
+    expect(screen.getByTestId('pet-list-items')).toHaveAttribute('data-card-mode', 'standard');
+  });
+
+  test('竖屏三列（手动放大档）不切竖屏卡', () => {
+    stubLandscape(false);
+    const { container } = render(<PetList {...props} columns={3} />);
+    expect(container.querySelector('.pet-card-portrait')).toBeNull();
+    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(20);
+  });
+
+  test('竖屏卡默认显示身高，切到体重显示「重…」', () => {
+    stubLandscape(false);
+    const { rerender } = render(<PetList {...props} />);
+    expect(screen.getAllByTestId('pet-card-sizes')[0]).toHaveTextContent(/^高/);
+    setMyPetsCardDetail('weight');
+    rerender(<PetList {...props} />);
+    expect(screen.getAllByTestId('pet-card-sizes')[0]).toHaveTextContent(/^重/);
+  });
+
+  test('竖屏卡蛋组默认隐藏，打开开关后显示', () => {
+    stubLandscape(false);
+    const withEggs = {
+      ...props,
+      speciesByGameId: new Map<number, SpeciesEntry>([
+        [1, { gameId: 1, eggGroups: [6, 9] } as unknown as SpeciesEntry],
+      ]),
+      eggGroupNames: { 6: '动物组', 9: '植物组' },
+    };
+    const { container, rerender } = render(<PetList {...withEggs} />);
+    expect(container.querySelector('.pc-egg')).toBeNull();
+    setMyPetsShowEggGroups(true);
+    rerender(<PetList {...withEggs} />);
+    expect(container.querySelector('.pc-egg')).not.toBeNull();
+  });
+
+  test('竖屏卡身高有数据时显示百分比', () => {
+    stubLandscape(false);
+    setMyPetsCardDetail('height');
+    render(<PetList {...props} pets={[{ ...pets[0], heightPercent: 97.2 }]} />);
+    expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent('高97.2%');
   });
 });

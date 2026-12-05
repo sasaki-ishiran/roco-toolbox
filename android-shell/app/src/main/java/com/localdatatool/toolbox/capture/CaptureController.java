@@ -64,20 +64,35 @@ public final class CaptureController {
     public String startCapture(String mode) {
         if (!trusted) return "请在小布助手内使用采集";
         if (Build.VERSION.SDK_INT < 26) return "内置采集需要 Android 8 或以上，仍可手动导入文件";
+        if (CaptureVpnService.STATE.busy()) return "采集正在进行或保存中";
+        // 数量软上限（2026-12-04）：开始采集先自动清理旧原包，不再把用户拦在「已有 10 个」上。
+        // 顺序（2026-12-04 复审 P1）：先同步确认游戏已安装，再清理；没装游戏时一个文件都不动。
+        // 清理结果随成功响应返回给网页，采集卡显示「已自动清理 N 个旧原包」。
+        List<String> pruned;
+        try {
+            pruned = CaptureStartGuard.verifyThenPrune(
+                () -> activity.getPackageManager().getApplicationInfo(CaptureVpnService.GAME_PACKAGE, 0),
+                CaptureVpnService.files(activity));
+        } catch (CaptureStartGuard.GameMissingException error) {
+            return error.getMessage();
+        } catch (Exception error) {
+            return "无法自动清理旧采集文件：" + CaptureVpnService.friendly(error);
+        }
         if (!CaptureVpnService.STATE.begin(mode)) return "采集正在进行或保存中";
         activity.runOnUiThread(() -> {
             awaitingLaunch = true;
             if (!trusted || activity.isFinishing()) { CaptureVpnService.STATE.update("idle", "已取消启动采集"); return; }
             try {
                 activity.getPackageManager().getApplicationInfo(CaptureVpnService.GAME_PACKAGE, 0);
-                if (CaptureVpnService.files(activity).list().size() >= CaptureFiles.MAX_FILES) throw new IOException("已有 10 个采集文件，请先导出或删除旧文件");
                 if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     permissionPending = true;
                     activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTICE_REQUEST);
                 } else askVpn();
             } catch (Exception error) { CaptureVpnService.STATE.update("failed", "无法启动采集：请确认已安装洛克王国官方包；" + CaptureVpnService.friendly(error)); }
         });
-        return "";
+        if (pruned.isEmpty()) return "";
+        try { return new JSONObject().put("pruned", new JSONArray(pruned)).toString(); }
+        catch (Exception ignored) { return ""; }
     }
     private void askVpn() {
         if (Build.VERSION.SDK_INT < 26 || !trusted || !"starting".equals(CaptureVpnService.STATE.phase)) {
@@ -226,6 +241,13 @@ public final class CaptureController {
                 try { activity.startActivity(Intent.createChooser(send, "导出原始采集文件")); }
                 catch (Exception error) { CaptureVpnService.STATE.update("failed", "无法导出：" + CaptureVpnService.friendly(error)); }
             });
+            return "";
+        } catch (Exception error) { return CaptureVpnService.friendly(error); }
+    }
+    public String markCaptureImported(String id) {
+        try {
+            if (!trusted) throw new IOException("请在小布助手内使用采集文件");
+            CaptureVpnService.files(activity).markImported(id);
             return "";
         } catch (Exception error) { return CaptureVpnService.friendly(error); }
     }

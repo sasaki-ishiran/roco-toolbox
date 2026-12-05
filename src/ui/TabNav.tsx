@@ -31,7 +31,7 @@ const TABS: Array<{ id: TabId; label: string }> = [
 export function TabNav({ active, onChange }: TabNavProps) {
   const planBadge = useSyncExternalStore(subscribePlanAlertBadge, getPlanAlertBadge, () => 0);
   return (
-    <nav className="flex border-b border-slate-100 bg-white px-2" data-tour="tab-nav">
+    <nav className="flex border-b border-line-soft bg-surface px-2" data-tour="tab-nav">
       {TABS.map((tab) => {
         const badge = tab.id === 'groups' ? planBadge : 0;
         return (
@@ -43,10 +43,10 @@ export function TabNav({ active, onChange }: TabNavProps) {
             aria-label={tab.label}
             // 新手引导要能单独框到某个页签（例如首启先指「我的」）
             data-tour={`tab-${tab.id}`}
-            className={`relative min-h-[40px] flex-1 border-b-2 px-2 text-sm font-medium ${
+            className={`relative min-h-[40px] flex-1 border-b-2 px-2 text-sm ${
               active === tab.id
-                ? 'border-emerald-600 text-emerald-700'
-                : 'border-transparent text-slate-500'
+                ? 'border-accent font-semibold text-ink'
+                : 'border-transparent font-medium text-ink-muted'
             }`}
           >
             {tab.label}

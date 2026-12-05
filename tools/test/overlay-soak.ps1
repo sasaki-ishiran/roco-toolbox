@@ -31,6 +31,8 @@ param(
     [string]$Package = 'com.localdatatool.toolbox.internal',
     [string]$Serial = '',
     [string]$OutDir = '',
+    [bool]$TapPanel = $true,
+    [switch]$ArmOnly,
     [switch]$SkipBuild,
     [switch]$KeepInstalled
 )
@@ -46,13 +48,14 @@ $fixtureDest = Join-Path $soakAssets 'soak-fixtures'
 $apk = Join-Path $repo 'android-shell\app\build\outputs\apk\debug\app-debug.apk'
 $component = "$Package/com.localdatatool.toolbox.debug.SoakActivity"
 $service = "$Package/com.localdatatool.toolbox.debug.SoakService"
-# 多设备时用 -Serial 指定（例如 -Serial emulator-5554）；不传就让 adb 自己选
+# Use -Serial to pick a device when several are attached; otherwise adb decides.
 $adbPrefix = @()
 if ($Serial) { $adbPrefix = @('-s', $Serial.Trim()) }
 
 # Chinese log keywords built from code points: this script must stay pure ASCII so that
 # Windows PowerShell 5.1 (ANSI default) and pwsh 7 (UTF-8) parse it the same way.
 $NoAckText = [string]([char]0x65E0) + [char]0x56DE + [char]0x6267             # "wu hui zhi"
+$RebuildText = [string]([char]0x91CD) + [char]0x5EFA                         # "chong jian"
 $LoadedText = [string]([char]0x9875) + [char]0x9762 + [char]0x52A0 + [char]0x8F7D + [char]0x5B8C + [char]0x6210
 
 # adb may not be on PATH: fall back to ANDROID_HOME/platform-tools
@@ -89,6 +92,61 @@ function Resolve-Fixture([string]$explicit) {
     throw 'no pcap fixture: put one under src/pcap/__fixtures__ or pass -Fixture'
 }
 
+function Read-U32([byte[]]$bytes, [int]$offset, [bool]$little) {
+    if ($little) {
+        return [uint32]([uint32]$bytes[$offset] -bor ([uint32]$bytes[$offset + 1] -shl 8) -bor
+            ([uint32]$bytes[$offset + 2] -shl 16) -bor ([uint32]$bytes[$offset + 3] -shl 24))
+    }
+    return [uint32]([uint32]$bytes[$offset + 3] -bor ([uint32]$bytes[$offset + 2] -shl 8) -bor
+        ([uint32]$bytes[$offset + 1] -shl 16) -bor ([uint32]$bytes[$offset] -shl 24))
+}
+
+<#
+  Build a ~1MB fixture from a real capture without breaking record boundaries:
+  keep the 24-byte pcap global header once, walk complete records, then repeat that
+  record payload until the requested size. The result is still a valid pcap stream.
+#>
+function Expand-PcapFixture([string]$source, [string]$dest, [long]$targetBytes = 1048576) {
+    $bytes = [System.IO.File]::ReadAllBytes($source)
+    if ($bytes.Length -lt 24) { throw "pcap too small: $source" }
+    # Compare the 4 magic bytes directly: PowerShell 5.1 parses 0xA1B2C3D4 as a negative Int32,
+    # so a numeric comparison against UInt32 would never match.
+    if ($bytes[0] -eq 0xD4 -and $bytes[1] -eq 0xC3 -and $bytes[2] -eq 0xB2 -and $bytes[3] -eq 0xA1) {
+        $little = $true
+    } elseif ($bytes[0] -eq 0xA1 -and $bytes[1] -eq 0xB2 -and $bytes[2] -eq 0xC3 -and $bytes[3] -eq 0xD4) {
+        $little = $false
+    } else {
+        throw ("unsupported pcap magic {0:X2}{1:X2}{2:X2}{3:X2} in {4}" -f
+            $bytes[0], $bytes[1], $bytes[2], $bytes[3], $source)
+    }
+
+    $offset = 24
+    $records = 0
+    while (($offset + 16) -le $bytes.Length) {
+        $incl = [int64](Read-U32 $bytes ($offset + 8) $little)
+        if (($offset + 16 + $incl) -gt $bytes.Length) { break }   # stop before a truncated record
+        $offset += 16 + [int]$incl
+        $records += 1
+    }
+    $payloadLength = $offset - 24
+    if ($payloadLength -le 0 -or $records -eq 0) { throw "no complete pcap records in $source" }
+    $header = New-Object byte[] 24
+    [Array]::Copy($bytes, 0, $header, 0, 24)
+    $payload = New-Object byte[] $payloadLength
+    [Array]::Copy($bytes, 24, $payload, 0, $payloadLength)
+
+    $stream = New-Object System.IO.MemoryStream
+    try {
+        $stream.Write($header, 0, 24)
+        while ($stream.Length -lt $targetBytes) { $stream.Write($payload, 0, $payload.Length) }
+        [System.IO.File]::WriteAllBytes($dest, $stream.ToArray())
+    } finally {
+        $stream.Dispose()
+    }
+    Write-Host ("fixture expanded: {0} -> {1} bytes ({2} records/pass, complete records only)" -f
+        $source, (Get-Item $dest).Length, $records)
+}
+
 function Invoke-Adb {
     param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Command)
     $all = $script:adbPrefix + $Command
@@ -104,6 +162,43 @@ function Capture-Screen([string]$name) {
     & $script:adbExe @($script:adbPrefix + @('shell', 'rm', '-f', $remote)) | Out-Null
     Write-Host "screenshot: $local"
     return $local
+}
+
+<#
+  Default orb spot mirrors BattleOverlayController / OverlayGeometry:
+  52dp icon at the right edge (16dp margin), vertical center at 42% of screen height.
+  Coordinates are display pixels; `input tap` uses the same space.
+#>
+function Get-OrbCenter {
+    $sizeText = (& $script:adbExe @($script:adbPrefix + @('shell', 'wm', 'size'))) -join ' '
+    $sizeMatch = [regex]::Match($sizeText, '(\d+)x(\d+)')
+    if (-not $sizeMatch.Success) { throw "cannot parse 'wm size': $sizeText" }
+    $width = [int]$sizeMatch.Groups[1].Value
+    $height = [int]$sizeMatch.Groups[2].Value
+    $density = 440
+    try {
+        $densityText = (& $script:adbExe @($script:adbPrefix + @('shell', 'wm', 'density'))) -join ' '
+        $all = [regex]::Matches($densityText, '(\d+)')
+        if ($all.Count -gt 0) { $density = [int]$all[$all.Count - 1].Value }
+    } catch { }
+    $dp = $density / 160.0
+    $orb = [Math]::Round(52 * $dp)
+    $margin = [Math]::Round(16 * $dp)
+    $x = $width - $orb - $margin + [Math]::Round($orb / 2.0)
+    $y = [Math]::Round($height * 0.42) + [Math]::Round($orb / 2.0)
+    return @($x, $y)
+}
+
+# Panel render counter from the RocoPerf nearby line: > 0 means the panel really expanded and painted.
+function Get-PanelRenderMax([string]$text) {
+    $max = 0
+    foreach ($line in ($text -split "`n")) {
+        if ($line -match 'nearby window=.*?\brender=(\d+)') {
+            $value = [int]$Matches[1]
+            if ($value -gt $max) { $max = $value }
+        }
+    }
+    return $max
 }
 
 try {
@@ -122,8 +217,8 @@ try {
         throw "missing $webDest\index.html: run once without -SkipBuild so it is copied from dist"
     }
     New-Item -ItemType Directory -Force -Path $fixtureDest | Out-Null
-    Copy-Item $fixturePath (Join-Path $fixtureDest 'soak.pcap') -Force
-    Write-Host ("fixture: {0} ({1} bytes)" -f $fixturePath, (Get-Item $fixturePath).Length)
+    Expand-PcapFixture $fixturePath (Join-Path $fixtureDest 'soak.pcap')
+    Write-Host ("fixture source: {0} ({1} bytes)" -f $fixturePath, (Get-Item $fixturePath).Length)
 
     # 2) debug APK
     Write-Host '== build debug APK (assembleDebug) =='
@@ -143,7 +238,21 @@ try {
     $env:ANDROID_HOME = $androidHome
     Push-Location (Join-Path $repo 'android-shell')
     try {
-        cmd /c "gradlew.bat :app:assembleDebug -PtestBuild=true -PtestOnlyBuild=true --offline"
+        # Version guard: verifyShellInvariants requires build.gradle to equal public/android/version.json
+        # unless -PtestOnlyBuild=true (then versionCode must be HIGHER than the manifest). Decide
+        # dynamically so the script keeps working when the lead bumps the internal channel.
+        $gradleText = Get-Content (Join-Path $repo 'android-shell\app\build.gradle') -Raw
+        $buildCode = [int]([regex]::Match($gradleText, 'versionCode\s+(\d+)').Groups[1].Value)
+        $buildName = [regex]::Match($gradleText, 'versionName\s+"([^"]+)"').Groups[1].Value
+        $manifestJson = Get-Content (Join-Path $repo 'public\android\version.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        $manifestCode = [int]$manifestJson.versionCode
+        $manifestName = [string]$manifestJson.versionName
+        $needTestOnly = ($buildCode -ne $manifestCode) -or ($buildName -ne $manifestName)
+        $gradleArgs = @(':app:assembleDebug', '-PtestBuild=true', '--offline')
+        if ($needTestOnly) { $gradleArgs += '-PtestOnlyBuild=true' }
+        Write-Host ("gradle: version={0}({1}) manifest={2}({3}) testOnly={4}" -f
+            $buildName, $buildCode, $manifestName, $manifestCode, $needTestOnly)
+        cmd /c ("gradlew.bat " + ($gradleArgs -join ' '))
         if ($LASTEXITCODE -ne 0) { throw "assembleDebug failed (exit $LASTEXITCODE)" }
     } finally { Pop-Location }
     if (-not (Test-Path $apk)) { throw "APK not found: $apk" }
@@ -177,15 +286,41 @@ try {
     & $adbExe @($adbPrefix + @('shell', 'am', 'force-stop', $Package)) | Out-Null
     & $adbExe @($adbPrefix + @('logcat', '-c'))
 
-    # 5) start the replay entry and give it 25s to load the page
-    Write-Host '== start soak replay =='
-    Invoke-Adb shell am start -n $component --es fixture soak.pcap --ei growKb $GrowKb
-    Start-Sleep -Seconds 25
+    # 5) start the replay entry
+    $tapX = -1
+    $tapY = -1
+    if ($ArmOnly) {
+        # Wiring soak: only the replay + foreground service, then a real MainActivity.
+        # Pressing HOME must trigger MainActivity.onPause -> CaptureVpnService.startBackgroundDecode()
+        # -> armOnly host (no VpnService / no game involved).
+        Write-Host '== start soak replay (armOnly wiring) =='
+        Invoke-Adb shell am start -n $component --es fixture soak.pcap --ei growKb $GrowKb --ez armOnly true
+        Start-Sleep -Seconds 4
+        Invoke-Adb shell am start -n "$Package/com.localdatatool.toolbox.MainActivity"
+        Start-Sleep -Seconds 5
+        Write-Host '== HOME -> MainActivity.onPause -> startBackgroundDecode =='
+        Invoke-Adb shell input keyevent KEYCODE_HOME
+        Start-Sleep -Seconds 25
+    } else {
+        Write-Host '== start soak replay =='
+        Invoke-Adb shell am start -n $component --es fixture soak.pcap --ei growKb $GrowKb
+        Start-Sleep -Seconds 25
+    }
+
+    # 5b) open the nearby panel: default orb is at the right edge, 42% of screen height
+    if ($TapPanel) {
+        $center = Get-OrbCenter
+        $tapX = [int]$center[0]
+        $tapY = [int]$center[1]
+        Write-Host ("tap orb at {0},{1} (wm size/density resolved)" -f $tapX, $tapY)
+        & $adbExe @($adbPrefix + @('shell', 'input', 'tap', [string]$tapX, [string]$tapY)) | Out-Null
+        Start-Sleep -Seconds 3
+    }
     $shotStart = Capture-Screen 'start'
 
     # 6) background soak
-    Write-Host ("== HOME, background soak {0} minutes ==" -f $Minutes)
-    Invoke-Adb shell input keyevent KEYCODE_HOME
+    Write-Host ("== background soak {0} minutes ==" -f $Minutes)
+    if (-not $ArmOnly) { Invoke-Adb shell input keyevent KEYCODE_HOME }
     Start-Sleep -Seconds ($Minutes * 60)
     $shotEnd = Capture-Screen 'end'
 
@@ -213,26 +348,36 @@ try {
     $lastPushes = [int]$last.Groups[2].Value
     $expected = [Math]::Max(20, [int]($Minutes * 60 / 5 * 0.6))
     $grew = ($lastRound - $firstRound) -ge $expected
-    $bad = ($text -match $NoAckText) -or ($text -match 'reload')
+    $bad = ($text -match $NoAckText) -or ($text -match 'reload') -or ($text -match $RebuildText)
     $loaded = $text -match $LoadedText
+    $panelRenderMax = Get-PanelRenderMax $text
+    $panelOk = (-not $TapPanel) -or ($panelRenderMax -gt 0)
+    $wiring = (-not $ArmOnly) -or ($text -match 'armOnly host started by MainActivity\.onPause')
 
     Write-Host ''
     Write-Host '================ soak result ================'
     Write-Host ("package     : {0}" -f $Package)
-    Write-Host ("duration    : {0} min in background (HOME)" -f $Minutes)
+    Write-Host ("mode        : {0}" -f $(if ($ArmOnly) { 'armOnly (MainActivity.onPause wiring)' } else { 'soak activity (host direct)' }))
+    Write-Host ("duration    : {0} min in background" -f $Minutes)
     Write-Host ("round       : first {0} -> last {1} (+{2}, required +{3})" -f $firstRound, $lastRound, ($lastRound - $firstRound), $expected)
     Write-Host ("bytes       : first {0} -> last {1}" -f $firstBytes, $lastBytes)
     Write-Host ("pushes      : last {0}" -f $lastPushes)
     Write-Host ("page loaded : {0}" -f $loaded)
-    Write-Host ("no-ack/reload: {0}" -f $bad)
+    Write-Host ("panel render: {0} (tap at {1},{2}, expected > 0)" -f $panelRenderMax, $tapX, $tapY)
+    Write-Host ("wiring      : {0}" -f $wiring)
+    Write-Host ("no-ack/rebuild/reload: {0}" -f $bad)
     Write-Host ("log         : {0}" -f $logPath)
     Write-Host ("screenshots : {0} ; {1}" -f $shotStart, $shotEnd)
     Write-Host '============================================='
-    if (-not $loaded -or -not $grew -or $bad) {
+    if (-not $panelOk) {
+        Write-Host ("RESULT: UNCONFIRMED - panel did not render (tap at {0},{1}); check the screenshots and orb position" -f $tapX, $tapY)
+        exit 1
+    }
+    if (-not $loaded -or -not $grew -or $bad -or -not $wiring) {
         Write-Host 'RESULT: FAIL (see log)'
         exit 1
     }
-    Write-Host 'RESULT: PASS - host round kept growing in background, no no-ack/reload'
+    Write-Host 'RESULT: PASS - host round kept growing in background, panel stayed rendered, wiring verified, no no-ack/rebuild/reload'
     exit 0
 } finally {
     if ($adbExe) {

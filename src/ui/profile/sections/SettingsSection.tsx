@@ -5,6 +5,8 @@ import { clearLocalData } from '../../clearLocalData';
 import { ImportPanel } from '../../ImportPanel';
 import { Button } from '../../primitives/Button';
 import { ModalSurface } from '../../primitives/ModalSurface';
+import { THEMES, getTheme, setTheme, themeName, themeSurface, type ThemeId } from '../../theme/themeStore';
+import { useLandscape } from '../../useWideLandscape';
 import type { SectionProps } from '../types';
 
 /**
@@ -52,6 +54,9 @@ function SettingsRow({
 export function SettingsSection({ ctx, hostname }: SectionProps & { hostname?: string }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const landscape = useLandscape();
+  const [theme, setThemeId] = useState<ThemeId>(() => getTheme());
   const [clearing, setClearing] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(() => analyticsEnabled());
   const [exportingCapture, setExportingCapture] = useState(false);
@@ -120,6 +125,12 @@ export function SettingsSection({ ctx, hostname }: SectionProps & { hostname?: s
             {analyticsOn ? '已开启' : '已关闭'}
           </button>
         </div>
+        <SettingsRow
+          testId="profile-settings-theme"
+          label="外观画风"
+          value={themeName(theme)}
+          onClick={() => setThemeOpen(true)}
+        />
         <SettingsRow
           testId="profile-settings-clear"
           label="清空本机数据"
@@ -207,6 +218,71 @@ export function SettingsSection({ ctx, hostname }: SectionProps & { hostname?: s
           <p className="rounded-tile border border-rose-200 bg-rose-50 px-s3 py-s2 text-rose-700">
             此操作不可撤销。
           </p>
+        </div>
+      </ModalSurface>
+
+      <ModalSurface
+        open={themeOpen}
+        title="外观画风"
+        onClose={() => setThemeOpen(false)}
+        testId="theme-dialog"
+        closeTestId="theme-close"
+      >
+        <div className="p-s4" data-testid="theme-options">
+          <p className="mb-s3 text-meta text-ink-muted">全站生效，选完立刻可见。</p>
+          <div
+            data-testid="theme-grid"
+            className={`grid gap-2 ${landscape ? 'grid-cols-3' : 'grid-cols-2'}`}
+          >
+            {THEMES.map((option) => {
+              const selected = option.id === theme;
+              const surface = themeSurface(option.swatch[0]);
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  data-testid={`theme-option-${option.id}`}
+                  aria-pressed={selected}
+                  onClick={() => {
+                    setTheme(option.id);
+                    setThemeId(option.id);
+                  }}
+                  className={`relative flex aspect-[3/1] min-h-0 flex-col justify-center gap-0.5 overflow-hidden rounded-tile border text-left transition-colors ${
+                    landscape ? 'px-[9px] py-1.5' : 'px-2.5 py-2'
+                  }`}
+                  style={{ backgroundColor: option.swatch[0], borderColor: surface.edge, color: surface.fg }}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="min-w-0 flex-none truncate text-[12.5px] font-semibold leading-tight">
+                      {option.name}
+                    </span>
+                    <span aria-hidden className="flex flex-none gap-0.5">
+                      {option.swatch.map((color) => (
+                        <span
+                          key={color}
+                          className={`block rounded-[4px] border ${landscape ? 'h-[11px] w-[11px]' : 'h-[13px] w-[13px]'}`}
+                          style={{ backgroundColor: color, borderColor: surface.edge }}
+                        />
+                      ))}
+                    </span>
+                  </span>
+                  <span
+                    className={`block truncate leading-tight ${landscape ? 'text-[9.5px]' : 'text-[10px]'}`}
+                    style={{ color: surface.fgMuted }}
+                  >
+                    {option.desc}
+                  </span>
+                  {selected ? (
+                    <span
+                      aria-hidden
+                      className="absolute bottom-2 right-2.5 h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: option.swatch[2] }}
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </ModalSurface>
     </div>

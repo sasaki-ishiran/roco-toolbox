@@ -16,6 +16,9 @@ import { useOwnedPets } from './useOwnedPets';
 /** 底部页号最多显示 10 个（2026-11-23 用户口径）。 */
 const PAGE_CHIP_LIMIT = 10;
 
+/** 底部左右各有一个 ±10 跳页（2026-11-30 用户口径）。 */
+const PAGE_JUMP = 10;
+
 /** 收集页右栏入口：从本机快照取数；传入 pets 时用右侧筛选后的结果画格子。 */
 export function SimulatedBackpack({
   pets,
@@ -44,7 +47,7 @@ export interface SimulatedBackpackViewProps {
   excludedAccounts: ReadonlySet<string>;
   /** 本机是否有任何精灵（区分「真没数据」与「筛选后为空」） */
   hasAnyPets?: boolean;
-  /** 展开筛选时：卡片换成精灵背包同款标准卡，仍是一行六个、五行 30 格 */
+  /** 收起筛选时（railCollapsed）：卡片换成精灵背包同款标准卡，仍是一行六个、五行 30 格 */
   standardCards?: boolean;
 }
 
@@ -53,7 +56,8 @@ export interface SimulatedBackpackViewProps {
  * - 是收集页里的整页视图，不是悬浮窗；
  * - 6 列 × 5 行 = 30 格，一页一个盒子，按真实 `slotOrder` 落位；
  * - 卡片从上到下：头像 → 名字 → 性别 + 性格 → 奖牌 → 声音 dB；
- * - 顶部切账号，底部翻盒子；盒外精灵排在每个账号最后一页。
+ * - 顶部切账号，底部翻盒子；盒外精灵排在每个账号最后一页；
+ * - 底部分页左右各一个 ±10 跳页（总页数不到 11 页不显示），页码窗口只在越界时滑动。
  */
 export function SimulatedBackpackView({
   pets,
@@ -75,6 +79,8 @@ export function SimulatedBackpackView({
 
   const [activeAccount, setActiveAccount] = useState(selectedAccounts[0] ?? '');
   const [pageIndex, setPageIndex] = useState(0);
+  /** 底部页号窗口的起点：只在当前页越界时滑动，点窗口内页码不动（2026-11-30 用户口径）。 */
+  const [chipStart, setChipStart] = useState(0);
 
   // 账号筛选变化 / 首次数据到位：自动落到第一个仍被选中的账号
   useEffect(() => {
@@ -85,6 +91,7 @@ export function SimulatedBackpackView({
     if (!selectedAccounts.includes(activeAccount)) {
       setActiveAccount(selectedAccounts[0]);
       setPageIndex(0);
+      setChipStart(0);
     }
   }, [selectedAccounts, activeAccount]);
 
@@ -93,29 +100,49 @@ export function SimulatedBackpackView({
   // 切账号时页数会变；用安全的页号渲染，不让越界页把画面清空
   const safePageIndex = pages.length === 0 ? 0 : Math.min(pageIndex, pages.length - 1);
   const activePage = pages[safePageIndex];
-  // 底部最多只显示 10 个页号：以当前页为中心滑窗，避免 52 个盒子排成一条
-  const chipStart = pages.length <= PAGE_CHIP_LIMIT
+  // 底部最多只显示 10 个页号：窗口由 chipStart 控制，只在当前页越出窗口时才滑动；
+  // 点窗口内的页码不挪窗，周围页码保持不动（2026-11-30 用户口径）
+  const maxChipStart = Math.max(0, pages.length - PAGE_CHIP_LIMIT);
+  const clampedChipStart = Math.min(Math.max(chipStart, 0), maxChipStart);
+  const chipWindowStart = pages.length <= PAGE_CHIP_LIMIT
     ? 0
-    : Math.min(Math.max(safePageIndex - 4, 0), pages.length - PAGE_CHIP_LIMIT);
+    : safePageIndex < clampedChipStart
+      ? safePageIndex
+      : safePageIndex >= clampedChipStart + PAGE_CHIP_LIMIT
+        ? safePageIndex - PAGE_CHIP_LIMIT + 1
+        : clampedChipStart;
   const visiblePageEntries = pages
-    .slice(chipStart, chipStart + PAGE_CHIP_LIMIT)
-    .map((page, offset) => ({ page, index: chipStart + offset }));
+    .slice(chipWindowStart, chipWindowStart + PAGE_CHIP_LIMIT)
+    .map((page, offset) => ({ page, index: chipWindowStart + offset }));
 
   const speciesByGameId = useMemo(
     () => new Map(species.map((entry) => [entry.gameId, entry])),
     [],
   );
 
-  // 页签很多时（一个账号可能 50 盒）把当前页滚进可视区
+  // 页签很多时（一个账号可能 50 盒）把当前页滚进可视区；
+  // 只滚到「露出来」为止（inline: nearest），点已可见的页码时这一行不动 → 周围页码保持不动
   useEffect(() => {
     const node = chipsRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    node?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+    node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [safePageIndex, activeAccount]);
 
   const goToPage = (next: number) => {
     if (pages.length === 0) return;
-    setPageIndex(Math.max(0, Math.min(next, pages.length - 1)));
+    const target = Math.max(0, Math.min(next, pages.length - 1));
+    setPageIndex(target);
+    // 目标页还在窗口内就不挪窗（点页码时周围页码保持不动）；越界才把窗口滑到包含它
+    setChipStart((prev) => {
+      if (pages.length <= PAGE_CHIP_LIMIT) return 0;
+      const start = Math.min(Math.max(prev, 0), pages.length - PAGE_CHIP_LIMIT);
+      if (target < start) return target;
+      if (target >= start + PAGE_CHIP_LIMIT) return target - PAGE_CHIP_LIMIT + 1;
+      return start;
+    });
   };
+
+  // 总页数不到 11 时，±10 都跳不出什么，干脆不显示（2026-11-30 用户口径）
+  const showPageJump = pages.length > PAGE_CHIP_LIMIT;
 
   const emptyText =
     selectedAccounts.length === 0
@@ -141,6 +168,7 @@ export function SimulatedBackpackView({
                 onClick={() => {
                   setActiveAccount(account);
                   setPageIndex(0);
+                  setChipStart(0);
                 }}
                 className="sim-page-account"
                 data-testid={`sim-backpack-account-${account}`}
@@ -229,6 +257,18 @@ export function SimulatedBackpackView({
       {activePage ? (
         <footer className="sim-page-footer">
           <div className="sim-page-pager">
+            {showPageJump ? (
+              <button
+                type="button"
+                className="sim-page-nav sim-page-jump min-w-[2.4rem] whitespace-nowrap px-1"
+                onClick={() => goToPage(safePageIndex - PAGE_JUMP)}
+                disabled={safePageIndex <= 0}
+                aria-label={`后退 ${PAGE_JUMP} 页`}
+                data-testid="sim-backpack-back10"
+              >
+                -10
+              </button>
+            ) : null}
             <button
               type="button"
               className="sim-page-nav"
@@ -265,6 +305,18 @@ export function SimulatedBackpackView({
             >
               ›
             </button>
+            {showPageJump ? (
+              <button
+                type="button"
+                className="sim-page-nav sim-page-jump min-w-[2.4rem] whitespace-nowrap px-1"
+                onClick={() => goToPage(safePageIndex + PAGE_JUMP)}
+                disabled={safePageIndex >= pages.length - 1}
+                aria-label={`前进 ${PAGE_JUMP} 页`}
+                data-testid="sim-backpack-forward10"
+              >
+                +10
+              </button>
+            ) : null}
           </div>
           <span
             className="sim-page-count"
@@ -327,10 +379,12 @@ function SimStandardCard({
       : pet.gender === '公'
         ? 'sim-card-male'
         : 'sim-card-unknown';
+  /** 没有奖牌时 CSS 把声音上移到奖牌行（2026-11-30 用户口径）。 */
+  const hasMedal = Boolean(bodyIcon || voiceIcon);
 
   return (
     <article
-      className={`sim-std-card ${genderTone}`}
+      className={`sim-std-card ${genderTone}${hasMedal ? '' : ' sim-std-no-medal'}`}
       title={`${fullName} · ${pet.account} · ${boxLabel}${position ? ` ${position}` : ''}`}
       aria-label={`${fullName}，${pet.gender}，性格${nature}，声音${dbText}，高${heightText}，重${weightText}`}
     >
@@ -413,10 +467,12 @@ function SimBackpackCard({
       : pet.gender === '公'
         ? 'sim-card-male'
         : 'sim-card-unknown';
+  /** 没有奖牌时 CSS 把声音上移贴着性格（2026-11-27 用户口径）。 */
+  const hasMedal = Boolean(bodyIcon || voiceIcon);
 
   return (
     <article
-      className={`sim-card ${genderTone}`}
+      className={`sim-card ${genderTone}${hasMedal ? '' : ' sim-card-no-medal'}`}
       data-testid="sim-backpack-pet"
       data-slot={slot}
       data-account={pet.account}

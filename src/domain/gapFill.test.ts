@@ -114,6 +114,54 @@ describe('findMotherGapFill', () => {
     expect(fill.helpChance).toBeCloseTo(0.06);
   });
 
+  test('窝位排不下的本号线也给 self 路线', () => {
+    const fill = findMotherGapFill(
+      3002,
+      new Map([['昭昭', account({ noRoomPairings: [pairing()] })]]),
+      ['昭昭'],
+    );
+    expect(fill.self?.account).toBe('昭昭');
+    expect(fill.self?.chance).toBeCloseTo(0.3);
+  });
+
+  test('学院线的 academy 标记会带到浮窗路线', () => {
+    const fill = findMotherGapFill(
+      3002,
+      new Map([
+        ['昭昭', account({ pairings: [pairing({ academy: true, academyParent: 'mother' })], tasks: [task({ academy: true, academyParent: 'mother' })] })],
+      ]),
+      ['昭昭'],
+    );
+    expect(fill.self?.academyParent).toBe('mother');
+    expect(fill.transfer?.academyParent).toBe('mother');
+  });
+
+  test('少母蛋：求助里有最优配对时画成跨号传蛋，不再当无法配对', () => {
+    const fill = findMotherGapFill(
+      3002,
+      new Map([
+        [
+          '昭昭',
+          account({
+            helps: [
+              help({
+                bestNatureChance: 1,
+                femaleChance: 0.2,
+                bestSourceAccount: '云舟',
+                bestMother: pet('m2', '水蓝蓝', '母', '云舟'),
+                bestFather: pet('f2', '果冻', '公', '云舟'),
+              }),
+            ],
+          }),
+        ],
+      ]),
+      ['昭昭'],
+    );
+    expect(fill.transfer?.sourceAccount).toBe('云舟');
+    expect(fill.transfer?.natureChance).toBe(1);
+    expect(fill.transfer?.chance).toBeCloseTo(0.2);
+  });
+
   test('多号时本号直配优先取排在前面的号', () => {
     const fill = findMotherGapFill(
       3002,
