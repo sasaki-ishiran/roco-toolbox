@@ -1,7 +1,7 @@
 {
-    "versionName":  "1.6.3",
-    "versionCode":  48,
+    "versionName":  "1.6.4",
+    "versionCode":  49,
     "apkUrl":  "https://roco-toolbox-downloads.pages.dev/android/roco-toolbox-latest.apk",
-    "notes":  "悬浮窗在切到游戏后台后继续刷新，不再玩几分钟就停更；同时保留上一版的修复：采集进度不回跳、性格/身高/体重不偶发消失、「踏实」显示正常、大块头/小不点按游戏真实阈值、「我的」页新交互与新手教程。",
+    "notes":  "新增 15 档画风（「我的 → 外观画风」可切换，含原生 / 暗黑刊物 / 酸柠露营社等）；看板支持批次与分组视图；母本页「怎么补」补上跨号标记与概率构成。另含蛋仓获得时间回填、采集原包软上限与开跑前游戏安装校验。",
     "minSupportedVersionCode":  0
 }
