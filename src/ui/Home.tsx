@@ -161,10 +161,13 @@ function HomeRefreshNotice({ refresh }: { refresh: HomeRefreshController }) {
 function AccountHome({
   snapshot,
   label,
+  allPets,
   actions,
 }: {
   snapshot: AccountSnapshot;
   label: string;
+  /** 全账号精灵：待补母本取别的号已有的真实母本 */
+  allPets: readonly OwnedPet[];
   /** 横屏把「刷新家园 + ?」放到标题行右侧（页头让给右侧标题栏，2026-11-24 用户口径） */
   actions?: ReactNode;
 }) {
@@ -243,7 +246,14 @@ function AccountHome({
           </p>
         ) : (
           <div className="mt-1.5">
-            <HomePairCards couples={home.layEggCouples} residents={home.residents} pets={pets} />
+            <HomePairCards
+              couples={home.layEggCouples}
+              residents={home.residents}
+              pets={pets}
+              currentPets={snapshot.pets}
+              allPets={allPets}
+              accountLabel={label}
+            />
           </div>
         )}
       </div>
@@ -263,6 +273,11 @@ export function HomeLand({ onGoImport, onGoGroups, onGoAccount }: HomeLandProps 
     [snapshots, labelOf],
   );
   const accounts = useMemo(() => orderedSnapshots.map(labelOf), [orderedSnapshots, labelOf]);
+  /** 全账号精灵（待补母本的真实来源）：跨号算，不受当前账号选择影响 */
+  const allPets = useMemo(
+    () => orderedSnapshots.flatMap((snapshot) => snapshot.pets),
+    [orderedSnapshots],
+  );
   const [view, setView] = useState<HomeView>(() => readHomeView());
   /** 蛋仓屏把自己的角色筛选 portal 到标题行里（只有它知道这个账号下有哪些游戏角色）。 */
   const [eggStockHeaderSlot, setEggStockHeaderSlot] = useState<HTMLElement | null>(null);
@@ -415,6 +430,7 @@ export function HomeLand({ onGoImport, onGoGroups, onGoAccount }: HomeLandProps 
       key={activeSnapshot.accountKey || activeSnapshot.gameId}
       snapshot={activeSnapshot}
       label={labelOf(activeSnapshot)}
+      allPets={allPets}
       actions={rail ? refreshBar : undefined}
     />
   );

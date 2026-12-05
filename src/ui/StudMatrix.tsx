@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLockBodyScroll } from './primitives/useLockBodyScroll';
 import { GRADE_BODY, gradeLabel, type PetGrade, type TargetMode } from '../domain/petFilters';
 import {
   buildStudMatrix,
@@ -787,6 +788,7 @@ function PickerSheet({
   picks: Record<string, string>;
   onClose: () => void;
 }) {
+  useLockBodyScroll(true);
   const key = studMatrixPickKey(grade, cell.groupId, cell);
   const auto = cell.candidates[0] ?? null;
   const picked = picks[key] ? cell.candidates.find((pet) => pet.key === picks[key]) : undefined;
@@ -798,12 +800,13 @@ function PickerSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-2"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[var(--color-scrim)] p-2"
       onClick={onClose}
       data-testid="stud-picker"
     >
       <div
-        className="max-h-[75vh] w-full max-w-md overflow-hidden rounded-2xl bg-white p-3 shadow-xl"
+        className="max-h-[75vh] w-full max-w-md overflow-hidden rounded-2xl border border-[color:var(--color-hero-line)] bg-white p-3"
+        style={{ boxShadow: 'var(--shadow-sheet)' }}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex items-baseline justify-between gap-2">

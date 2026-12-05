@@ -12,6 +12,14 @@
 
 :root,
 [data-theme='native'] {
+  /* 2026-12-05：悬浮窗遮罩。以前直接用 bg-slate-900/50，而暗色档把 slate-900 映射成浅色文字色，
+     遮罩会把深色页面提亮（暗黑刊物 ≈ 象牙白 50%）。改成独立语义变量，由各档自己给暗色值。 */
+  --color-scrim: rgb(15 23 42 / 0.45);
+  /* 悬浮窗「刊头线」：默认透明 = 不加线；只有需要刊物味的档给颜色。 */
+  --color-sheet-rule: transparent;
+  /* 悬浮窗投影：暗色页面上普通黑投影会消失在背景里，暗色档需要更重一档。 */
+  --shadow-sheet: 0 20px 25px -5px rgb(15 23 42 / 0.12), 0 8px 10px -6px rgb(15 23 42 / 0.08);
+
   --color-hero-line: rgb(30 41 59 / 0.12);
   --color-hero-track: rgb(30 41 59 / 0.08);
   --color-hero-fill: rgb(5 150 105);
@@ -277,6 +285,10 @@
 
 /* 暗黑刊物：暖黑纸面 + 象牙白文字 + 香槟金强调（ScreenBench editorial） */
 [data-theme='editorial'] {
+  --color-scrim: rgb(10 8 6 / 0.74);
+  --color-sheet-rule: #d9b98c;
+  --shadow-sheet: 0 30px 70px -30px #000;
+
   --color-hero-line: rgb(239 232 220 / 0.16);
   --color-hero-track: rgb(239 232 220 / 0.1);
   --color-hero-fill: rgb(217 185 140);
@@ -517,6 +529,8 @@
 
 /* 光门夜演：深海军蓝 + 门缝青蓝光 + 白胶囊（ScreenBench Pro doorline） */
 [data-theme='doorline'] {
+  --color-scrim: rgb(3 6 16 / 0.72);
+
   --color-hero-line: rgb(238 244 255 / 0.14);
   --color-hero-track: rgb(238 244 255 / 0.08);
   --color-hero-fill: rgb(127 227 246);

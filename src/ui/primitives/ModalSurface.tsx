@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useLockBodyScroll } from './useLockBodyScroll';
 
 /**
  * 弹层基础（2026-10-24 重构任务 3）：只负责展示与交互基础，不掺业务。
@@ -29,22 +30,6 @@ const FOCUSABLE =
 
 /** 弹层栈：只有最上层响应 Esc */
 const stack: string[] = [];
-/** 背景滚动锁计数（多个弹层同时打开时只锁一次） */
-let lockCount = 0;
-let overflowBeforeLock = '';
-
-function lockScroll(): void {
-  if (lockCount === 0) {
-    overflowBeforeLock = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-  }
-  lockCount += 1;
-}
-
-function unlockScroll(): void {
-  lockCount = Math.max(0, lockCount - 1);
-  if (lockCount === 0) document.body.style.overflow = overflowBeforeLock;
-}
 
 export function ModalSurface({
   open,
@@ -58,6 +43,7 @@ export function ModalSurface({
   closeTestId,
   backdropTestId,
 }: ModalSurfaceProps) {
+  useLockBodyScroll(open);
   const titleId = useId();
   const modalId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -72,7 +58,6 @@ export function ModalSurface({
     if (!open) return;
     restoreRef.current = document.activeElement as HTMLElement | null;
     stack.push(modalId);
-    lockScroll();
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || stack[stack.length - 1] !== modalId) return;
@@ -88,7 +73,6 @@ export function ModalSurface({
       document.removeEventListener('keydown', onKeyDown);
       const index = stack.lastIndexOf(modalId);
       if (index >= 0) stack.splice(index, 1);
-      unlockScroll();
       restoreRef.current?.focus?.();
     };
   }, [open, modalId]);
@@ -119,7 +103,7 @@ export function ModalSurface({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[100] flex justify-center bg-slate-900/40 ${
+      className={`fixed inset-0 z-[100] flex justify-center bg-[var(--color-scrim)] ${
         placement === 'sheet' ? 'items-end p-0' : 'items-center p-4'
       }`}
       data-testid={testId}
@@ -138,10 +122,10 @@ export function ModalSurface({
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={onPanelKeyDown}
-        style={{ maxHeight: '85dvh' }}
+        style={{ maxHeight: '85dvh', boxShadow: 'var(--shadow-sheet)' }}
         className={`relative flex max-h-[85vh] w-full ${
           size === 'xl' ? 'max-w-2xl' : size === 'lg' ? 'max-w-lg' : 'max-w-md'
-        } flex-col overflow-hidden bg-white shadow-xl focus:outline-none ${
+        } flex-col overflow-hidden rounded-2xl border border-[color:var(--color-hero-line)] bg-white focus:outline-none ${
           placement === 'sheet' ? 'rounded-t-2xl' : 'rounded-2xl'
         }`}
       >

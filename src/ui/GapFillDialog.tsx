@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLockBodyScroll } from './primitives/useLockBodyScroll';
 import {
   bodyMedalIcon,
   petVoiceMedalIcon,
@@ -356,6 +357,7 @@ export function GapFillDialog({
   studCandidates,
   onSelectStud,
 }: GapFillDialogProps) {
+  useLockBodyScroll(target != null);
   // 打开时按 Esc 关闭（手机上没有键盘，桌面 / 网页端有用）
   useEffect(() => {
     if (!target) return undefined;
@@ -385,7 +387,7 @@ export function GapFillDialog({
     >
       <button
         type="button"
-        className="absolute inset-0 bg-slate-900/50"
+        className="absolute inset-0 bg-[var(--color-scrim)]"
         aria-label="关闭悬浮窗"
         onClick={onClose}
         data-testid="gap-fill-backdrop"
@@ -394,7 +396,8 @@ export function GapFillDialog({
         role="dialog"
         aria-modal="true"
         aria-label="怎么补"
-        className="relative flex max-h-[92%] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl"
+        className="relative flex max-h-[92%] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-[color:var(--color-hero-line)] bg-white"
+        style={{ boxShadow: 'var(--shadow-sheet)' }}
         data-testid="gap-fill-dialog"
       >
         <div className="flex items-start gap-2 px-3 pt-2.5">
@@ -414,7 +417,7 @@ export function GapFillDialog({
             onClick={onClose}
             aria-label="关闭"
             data-testid="gap-fill-close"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm text-slate-500"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[color:var(--color-hero-line)] bg-transparent text-sm text-[color:var(--color-hero-sub)]"
           >
             ×
           </button>

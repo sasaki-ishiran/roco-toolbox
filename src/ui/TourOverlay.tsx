@@ -248,10 +248,10 @@ export function TourOverlay({ steps, onClose, onEnter, importReady = false }: To
         <div
           data-testid="tour-spotlight"
           className="absolute rounded-xl ring-2 ring-emerald-400"
-          style={{ ...spot, boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.62)' }}
+          style={{ ...spot, boxShadow: '0 0 0 9999px var(--color-scrim)' }}
         />
       ) : (
-        <div className="absolute inset-0 bg-slate-900/60" />
+        <div className="absolute inset-0 bg-[var(--color-scrim)]" />
       )}
 
       {spot ? (
@@ -282,8 +282,8 @@ export function TourOverlay({ steps, onClose, onEnter, importReady = false }: To
         aria-describedby="tour-card-body"
         tabIndex={-1}
         data-testid="tour-card"
-        className="pointer-events-auto absolute rounded-2xl bg-white p-4 shadow-2xl focus:outline-none"
-        style={tooltipStyle}
+        className="pointer-events-auto absolute rounded-2xl border border-[color:var(--color-hero-line)] bg-white p-4 focus:outline-none"
+        style={{ ...tooltipStyle, boxShadow: 'var(--shadow-sheet)' }}
       >
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-medium text-emerald-600" data-testid="tour-progress">
