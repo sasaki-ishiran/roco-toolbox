@@ -1116,7 +1116,8 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     expect(section.textContent).toContain('陆地');
     const list = screen.getByTestId('mother-chain-group-list-4');
     expect(list.style.gridTemplateColumns).toMatch(/^repeat\(4,\s*minmax\(0,\s*1fr\)\)$/);
-    expect(list.querySelectorAll(':scope > [data-testid="mother-egg-group-row"]')).toHaveLength(2);
+    // 2026-12-05：卡片平铺、换行交给 grid，不再按容量切 li 行（避免切换时重挂闪边框）
+    expect(list.querySelectorAll(':scope > li').length).toBeGreaterThanOrEqual(5);
     expect(cardsOf('mother-chain-group-list-4')).toHaveLength(5);
     // 大组把前后小组隔开：水族、虫各自成 section，都不与大组共享
     // 2026-12-02 口径：虫(1)+水族(2) 先聚一行，首组=2

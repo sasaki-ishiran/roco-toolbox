@@ -247,6 +247,15 @@ span {
   /* ---- 收集：右侧纵向视图栏（账号 / 精灵背包 / 母本 / 种公）常驻，不参与折叠 ----
      筛选栏在它左边，可单独收起；收起后卡片区一直铺到视图栏边缘（2026-11-21 用户口径）。 */
   .collection-scope { padding-right: 5.6rem; }
+  /* 2026-12-05：横屏收集页整页不滚，主内容 / 筛选栏各自滚，互不联动。 */
+  html:has(.collection-scope) { height: 100dvh; overflow: hidden; }
+  html:has(.collection-scope) body { height: 100dvh; overflow: hidden; }
+  .collection-scope { height: 100dvh; overflow: hidden; }
+  .collection-layout { height: 100dvh; overflow: hidden; }
+  .collection-main { height: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
+  .collection-rail, .inventory-filter-only {
+    height: 100dvh; max-height: 100dvh; overflow-y: auto; overscroll-behavior: contain;
+  }
   /* 收起筛选贴在「仿真背包」下面，不再绝对定位到栏底 */
   nav[aria-label="收集视图"] > div > button.collection-rail-toggle {
     display: flex; align-items: center; justify-content: center;
@@ -344,7 +353,7 @@ span {
     /* 筛选条件不跟左栏一起滚：右栏自己停在视口里，超高时栏内滚动（2026-11-21 用户口径） */
     position: sticky; top: 0; align-self: start;
     max-height: 100vh; max-height: 100dvh;
-    overflow-y: auto;
+    overflow-y: auto; overscroll-behavior: contain;
     padding-top: 0.4rem; padding-bottom: 0.4rem;
   }
   /* 精灵背包右栏：身高区间在窄栏里换行排，满身高 / 清除不能挤出栏外
@@ -589,7 +598,7 @@ span {
   .home-rail-account-options {
     position: absolute; right: 100%; top: 0; margin-right: 0.4rem; z-index: 30;
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.25rem;
-    width: 16rem; max-width: 70vw; max-height: 60dvh; overflow-y: auto;
+    width: 16rem; max-width: 70vw; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain;
     padding: 0.5rem; border: 1px solid rgb(var(--p-slate-100)); border-radius: 0.75rem; background: rgb(var(--p-white));
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   }
@@ -681,7 +690,7 @@ main.mx-auto.max-w-md.collection-sim-page {
 /* 只渲染筛选栏时的容器：整栏自己滚，去掉原右栏的 sticky / 网格定位 */
 .inventory-filter-only {
   height: 100%; min-height: 0;
-  overflow-y: auto; background: rgb(var(--p-white));
+  overflow-y: auto; overscroll-behavior: contain; background: rgb(var(--p-white));
 }
 .inventory-filter-only-rail {
   position: static; top: auto; max-height: none;

@@ -18,6 +18,7 @@ import {
 } from './motherEggGroupPacking';
 import { SearchField } from './primitives/SearchField';
 import { InlineMultiSelect } from './primitives/InlineMultiSelect';
+import { useNoScrollThrough } from './primitives/useNoScrollThrough';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { setPersonalQuery, usePersonalList } from './listViewStore';
 import {
@@ -213,7 +214,13 @@ export function MotherView({
   const landscape = useLandscape();
   /* 窗口变化要重算每行容量（REV RV-2）：不能只在渲染那一下读 innerWidth */
   const viewportWidth = useViewportWidth();
-  const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth });
+  /** 2026-12-05：展开筛选时左侧只剩约 2/3（手机横屏）或扣掉 22rem 右栏（宽屏），
+      容量要按左栏实际宽度算，否则卡片被压到 50px 宽。 */
+  const filterRailWidth = wideLandscape ? 22 * 16 : viewportWidth / 3;
+  const usableForCards = landscape && !filterCollapsed
+    ? Math.max(0, viewportWidth - filterRailWidth)
+    : viewportWidth;
+  const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth: usableForCards });
   const initialSections = wideLandscape
     ? 10
     : tabletLandscape
@@ -749,6 +756,8 @@ export function MotherView({
     });
   };
 
+  useNoScrollThrough(landscape);
+
   return (
     <div className="collection-layout" data-tour="collection-mothers">
       <div className="collection-rail space-y-2">
@@ -972,18 +981,8 @@ export function MotherView({
                 data-chain-capacity={chainSort === 'group' ? eggGroupCapacity : undefined}
               >
                 {(() => {
-                  // 按蛋组排序（未收集 / 已收集共用）：大组按容量切行，其余保持一行
-                  const packed = chainSort === 'group';
-                  const needsWrap = packed && section.groups.length > eggGroupCapacity;
+                  // 2026-12-05：卡片平铺，换行交给 CSS grid（见上方平铺说明）。
                   const ordered = section.groups;
-                  const rows: MotherGroup[][] = [];
-                  if (needsWrap) {
-                    for (let i = 0; i < ordered.length; i += eggGroupCapacity) {
-                      rows.push(ordered.slice(i, i + eggGroupCapacity));
-                    }
-                  } else {
-                    rows.push(ordered);
-                  }
                   // 2026-12-02 用户口径：卡片只写组名，计数统一在分区标题（合并行标题带每组 x/y）
                   const cardOf = (group: MotherGroup) => {
                     const labels = group.eggGroups.map(
@@ -1008,20 +1007,10 @@ export function MotherView({
                       />
                     );
                   };
-                  return needsWrap ? (
-                    rows.map((row, index) => (
-                      <li
-                        key={index}
-                        className="contents"
-                        data-testid="mother-egg-group-row"
-                        data-group-row={index + 1}
-                      >
-                        {row.map(cardOf)}
-                      </li>
-                    ))
-                  ) : (
-                    ordered.map(cardOf)
-                  );
+                  // 2026-12-05：卡片直接平铺，换行交给 CSS grid（grid-template-columns 已按容量设）。
+                  // 之前按容量切 li 行，展开/收起时卡片跨父节点移动 → React 整批重挂 → 闪边框。
+                  // 平铺后容量变化只改 grid 列数，卡片节点稳定不重挂。
+                  return ordered.map(cardOf);
                 })()}
               </ul>
             </div>

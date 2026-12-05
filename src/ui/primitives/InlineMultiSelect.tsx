@@ -107,7 +107,7 @@ export function InlineMultiSelect({
           role="group"
           aria-label={label}
           data-testid={menuTestId}
-          className={`absolute top-full z-20 mt-1 max-h-64 w-max max-w-[calc(100vw-4rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${
+          className={`absolute top-full z-20 mt-1 max-h-64 w-max max-w-[calc(100vw-4rem)] overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-1 shadow-lg ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >

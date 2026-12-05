@@ -29,6 +29,7 @@ import { PetList } from './PetList';
 import { FilterAccordion } from './FilterAccordion';
 import { formatPercent } from './formatPercent';
 import { FilterPanel } from './primitives/FilterPanel';
+import { useNoScrollThrough } from './primitives/useNoScrollThrough';
 import { SearchField } from './primitives/SearchField';
 import { StateNotice } from './primitives/StateNotice';
 import { useOwnedPets } from './useOwnedPets';
@@ -805,6 +806,8 @@ export function MyPets({
       hideClear: kind === 'nature' || kind === 'eggGroup',
     };
   });
+
+  useNoScrollThrough(landscape || phoneLandscape);
 
   const filterRail = (
     <div

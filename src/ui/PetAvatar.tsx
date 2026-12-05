@@ -38,6 +38,8 @@ type LazyCallback = () => void;
 /** 一个共享的 IntersectionObserver 服务整页头像，避免每张头像各建一个观察器 */
 const lazyCallbacks = new WeakMap<Element, LazyCallback>();
 let lazyObserver: IntersectionObserver | null = null;
+/** 已进入过视口的头像 URL：重挂（换布局 / 展开收起筛选）时直接出图，不再等 IO 回调，避免闪边框 */
+const seenUrls = new Set<string>();
 
 function sharedObserver(): IntersectionObserver | null {
   if (typeof IntersectionObserver === 'undefined') return null;
@@ -93,6 +95,11 @@ export function PetAvatar({ gameId, name, shiny = false, size = 32, className = 
       ? null
       : petAvatarUrl(gameId, stage === 'primary' && shiny ? 'shiny' : 'normal');
 
+  // 重挂时（切换布局 / 展开收起筛选）若该 URL 已进入过视口，直接出图，避免短暂空图闪边框
+  useEffect(() => {
+    if (url && seenUrls.has(url)) setNearViewport(true);
+  }, [url]);
+
   // 接近视口时才真正下载头像；一旦进入过就保持加载，来回滚动不会反复下载
   useEffect(() => {
     if (!url || nearViewport) return;
@@ -122,6 +129,7 @@ export function PetAvatar({ gameId, name, shiny = false, size = 32, className = 
       loading="lazy"
       decoding="async"
       className={`shrink-0 object-contain ${sizeClass} ${className}`}
+      onLoad={() => { if (url) seenUrls.add(url); }}
       onError={() => setStage((current) => (current === 'primary' && shiny ? 'normal' : 'fallback'))}
     />
   );
