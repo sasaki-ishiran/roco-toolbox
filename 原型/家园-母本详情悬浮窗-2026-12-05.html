@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>家园 · 母本详情悬浮窗 · 原型 v3 2026-12-05</title>
+<style>
+  :root{--bg:#f5f5f7;--card:#fff;--ink:#111113;--muted:#7c7c84;--line:#e5e5e9}
+  *{box-sizing:border-box}
+  body{margin:0;font:13px/1.5 -apple-system,"PingFang SC",Roboto,sans-serif;color:var(--ink);background:#ececf0;padding:12px}
+  .wrap{max-width:1400px;margin:0 auto}
+  h1{font-size:16px;margin:0 0 4px}
+  .lead{color:var(--muted);font-size:12px;margin:0 0 12px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+  .ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .ctrl label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+  button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:8px;padding:5px 10px;min-height:30px}
+  button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  input[type=range]{width:170px}
+  .num{font-variant-numeric:tabular-nums;font-weight:600}
+  .stage{overflow-x:auto;background:#e9e9ee;border-radius:14px;padding:14px;display:flex;justify-content:center}
+  .vp{background:var(--bg);border-radius:18px;box-shadow:0 4px 20px #0002;padding:10px;transition:width .15s;width:390px;position:relative;min-height:620px}
+  .page-title{font-size:13px;font-weight:700;margin:2px 0 8px}
+  .stat{font-size:10px;color:var(--muted);margin-bottom:8px}
+  .pair-card{background:#f8fafc;border-left:4px solid #f472b6;border-radius:12px;padding:4px 6px}
+  .pair-head{font-size:10px;color:#64748b;min-height:16px;display:flex;gap:4px;align-items:center}
+  .chip{background:#fef3c7;color:#b45309;border-radius:3px;padding:0 4px;font-size:10px;font-weight:600;line-height:14px}
+  .db{font-size:10px;color:#64748b}
+  .pair-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px}
+
+  /* 家园同款精灵卡（复刻 PairingPetCard，home 版 86px） */
+  .pet{position:relative;height:86px;border-radius:12px;padding:6px;overflow:hidden;box-shadow:0 1px 2px #0001;text-align:left;background:#f1f5f9;border:1px solid #e2e8f0}
+  .pet.female{background:#fdf2f8;border:1px solid #fbcfe8}
+  .pet.male{background:#f0f9ff;border:1px solid #bae6fd}
+  .pet.click{cursor:pointer}
+  .pet .groups{position:absolute;left:6px;top:6px;display:flex;flex-direction:column;gap:1px;max-width:56px}
+  .egchip{background:#e0f2fe;color:#0369a1;border-radius:3px;padding:0 3px;font-size:9px;line-height:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .medals{position:absolute;left:6px;top:33px;display:flex;gap:3px;font-size:11px}
+  .pet .ava{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;background:#e9eef5;display:flex;align-items:center;justify-content:center;font-size:24px}
+  .pet .nm{position:absolute;left:6px;right:6px;top:52px;text-align:center;font-size:11px;font-weight:700;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .pet .dt{position:absolute;left:6px;right:6px;top:67px;text-align:center;font-size:9px;color:#64748b}
+  .pet .bonus{position:absolute;left:6px;right:6px;bottom:2px;text-align:center;font-size:8px;color:#059669}
+
+  /* 悬浮窗 */
+  .layer{position:absolute;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:10px}
+  .layer.open{display:flex}
+  .backdrop{position:absolute;inset:0;background:#0f172a80;border-radius:18px}
+  .dialog{position:relative;display:flex;flex-direction:column;width:100%;max-height:96%;background:#fff;border-radius:16px;box-shadow:0 12px 40px #0003;overflow:hidden}
+  .dlg-body{overflow-y:auto;padding:10px 12px 12px}
+  .dlg-close{position:absolute;right:8px;top:8px;z-index:2;width:28px;height:28px;border-radius:50%;background:#f1f5f9;border:0;color:#64748b;font-size:14px;line-height:1;min-height:0;padding:0}
+
+  .sect{margin-top:12px}
+  .sect h3{font-size:12px;font-weight:700;margin:0 0 5px}
+  .row{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+  .note{font-size:11px;color:var(--muted);margin-top:8px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>家园 · 母本详情悬浮窗（原型 v3 · 2026-12-05）</h1>
+  <p class="lead">母本可点击（无标记）；点开悬浮窗：上方是<b>实际配窝卡片</b>（母本 + 种公，家园同款精灵卡），下方一排是<b>待补母本</b>（家园同款精灵卡，不限制本号）。</p>
+
+  <div class="panel">
+    <div class="ctrl">
+      <label>视口宽度 <input id="w" type="range" min="360" max="900" step="2" value="390"><span class="num" id="wv">390</span>px</label>
+      <button data-w="390">390 竖屏</button>
+      <button data-w="844">844 横屏</button>
+      <span style="flex:1"></span>
+      <button id="toggleEmpty">切到「没有待补」对比</button>
+      <button id="openBtn" class="on">重新打开悬浮窗</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="vp" id="vp">
+      <p class="page-title">测试甲 的家园</p>
+      <p class="stat">采集时间 2026-12-05 12:40 · 家园 12 级 · 3 枚蛋</p>
+
+      <div class="pair-card" data-ann="home-pair-card">
+        <div class="pair-head"><span class="chip">60%固执</span><span class="db">104dB</span></div>
+        <div class="pair-grid">
+          <div class="pet female click" data-ann="home-pair-mother-clickable" onclick="openDialog()">
+            <div class="groups"><span class="egchip">巨灵组</span><span class="egchip">龙组</span></div>
+            <div class="medals">🏅</div>
+            <div class="ava">🐲</div>
+            <div class="nm">火花</div>
+            <div class="dt">100% · 100%</div>
+          </div>
+          <div class="pet male">
+            <div class="groups"><span class="egchip">巨灵组</span></div>
+            <div class="medals">🏅</div>
+            <div class="ava">🔥</div>
+            <div class="nm">火神</div>
+            <div class="dt">100% · 100%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 悬浮窗 -->
+      <div class="layer open" id="dialog" data-ann="home-mother-dialog">
+        <div class="backdrop" onclick="closeDialog()"></div>
+        <section class="dialog" role="dialog" aria-modal="true" aria-label="母本详情">
+          <button class="dlg-close" data-ann="home-mother-dialog-close" onclick="closeDialog()">×</button>
+          <div class="dlg-body">
+            <!-- 上方：实际配窝卡片（家园同款，母 + 公） -->
+            <div class="pair-card" data-ann="home-mother-dialog-pair">
+              <div class="pair-head"><span class="chip">60%固执</span><span class="db">104dB</span></div>
+              <div class="pair-grid">
+                <div class="pet female">
+                  <div class="groups"><span class="egchip">巨灵组</span><span class="egchip">龙组</span></div>
+                  <div class="medals">🏅</div>
+                  <div class="ava">🐲</div>
+                  <div class="nm">火花</div>
+                  <div class="dt">100% · 100%</div>
+                  <div class="bonus">物攻+8·生命+9</div>
+                </div>
+                <div class="pet male">
+                  <div class="groups"><span class="egchip">巨灵组</span></div>
+                  <div class="medals">🏅</div>
+                  <div class="ava">🔥</div>
+                  <div class="nm">火神</div>
+                  <div class="dt">100% · 100%</div>
+                  <div class="bonus">物攻+8·速度+10</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 下方：待补母本（家园同款精灵卡，不限制本号） -->
+            <section class="sect" data-ann="home-mother-dialog-pending" id="pendingSect">
+              <h3>待补母本</h3>
+              <div class="row">
+                <div class="pet">
+                  <div class="groups"><span class="egchip">巨灵组</span></div>
+                  <div class="ava">🥚</div>
+                  <div class="nm">小火苗</div>
+                </div>
+                <div class="pet">
+                  <div class="groups"><span class="egchip">龙组</span></div>
+                  <div class="ava">🥚</div>
+                  <div class="nm">火苗</div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    验证点：① 母本可点、无标记；种公不可点。② 悬浮窗上方 = 家园那张实际配窝卡（母 + 公），下方一排待补母本；两处卡片都是家园同款精灵卡。③ 待补母本按这张卡种公的蛋组筛，不限本号（任一账号有母本就不列）。④ 拖视口到 844 不拉伸。⑤ 切「没有待补」看空态。
+  </div>
+</div>
+<script>
+function openDialog(){document.getElementById('dialog').classList.add('open');}
+function closeDialog(){document.getElementById('dialog').classList.remove('open');}
+const w=document.getElementById('w'),wv=document.getElementById('wv'),vp=document.getElementById('vp');
+w.oninput=()=>{vp.style.width=w.value+'px';wv.textContent=w.value;};
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{w.value=b.dataset.w;w.oninput();});
+document.getElementById('openBtn').onclick=openDialog;
+let empty=false;
+document.getElementById('toggleEmpty').onclick=()=>{
+  empty=!empty;
+  const sect=document.getElementById('pendingSect');
+  sect.querySelector('.row').style.display=empty?'none':'grid';
+  const old=sect.querySelector('.empty-note');
+  if(empty){ if(!old){const p=document.createElement('p');p.className='empty-note';p.style.cssText='font-size:11px;color:#94a3b8;margin:0';p.textContent='没有待补母本';sect.appendChild(p);} }
+  else { if(old) old.remove(); }
+};
+</script>
+</body>
+</html>

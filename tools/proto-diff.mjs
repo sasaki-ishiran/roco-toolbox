@@ -49,6 +49,13 @@ const CLICK2 = (rest.find((a) => a.startsWith('--click2=')) || '').replace('--cl
  * 结构型锚点（如角色 chips 行）只校验 testid —— 角色名来自本机数据，不写死。
  */
 const ANCHOR_RULES = {
+  // 家园 · 母本详情悬浮窗（2026-12-05）
+  'home-pair-card': { testid: ['home-pair-card'] },
+  'home-pair-mother-clickable': { testid: ['home-pair-mother-clickable'] },
+  'home-mother-dialog': { testid: ['home-mother-dialog'] },
+  'home-mother-dialog-pair': { testid: ['home-mother-dialog-pair'] },
+  'home-mother-dialog-pending': { testid: ['home-mother-dialog-pending'], text: /待补母本/ },
+  'home-mother-dialog-close': { testid: ['home-mother-dialog-close'] },
   'mother-sort-bar': { testid: ['mother-sort-bar'] },
   'mother-sort-group': { text: /按蛋组/ },
   'mother-sort-number': { text: /按图鉴号/ },

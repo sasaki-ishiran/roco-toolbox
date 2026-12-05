@@ -317,6 +317,7 @@ export function PairingPetCard({
   collectedGroupIds,
   academy = false,
   home = false,
+  eggCard = false,
   hideMeasurements = false,
   size = 'sm',
   testId = 'breed-pet-card',
@@ -327,6 +328,11 @@ export function PairingPetCard({
   academy?: boolean;
   /** 家园版：70px（配窝建议 86px，多一行盒子位置） */
   home?: boolean;
+  /**
+   * 蛋卡（家园「待补母本」，2026-12-05）：这张卡上只有蛋物种、没有个体数据，
+   * 隐藏右上角性别/性格块与底部个体三维条，只留蛋组 + 头像 + 名字。
+   */
+  eggCard?: boolean;
   /** 只有物种没有个体（母本缺口）：奖牌照画（目标奖牌），不写分贝/身高/体重，避免假装有数据 */
   hideMeasurements?: boolean;
   /**
@@ -428,26 +434,28 @@ export function PairingPetCard({
             </span>
           ) : null}
         </div>
-        <div className={`flex min-w-0 flex-col items-end gap-px text-slate-500 ${large ? 'text-[10.5px] leading-[14px]' : home ? 'text-[10px] leading-[13px]' : 'text-[10px] leading-3'}`}>
-          <span className="flex min-w-0 items-center justify-end gap-0.5">
-            <GenderMark gender={pet.gender} />
-            <span
-              className="inline-flex max-w-full items-center truncate rounded bg-amber-100 px-1 text-[10px] leading-3 font-medium text-amber-900"
-              title={pet.nature}
-            >
-              {pet.nature}
-            </span>
-          </span>
-          {!hideMeasurements ? (
-            <>
-              <span className="whitespace-nowrap">
-                {pet.voiceDb != null ? `${pet.voiceDb}dB` : '—'}
+        {eggCard ? null : (
+          <div className={`flex min-w-0 flex-col items-end gap-px text-slate-500 ${large ? 'text-[10.5px] leading-[14px]' : home ? 'text-[10px] leading-[13px]' : 'text-[10px] leading-3'}`}>
+            <span className="flex min-w-0 items-center justify-end gap-0.5">
+              <GenderMark gender={pet.gender} />
+              <span
+                className="inline-flex max-w-full items-center truncate rounded bg-amber-100 px-1 text-[10px] leading-3 font-medium text-amber-900"
+                title={pet.nature}
+              >
+                {pet.nature}
               </span>
-              <span className="whitespace-nowrap">高{heightText}</span>
-              <span className="whitespace-nowrap">重{weightText}</span>
-            </>
-          ) : null}
-        </div>
+            </span>
+            {!hideMeasurements ? (
+              <>
+                <span className="whitespace-nowrap">
+                  {pet.voiceDb != null ? `${pet.voiceDb}dB` : '—'}
+                </span>
+                <span className="whitespace-nowrap">高{heightText}</span>
+                <span className="whitespace-nowrap">重{weightText}</span>
+              </>
+            ) : null}
+          </div>
+        )}
       </header>
       <div className={`absolute left-1/2 top-[6px] flex -translate-x-1/2 items-center justify-center ${large ? 'h-[46px] w-[46px]' : 'h-11 w-11'}`}>
         <PetAvatar gameId={pet.gameId} name={pet.name} size={44} />
@@ -460,7 +468,7 @@ export function PairingPetCard({
       >
         {pet.name}
       </h4>
-      {home ? (
+      {home && !eggCard ? (
         <div
           className={`absolute inset-x-0 bottom-0 flex divide-x divide-slate-300/70 border-t border-slate-300/60 text-center leading-none text-slate-600 ${large ? 'h-5 text-[9px]' : 'h-4 text-[8px]'}`}
           data-testid="breed-pet-stats"

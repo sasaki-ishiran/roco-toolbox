@@ -1,4 +1,4 @@
-﻿import { render, screen, within } from '@testing-library/react';
+﻿import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import type { HomePair, HomeResident, OwnedPet } from '../domain/types';
 import { HomePairCards } from './HomePairCards';
@@ -523,6 +523,98 @@ describe('三只组默认排在上方（2026-11-22 用户口径）', () => {
     const cards = screen.getAllByTestId('home-pair-card');
     expect(cards[0].dataset.layout).toBe('triple');
     expect(cards[1].dataset.layout).toBeUndefined();
+  });
+});
+
+describe('母本点击 → 母本详情悬浮窗（2026-12-05）', () => {
+  const setup = () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '喵喵', gender: '母', nature: '胆小' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公', nature: '固执' }),
+    ];
+    const pets = new Map<string, OwnedPet>([
+      ['ins_f1', owned({ gameId: 3001, name: '喵喵', gender: '母', nature: '胆小' })],
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执' })],
+    ]);
+    const couples: HomePair[] = [{ femaleActorId: 'f1', maleActorIds: ['m1'] }];
+    return { residents, pets, couples };
+  };
+
+  test('点母本打开悬浮窗：上方实际配窝卡（母 + 公），下方是待补母本', () => {
+    const { residents, pets, couples } = setup();
+    render(
+      <HomePairCards
+        couples={couples}
+        residents={residents}
+        pets={pets}
+        currentPets={[pets.get('ins_f1')!, owned({ gameId: 3003, name: '火花', gender: '母' })]}
+        allPets={[
+          pets.get('ins_f1')!,
+          owned({ gameId: 3003, name: '火花', gender: '母' }),
+          owned({ gameId: 3002, name: '水蓝蓝', gender: '母', account: '云舟' }),
+        ]}
+        accountLabel="测试甲"
+      />,
+    );
+    expect(screen.queryByTestId('home-mother-dialog')).toBeNull();
+    // 只有母本可点：一张配窝卡里只挂 1 个可点母本
+    expect(screen.getAllByTestId('home-pair-mother-clickable')).toHaveLength(1);
+
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+
+    const dialog = screen.getByTestId('home-mother-dialog');
+    // 上方：实际配窝卡片 = 母本 + 种公 两张卡
+    const pair = within(dialog).getByTestId('home-mother-dialog-pair');
+    expect(within(pair).getAllByTestId('breed-pet-card')).toHaveLength(2);
+    expect(within(pair).getByText('喵喵')).toBeTruthy();
+    expect(within(pair).getByText('火花')).toBeTruthy();
+
+    // 下方：当前号的母本传给缺这颗蛋的别的号 → 火花传云舟（云舟只有水蓝蓝）
+    expect(within(dialog).getByText('待补母本')).toBeTruthy();
+    const pending = within(dialog).getByTestId('home-mother-dialog-pending');
+    expect(within(pending).getByText('火花')).toBeTruthy();
+    expect(within(pending).queryByText('水蓝蓝')).toBeNull();
+    expect(within(pending).getByTestId('home-mother-pending-target')).toHaveTextContent('传递 → 云舟');
+    // 按子代拿推荐性格的概率从高到低：火花（与公同性格 60%）在前，水蓝蓝（单方 30%）在后
+    const cards = within(pending).getAllByTestId('home-mother-pending-card');
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toHaveTextContent('60%固执');
+  });
+
+  test('待补母本只看本号：本号没有母本的蛋会列出来（别的号有没有不影响）', () => {
+    const { residents, pets, couples } = setup();
+    const { unmount } = render(
+      <HomePairCards
+        couples={couples}
+        residents={residents}
+        pets={pets}
+        currentPets={[pets.get('ins_f1')!]}
+        allPets={[pets.get('ins_f1')!, owned({ gameId: 3002, name: '水蓝蓝', gender: '母', account: '云舟' })]}
+        accountLabel="测试甲"
+      />,
+    );
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+    const dialog = screen.getByTestId('home-mother-dialog');
+    const pending = within(dialog).getByTestId('home-mother-dialog-pending');
+    // 当前号没有能传给别人的母本（喵喵蛋组跟火花配不上）→ 空态
+    expect(within(pending).getByTestId('home-mother-pending-empty')).toBeTruthy();
+    unmount();
+  });
+
+  test('关闭按钮能关掉悬浮窗', () => {
+    const { residents, pets, couples } = setup();
+    render(
+      <HomePairCards
+        couples={couples}
+        residents={residents}
+        pets={pets}
+        currentPets={[pets.get('ins_f1')!]}
+        allPets={[pets.get('ins_f1')!]}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+    fireEvent.click(screen.getByTestId('home-mother-dialog-close'));
+    expect(screen.queryByTestId('home-mother-dialog')).toBeNull();
   });
 });
 
