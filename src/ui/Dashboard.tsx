@@ -371,7 +371,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       ) : null}
 
       <section
-        className={`${STUDIO.hero} p-4`}
+        className={`${STUDIO.hero} border border-line-soft p-4`}
         data-testid="target-mode"
         data-tour="dashboard-target"
       >
@@ -385,12 +385,17 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               onClick={() => setAccountSelectorOpen((open) => !open)}
               aria-expanded={accountSelectorOpen}
               aria-controls={accountSelectorOpen ? 'dashboard-account-options' : undefined}
-              className={`flex min-h-[32px] min-w-0 max-w-full items-center gap-1 rounded-xl border bg-[color:var(--color-hero-track)] px-2.5 text-xs text-[color:var(--color-hero-ink)] ${
-                'border-[color:var(--color-hero-line)]'
-              }`}
+              className="flex min-h-[32px] min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[color:var(--color-hero-line)] bg-transparent pl-1 pr-2.5 text-xs text-[color:var(--color-hero-ink)]"
               data-testid="dashboard-account-summary"
               title={`${selectedAccountNames.join('、')} (${selectedAccountCount}/${accounts.length})`}
             >
+              {/* 首字头像：账号入口不再是一块灰底胶囊，扫一眼就知道这块是「现在算哪个号」 */}
+              <span
+                aria-hidden
+                className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[color:var(--color-hero-track)] text-[9px] font-medium text-[color:var(--color-hero-sub)]"
+              >
+                {(selectedAccountNames[0] ?? '号').slice(0, 1)}
+              </span>
               <span className="flex min-w-0 items-center">
                 <span
                   className={`truncate ${
@@ -459,7 +464,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </div>
         ) : null}
-          <div className="mt-4 grid grid-cols-2 gap-4">
+          <div className="mt-3 grid grid-cols-2 gap-3" data-testid="dashboard-collect-stats">
           <ProgressCard
             title="种公全收集"
             numerator={stud.passedGroups}

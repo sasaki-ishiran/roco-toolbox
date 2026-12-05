@@ -34,7 +34,7 @@ export function ProgressCard({
         <h2
           className={
             dark
-              ? 'text-[10.5px] font-medium text-[color:var(--color-hero-sub)]'
+              ? 'text-[11px] font-medium text-[color:var(--color-hero-sub)]'
               : studio
                 ? 'text-[11.5px] font-medium text-ink-muted'
                 : 'text-sm font-medium text-slate-500'
@@ -59,12 +59,12 @@ export function ProgressCard({
               event.stopPropagation();
               setHintOpen((open) => !open);
             }}
-            className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full border text-[11px] ${
+            className={`flex shrink-0 cursor-pointer items-center justify-center rounded-full border ${
               dark
-                ? 'border-[color:var(--color-hero-line)] text-[color:var(--color-hero-sub)]'
+                ? 'h-4 w-4 text-[9px] border-[color:var(--color-hero-line)] text-[color:var(--color-hero-sub)]'
                 : studio
-                  ? 'border-line text-ink-muted'
-                  : 'border-slate-200 text-slate-400'
+                  ? 'h-5 w-5 text-[11px] border-line text-ink-muted'
+                  : 'h-5 w-5 text-[11px] border-slate-200 text-slate-400'
             }`}
           >
             ?
@@ -84,7 +84,7 @@ export function ProgressCard({
         <span
           className={
             dark
-              ? 'text-[14px] font-semibold text-[color:var(--color-hero-dim)]'
+              ? 'text-[13px] font-semibold text-[color:var(--color-hero-sub)]'
               : studio
                 ? 'text-[15px] font-semibold text-ink-faint'
                 : 'text-slate-400'
