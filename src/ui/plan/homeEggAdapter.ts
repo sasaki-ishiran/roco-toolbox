@@ -189,7 +189,11 @@ export function homeStockFromSnapshot(snapshot: AccountSnapshot, _accountId?: st
   return {
     gameAccountKey: accountKeyOf(snapshot),
     capturedAt,
-    complete: home.snapshotKind !== 'delta',
+    /* 完整 = 不是增量快照 **且** 没有解析不出来的驻地蛋（2026-12-05）。
+       以前只看 snapshotKind：一次「声称完整、其实漏解析」的家园快照（例如刷新家园的短采集）
+       会把仍在窝里的蛋批量标成待认领；背包侧（eggInventory）本来就要求 unresolvedCount === 0，
+       这里对齐。 */
+    complete: home.snapshotKind !== 'delta' && unresolvedCount === 0,
     eggs,
     unresolvedCount,
     ambiguousCount,

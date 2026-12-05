@@ -157,8 +157,10 @@ export function SingleCapturePanel({
     onReady(progress.session);
   }, [degraded, progress, onReady]);
 
+  /* 角色名取当前账号（ctx.accountName），不要拿「第一个导入过的快照」——
+     快照顺序跟导入历史走、跟这次采集无关，会把石岚的号显示成昭序（2026-12-05 用户反馈）。 */
   const roleName =
-    ctx.snapshots.find((item) => item.importedAt)?.accountName ?? ctx.accountName ?? '本机角色';
+    ctx.accountName ?? ctx.snapshots.find((item) => item.importedAt)?.accountName ?? '本机角色';
 
   // 阶段以自动导入流程为准，采集阶段从解析进度推：数字是阶段进度，不是假字节百分比
   const flowStage: CaptureStage | null =

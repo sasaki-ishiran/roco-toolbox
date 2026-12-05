@@ -131,6 +131,9 @@ describe('home egg adapter', () => {
     }))!;
     expect(unresolved.eggs).toHaveLength(0);
     expect(unresolved.unresolvedCount).toBe(1);
+    /* 2026-12-05：完整还要求「没有解析不出来的蛋」，否则一次漏解析的快照会把仍在窝里的蛋
+       批量标成待认领（S9 诊断的 53 个就是这么来的）。 */
+    expect(unresolved.complete).toBe(false);
   });
 
   test('marks stale couples and keeps ambiguous multiple fathers', () => {
