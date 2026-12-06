@@ -24,8 +24,13 @@
   .seg .tb { border:0; background:transparent; min-height:24px; border-radius:7px; padding:0 7px; }
   .seg .tb.on { background:#fff; color:var(--ann); box-shadow:0 1px 2px rgba(15,23,42,.08); }
   .stage { position:relative; flex:1; min-height:0; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:8px; }
-  .frame-holder { position:relative; flex:none; transform-origin:center center; background:#fff; border-radius:18px; box-shadow:0 16px 46px rgba(15,23,42,.22); overflow:hidden; }
-  .frame-holder iframe { display:block; border:0; background:#fff; }
+  .stage.manual-land { display:block; overflow:auto; -webkit-overflow-scrolling:touch; }
+  .frame-holder { position:relative; flex:none; background:#fff; border-radius:18px; box-shadow:0 16px 46px rgba(15,23,42,.22); overflow:hidden; }
+  .stage.manual-land .frame-holder { margin:8px; border-radius:10px; }
+  .frame-holder iframe { display:block; border:0; background:#fff; transform-origin:top left; }
+  .rotate-hint { display:none; position:fixed; left:50%; top:76px; transform:translateX(-50%); z-index:20; background:rgba(120,53,15,.94); color:#fff; border-radius:999px; padding:6px 12px; font-size:11px; line-height:1.3; white-space:nowrap; pointer-events:none; box-shadow:0 4px 16px rgba(15,23,42,.2); }
+  .rotate-hint.on { display:block; }
+  @media (min-width:760px) { .rotate-hint { top:58px; } }
   .size-tip { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); font-size:10px; color:#64748b; background:rgba(255,255,255,.86); border:1px solid var(--line); border-radius:999px; padding:2px 8px; white-space:nowrap; pointer-events:none; }
   .frame-holder.land .size-tip { display:none; }
   .notice { display:none; position:absolute; left:12px; right:12px; top:8px; background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; border-radius:8px; padding:8px 10px; font-size:11px; line-height:1.5; z-index:20; }
@@ -53,7 +58,8 @@
       <option value="profile-v2.html">我的页仿真 v2</option>
     </select>
     <span class="seg" aria-label="屏幕方向">
-      <button type="button" class="tb on" id="portrait" data-ann-orient="portrait">竖屏</button>
+      <button type="button" class="tb on" id="auto" data-ann-orient="auto">自动</button>
+      <button type="button" class="tb" id="portrait" data-ann-orient="portrait">竖屏</button>
       <button type="button" class="tb" id="landscape" data-ann-orient="landscape">横屏</button>
     </span>
   </div>
@@ -71,6 +77,7 @@
     <iframe id="frame" title="原型页面" width="390" height="844" allow="clipboard-write; clipboard-read"></iframe>
   </div>
 </div>
+<div class="rotate-hint" id="rotateHint">请把手机横过来</div>
 <script>
 (function () {
   'use strict';
@@ -84,10 +91,13 @@
   var countEl = document.getElementById('count');
   var exportBtn = document.getElementById('exportBtn');
   var notice = document.getElementById('notice');
+  var autoBtn = document.getElementById('auto');
   var portraitBtn = document.getElementById('portrait');
   var landscapeBtn = document.getElementById('landscape');
+  var rotateHint = document.getElementById('rotateHint');
   var w = 390, h = 844;
-  var orient = 'portrait';
+  var orient = 'auto';
+  var manualLand = false;
 
   function api() {
     try {
@@ -145,36 +155,66 @@
     frame.src = page + '?embed=1';
   }
 
+  function deviceLandscape() {
+    try { return window.matchMedia('(orientation: landscape)').matches || window.innerWidth > window.innerHeight; }
+    catch (e) { return window.innerWidth > window.innerHeight; }
+  }
+
   function applyOrientation(next) {
     orient = next;
-    if (next === 'landscape') {
+    var land = deviceLandscape();
+    if (next === 'auto') {
+      w = land ? 844 : 390;
+      h = land ? 390 : 844;
+      manualLand = false;
+    } else if (next === 'landscape') {
       w = 844; h = 390;
-      holder.classList.add('land');
+      manualLand = !land;
     } else {
       w = 390; h = 844;
-      holder.classList.remove('land');
+      manualLand = false;
     }
+    stage.classList.toggle('manual-land', manualLand);
+    rotateHint.classList.toggle('on', manualLand);
     frame.setAttribute('width', String(w));
     frame.setAttribute('height', String(h));
     frame.style.width = w + 'px';
     frame.style.height = h + 'px';
     holder.style.width = w + 'px';
     holder.style.height = h + 'px';
+    holder.style.transform = '';
+    autoBtn.classList.toggle('on', next === 'auto');
     portraitBtn.classList.toggle('on', next === 'portrait');
     landscapeBtn.classList.toggle('on', next === 'landscape');
     scale();
   }
 
   function scale() {
-    var availW = Math.max(100, stage.clientWidth - 16);
-    var availH = Math.max(100, stage.clientHeight - 16);
-    var s = Math.min(1, availW / w, availH / h);
-    holder.style.transform = 'scale(' + s + ')';
+    var pad = 16;
+    var availW = Math.max(100, stage.clientWidth - pad);
+    var availH = Math.max(100, stage.clientHeight - pad);
+    var s = manualLand ? Math.min(1, availH / h) : Math.min(1, availW / w, availH / h);
+    holder.style.width = Math.floor(w * s) + 'px';
+    holder.style.height = Math.floor(h * s) + 'px';
+    frame.style.width = w + 'px';
+    frame.style.height = h + 'px';
+    frame.style.transform = 'scale(' + s + ')';
   }
 
+  function onViewportChange() {
+    if (orient === 'auto') applyOrientation('auto');
+    else applyOrientation(orient);
+  }
+
+  autoBtn.addEventListener('click', function () { applyOrientation('auto'); });
   portraitBtn.addEventListener('click', function () { applyOrientation('portrait'); });
   landscapeBtn.addEventListener('click', function () { applyOrientation('landscape'); });
-  window.addEventListener('resize', scale);
+  window.addEventListener('resize', onViewportChange);
+  try {
+    var mq = window.matchMedia('(orientation: landscape)');
+    if (mq.addEventListener) mq.addEventListener('change', onViewportChange);
+    else if (mq.addListener) mq.addListener(onViewportChange);
+  } catch (e) {}
 
   moveBtn.addEventListener('click', function () {
     var a = api();
@@ -202,7 +242,7 @@
   frame.addEventListener('load', function () { setTimeout(bind, 120); });
 
   load(pageSel.value);
-  applyOrientation('portrait');
+  applyOrientation('auto');
 })();
 </script>
 </body>
