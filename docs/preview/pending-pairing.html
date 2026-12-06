@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>待标注 · 配对（可标注）</title>
+<link rel="stylesheet" href="./pairing-tailwind.css" />
+<style>
+  :root{
+    --ink:#1e293b;--ink2:#475569;--mut:#64748b;--faint:#94a3b8;
+    --line:#e2e8f0;--line2:#f1f5f9;--acc:#059669;--acc2:#047857;--soft:#ecfdf5;
+    --ann:#2563eb;--ann-soft:#eff6ff;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f7;color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  .annbar{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:60}
+  .annbar b{font-size:13px;color:#0f172a}
+  body.hide-annbar .annbar{display:none}
+  .annbar .grow{flex:1}
+  .tb{min-height:28px;padding:0 10px;font-size:12px;border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit}
+  .tb:hover{border-color:#cbd5e1;color:var(--ink)}
+  .tb.on{background:var(--ann-soft);border-color:var(--ann);color:var(--ann);font-weight:600}
+  .tb.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .tb .n{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;background:var(--ann);color:#fff;font-size:10px;padding:0 4px}
+  .ann-shell{display:flex;justify-content:center;align-items:flex-start;gap:18px;padding:16px}
+  .ann-center{display:flex;justify-content:center;min-width:0}
+  .app{width:100%;max-width:720px;min-height:calc(100vh - 46px);background:#fff;border-radius:18px;padding:0 12px 82px;position:relative;overflow:hidden}
+  .ann-side{width:300px;flex:none;background:#fff;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;max-height:calc(100vh - 80px);position:sticky;top:62px;overflow:hidden}
+  .ann-side h3{margin:0;padding:10px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line);background:#fbfdff}
+  .ann-side .hint{font-size:11px;color:var(--mut);line-height:1.6;padding:9px 12px;border-bottom:1px solid var(--line2)}
+  .ann-list{flex:1;overflow:auto;padding:8px}
+  .ann{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:8px;background:#fff}
+  .ann.sel{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .ann .head{display:flex;align-items:center;gap:6px}
+  .ann .no{width:18px;height:18px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .ann .lab{flex:1;min-width:0;font-size:11.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ann textarea{width:100%;min-height:52px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none;color:var(--ink)}
+  .ann textarea:focus{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .ann .acts{display:flex;gap:6px}
+  .ann .acts button{min-height:24px;padding:0 8px;font-size:11px;border:1px solid var(--line);background:#fff;color:var(--mut);border-radius:6px;cursor:pointer;font-family:inherit}
+  .ann .acts .del{color:#be123c;border-color:#fecdd3}
+  .ann-empty{padding:18px 10px;font-size:11.5px;line-height:1.7;color:var(--mut);text-align:center}
+  body.annotating [data-ann]{cursor:crosshair}
+  body.annotating [data-ann]:hover{outline:2px solid var(--ann);background:rgba(37,99,235,.04)}
+  .pin{position:absolute;z-index:20;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(37,99,235,.35);cursor:pointer;transform:translate(-50%,-50%)}
+  .pin.sel{background:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+  .pop{position:absolute;z-index:21;width:230px;background:#fff;border:1px solid var(--ann);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);padding:8px}
+  .pop .t{font-size:11px;color:var(--mut);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pop textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none}
+  .pop .acts{display:flex;gap:6px;margin-top:6px}
+  .pop .acts button{flex:1;min-height:28px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--mut);cursor:pointer;font-family:inherit}
+  .pop .acts .ok{background:var(--ann);border-color:var(--ann);color:#fff;font-weight:600}
+  .ann-modal{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:20px}
+  .ann-modal.open{display:flex}
+  .ann-modal .box{background:#fff;border-radius:14px;width:min(760px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+  .ann-modal .hd{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}
+  .ann-modal textarea{flex:1;min-height:300px;border:0;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.7;resize:none;outline:none}
+  .ann-modal .ft{display:flex;gap:8px;justify-content:flex-end;padding:9px 14px;border-top:1px solid var(--line)}
+  .ann-modal .ft button{min-height:30px;padding:0 11px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .ann-modal .ft .primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .page-top{padding:10px 0 0}
+  .crumb{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--mut)}
+  .crumb button{border:0;background:transparent;padding:0;color:var(--ink2);font-size:11px}
+  .crumb .now{color:var(--acc2);font-weight:600}
+  .title-row{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:2px}
+  .title-row h1{margin:0;font-size:20px;line-height:28px;letter-spacing:.2px}
+  .title-row h1 b{color:var(--acc2);font-weight:700}
+  .batch{font-size:9.5px;color:var(--faint);white-space:nowrap;padding-bottom:3px}
+  .hint{margin:3px 0 0;font-size:10.5px;line-height:16px;color:var(--mut)}
+  .candidate{margin:2px 0 0;font-size:8.5px;line-height:13px;color:var(--faint)}
+  .board{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:10px;align-items:start;margin-top:10px}
+  .col-head{display:flex;align-items:baseline;justify-content:space-between;gap:5px;margin:0 1px 5px}
+  .col-head strong{font-size:11.5px;color:var(--ink)}
+  .col-head span{font-size:9.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .pair-list,.egg-list{min-width:0}
+  .pair-wrap{border:1px solid var(--line);border-radius:12px;background:#fff;padding:6px;margin-bottom:7px;cursor:pointer;transition:.12s}
+  .pair-wrap.on{border-color:var(--acc);box-shadow:0 0 0 2px rgba(5,150,105,.10);background:#f7fdf9}
+  .pair-head{display:flex;align-items:center;gap:5px;margin-bottom:4px;min-width:0}
+  .pair-head b{font-size:11px;color:var(--ink);white-space:nowrap}
+  .pair-total{font-size:7px;line-height:11px;color:#047857;background:#d1fae5;border-radius:3px;padding:0 3px;white-space:nowrap}
+  .pair-history{margin-left:auto;font-size:8px;line-height:12px;color:var(--faint);white-space:nowrap}
+  .pair-sub{font-size:8.5px;line-height:12px;color:var(--faint);margin:0 0 4px}
+  .parent-stack{display:flex;flex-direction:column;gap:4px}
+  .egg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .egg-wrap{position:relative;min-width:0}
+  .egg-check{position:absolute;right:3px;top:2px;z-index:6;width:13px;height:13px;accent-color:var(--acc);margin:0}
+  .egg-wrap.noise .egg-card{cursor:pointer}
+  .noise-block{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)}
+  .noise-head{display:flex;align-items:center;gap:5px;margin:0 1px 5px;font-size:9px;color:#b45309;min-width:0}
+  .noise-head strong{font-size:9.5px;white-space:nowrap}
+  .noise-head .count{font-size:8px;color:#d97706;white-space:nowrap}
+  .manual-link{margin-left:auto;border:0;background:transparent;color:#b45309;font-size:8.5px;text-decoration:underline;padding:0}
+  .noise-badge{position:absolute;left:4px;top:3px;z-index:6;font-size:7px;line-height:11px;color:#b45309;background:#fef3c7;border:1px solid #fde68a;border-radius:3px;padding:0 3px}
+  .egg-status{display:block;width:100%;margin-top:2px;text-align:center;font-size:9px;line-height:16px;background:#f8fafc;color:#64748b}
+  .egg-status.noise{background:#fffbeb;color:#b45309;font-weight:600}
+  .legend{margin:7px 1px 0;font-size:8px;line-height:12px;color:var(--faint)}
+  .result{border:1px solid #a7f3d0;background:#f0fdf4;border-radius:9px;padding:7px 8px;margin-top:10px}
+  .result-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;color:#047857;font-weight:700}
+  .result-head span{font-size:9px;color:#059669;font-weight:400}
+  .result-eggs{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+  .result-chip{font-size:8.5px;line-height:14px;background:#fff;border:1px solid #bbf7d0;border-radius:5px;padding:0 5px;color:#334155}
+  .result-nest{margin-top:4px;font-size:8.5px;line-height:14px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:5px;padding:1px 5px}
+  .result-nest b{font-weight:700}
+  .result-nest span{margin-left:3px;color:#92400e}
+  .result-parents{margin-top:4px;font-size:9px;line-height:14px;color:#64748b}
+  .actionbar{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:8px 0 7px;margin-top:10px;background:#fff}
+  .selected-count{flex:1;min-width:0;font-size:10.5px;color:var(--mut)}
+  .selected-count b{color:var(--acc2);font-size:13px}
+  .btn{min-height:32px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 11px;font-size:11px;color:var(--ink2);white-space:nowrap}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+  .btn[disabled]{opacity:.38}
+  .empty{border:1px dashed var(--line);border-radius:9px;padding:20px 8px;text-align:center;font-size:10px;color:var(--faint);line-height:16px}
+  .manual-mask{position:fixed;inset:0;z-index:30;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+  .manual-box{width:min(320px,100%);background:#fff;border-radius:12px;padding:12px;box-shadow:0 16px 40px rgba(15,23,42,.24)}
+  .manual-box h3{margin:0 0 2px;font-size:14px}
+  .manual-box p{margin:0 0 8px;font-size:9.5px;line-height:14px;color:var(--mut)}
+  .manual-field{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:10.5px;color:var(--ink2)}
+  .manual-field label{width:38px;color:var(--faint)}
+  .manual-field select{flex:1;min-height:28px;border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:11px;background:#fff}
+  .manual-actions{display:flex;gap:6px;margin-top:12px}
+  .manual-actions button{flex:1;min-height:30px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:11px}
+  .manual-actions .primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;border-radius:999px;padding:6px 12px;font-size:11px;opacity:0;pointer-events:none;transition:.18s;z-index:40;white-space:nowrap}
+  .toast.on{opacity:1}
+  @media (max-width:760px){
+    .ann-side{display:none}
+    .ann-side.show{display:flex;position:fixed;right:8px;top:70px;bottom:8px;z-index:80;width:calc(100vw - 16px);max-width:340px;max-height:none;box-shadow:0 12px 32px rgba(15,23,42,.22)}
+    .ann-shell{padding:0}
+    .annbar{height:auto;flex-wrap:wrap;padding:5px 8px;gap:4px}
+    .annbar b{flex:1 0 100%;font-size:11.5px}
+    .annbar > span:not(.grow){display:none}
+    .tb{min-height:24px;padding:0 6px;font-size:10.5px}
+    .app{border-radius:0;min-height:100vh;padding-left:10px;padding-right:10px}
+    .board{gap:8px}
+  }
+</style>
+</head>
+<body>
+<div class="annbar">
+  <b>待标注 · 配对（可标注原型）</b>
+  <span style="font-size:11px;color:#94a3b8">点「开始标注」后点页面元素写批注</span>
+  <span class="grow"></span>
+  <button class="tb" id="annBtn">开始标注</button>
+  <button class="tb" id="listBtn">标注列表 <span class="n" id="annCount">0</span></button>
+  <button class="tb primary" id="exportBtn">导出标注</button>
+</div>
+<div class="ann-shell">
+  <div class="ann-center"><main class="app" id="app"></main></div>
+  <aside class="ann-side">
+    <h3>标注 <span id="sideCount" style="color:#94a3b8;font-weight:400">0 条</span></h3>
+    <div class="hint">点「开始标注」后点页面里任意元素 → 写一句要改什么。同一处可标多次；标注存在本机浏览器，换文件/清缓存会丢，建议导出 JSON 发回。</div>
+    <div class="ann-list" id="annList"></div>
+  </aside>
+</div>
+<div class="ann-modal" id="annModal">
+  <div class="box">
+    <div class="hd">导出标注（文本 + JSON）</div>
+    <textarea id="annText" spellcheck="false"></textarea>
+    <div class="ft"><button id="annCopy">复制</button><button id="annDownload">下载 .json</button><button id="annClose" class="primary">关闭</button></div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const SPECIES = {
+  shengjian: { gameId: 3545, name: '圣剑侍从', groups: [15, 2], avatar: 'pairing-2026-12-06/avatars/shengjian.png' },
+  baifa: { gameId: 3049, name: '白发懒人', groups: [9, 2], avatar: 'pairing-2026-12-06/avatars/baifa.png' },
+  aiyuan: { gameId: 3083, name: '可爱猿', groups: [2, 9], avatar: 'pairing-2026-12-06/avatars/keaiyuan.png' },
+};
+const GROUP_NAMES = { 2: '巨灵组', 9: '拟人组', 15: '机械组' };
+const COLLECTED = new Set([2]);
+
+function parent(key, gender, nature, db, nest) {
+  const s = SPECIES[key];
+  return {
+    gameId: s.gameId, name: s.name, gender, nature, db, nest,
+    groups: s.groups, avatar: s.avatar,
+    heightPercent: gender === '母' ? 72 : 78,
+    weightPercent: gender === '母' ? 64 : 69,
+  };
+}
+
+const PAIRS = [
+  {
+    id: 'A', nest: '普窝', nature: '平和', history: 1,
+    mothers: [parent('shengjian', '母', '平和', 100, '普窝')],
+    fathers: [parent('shengjian', '公', '平和', 100, '普窝')],
+  },
+  {
+    id: 'B', nest: '普窝', nature: '固执', history: 1,
+    mothers: [parent('shengjian', '母', '固执', 100, '普窝')],
+    fathers: [parent('shengjian', '公', '固执', 100, '普窝')],
+  },
+  {
+    id: 'C', nest: '绿窝', nature: '固执', history: 3,
+    mothers: [{ ...parent('shengjian', '母', '固执', 100, '普窝'), name: '踏实圣剑侍从' }],
+    fathers: [parent('shengjian', '公', '固执', 100, '绿窝')],
+  },
+  {
+    id: 'D', nest: '普窝', nature: '平和', history: 1, consistent: true,
+    mothers: [parent('shengjian', '母', '平和', -50, '普窝')],
+    fathers: [parent('baifa', '公', '平和', -50, '普窝'), parent('aiyuan', '公', '平和', -50, '普窝')],
+  },
+  {
+    id: 'E', nest: '普窝', nature: '平和', history: 1, consistent: true,
+    resolvedNest: '普窝', nestReason: '多个父本且窝型不一致，绿窝不确定 → 记普窝',
+    mothers: [parent('shengjian', '母', '平和', -50, '普窝')],
+    fathers: [parent('baifa', '公', '平和', -50, '绿窝'), parent('aiyuan', '公', '平和', -50, '普窝')],
+  },
+];
+
+const EGGS = [
+  { id: 'e3', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 31, weightGrams: 18800, at: '08:41' },
+  { id: 'e4', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 30, weightGrams: 18200, at: '08:43' },
+  { id: 'e5', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 32, weightGrams: 19100, at: '08:45' },
+  { id: 'e6', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 29, weightGrams: 17600, at: '08:47' },
+  { id: 'e7', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 30, weightGrams: 18000, at: '08:49', noise: true },
+  { id: 'e8', name: '圣剑侍从的蛋', species: '圣剑侍从', heightCm: 33, weightGrams: 19400, at: '08:51' },
+];
+const ALL_BODY = '大块头';
+const EGG_ART = 'pairing-2026-12-06/egg-3545.png';
+
+const S = {
+  pair: null,
+  selected: new Set(),
+  pending: ['e3', 'e4', 'e5', 'e6', 'e8'],
+  result: null,
+  manualEggId: null,
+};
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const eggById = (id) => EGGS.find((e) => e.id === id);
+const pairById = (id) => PAIRS.find((p) => p.id === id);
+const pendingEggs = () => S.pending.map(eggById);
+const noiseEggs = () => EGGS.filter((e) => e.noise);
+const pairsLeft = () => pendingEggs().length ? PAIRS : [];
+const heightText = (e) => (e.heightCm / 100).toFixed(2) + ' m';
+const weightText = (e) => (e.weightGrams / 1000).toFixed(3) + ' kg';
+const voiceLabel = (db) => db == null ? '' : db >= 100 ? '+100' : db <= -100 ? '-100' : db >= 0 ? '粗嗓门' : '婉转声';
+function voiceFor(pair, egg) {
+  if (egg.manualVoice) return egg.manualVoice;
+  if (!pair.mothers.length || !pair.fathers.length) return '';
+  const dbs = [...pair.mothers.map((m) => m.db), ...pair.fathers.map((f) => f.db)].filter(Number.isFinite);
+  if (!dbs.length) return '';
+  return voiceLabel(dbs.reduce((sum, db) => sum + db, 0) / dbs.length);
+}
+const parentText = (p) => '母 ' + p.mothers.map((m) => m.name).join(' / ') + ' · 父 ' + p.fathers.map((f) => f.name).join(' / ');
+
+function petCard(p, pairId, slot) {
+  const isMother = p.gender === '母';
+  const nameClass = p.name.length > 8 ? 'text-[9px] leading-3' : p.name.length > 5 ? 'text-[10px] leading-3' : 'text-[11px] leading-[14px]';
+  const bodyIcon = 'medals/1001.png';
+  const voiceIcon = p.db >= 100 ? 'medals/1026-max.png' : 'medals/1026.png';
+  const groups = p.groups.map((id) => {
+    const collected = COLLECTED.has(id);
+    return '<span class="max-w-full truncate rounded px-1 py-px text-[9px] leading-3 ' +
+      (collected ? 'bg-emerald-100 font-medium text-emerald-700' : 'bg-sky-100 text-sky-800') +
+      '" title="' + esc(GROUP_NAMES[id] || ('蛋组' + id)) + '">' + esc(GROUP_NAMES[id] || ('蛋组' + id)) + '</span>';
+  }).join('');
+  return '<article class="relative min-w-0 overflow-hidden rounded-xl p-1.5 shadow-sm h-[86px] ' +
+    (isMother ? 'bg-pink-50 border border-pink-200' : 'bg-sky-50 border border-sky-200') +
+    '" data-ann="pet-' + esc(pairId) + '-' + esc(slot) + '-' + esc(p.name) + '-' + esc(p.gender) + '">'
+    + '<header class="absolute inset-x-1.5 top-1.5 z-10 grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] items-start gap-0.5 overflow-hidden">'
+    + '<div class="flex min-w-0 flex-col items-start gap-px">' + groups
+    + '<span class="mt-0.5 flex items-center gap-1"><img src="' + bodyIcon + '" alt="' + ALL_BODY + '" class="h-3.5 w-3.5 drop-shadow-sm"/><img src="' + voiceIcon + '" alt="" class="h-3.5 w-3.5 drop-shadow-sm"/></span>'
+    + '</div>'
+    + '<div class="flex min-w-0 flex-col items-end gap-px text-slate-500 text-[10px] leading-3">'
+    + '<span class="flex min-w-0 items-center justify-end gap-0.5"><span class="inline-flex h-3 w-3 shrink-0 items-center justify-center rounded-full text-[9px] leading-none ' + (isMother ? 'bg-pink-100 text-pink-600' : 'bg-sky-100 text-sky-700') + '">' + (isMother ? '♀' : '♂') + '</span>'
+    + '<span class="inline-flex max-w-full items-center truncate rounded bg-amber-100 px-1 text-[10px] leading-3 font-medium text-amber-900" title="' + esc(p.nature) + '">' + esc(p.nature) + '</span></span>'
+    + '<span class="whitespace-nowrap">' + p.db + 'dB</span>'
+    + '<span class="whitespace-nowrap">高' + p.heightPercent + '%</span>'
+    + '<span class="whitespace-nowrap">重' + p.weightPercent + '%</span>'
+    + '</div></header>'
+    + '<div class="absolute left-1/2 top-[6px] flex -translate-x-1/2 items-center justify-center h-11 w-11"><img src="' + p.avatar + '" alt="" class="h-11 w-11 object-contain"/></div>'
+    + '<h4 class="absolute inset-x-1 truncate text-center font-bold text-slate-900 top-[56px] ' + nameClass + '" title="' + esc(p.name) + '">' + esc(p.name) + '</h4>'
+    + '</article>';
+}
+
+function pairCard(p) {
+  const total = p.mothers.length + p.fathers.length;
+  const totalLabel = total + ' 亲本' + (p.consistent ? ' · 一致' : '');
+  return '<div class="pair-wrap ' + (S.pair === p.id ? 'on' : '') + '" data-pair="' + p.id + '" data-ann="pair-' + p.id + '">'
+    + '<div class="pair-head" data-ann="pair-' + p.id + '-head"><b>配对 ' + p.id + '</b><span class="pair-total" data-ann="pair-' + p.id + '-total">' + totalLabel + '</span><span class="pair-history" data-ann="pair-' + p.id + '-history">历史 ' + p.history + ' 条</span></div>'
+    + '<p class="pair-sub" data-ann="pair-' + p.id + '-sub">' + esc(p.nest) + ' · ' + esc(p.nature) + (p.id === 'E' ? ' · 父窝 绿/普' : '') + '</p>'
+    + '<div class="parent-stack" data-ann="pair-' + p.id + '-parents">' + p.mothers.map((m, i) => petCard(m, p.id, 'm' + i)).join('') + p.fathers.map((f, i) => petCard(f, p.id, 'f' + i)).join('') + '</div>'
+    + '</div>';
+}
+
+function eggCard(e) {
+  const noise = !!e.noise;
+  const on = S.selected.has(e.id);
+  const disabled = noise || !S.pair;
+  const sub = (e.heightCm / 100).toFixed(2) + 'm · ' + (e.weightGrams / 1000).toFixed(1) + 'kg';
+  return '<div class="egg-wrap ' + (noise ? 'noise' : '') + '" data-egg="' + e.id + '" data-ann="egg-' + e.id + '">'
+    + (noise ? '' : '<input class="egg-check" type="checkbox" data-ann="egg-check-' + e.id + '" ' + (on ? 'checked' : '') + ' ' + (disabled ? 'disabled' : '') + '/>')
+    + '<button type="button" class="relative flex min-w-0 w-full flex-col items-center overflow-hidden rounded-lg border bg-white ' + (noise ? 'border-amber-200' : 'border-slate-200') + '" data-ann="egg-card-' + e.id + '">'
+    + '<div class="flex h-4 w-full shrink-0 items-center justify-between gap-1 px-1">'
+    + '<span class="flex min-w-0 items-center gap-0.5">' + (noise ? '<span class="truncate rounded bg-amber-50 px-1 py-px text-[8.5px] font-semibold leading-none text-amber-700" data-ann="egg-noise-' + e.id + '">串窝</span>' : '') + '</span>'
+    + '<span class="flex min-w-0 items-center justify-end"></span></div>'
+    + '<div class="flex w-full min-w-0 flex-col items-center px-0.5 pb-0.5">'
+    + '<img src="' + EGG_ART + '" alt="" class="h-[43px] w-[43px] object-contain" data-ann="egg-art-' + e.id + '"/>'
+    + '<strong class="w-full truncate px-0.5 text-center text-[10.5px]" data-ann="egg-name-' + e.id + '">' + esc(e.name) + '</strong>'
+    + '<span class="min-h-4 w-full truncate text-center text-[10px] leading-4 text-slate-500" data-ann="egg-sub-' + e.id + '">' + sub + '</span>'
+    + '<span class="flex h-5 items-center justify-center"><img src="medals/1001.png" alt="' + ALL_BODY + '" class="h-4 w-4 drop-shadow-sm"/></span>'
+    + '<span class="text-[10px] leading-4 tabular-nums text-slate-400" data-ann="egg-time-' + e.id + '">' + e.at + '</span>'
+    + '<span class="egg-status ' + (noise ? 'noise' : '') + '" data-ann="egg-status-' + e.id + '">' + (noise ? '串窝 · 不可上架' : '未标注') + '</span>'
+    + '</div></button></div>';
+}
+
+function resultHtml() {
+  if (!S.result) return '';
+  const p = pairById(S.result.pairId);
+  const eggs = S.result.eggs.map(eggById);
+  return '<div class="result" data-ann="result">'
+    + '<div class="result-head"><span data-ann="result-title">已标注 ' + eggs.length + ' 颗 → 配对 ' + p.id + '</span><span>已写入父母</span></div>'
+    + '<div class="result-eggs">' + eggs.map((e) => {
+      const voice = voiceFor(p, e);
+      return '<span class="result-chip" data-ann="result-egg-' + e.id + '">' + esc(e.name) + ' · ' + esc(p.nature) + ' · ' + ALL_BODY + (voice ? ' · ' + esc(voice) : '') + '</span>';
+    }).join('') + '</div>'
+    + (p.nestReason ? '<div class="result-nest" data-ann="result-nest"><b>窝型：' + esc(p.resolvedNest || p.nest) + '</b><span>· ' + esc(p.nestReason) + '</span></div>' : '')
+    + '<div class="result-parents" data-ann="result-parents">' + esc(parentText(p)) + '</div>'
+    + '</div>';
+}
+
+function render() {
+  const left = pairsLeft();
+  const pending = pendingEggs();
+  const noise = noiseEggs();
+  const selectedCount = S.selected.size;
+  const app = $('#app');
+  app.innerHTML = '<div class="page-top">'
+    + '<div class="crumb"><button type="button" data-ann="back-to-stock">‹ 蛋仓</button><span>/</span><span class="now" data-ann="crumb-current">待标注</span></div>'
+    + '<div class="title-row"><h1 data-ann="page-title">待标注 <b>（' + pending.length + '）</b></h1><span class="batch" data-ann="batch-meta">本批 8 颗 · 2 自动 · 1 串窝</span></div>'
+    + '<p class="hint" data-ann="why-hint">父母采集不到，只能靠家园记录配对；选左列配对，再勾右列蛋完成标注。</p>'
+    + '<p class="candidate" data-ann="candidate-rule">候选只看：母物种=蛋物种、共蛋组、父母体型=蛋体型（由身高/体重推）、有家园记录；声音不参与候选。</p>'
+    + '</div>'
+    + '<div class="board">'
+    + '<section data-ann="pair-column"><div class="col-head" data-ann="pair-column-head"><strong>可能父母</strong><span>' + left.length + ' 组</span></div><div class="pair-list" data-ann="pair-list">'
+    + (left.length ? left.map(pairCard).join('') : '<div class="empty" data-ann="pair-empty">没有可配对的记录<br/>所有蛋都已标完</div>')
+    + '</div></section>'
+    + '<section data-ann="egg-column"><div class="col-head" data-ann="egg-column-head"><strong>待标注的蛋</strong><span>' + pending.length + ' 颗</span></div><div class="egg-grid" data-ann="egg-list">'
+    + (pending.length ? pending.map(eggCard).join('') : '<div class="empty" style="grid-column:1/-1" data-ann="egg-empty">没有待标注的蛋<br/>本批都已完成</div>')
+    + '</div>'
+    + (noise.length ? '<div class="noise-block" data-ann="noise-block"><div class="noise-head" data-ann="noise-head"><strong>串窝</strong><span class="count">1 颗 · 仅手动 / 不可上架</span><button type="button" class="manual-link" data-manual="e7" data-ann="noise-manual">手动标注</button></div><div data-ann="noise-list">' + noise.map(eggCard).join('') + '</div></div>' : '')
+    + '</section></div>'
+    + '<p class="legend" data-ann="count-legend">「历史」= 家园生蛋记录条数；同一颗蛋可被多组配对命中，所以不显示每对还能标几颗。完成时按父母分贝写入声音，已手动标过的不覆盖。</p>'
+    + resultHtml()
+    + '<div class="actionbar" data-ann="actionbar"><div class="selected-count" data-ann="selected-count">已选 <b>' + selectedCount + '</b> 颗' + (S.pair ? '' : ' · 先选左侧配对') + '</div><button type="button" class="btn primary" id="complete" data-ann="complete-btn" ' + (!S.pair || !selectedCount ? 'disabled' : '') + '>完成标注</button></div>'
+    + (S.manualEggId ? manualModal(eggById(S.manualEggId)) : '');
+  if (typeof repositionPins === 'function') repositionPins();
+}
+
+function manualModal(egg) {
+  const m = egg.manual || { nature: '平和', body: '大块头', voice: '婉转声', nest: '普窝' };
+  const opt = (value, current) => '<option' + (value === current ? ' selected' : '') + '>' + value + '</option>';
+  return '<div class="manual-mask" data-ann="manual-modal"><div class="manual-box">'
+    + '<h3 data-ann="manual-title">手动标注 · 串窝蛋</h3>'
+    + '<p>父本结论不一致，不能自动配对；可手动填，串窝标保留，仍不可上架。</p>'
+    + '<div class="manual-field"><label>性格</label><select id="manual-nature" data-ann="manual-nature">' + ['平和','固执','冷静','急躁'].map((v) => opt(v, m.nature)).join('') + '</select></div>'
+    + '<div class="manual-field"><label>体型</label><select id="manual-body" data-ann="manual-body">' + ['大块头','小不点'].map((v) => opt(v, m.body)).join('') + '</select></div>'
+    + '<div class="manual-field"><label>声音</label><select id="manual-voice" data-ann="manual-voice">' + ['婉转声','粗嗓门','+100','-100'].map((v) => opt(v, m.voice)).join('') + '</select></div>'
+    + '<div class="manual-field"><label>窝型</label><select id="manual-nest" data-ann="manual-nest">' + ['普窝','绿窝'].map((v) => opt(v, m.nest)).join('') + '</select></div>'
+    + '<div class="manual-actions"><button type="button" id="manual-cancel" data-ann="manual-cancel">取消</button><button type="button" class="primary" id="manual-save" data-ann="manual-save">保存手动标注</button></div>'
+    + '</div></div>';
+}
+
+$('#app').addEventListener('click', (e) => {
+  if (document.body.classList.contains('annotating')) return;
+  if (e.target.closest('[data-ann="back-to-stock"]')) { toast('返回蛋仓（演示）'); return; }
+  const manualBtn = e.target.closest('[data-manual]');
+  if (manualBtn) { S.manualEggId = manualBtn.dataset.manual; render(); return; }
+  if (e.target.closest('#manual-cancel') || e.target.classList.contains('manual-mask')) {
+    S.manualEggId = null; render(); return;
+  }
+  if (e.target.closest('#manual-save')) {
+    const egg = eggById(S.manualEggId);
+    if (egg) egg.manual = {
+      nature: $('#manual-nature').value, body: $('#manual-body').value,
+      voice: $('#manual-voice').value, nest: $('#manual-nest').value,
+    };
+    S.manualEggId = null; render(); toast('已手动标注；串窝不可上架'); return;
+  }
+  const pairEl = e.target.closest('[data-pair]');
+  if (pairEl) { S.pair = pairEl.dataset.pair; S.selected.clear(); render(); return; }
+  const eggEl = e.target.closest('[data-egg]');
+  if (eggEl) {
+    const egg = eggById(eggEl.dataset.egg);
+    if (egg.noise) { toast('串窝蛋不能挂集市'); return; }
+    if (!S.pair) return;
+    if (S.selected.has(egg.id)) S.selected.delete(egg.id); else S.selected.add(egg.id);
+    render(); return;
+  }
+  if (e.target.closest('#complete')) {
+    if (!S.pair || !S.selected.size) return;
+    const moved = S.pending.filter((id) => S.selected.has(id));
+    if (!moved.length) return;
+    S.pending = S.pending.filter((id) => !S.selected.has(id));
+    S.result = { pairId: S.pair, eggs: moved };
+    S.selected.clear(); S.pair = null; render(); toast('已标注 ' + moved.length + ' 颗');
+  }
+});
+
+let toastTimer = null;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1600);
+}
+
+const annPage = $('#app');
+const ANN_LS = 'roco.pending.ann.v1';
+let annMode = false, anns = [], selectedAnn = null, pendingAnn = null;
+try { anns = JSON.parse(localStorage.getItem(ANN_LS) || '[]'); } catch { anns = []; }
+const annSave = () => { try { localStorage.setItem(ANN_LS, JSON.stringify(anns)); } catch {} };
+const annEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function annLabel(el) {
+  const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  return t.length > 22 ? t.slice(0, 22) + '…' : (t || el.dataset.ann || '元素');
+}
+function annOffset(el) {
+  let x = 0, y = 0, node = el;
+  while (node && node !== annPage) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function repositionPins() {
+  if (!annPage) return;
+  document.querySelectorAll('.pin').forEach((p) => p.remove());
+  const seen = {};
+  for (const a of anns) {
+    const el = annPage.querySelector(`[data-ann="${a.sel}"]`);
+    if (!el) continue;
+    const o = annOffset(el);
+    const pin = document.createElement('div');
+    pin.className = 'pin' + (selectedAnn === a.id ? ' sel' : '');
+    pin.textContent = a.n;
+    pin.style.left = (o.x - 6) + 'px';
+    const k = seen[a.sel] || 0; seen[a.sel] = k + 1;
+    pin.style.top = (o.y + 2 + k * 13) + 'px';
+    pin.addEventListener('click', (e) => { e.stopPropagation(); selectAnn(a.id, true); });
+    annPage.appendChild(pin);
+  }
+}
+function renderAnnList() {
+  $('#annCount').textContent = String(anns.length);
+  $('#sideCount').textContent = anns.length + ' 条';
+  const list = $('#annList');
+  if (!anns.length) { list.innerHTML = '<div class="ann-empty">还没有标注。<br />打开「开始标注」后点页面里的元素。</div>'; return; }
+  list.innerHTML = anns.map((a) => `
+    <div class="ann ${selectedAnn === a.id ? 'sel' : ''}">
+      <div class="head"><span class="no">${a.n}</span><span class="lab">${annEsc(a.label)}</span></div>
+      <textarea data-note="${a.id}" placeholder="要改什么？">${annEsc(a.note || '')}</textarea>
+      <div class="acts"><button data-loc="${a.id}">定位</button><button class="del" data-del="${a.id}">删除</button></div>
+    </div>`).join('');
+  list.querySelectorAll('[data-note]').forEach((t) => t.addEventListener('input', () => {
+    const a = anns.find((x) => x.id === t.dataset.note); if (a) { a.note = t.value; annSave(); }
+  }));
+  list.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => selectAnn(b.dataset.loc, true)));
+  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    anns = anns.filter((x) => x.id !== b.dataset.del);
+    anns.forEach((x, i) => { x.n = i + 1; });
+    if (selectedAnn === b.dataset.del) selectedAnn = null;
+    annSave(); renderAnnList(); repositionPins();
+  }));
+}
+function selectAnn(id, scrollTo) {
+  selectedAnn = id; renderAnnList(); repositionPins();
+  if (!scrollTo) return;
+  const a = anns.find((x) => x.id === id);
+  const el = a && annPage.querySelector(`[data-ann="${a.sel}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function showPop() {
+  document.querySelectorAll('.pop').forEach((p) => p.remove());
+  if (!pendingAnn) return;
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.innerHTML = `<div class="t">${annEsc(pendingAnn.label)}</div><textarea placeholder="要改什么？"></textarea><div class="acts"><button class="ok">保存标注</button><button class="cancel">取消</button></div>`;
+  const left = Math.min(Math.max(4, pendingAnn.x), annPage.clientWidth - 238);
+  const below = pendingAnn.y + pendingAnn.h + 6, popH = 150;
+  pop.style.left = left + 'px';
+  pop.style.top = (below + popH > annPage.clientHeight ? Math.max(4, pendingAnn.y - popH - 6) : below) + 'px';
+  annPage.appendChild(pop);
+  const ta = pop.querySelector('textarea'); ta.focus();
+  pop.querySelector('.ok').addEventListener('click', () => {
+    const note = ta.value.trim();
+    if (!note) { pop.remove(); pendingAnn = null; return; }
+    anns.push({ id: 'a' + Date.now() + Math.round(Math.random() * 1000), n: anns.length + 1, sel: pendingAnn.sel, label: pendingAnn.label, note });
+    selectedAnn = anns[anns.length - 1].id;
+    annSave(); pop.remove(); pendingAnn = null; renderAnnList(); repositionPins();
+  });
+  pop.querySelector('.cancel').addEventListener('click', () => { pop.remove(); pendingAnn = null; });
+}
+annPage.addEventListener('click', (e) => {
+  if (!annMode) return;
+  if (e.target.closest('.pop') || e.target.closest('.pin')) return;
+  const el = e.target.closest('[data-ann]');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const o = annOffset(el);
+  pendingAnn = { sel: el.dataset.ann, label: annLabel(el), x: o.x, y: o.y, w: o.w, h: o.h };
+  showPop();
+}, true);
+$('#annBtn').addEventListener('click', (e) => {
+  annMode = !annMode;
+  document.body.classList.toggle('annotating', annMode);
+  e.currentTarget.classList.toggle('on', annMode);
+  e.currentTarget.textContent = annMode ? '结束标注' : '开始标注';
+  if (!annMode) { document.querySelectorAll('.pop').forEach((p) => p.remove()); pendingAnn = null; }
+});
+$('#exportBtn').addEventListener('click', () => {
+  const text = anns.length ? anns.map((a) => `${a.n}. [${a.label}] ${a.note}`).join('\n') : '（还没有标注）';
+  $('#annText').value = text + '\n\n----- JSON -----\n' + JSON.stringify({ page: '待标注配对', anns }, null, 2);
+  $('#annModal').classList.add('open');
+});
+$('#annClose').addEventListener('click', () => $('#annModal').classList.remove('open'));
+$('#annCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#annText').value); } catch {} });
+$('#annDownload').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ page: '待标注配对', anns }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '待标注-标注.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+$('#listBtn').addEventListener('click', () => {
+  const side = document.querySelector('.ann-side');
+  if (window.innerWidth <= 760) { side.classList.toggle('show'); return; }
+  $('#annList').scrollIntoView({ block: 'nearest' });
+});
+
+if (new URLSearchParams(location.search).get('annbar') === '0') document.body.classList.add('hide-annbar');
+render();
+renderAnnList();
+requestAnimationFrame(repositionPins);
+</script>
+<script>window.__ANN_KEY='roco.pending.ann.v1';</script>
+<script src="mobile-annotator.js"></script>
+</body>
+</html>

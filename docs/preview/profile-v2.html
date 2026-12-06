@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>「我的」页 · 仿真 v2（按 6 条标注改）+ 标注工具</title>
+<style>
+  /* ==========================================================================
+     v2（2026-11-29，按你导出的 6 条标注改）
+       1 身份卡深度融合：未登录=注册/登录；已登录=同步/切换账号；全部卡下展开，不跳页
+       2 点「采集 / 附近」卡片展开 = 有用的信息（历史记录 / 目标），不再重复按钮
+       3 持续采集中：文件大小 + 当前模式（跑图/战斗）的信息，不再显示背包/蛋仓/家园
+       4 「蹲守」改「目标」；目标改为分组：组内「或」、组间「与」
+       5 蛋仓 / 小组 改回小组件卡片，常驻不折叠
+       6 角色可见：卡里列角色 chip，多个时「+N」，展开看完整角色列表
+     ========================================================================== */
+  :root{
+    --ink:#1e293b; --ink-soft:#475569; --muted:#64748b; --faint:#94a3b8;
+    --line:#e2e8f0; --line-soft:#f1f5f9; --surface:#fff;
+    --accent:#059669; --accent-strong:#047857; --accent-soft:#ecfdf5; --accent-line:#a7f3d0;
+    --warn:#b45309; --warn-soft:#fffbeb; --warn-line:#fde68a;
+    --rose:#be123c; --rose-soft:#fff1f2; --rose-line:#fecdd3;
+    --ann:#2563eb; --ann-soft:#eff6ff;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#ffffff;color:var(--ink);font-family:var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
+
+  .topbar{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid var(--line);position:relative;z-index:40}
+  .topbar b{font-size:13px;color:#0f172a}
+  .topbar .grow{flex:1}
+  .tb{min-height:28px;padding:0 10px;font-size:12px;border:1px solid var(--line);background:#fff;color:var(--muted);
+    border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit}
+  .tb:hover{border-color:#cbd5e1;color:var(--ink)}
+  .tb.on{background:var(--ann-soft);border-color:var(--ann);color:var(--ann);font-weight:600}
+  .tb.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  .tb .n{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;background:var(--ann);color:#fff;font-size:10px;padding:0 4px}
+
+  .shell{display:flex;height:calc(100vh - 46px)}
+  .center{flex:1;min-width:0;display:flex;justify-content:center;align-items:flex-start;gap:20px;padding:16px;overflow:auto}
+  .side{width:320px;flex:none;background:#fff;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .side h3{margin:0;padding:10px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line);background:#fbfdff;display:flex;align-items:center;gap:6px}
+  .side .hint{font-size:11px;color:var(--muted);line-height:1.6;padding:10px 12px;border-bottom:1px solid var(--line-soft)}
+  .ann-list{flex:1;overflow:auto;padding:8px}
+  .ann{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:8px;background:#fff}
+  .ann.sel{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .ann .head{display:flex;align-items:center;gap:6px}
+  .ann .no{width:18px;height:18px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .ann .lab{flex:1;min-width:0;font-size:11.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ann textarea{width:100%;min-height:52px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none;color:var(--ink)}
+  .ann textarea:focus{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .ann .acts{display:flex;gap:6px}
+  .ann .acts button{min-height:24px;padding:0 8px;font-size:11px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:6px;cursor:pointer;font-family:inherit}
+  .ann .acts .del{color:var(--rose);border-color:var(--rose-line)}
+  .empty{padding:18px 10px;font-size:11.5px;line-height:1.7;color:var(--muted);text-align:center}
+
+  .phone-wrap{display:flex;flex-direction:column;gap:6px;flex:none}
+  .phone-cap{font-size:11px;color:var(--muted);padding-left:2px}
+  .phone{position:relative;background:#fff;border:1px solid #cbd5e1;border-radius:20px;overflow:hidden;box-shadow:0 12px 30px rgba(15,23,42,.12);height:844px;width:390px}
+  .phone[data-w="375"]{width:375px;height:812px}
+  .chrome{position:absolute;left:0;right:0;top:0;background:#fff;z-index:3}
+  .appbar{display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--line-soft)}
+  .appbar h1{font-size:16px;font-weight:600;margin:0;color:#0f172a}
+  .appbar .btns{display:flex;gap:6px}
+  .appbar .btns span{min-height:30px;padding:0 10px;display:inline-flex;align-items:center;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:8px}
+  .tabs{display:flex;padding:0 8px;border-bottom:1px solid var(--line-soft)}
+  .tabs span{flex:1;text-align:center;padding:10px 4px 8px;font-size:14px;color:var(--muted);border-bottom:2px solid transparent}
+  .tabs span.on{color:var(--accent-strong);border-bottom-color:var(--accent)}
+
+  .scroll{position:absolute;left:0;right:0;top:76px;bottom:0;overflow-y:auto;padding:12px 16px 20px;background:#fff}
+  .page{position:relative;display:flex;flex-direction:column;gap:10px}
+  .page > *{flex:0 0 auto}
+
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px 0 rgba(15,23,42,.06);padding:12px}
+  .avatar img{width:115%;height:115%;max-width:none;object-fit:cover;margin:-7.5%}
+.row{display:flex;align-items:center;gap:8px;min-width:0}
+  .grow{flex:1;min-width:0}
+  .truncate{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .avatar{overflow:hidden;width:48px;height:48px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;flex:none}
+  .name{font-size:14px;font-weight:600;color:#0f172a;line-height:1.3}
+  .sub{font-size:11px;color:var(--muted);line-height:1.4;margin-top:1px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--accent-line);background:#fff;color:var(--accent-strong);font-size:12px;font-weight:600;font-family:inherit;cursor:pointer;white-space:nowrap}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.ghost{border-color:var(--line);color:var(--muted);font-weight:500}
+  .btn.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+  .btn.wide{width:100%;min-height:32px;font-size:12px}
+  .btn.sm{min-height:24px;font-size:11px;padding:0 8px}
+  .btn:disabled{opacity:.55;cursor:default}
+  .chip{display:inline-flex;align-items:center;gap:3px;min-height:20px;padding:0 6px;border-radius:6px;font-size:10px;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--muted);white-space:nowrap}
+  .chip.accent{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-strong)}
+  .chip.warn{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+  .chev{color:var(--faint);font-size:14px;flex:none}
+  .qmark{width:18px;height:18px;min-height:18px;padding:0;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:10px;font-weight:700;line-height:16px;text-align:center;cursor:pointer;flex:none}
+
+  .expand{overflow:hidden;max-height:0;opacity:0;transition:max-height .3s ease,opacity .22s ease;flex:0 0 auto}
+  .expand.open{opacity:1}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px}
+.form-title{font-size:13px;font-weight:600;color:#0f172a;margin:0 0 8px}
+  .field{margin-bottom:8px}
+  .field label{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+  .field input{width:100%;min-height:34px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;font-family:inherit;color:var(--ink);outline:none}
+  .field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(16,185,129,.15)}
+  .form-actions{display:flex;gap:8px;margin-top:10px}
+  .form-actions .btn{flex:1;min-height:36px;font-size:13px}
+  .notice{font-size:11px;line-height:1.5;border-radius:8px;padding:6px 8px;margin-top:8px;background:var(--accent-soft);color:var(--accent-strong);border:1px solid var(--accent-line)}
+
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+  .widget{display:flex;flex-direction:column;gap:0;min-height:104px;height:100%}
+  .widget.tap{cursor:pointer}
+  .w-head{display:flex;align-items:center;gap:6px}
+  .w-ic{width:26px;height:26px;border-radius:8px;background:var(--accent-soft);color:var(--accent-strong);display:flex;align-items:center;justify-content:center;flex:none}
+  .w-ic svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  .w-title{font-size:13px;font-weight:600;color:#0f172a;flex:1;min-width:0}
+  .w-num{font-size:20px;font-weight:700;color:#0f172a;line-height:1.15;margin-top:8px}
+  .w-num small{font-size:11px;font-weight:500;color:var(--muted);margin-left:2px}
+  .w-meta{font-size:10.5px;color:var(--muted);margin-top:2px;line-height:1.35}
+  .w-foot{margin-top:auto;padding-top:8px}
+  .seg{display:flex;gap:3px;padding:3px;background:var(--line-soft);border-radius:7px}
+  .seg button{flex:1;min-height:22px;border:0;border-radius:5px;background:transparent;font-size:10.5px;color:var(--muted);font-family:inherit;cursor:pointer;padding:0}
+  .seg button.on{background:#fff;color:var(--accent-strong);font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.10)}
+  .widget.active{outline:2px solid var(--accent-line);outline-offset:-2px}
+
+  /* 身份卡里的角色 chip 行 */
+  .roles{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}
+  .role-chip{display:inline-flex;align-items:center;gap:3px;min-height:20px;padding:0 6px;border-radius:6px;font-size:10px;
+    border:1px solid var(--line);background:#fff;color:var(--ink-soft);white-space:nowrap}
+
+
+  /* 历史 / 目标 */
+  .h-list{display:flex;flex-direction:column}
+  .h-row{display:flex;align-items:center;gap:8px;min-height:38px;border-top:1px solid var(--line-soft);font-size:11.5px;color:var(--ink-soft)}
+  .h-row:first-child{border-top:0}
+  .h-row .t{flex:none;color:var(--muted);font-variant-numeric:tabular-nums}
+  .h-row .r{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .h-row .v{flex:none;font-size:10.5px;color:var(--faint)}
+  .h-auto{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);background:var(--line-soft);
+    border-radius:7px;padding:5px 8px;margin-bottom:8px}
+  .goal-group{border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:7px;background:#fff}
+  .goal-head{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+  .goal-head b{color:var(--ink);font-size:11.5px}
+  .goal-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+  .goal-chip{display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:0 7px;border-radius:6px;font-size:10.5px;
+    border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent-strong)}
+  .goal-chip button{border:0;background:none;color:inherit;cursor:pointer;font-size:11px;line-height:1;padding:0}
+  .goal-add{margin-top:6px;display:flex;gap:6px;align-items:center}
+  .goal-add select{min-height:26px;border:1px solid var(--line);border-radius:6px;font-size:11px;font-family:inherit;color:var(--ink-soft);background:#fff;padding:0 4px;max-width:100%}
+  .andline{text-align:center;font-size:10px;color:var(--faint);margin:2px 0 7px;letter-spacing:.08em}
+
+  .list{padding:0 12px}
+  .line{display:flex;align-items:center;gap:6px;min-height:44px;border-top:1px solid var(--line-soft);font-size:13px;color:var(--ink);cursor:pointer;background:none;width:100%;border-left:0;border-right:0;border-bottom:0;padding:0;font-family:inherit;text-align:left}
+  .list .line:first-child{border-top:0}
+  .line .v{font-size:11px;color:var(--muted);margin-left:auto}
+  .line.danger{color:var(--rose)}
+  .ver{text-align:center;font-size:10px;color:var(--faint);margin:2px 0 6px}
+
+  .p-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:600}
+  .pct{font-variant-numeric:tabular-nums;color:var(--accent-strong)}
+  .bar{height:6px;border-radius:999px;background:var(--line-soft);overflow:hidden;margin:7px 0 8px}
+  .bar i{display:block;height:100%;width:0;border-radius:999px;background:var(--accent);transition:width .3s ease}
+  .checks{display:grid;gap:2px;font-size:11px;color:var(--ink-soft)}
+  .checks .ok{color:var(--accent-strong)}
+  .checks .miss{color:var(--warn)}
+  .stages{display:flex;align-items:center;gap:4px;margin-top:7px;font-size:10.5px;color:var(--muted);flex-wrap:wrap}
+  .stages .s{display:inline-flex;align-items:center;gap:3px}
+  .stages .s i{width:5px;height:5px;border-radius:999px;background:var(--line);display:inline-block}
+  .stages .s.done i{background:var(--accent)}
+  .stages .s.now i{background:var(--accent);box-shadow:0 0 0 3px rgba(16,185,129,.18)}
+  .pulse{width:7px;height:7px;border-radius:999px;background:var(--accent);animation:pulse 1.2s infinite;flex:none}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.85)}}
+  .stop-row{display:flex;gap:8px;margin-top:10px}
+  .stop-row .btn{flex:1;min-height:34px;font-size:12.5px}
+  .done-line{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--accent-strong);font-weight:600}
+  .done-sub{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .acts{display:flex;gap:8px;margin-top:8px}
+  .acts .btn{flex:1;min-height:32px;font-size:12px}
+
+  body.annotating [data-ann]{cursor:crosshair}
+  body.annotating [data-ann]:hover{outline:2px solid var(--ann);background:rgba(37,99,235,.04)}
+  .pin{position:absolute;z-index:5;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(37,99,235,.35);cursor:pointer;transform:translate(-50%,-50%)}
+  .pin.sel{background:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+  .pin.flash{animation:flash 1s ease 2}
+  @keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,.5)}50%{box-shadow:0 0 0 8px rgba(37,99,235,0)}}
+  .pop{position:absolute;z-index:6;width:230px;background:#fff;border:1px solid var(--ann);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);padding:8px}
+  .pop .t{font-size:11px;color:var(--muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pop textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none}
+  .pop .acts{display:flex;gap:6px;margin-top:6px}
+  .pop .acts button{flex:1;min-height:28px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--muted);cursor:pointer;font-family:inherit}
+  .pop .acts .ok{background:var(--ann);border-color:var(--ann);color:#fff;font-weight:600}
+
+  .modal{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:20px}
+  .modal.open{display:flex}
+  .modal .box{background:#fff;border-radius:14px;width:min(760px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+  .modal .hd{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}
+  .modal textarea{flex:1;min-height:300px;border:0;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.7;resize:none;outline:none}
+  .modal .ft{display:flex;gap:8px;justify-content:flex-end;padding:9px 14px;border-top:1px solid var(--line)}
+  .modal .ft button{min-height:30px;padding:0 11px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .modal .ft .primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <b>「我的」页 · 仿真 v2</b>
+  <span style="font-size:11px;color:#94a3b8">按你 6 条标注改；点标注模式可继续标</span>
+  <span class="grow"></span>
+  <button class="tb" id="w375">375</button>
+  <button class="tb on" id="w390">390</button>
+  <button class="tb" id="annBtn">标注模式</button>
+  <button class="tb" id="listBtn">标注列表 <span class="n" id="annCount">0</span></button>
+  <button class="tb primary" id="exportBtn">导出标注</button>
+</div>
+
+<div class="shell">
+  <main class="center">
+    <div class="phone-wrap">
+      <div class="phone-cap" id="cap">390 × 844</div>
+      <div class="phone" id="phone" data-w="390">
+        <div class="chrome">
+          <div class="appbar"><h1>小布助手</h1><div class="btns"><span>刷新</span><span>教程</span></div></div>
+          <div class="tabs"><span>看板</span><span>家园</span><span>收集</span><span>换蛋</span><span class="on">我的</span></div>
+        </div>
+        <div class="scroll" id="scroll"><div class="page" id="page"></div></div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="side">
+    <h3>标注 <span id="sideCount" style="color:#94a3b8;font-weight:400">0 条</span></h3>
+    <div class="hint">点「标注模式」后点页面里任意元素 → 写一句要改什么。同一处可以标多次（编号会往下排）。写完整页点「导出标注」发我；标注存在本机浏览器，换文件/清缓存会丢，建议导出发我。</div>
+    <div class="ann-list" id="annList"></div>
+  </aside>
+</div>
+
+<div class="modal" id="modal">
+  <div class="box">
+    <div class="hd">导出标注（文本 + JSON）</div>
+    <textarea id="modalText" spellcheck="false"></textarea>
+    <div class="ft"><button id="mCopy">复制</button><button id="mDownload">下载 .json</button><button id="mClose" class="primary">关闭</button></div>
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   状态
+   ========================================================================== */
+const st = {
+  loggedIn: false,
+  accounts: [
+    { id: 'acc1', name: '测试甲', roles: [
+      { nick: '测试甲', uid: '123456789', lv: 128 },
+      { nick: '阿布', uid: '987654321', lv: 96 },
+      { nick: '小号一', uid: '555000111', lv: 12 },
+    ] },
+    { id: 'acc2', name: '测试乙', roles: [{ nick: '测试乙', uid: '321321321', lv: 77 }] },
+  ],
+  accountIdx: 0,
+  form: null,           // null | 'login' | 'register' | 'sync' | 'switch' | 'roles'
+  lastCapture: '11/28 11:28',
+  lastSync: null,
+  goalMode: 'nearby',   // 跑图 / 战斗
+  targetPets: 2,        // 蹲守名单里的目标精灵数量（= 现在线上写的「蹲守 N」）
+  single: 'idle', pct: 0, stage: 'collect', packets: 0, timer: null,
+  live: 'idle', liveNear: 0, liveSize: 0, liveHit: 0, liveTimer: null,
+  open: null,           // 'collect' | 'near' | null
+  histOpen: null,       // 历史的哪一条展开了
+  noteEdit: null,       // 正在改备注的角色下标
+  addHelp: false,        // 「添加角色」旁的 ? 是否展开
+  history: [],          // 采集历史（≤10）
+  goals: [
+    { any: ['大块头'] },
+    { any: ['固执', '平和'] },
+  ],
+  notice: null,
+};
+
+const ICONS = {
+  egg: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="6.4" ry="7.6"/><path d="M10.4 10.2 12 11.8l-1.4 1.6 1.6 1.4"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-2.6 2.9-4 5.5-4s4.9 1.4 5.5 4"/><path d="M16 5.5a3 3 0 0 1 0 5.8"/><path d="M17.5 15c1.7.4 2.8 1.7 3.2 3.5"/></svg>',
+};
+const GOAL_OPTIONS = ['大块头', '小巧', '固执', '平和', '勇敢', '胆小', '体重 +100', '体重 -100', '声音 +100', '异色', '公', '母'];
+
+/* 历史：预置 12 条，只留最近 10 条 */
+function seedHistory() {
+  const now = Date.now();
+  const raw = [];
+  for (let i = 0; i < 12; i += 1) {
+    raw.push({
+      at: stampOf(now - i * 3600 * 1000 * 5),
+      kind: i % 3 === 0 ? '持续' : '单次',
+      size: (1.1 + (i % 5) * 0.4).toFixed(1) + ' MiB',
+      result: i % 4 === 0 ? '已导入 · 新增 2 个角色' : i % 3 === 0 ? '已保存（未导入）' : '已导入并同步',
+      auto: i >= 10,
+    });
+  }
+  st.history = raw.filter((x) => !x.auto);   // 只留最近 10 条
+  st.trimmed = raw.length - st.history.length;
+}
+function stampOf(ms) {
+  const d = new Date(ms);
+  return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+const nowStamp = () => stampOf(Date.now());
+
+/* ==========================================================================
+   页面
+   ========================================================================== */
+const q = (s) => document.querySelector(s);
+const pageEl = q('#page');
+const curAcc = () => st.accounts[st.accountIdx];
+const firstRole = () => curAcc().roles[0] || { nick: '—', uid: '—', lv: 0 };
+
+function renderPage() {
+  const acc = curAcc();
+  const role = firstRole();
+  const more = acc.roles.length > 2 ? acc.roles.length - 2 : 0;
+
+  pageEl.innerHTML = `
+  <!-- ① 身份卡：账号 / 角色 / 同步 全在这里 -->
+  <section class="card" data-ann="identity-card">
+    <div class="row">
+      <div class="avatar" data-ann="identity-avatar">${st.loggedIn ? role.nick.slice(0, 1) : '本'}</div>
+      <div class="grow">
+        <div class="name truncate" data-ann="identity-name">${st.loggedIn ? acc.name : '本机模式 · 未登录'}</div>
+      </div>
+      <div style="display:flex;gap:6px;flex:none">
+        ${st.loggedIn
+          ? `<button class="btn" data-act="open-sync" data-ann="identity-sync">同步</button>
+             <button class="btn primary" data-act="open-switch" data-ann="identity-switch">切换账号</button>`
+          : `<button class="btn" data-act="open-register" data-ann="identity-register">注册</button>
+             <button class="btn primary" data-act="open-login" data-ann="identity-login">登录</button>`}
+      </div>
+    </div>
+
+    <!-- 角色：卡内直接列出来，超过 2 个给 +N -->
+    <div class="roles" data-ann="identity-roles">
+      ${acc.roles.slice(0, 2).map((r) => `<span class="role-chip">${r.nick}<span style="color:#94a3b8">Lv.${r.lv}</span></span>`).join('')}
+      ${more > 0 ? `<button class="role-chip" data-act="open-roles" style="cursor:pointer">+${more} 账号 <span style="color:#94a3b8">▾</span></button>` : ''}
+    </div>
+    <div class="notice" data-el="notice" data-ann="identity-notice" style="display:none"></div>
+  </section>
+  <div class="expand" data-exp="account"><section class="card" data-ann="account-form-card"><div data-el="form-body"></div></section></div>
+
+  <!-- ③ 蛋仓 / 小组（挪到上面，避免头重脚轻） -->
+  <div class="pair">
+    <section class="card widget" data-act="egg" data-ann="egg-card" style="cursor:pointer;min-height:84px">
+      <div class="w-head"><span class="w-ic">${ICONS.egg}</span><span class="w-title" data-ann="egg-title">我的蛋仓</span><span class="chip accent" data-ann="egg-badge">3 待认领</span></div>
+      <div class="w-meta" data-ann="egg-sub">换蛋 · 蛋仓</div>
+    </section>
+    <section class="card widget" data-act="group" data-ann="group-card" style="cursor:pointer;min-height:84px">
+      <div class="w-head"><span class="w-ic">${ICONS.users}</span><span class="w-title" data-ann="group-title">我的小组</span><span class="chip accent" data-ann="group-badge">3 待确认</span></div>
+      <div class="w-meta" data-ann="group-sub">换蛋与共享</div>
+    </section>
+  </div>
+
+  <!-- ② 一行两个：采集 / 附近精灵 -->
+  <div class="pair">
+    <section class="card widget tap" data-open="collect" data-ann="collect-card">
+      <div class="w-head">
+        <span class="w-title" data-ann="collect-title">采集</span>
+        <span class="chip ${st.single === 'running' ? 'accent' : st.single === 'done' ? 'accent' : ''}" data-el="collect-chip" data-ann="collect-chip">${st.single === 'running' ? '采集中' : st.single === 'done' ? '已导入' : '已停止'}</span>
+      </div>
+      <div class="w-meta" data-el="collect-meta" data-ann="collect-meta">上次 ${st.lastCapture}</div>
+      <div class="w-meta" data-ann="collect-data">${st.history[0]?.result || '还没有采集记录'}</div>
+      <div class="w-meta" data-ann="collect-history">历史 ${st.history.length} 条 ›</div>
+      <div class="w-foot"><button class="btn wide" data-act="collect-start" data-ann="collect-start">${st.single === 'running' ? '采集中…' : '单次采集'}</button></div>
+    </section>
+
+    <section class="card widget tap" data-open="near" data-ann="near-card">
+      <div class="w-head">
+        <span class="w-title" data-ann="near-title">附近精灵</span>
+        <button class="btn" data-act="near-more" data-ann="near-more" style="border:0;padding:0;min-height:18px;font-size:10px;color:var(--muted);font-weight:400">完整列表 ›</button>
+      </div>
+      <p class="w-num" data-ann="near-num"><span data-el="near-num">${st.goalMode === 'battle' ? st.liveHit : st.liveNear}</span><small>只</small></p>
+      <div class="w-meta" data-el="near-meta" data-ann="near-meta">稀有 0 · 目标 ${st.targetPets} 只</div>
+      <div class="w-foot">
+        <div class="seg" data-ann="near-seg">
+          <button class="${st.goalMode === 'battle' ? 'on' : ''}" data-mode="battle">战斗</button>
+          <button class="${st.goalMode === 'nearby' ? 'on' : ''}" data-mode="nearby">跑图</button>
+        </div>
+        <button class="btn wide" data-act="live" data-ann="near-live" style="margin-top:6px">${st.live === 'running' ? '停止' : '持续采集'}</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="expand" data-exp="row"><section class="card" data-el="row-body" data-ann="row-body"></section></div>
+
+  <section class="card list" data-ann="rows">
+    <button class="line" data-act="guide" data-ann="row-guide"><span class="grow truncate">新手引导</span><span class="v">重看一遍</span><span class="chev">›</span></button>
+    <button class="line" data-act="export" data-ann="row-export"><span class="grow truncate">导出 / 数据来源</span><span class="v">设置</span><span class="chev">›</span></button>
+    <button class="line" data-act="stats" data-ann="row-stats"><span class="grow truncate">使用统计</span><span class="v">已开启</span></button>
+    <button class="line danger" data-act="wipe" data-ann="row-wipe"><span class="grow truncate">清空本机数据</span><span class="v">不可撤销</span><span class="chev">›</span></button>
+  </section>
+  <p class="ver" data-ann="version">版本 2026-11-29 08:00 · 自定义</p>`;
+
+  wirePage();
+  renderRow();
+}
+
+/* 展开区内容：账号 / 同步 / 切换 / 角色 / 采集历史 / 附近目标 */
+const FORMS = {
+  login: () => `
+    <div class="form-title" data-ann="form-login-title">登录</div>
+    <div class="field"><label>账号</label><input type="text" placeholder="用户名" data-in="account"></div>
+    <div class="field"><label>密码</label><input type="password" placeholder="8–32 位" data-in="password"></div>
+    <div class="form-actions"><button class="btn primary" data-submit="login">登录</button><button class="btn ghost" data-cancel="1">取消</button></div>`,
+  register: () => `
+    <div class="form-title" data-ann="form-register-title">注册</div>
+    <div class="field"><label>账号</label><input type="text" placeholder="用户名" data-in="account"></div>
+    <div class="field"><label>密码</label><input type="password" placeholder="8–32 位" data-in="password"></div>
+    <div class="form-actions"><button class="btn primary" data-submit="register">注册</button><button class="btn ghost" data-cancel="1">取消</button></div>`,
+  guide: () => `
+    <div class="form-title" data-ann="form-guide-title">还差一步：采集一次</div>
+    <div class="w-meta" style="margin:0 0 8px">角色数据要采集一次才会出现，不是填完就有。</div>
+    <div class="stop-row">
+      <button class="btn primary" data-act="guide-start">开始采集</button>
+      <button class="btn ghost" data-cancel="1">稍后</button>
+    </div>`,
+  sync: () => {
+    const t = st.lastSync || null;
+    const row = (label, value, synced) => `
+      <div class="h-row">
+        <span class="r">${label}</span>
+        <span class="v">${value}</span>
+        <span class="chip ${synced ? 'accent' : ''}" style="margin-left:6px">${synced ? '已同步' : '待同步'}</span>
+      </div>`;
+    return `
+    <div class="form-title" data-ann="form-sync-title">同步（本机 → 云端）</div>
+    <div class="w-meta" style="margin:0 0 6px">上次同步：${t || '还没同步过'}</div>
+    <div class="h-list">
+      ${row('账号与角色', `${curAcc().name} · ${curAcc().roles.length} 个角色`, !!t)}
+      ${row('目标与筛选', `范围 ${st.goalMode === 'battle' ? '目标档' : '全部'} · 3 项条件 · 目标 2 只`, !!t)}
+      ${row('悬浮窗设置', '面板开关 · 位置', !!t)}
+      ${row('本机快照', '背包 18 个盒子 · 蛋仓 6 条', !!t)}
+    </div>
+    <div class="form-actions"><button class="btn primary" data-submit="sync">立即同步</button><button class="btn ghost" data-cancel="1">收起</button></div>`;
+  },
+  switch: () => `
+    <div class="form-title" data-ann="form-switch-title">切换账号</div>
+    ${st.accounts.map((a, i) => `
+      <button class="line" style="border:1px solid var(--line);border-radius:8px;margin-bottom:6px;padding:0 10px" data-switch="${i}">
+        <span class="grow truncate">${a.name}</span>
+        <span class="v">${a.roles.length} 个角色</span>
+        ${i === st.accountIdx ? `<span class="chip accent">当前</span>` : '<span class="chev">›</span>'}
+      </button>`).join('')}
+    <button class="btn ghost wide" data-submit="logout" style="margin-top:2px">退出登录</button>`,
+  roles: () => `
+    <div class="form-title" data-ann="form-roles-title">我的角色（${curAcc().roles.length}）</div>
+    <div class="w-meta" style="margin:0 0 8px">角色通过登录对应账号完成一次采集后添加；同一账号在不同设备的角色会自动云同步。</div>
+    <div class="h-list">
+      ${curAcc().roles.map((r, i) => {
+        const editing = st.noteEdit === i;
+        return `
+        <div class="h-row">
+          <span class="r">${r.note ? `${r.note} <span style="color:#94a3b8">（${r.nick}）</span>` : r.nick}
+            <span style="color:#94a3b8">UID ${r.uid}</span></span>
+          <span class="v">Lv.${r.lv}</span>
+          ${editing
+            ? `<input data-note-input="${i}" value="${r.note || ''}" placeholder="备注名" style="width:80px;min-height:24px;border:1px solid #e2e8f0;border-radius:6px;padding:0 6px;font-size:11px;font-family:inherit">
+               <button class="btn sm primary" data-note-save="${i}">存</button>`
+            : `<button class="btn sm ghost" data-note-edit="${i}">${r.note ? '改备注' : '备注'}</button>`}
+          <button class="btn sm ghost" data-del-role="${i}" style="color:#be123c;margin-left:4px">删除</button>
+        </div>`;
+      }).join('') || '<div class="h-row" style="color:#94a3b8">还没有角色 · 采集一次后自动添加</div>'}
+    </div>
+    <div style="border-top:1px solid var(--line-soft);margin-top:6px;padding-top:8px">
+      <div class="row" style="gap:6px">
+        <div class="form-title" style="font-size:12px;margin:0">添加角色</div>
+        <button class="qmark" data-act="add-help" style="width:18px;height:18px;min-height:18px;font-size:10px;line-height:16px">?</button>
+      </div>
+      ${st.addHelp ? `<div class="w-meta" style="margin:6px 0 0;background:var(--line-soft);border-radius:7px;padding:6px 8px">用于恢复已删除的角色。删除后同一账号的云同步不会再自动加回，除非你在这里手动添加，或再采集导入。</div>` : ''}
+      <div class="field" style="margin:8px 0 6px"><label>UID</label>
+        <div style="display:flex;gap:6px">
+          <input type="text" inputmode="numeric" placeholder="9 位数字" data-in="new-uid">
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0"><label>备注名（可选）</label><input type="text" placeholder="方便自己认，例如「大号」" data-in="new-note"></div>
+      <div class="form-actions"><button class="btn primary" data-submit="add-role">添加角色</button><button class="btn ghost" data-cancel="1">收起</button></div>
+    </div>`,
+};
+
+function setExpanded(key, open) {
+  const wrap = q(`[data-exp="${key}"]`);
+  const inner = wrap.querySelector(':scope > .card');
+  if (open) {
+    wrap.classList.add('open');
+    wrap.style.maxHeight = (inner.scrollHeight + 8) + 'px';
+    requestAnimationFrame(() => { wrap.style.maxHeight = (inner.scrollHeight + 8) + 'px'; });
+  } else {
+    wrap.classList.remove('open');
+    wrap.style.maxHeight = '0px';
+  }
+}
+
+function openForm(kind) {
+  st.form = st.form === kind ? null : kind;
+  if (!st.form) { setExpanded('account', false); return; }
+  // 与下方采集/附近的展开区互斥
+  st.open = null;
+  setExpanded('row', false);
+  document.querySelectorAll('.widget').forEach((w) => w.classList.remove('active'));
+  q('[data-el="form-body"]').innerHTML = FORMS[st.form]();
+  const body = q('[data-el="form-body"]');
+  body.querySelector('[data-submit="login"]')?.addEventListener('click', () => {
+    const acc = body.querySelector('[data-in="account"]')?.value.trim() || '测试甲';
+    st.loggedIn = true; st.notice = `已登录 ${acc}`;
+    st.form = null; setExpanded('account', false); renderPage();
+  });
+  body.querySelector('[data-submit="register"]')?.addEventListener('click', () => {
+    const acc = body.querySelector('[data-in="account"]')?.value.trim() || '测试甲';
+    st.loggedIn = true;
+    st.notice = `已注册 ${acc} · 采集一次后角色会自动出现`;
+    st.form = null; renderPage();
+    openForm('guide');                       // 注册后引导采集，不一步到位加角色
+  });
+  body.querySelector('[data-act="guide-start"]')?.addEventListener('click', () => {
+    st.form = null; setExpanded('account', false);
+    startSingle();
+  });
+  body.querySelector('[data-submit="sync"]')?.addEventListener('click', () => {
+    st.lastSync = nowStamp(); st.notice = `已同步 · ${st.lastSync}`;
+    st.form = null; setExpanded('account', false); renderPage();
+  });
+  body.querySelector('[data-submit="logout"]')?.addEventListener('click', () => {
+    st.loggedIn = false; st.notice = null;
+    st.form = null; setExpanded('account', false); renderPage();
+  });
+  body.querySelector('[data-submit="add-role"]')?.addEventListener('click', () => {
+    const uid = body.querySelector('[data-in="new-uid"]')?.value.trim();
+    const note = body.querySelector('[data-in="new-note"]')?.value.trim() || '';
+    curAcc().roles.push({
+      nick: '角色' + (curAcc().roles.length + 1),
+      note,
+      uid,
+      lv: 80 + (uid.length * 3) % 40,
+    });
+    st.noteEdit = null;
+    st.form = null;
+    renderPage();
+    openForm('roles');
+  });
+  body.querySelector('[data-act="add-help"]')?.addEventListener('click', () => {
+    st.addHelp = !st.addHelp;
+    st.form = null; renderPage(); openForm('roles');
+  });
+  body.querySelectorAll('[data-note-edit]').forEach((b) => b.addEventListener('click', () => {
+    st.noteEdit = Number(b.dataset.noteEdit);
+    st.form = null; renderPage(); openForm('roles');
+  }));
+  body.querySelectorAll('[data-note-save]').forEach((b) => b.addEventListener('click', () => {
+    const i = Number(b.dataset.noteSave);
+    const v = body.querySelector(`[data-note-input="${i}"]`)?.value.trim() || '';
+    curAcc().roles[i].note = v;
+    st.noteEdit = null;
+    st.form = null; renderPage(); openForm('roles');
+  }));
+  body.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => { st.form = null; setExpanded('account', false); }));
+  body.querySelectorAll('[data-switch]').forEach((b) => b.addEventListener('click', () => {
+    st.accountIdx = Number(b.dataset.switch); st.loggedIn = true; st.notice = `已切到 ${curAcc().name}`;
+    st.form = null; setExpanded('account', false); renderPage();
+  }));
+  body.querySelectorAll('[data-del-role]').forEach((b) => b.addEventListener('click', () => {
+    const r = curAcc().roles.splice(Number(b.dataset.delRole), 1)[0];
+    st.notice = r ? `已删除角色 ${r.nick}` : null;
+    st.form = null;
+    renderPage();
+    openForm('roles');
+  }));
+  setExpanded('account', true);
+  setTimeout(() => body.querySelector('input')?.focus(), 260);
+}
+
+/* ---------- 采集历史（自动只留 10 条） ---------- */
+function historyHTML() {
+  return `
+    <div class="panel-head"><div class="form-title" data-ann="history-title">采集历史</div><button class="btn sm ghost" data-act="collapse" data-ann="history-collapse">收起</button></div>
+    <div class="h-auto" data-ann="history-auto">
+      <span>只保留最近 10 条${st.trimmed ? `，已自动删除 ${st.trimmed} 条更早的` : ''}</span>
+    </div>
+    <div class="h-list">
+      ${st.history.map((h, i) => {
+        const open = st.histOpen === i;
+        return `
+        <div data-ann="history-row-${i + 1}">
+          <button class="h-row" data-hist="${i}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;padding:0;cursor:pointer;text-align:left;font-family:inherit">
+            <span class="t">${h.at}</span>
+            <span class="r">${h.result}</span>
+            <span class="v">${h.kind} · ${h.size}</span>
+            <span class="chev" style="font-size:12px">${open ? '⌄' : '›'}</span>
+          </button>
+          ${open ? `
+            <div style="background:var(--line-soft);border-radius:8px;padding:8px;margin:2px 0 6px">
+              <div class="h-list" style="gap:0">
+                <div class="h-row" style="min-height:26px"><span class="r">角色</span><span class="v">${firstRole().nick} Lv.${firstRole().lv}</span></div>
+                <div class="h-row" style="min-height:26px"><span class="r">背包 / 蛋仓</span><span class="v">18 个盒子 / 6 条</span></div>
+                <div class="h-row" style="min-height:26px"><span class="r">文件</span><span class="v">${h.size} · ${h.kind}</span></div>
+                <div class="h-row" style="min-height:26px"><span class="r">结果</span><span class="v">${h.result}</span></div>
+              </div>
+              <div class="acts" style="margin-top:6px">
+                <button class="btn sm" data-hist-import="${i}">重新导入</button>
+                <button class="btn sm ghost" data-hist-board="${i}">看看板</button>
+                <button class="btn sm ghost" data-hist-del="${i}" style="color:#be123c">删除</button>
+              </div>
+            </div>` : ''}
+        </div>`;
+      }).join('') || '<div class="h-row" style="color:#94a3b8">还没有记录</div>'}
+    </div>
+  `;
+}
+
+/* ---------- 附近：现有筛选摘要（不在本页重做编辑器） ---------- */
+function filterSummaryHTML() {
+  const battle = st.goalMode === 'battle';
+  return `
+    <div class="panel-head"><div class="form-title" data-ann="filter-title">附近筛选（来自附近页）</div><button class="btn sm ghost" data-act="collapse" data-ann="filter-collapse">收起</button></div>
+    <div class="h-list">
+      <div class="h-row" data-ann="filter-range">
+        <span class="r">范围</span>
+        <span class="v">${battle ? '目标档 · 目标 2 只' : '全部 · 稀有优先'}</span>
+      </div>
+      <div class="h-row" data-ann="filter-dims">
+        <span class="r">目标</span>
+        <span class="v">固执 · 大块头 · +100 · 公</span>
+      </div>
+      <div class="h-row" data-ann="filter-mode">
+        <span class="r">满足方式</span>
+        <span class="v">满足任一</span>
+      </div>
+    </div>
+    <div class="stop-row">
+      <button class="btn primary" data-act="near-more" data-ann="filter-goto">去附近页调整</button>
+    </div>`;
+}
+
+function renderRow() {
+  const body = q('[data-el="row-body"]');
+  if (!body) return;
+  if (st.open === 'collect') {
+    body.innerHTML = historyHTML();
+    q('[data-act="collapse"]')?.addEventListener('click', collapse);
+    body.querySelectorAll('[data-hist]').forEach((b) => b.addEventListener('click', () => {
+      st.histOpen = st.histOpen === Number(b.dataset.hist) ? null : Number(b.dataset.hist);
+      renderRow(); setExpanded('row', true);
+    }));
+    body.querySelectorAll('[data-hist-import]').forEach((b) => b.addEventListener('click', () => {
+      const h = st.history[Number(b.dataset.histImport)];
+      flash(`已重新导入 ${h.at} 这次采集（示例）`);
+    }));
+    body.querySelectorAll('[data-hist-board]').forEach((b) => b.addEventListener('click', () => flash('看看板（示例）')));
+    body.querySelectorAll('[data-hist-del]').forEach((b) => b.addEventListener('click', () => {
+      st.history.splice(Number(b.dataset.histDel), 1);
+      st.histOpen = null; renderRow(); setExpanded('row', true);
+    }));
+  } else if (st.open === 'near') {
+    if (st.live === 'running') {
+      body.innerHTML = liveHTML();
+      q('[data-act="live-stop"]')?.addEventListener('click', stopLive);
+      q('[data-act="collapse"]')?.addEventListener('click', collapse);
+    } else if (st.live === 'importing') {
+      body.innerHTML = `<div class="p-head"><span style="display:flex;align-items:center;gap:6px"><span class="pulse"></span>正在导入…</span></div>`;
+    } else {
+      body.innerHTML = filterSummaryHTML();
+      q('[data-act="near-more"]')?.addEventListener('click', () => flash('去附近页调整（示例）'));
+      q('[data-act="collapse"]')?.addEventListener('click', collapse);
+      if (st.live === 'done') {
+        body.insertAdjacentHTML('afterbegin', `<div class="done-line" style="margin-bottom:8px">✓ 上一次已保存 · ${st.lastCapture}</div>`);
+      }
+    }
+  } else {
+    body.innerHTML = '';
+  }
+  if (st.open) requestAnimationFrame(() => setExpanded('row', true));
+  repositionPins();
+}
+
+/* 持续采集中：文件大小 + 当前模式的信息（不再显示背包/蛋仓/家园） */
+function liveHTML() {
+  const battle = st.goalMode === 'battle';
+  return `
+    <div class="panel-head" data-ann="live-head"><span style="display:flex;align-items:center;gap:6px;min-width:0"><span class="pulse"></span>持续采集中 · ${battle ? '战斗' : '跑图'}</span><span style="display:flex;align-items:center;gap:6px;flex:none"><span class="chip">${st.liveSize.toFixed(1)} MiB</span><button class="btn sm ghost" data-act="collapse" data-ann="live-collapse">收起</button></span></div>
+    <div class="checks" style="margin-top:8px" data-ann="live-checks">
+      ${battle
+        ? `<div class="ok">本场命中：${st.liveHit} 只</div>
+           <div class="ok">最近一场：${nowStamp().split(' ')[1]}</div>
+           <div>对手/守卫：已识别</div>`
+        : `<div class="ok">附近精灵：${st.liveNear} 只</div>
+           <div class="ok">稀有：0 只 · 目标命中：${st.liveHit}</div>
+           <div>更新于 ${nowStamp().split(' ')[1]}</div>`}
+    </div>
+    <div class="stop-row">
+      <button class="btn warn" data-act="live-stop">停止并保存</button>
+    </div>`;
+}
+
+function wireGoal() {
+  document.querySelectorAll('[data-add-chip]').forEach((sel) => sel.addEventListener('change', () => {
+    const gi = Number(sel.dataset.addChip);
+    if (!sel.value) return;
+    st.goals[gi].any.push(sel.value);
+    renderRow(); setExpanded('row', true);
+  }));
+  document.querySelectorAll('[data-del-chip]').forEach((b) => b.addEventListener('click', () => {
+    const [gi, ci] = b.dataset.delChip.split(':').map(Number);
+    st.goals[gi].any.splice(ci, 1);
+    renderRow(); setExpanded('row', true);
+  }));
+  document.querySelectorAll('[data-del-group]').forEach((b) => b.addEventListener('click', () => {
+    st.goals.splice(Number(b.dataset.delGroup), 1);
+    renderRow(); setExpanded('row', true);
+  }));
+}
+
+function collapse() {
+  st.open = null;
+  setExpanded('row', false);
+  document.querySelectorAll('.widget').forEach((w) => w.classList.remove('active'));
+  repositionPins();
+}
+function openRow(kind) {
+  if (st.open === kind) { collapse(); return; }
+  // 与账号展开互斥，避免两片展开区同时存在
+  st.form = null; setExpanded('account', false);
+  st.open = kind;
+  document.querySelectorAll('.widget').forEach((w) => w.classList.toggle('active', w.dataset.open === kind));
+  renderRow();
+  setExpanded('row', true);
+}
+
+/* ---------- 单次采集 ---------- */
+const STAGE_TEXT = { collect:'采集数据', save:'保存到本机', import:'导入解析', sync:'私有同步' };
+const STAGES = ['collect','save','import','sync'];
+
+function startSingle() {
+  if (st.single === 'running' || st.live === 'running') return;
+  st.single = 'running'; st.pct = 0; st.stage = 'collect'; st.packets = 0;
+  q('[data-el="collect-chip"]').textContent = '采集中';
+  q('[data-el="collect-chip"]').className = 'chip accent';
+  const btn = q('[data-act="collect-start"]');
+  btn.textContent = '采集中…'; btn.disabled = true; btn.className = 'btn wide primary';
+  st.open = 'collect2';   // 进度在卡片下方展开（覆盖历史）
+  const body = q('[data-el="row-body"]');
+  setExpanded('row', true);
+  const paint = () => {
+    body.innerHTML = `
+      <div class="panel-head"><span>${STAGE_TEXT[st.stage]}</span><span style="display:flex;align-items:center;gap:8px"><span class="pct">${Math.round(st.pct)}%</span><button class="btn sm ghost" data-act="collapse" data-ann="single-collapse">收起</button></span></div>
+      <div class="bar"><i style="width:${st.pct}%"></i></div>
+      <div class="checks">
+        <div class="${st.pct > 12 ? 'ok' : ''}">角色：${st.pct > 12 ? firstRole().nick + '（Lv.' + firstRole().lv + '）' : '等待登录'}</div>
+        <div class="${st.pct > 35 ? 'ok' : ''}">背包：${st.pct > 35 ? '已识别 18 个盒子' : '还没读到'}</div>
+        <div class="${st.pct > 60 ? 'ok' : ''}">蛋仓：${st.pct > 60 ? '已识别 6 条 · 已收齐' : '等待打开蛋仓'}</div>
+      </div>
+      <div class="stages">${STAGES.map((s, i) => `<span class="s ${i < STAGES.indexOf(st.stage) ? 'done' : i === STAGES.indexOf(st.stage) ? 'now' : ''}"><i></i>${STAGE_TEXT[s]}</span>`).join('<span style="color:#cbd5e1">›</span>')}</div>`;
+    setExpanded('row', true);
+  };
+  paint();
+  st.timer = setInterval(() => {
+    st.packets += 4 + Math.round(Math.random() * 5);
+    if (st.pct < 70) { st.pct = Math.min(70, st.pct + 2.4); st.stage = 'collect'; }
+    else if (st.pct < 85) { st.pct = Math.min(85, st.pct + 1.8); st.stage = 'save'; }
+    else if (st.pct < 95) { st.pct = Math.min(95, st.pct + 1.6); st.stage = 'import'; }
+    else { st.pct = Math.min(100, st.pct + 1.8); st.stage = 'sync'; }
+    if (st.pct >= 100) {
+      clearInterval(st.timer); st.timer = null;
+      st.lastCapture = nowStamp(); st.single = 'done';
+      st.history.unshift({ at: st.lastCapture, kind: '单次', size: '2.6 MiB', result: '已导入并同步 · 新增 1 个角色' });
+      st.history = st.history.slice(0, 10); st.trimmed = (st.trimmed || 0) + 1;
+      renderPage();
+      st.open = 'collect'; renderRow(); setExpanded('row', true);
+      return;
+    }
+    paint();
+  }, 130);
+}
+
+/* ---------- 持续采集 ---------- */
+function startLive() {
+  if (st.single === 'running' || st.live === 'running') return;
+  st.live = 'running'; st.liveNear = 0; st.liveHit = 0; st.liveSize = 0;
+  st.open = 'near'; renderRow(); setExpanded('row', true);
+  const btn = q('[data-act="live"]');
+  btn.textContent = '停止'; btn.className = 'btn wide warn';
+  st.liveTimer = setInterval(() => {
+    st.liveSize += 0.06 + Math.random() * 0.05;
+    if (st.goalMode === 'battle') { if (Math.random() > 0.6) st.liveHit += 1; }
+    else { st.liveNear += Math.random() > 0.45 ? 1 : 0; if (Math.random() > 0.85) st.liveHit += 1; }
+    q('[data-el="near-num"]').textContent = st.goalMode === 'battle' ? st.liveHit : st.liveNear;
+    renderRow();
+  }, 600);
+}
+function stopLive() {
+  clearInterval(st.liveTimer); st.liveTimer = null;
+  st.live = 'done'; st.lastCapture = nowStamp();
+  st.history.unshift({ at: st.lastCapture, kind: '持续', size: st.liveSize.toFixed(1) + ' MiB', result: `已保存 · ${st.goalMode === 'battle' ? '战斗' : '跑图'}（未导入）` });
+  st.history = st.history.slice(0, 10);
+  const btn = q('[data-act="live"]');
+  btn.textContent = '持续采集'; btn.className = 'btn wide';
+  renderPage();
+  st.open = 'near'; renderRow(); setExpanded('row', true);
+}
+
+function flash(msg) { st.notice = msg; renderPage(); }
+
+function wirePage() {
+  q('[data-act="open-login"]')?.addEventListener('click', () => openForm('login'));
+  q('[data-act="open-register"]')?.addEventListener('click', () => openForm('register'));
+  q('[data-act="open-sync"]')?.addEventListener('click', () => openForm('sync'));
+  q('[data-act="open-switch"]')?.addEventListener('click', () => openForm('switch'));
+  q('[data-act="open-roles"]')?.addEventListener('click', (e) => { e.stopPropagation(); openForm('roles'); });
+  q('[data-ann="identity-roles"]')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="open-roles"]')) return;
+    openForm('roles');
+  });
+
+  q('[data-open="collect"]')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="collect-start"]')) return;
+    openRow('collect');
+  });
+  q('[data-open="near"]')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-act="live"]') || e.target.closest('[data-act="near-more"]') || e.target.closest('[data-mode]')) return;
+    openRow('near');
+  });
+  q('[data-act="collect-start"]')?.addEventListener('click', (e) => { e.stopPropagation(); startSingle(); });
+  q('[data-act="live"]')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (st.live === 'running') { stopLive(); return; }
+    startLive();
+  });
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    st.goalMode = b.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    renderPage(); st.open = 'near'; renderRow(); setExpanded('row', true);
+  }));
+  q('[data-act="near-more"]')?.addEventListener('click', (e) => { e.stopPropagation(); flash('进「附近」页（示例）'); });
+  q('[data-act="egg"]')?.addEventListener('click', () => flash('进蛋仓（示例）'));
+  q('[data-act="group"]')?.addEventListener('click', () => flash('进小组页（示例）'));
+  document.querySelectorAll('.list .line').forEach((l) => l.addEventListener('click', () => {
+    flash(`点「${l.querySelector('.grow').textContent}」（示例）`);
+  }));
+}
+
+/* ==========================================================================
+   标注工具
+   ========================================================================== */
+const LS = 'roco.u2.ann.myprofile.v2';
+let annMode = false, anns = [], selectedAnn = null, pending = null;
+try { anns = JSON.parse(localStorage.getItem(LS) || '[]'); } catch { anns = []; }
+const save = () => { try { localStorage.setItem(LS, JSON.stringify(anns)); } catch {} };
+
+function labelOf(el) {
+  const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  return t.length > 22 ? t.slice(0, 22) + '…' : (t || el.dataset.ann || '元素');
+}
+function offsetInPage(el) {
+  let x = 0, y = 0, node = el;
+  while (node && node !== pageEl) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function repositionPins() {
+  document.querySelectorAll('.pin').forEach((p) => p.remove());
+  const seen = {};
+  for (const a of anns) {
+    const el = pageEl.querySelector(`[data-ann="${a.sel}"]`);
+    if (!el) continue;
+    const o = offsetInPage(el);
+    const pin = document.createElement('div');
+    pin.className = 'pin' + (selectedAnn === a.id ? ' sel' : '');
+    pin.textContent = a.n;
+    pin.style.left = (o.x - 6) + 'px';
+    const k = seen[a.sel] || 0; seen[a.sel] = k + 1;
+    pin.style.top = (o.y + 2 + k * 13) + 'px';
+    pin.addEventListener('click', (e) => { e.stopPropagation(); selectAnn(a.id, true); });
+    pageEl.appendChild(pin);
+  }
+}
+function renderAnnList() {
+  const list = q('#annList');
+  q('#annCount').textContent = String(anns.length);
+  q('#sideCount').textContent = `${anns.length} 条`;
+  if (!anns.length) { list.innerHTML = `<div class="empty">还没有标注。<br />打开「标注模式」后点页面里的元素。</div>`; return; }
+  list.innerHTML = anns.map((a) => `
+    <div class="ann ${selectedAnn === a.id ? 'sel' : ''}">
+      <div class="head"><span class="no">${a.n}</span><span class="lab">${escapeHtml(a.label)}</span></div>
+      <textarea data-note="${a.id}" placeholder="要改什么？">${escapeHtml(a.note || '')}</textarea>
+      <div class="acts"><button data-loc="${a.id}">定位</button><button class="del" data-del="${a.id}">删除</button></div>
+    </div>`).join('');
+  list.querySelectorAll('[data-note]').forEach((t) => t.addEventListener('input', () => {
+    const a = anns.find((x) => x.id === t.dataset.note); if (a) { a.note = t.value; save(); }
+  }));
+  list.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => selectAnn(b.dataset.loc, true)));
+  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    anns = anns.filter((x) => x.id !== b.dataset.del);
+    anns.forEach((x, i) => { x.n = i + 1; });
+    if (selectedAnn === b.dataset.del) selectedAnn = null;
+    save(); renderAnnList(); repositionPins();
+  }));
+}
+function selectAnn(id, scrollTo) {
+  selectedAnn = id; renderAnnList(); repositionPins();
+  if (!scrollTo) return;
+  const a = anns.find((x) => x.id === id);
+  const el = a && pageEl.querySelector(`[data-ann="${a.sel}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const pin = [...document.querySelectorAll('.pin')].find((p) => p.textContent === String(a.n));
+  if (pin) { pin.classList.add('flash'); setTimeout(() => pin.classList.remove('flash'), 2100); }
+}
+const escapeHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function onAnnotatePointer(e) {
+  const el = e.target.closest('[data-ann]');
+  if (!el) return;
+  if (el.closest('.pop')) return;
+  e.preventDefault(); e.stopPropagation();
+  const o = offsetInPage(el);
+  pending = { sel: el.dataset.ann, label: labelOf(el), x: o.x, y: o.y, w: o.w, h: o.h };
+  showPop();
+}
+function showPop() {
+  document.querySelectorAll('.pop').forEach((p) => p.remove());
+  if (!pending) return;
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.innerHTML = `<div class="t">${escapeHtml(pending.label)}</div>
+    <textarea placeholder="要改什么？"></textarea>
+    <div class="acts"><button class="ok">保存标注</button><button class="cancel">取消</button></div>`;
+  const left = Math.min(Math.max(4, pending.x), pageEl.clientWidth - 238);
+  const below = pending.y + pending.h + 6, popH = 150;
+  pop.style.left = left + 'px';
+  pop.style.top = (below + popH > pageEl.clientHeight ? Math.max(4, pending.y - popH - 6) : below) + 'px';
+  pageEl.appendChild(pop);
+  const ta = pop.querySelector('textarea');
+  ta.focus();
+  pop.querySelector('.ok').addEventListener('click', () => {
+    const note = ta.value.trim();
+    if (!note) { pop.remove(); pending = null; return; }
+    // 同一元素允许多条标注（之前是覆盖，用户会以为丢了）
+    anns.push({ id: 'a' + Date.now() + Math.round(Math.random() * 1000), n: anns.length + 1, sel: pending.sel, label: pending.label, note });
+    selectedAnn = anns[anns.length - 1].id;
+    save(); pop.remove(); pending = null; renderAnnList(); repositionPins();
+  });
+  pop.querySelector('.cancel').addEventListener('click', () => { pop.remove(); pending = null; });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) pop.querySelector('.ok').click(); });
+}
+
+q('#phone').addEventListener('click', (e) => {
+  if (!annMode) return;
+  if (e.target.closest('.pop') || e.target.closest('.pin')) return;
+  onAnnotatePointer(e);
+}, true);
+q('#annBtn').addEventListener('click', (e) => {
+  annMode = !annMode;
+  document.body.classList.toggle('annotating', annMode);
+  e.currentTarget.classList.toggle('on', annMode);
+  if (!annMode) { document.querySelectorAll('.pop').forEach((p) => p.remove()); pending = null; }
+});
+q('#exportBtn').addEventListener('click', () => {
+  const text = anns.length ? anns.map((a) => `${a.n}. [${a.label}] ${a.note}`).join('\n') : '（还没有标注）';
+  q('#modalText').value = text + '\n\n----- JSON -----\n' + JSON.stringify({ page: '我的', width: Number(q('#phone').dataset.w), anns }, null, 2);
+  q('#modal').classList.add('open');
+});
+q('#mClose').addEventListener('click', () => q('#modal').classList.remove('open'));
+q('#mCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(q('#modalText').value); } catch {} });
+q('#mDownload').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ page: '我的', anns }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '我的页-标注.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+function applyWidth(w) {
+  q('#phone').dataset.w = String(w);
+  q('#cap').textContent = `${w} × ${w === 375 ? 812 : 844}`;
+  q('#w375').classList.toggle('on', w === 375);
+  q('#w390').classList.toggle('on', w === 390);
+  repositionPins();
+}
+q('#w375').addEventListener('click', () => applyWidth(375));
+q('#w390').addEventListener('click', () => applyWidth(390));
+
+/* ==========================================================================
+   启动
+   ========================================================================== */
+seedHistory();
+renderPage();
+setExpanded('account', false);
+requestAnimationFrame(() => { repositionPins(); renderAnnList(); });
+</script>
+<script>window.__ANN_KEY='roco.u2.ann.myprofile.v2';</script>
+<script src="mobile-annotator.js"></script>
+</body>
+</html>
+

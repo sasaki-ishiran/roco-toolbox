@@ -13,7 +13,8 @@
 
   var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
   var MAX_W = 600;
-  var mobile = window.innerWidth <= MAX_W;
+  var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
+  var mobile = embed || window.innerWidth <= MAX_W;
   var anns = [];
   var mode = false;
   var drawer = null;
@@ -54,7 +55,14 @@
   }
 
   function injectCSS() {
-    if (document.getElementById('ma-style')) return;
+    if (!document.querySelector('link[data-ma-css]')) {
+      var link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'mobile-annotator.css';
+      link.setAttribute('data-ma-css', '1');
+      document.head.appendChild(link);
+    }
+    return;
     var css = [
       'body.mobile-ann .annbar,body.mobile-ann .topbar,body.mobile-ann .ann-side,body.mobile-ann .side{display:none!important}',
       'body.mobile-ann .ann-modal{display:none!important}',
@@ -140,6 +148,9 @@
       modeEl.textContent = mode ? '结束标注' : '标注';
       modeEl.classList.toggle('on', mode);
     }
+    try {
+      window.dispatchEvent(new CustomEvent('ma-count', { detail: { count: anns.length, mode: mode } }));
+    } catch (e) {}
   }
 
   function toggleMode() {
@@ -161,6 +172,8 @@
   function openDrawer(kind) {
     ensureRoot();
     drawerKind = kind;
+    drawer.classList.remove('ma-compose', 'ma-list', 'ma-export');
+    drawer.classList.add('ma-' + kind);
     drawer.classList.add('ma-show');
     drawer.setAttribute('aria-hidden', 'false');
     document.getElementById('ma-fabs').classList.add('ma-open');
@@ -168,7 +181,7 @@
 
   function closeDrawer() {
     if (!drawer) return;
-    drawer.classList.remove('ma-show');
+    drawer.classList.remove('ma-show', 'ma-compose', 'ma-list', 'ma-export');
     drawer.setAttribute('aria-hidden', 'true');
     document.getElementById('ma-fabs').classList.remove('ma-open');
     drawerKind = '';
@@ -385,7 +398,7 @@
   }
 
   function sync() {
-    var next = window.innerWidth <= MAX_W;
+    var next = embed || window.innerWidth <= MAX_W;
     if (next === mobile) return;
     mobile = next;
     if (mobile) {
@@ -403,6 +416,7 @@
   function init() {
     if (!mobile) return;
     document.body.classList.add('mobile-ann');
+    if (embed) document.body.classList.add('ma-embed');
     ensureRoot();
     updateCount();
     renderPins();
@@ -413,6 +427,16 @@
     window.addEventListener('orientationchange', renderPins);
     setInterval(function () { if (mobile) renderPins(); }, 1200);
   }
+
+  window.MobileAnnotator = {
+    toggleMode: function () { toggleMode(); return mode; },
+    setMode: function (on) { if (!!on !== mode) toggleMode(); return mode; },
+    openList: openList,
+    openExport: openExport,
+    close: closeDrawer,
+    count: function () { return anns.length; },
+    isMode: function () { return mode; }
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

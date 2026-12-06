@@ -1,0 +1,1152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>集市 · 确认版 2026-12-06</title>
+<link rel="stylesheet" href="../prototypes/shared/toolbox-shell.css"/>
+<style>
+  :root{--ink:#0f172a;--mut:#64748b;--line:#e2e8f0;--acc:#059669;--acc2:#ecfdf5;--warn:#d97706;--warn2:#fffbeb;--bg:#eef2f7}
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);display:flex;justify-content:center;padding:24px 12px}
+  .phone{position:relative;width:390px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(15,23,42,.18);overflow:hidden;min-height:844px;display:flex;flex-direction:column}
+  /* 共用外壳：只复用 header + 5 页签，业务内容仍由本页渲染 */
+  .shell-mount{height:88px;flex:0 0 auto}
+  .shell-mount .toolbox{height:auto;overflow:visible;background:#fff;color:inherit;font:inherit}
+  .shell-mount .toolbox-top{height:auto}
+  .shell-mount .toolbox-root,.shell-mount .toolbox-detail,.shell-mount .toolbox-modal-layer{display:none!important}
+  .shell-mount .toolbox-nav{grid-template-columns:repeat(5,minmax(0,1fr));padding:0 8px}
+  .shell-mount .toolbox-nav button{font-size:13px}
+  .shell-mount .tab-inner{display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+  .status{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:11px;color:var(--mut);background:#fff}
+  .app-head{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid #f1f5f9}
+  .app-head h1{margin:0;font-size:16px}
+  .app-head .tools{display:flex;gap:6px}
+  .app-head .tools button{min-height:28px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 9px;font-size:11px;color:var(--mut)}
+  .main-nav{display:flex;border-bottom:1px solid var(--line);padding:0 8px;background:#fff}
+  .app-title-row{display:flex;align-items:center;gap:7px;padding:9px 12px 0;background:#fff}
+  .app-title-row h1{margin:0;font-size:16px;line-height:24px;color:var(--ink)}
+  .app-title-row .back{border:0;background:transparent;padding:0;font-size:11px;color:var(--mut)}
+  .app-title-row .sub{margin-left:auto;font-size:10px;color:var(--faint)}
+  .hub-wrap{padding:0 12px;background:#fff;border-bottom:1px solid var(--line);margin:0 -12px}
+  .hub-wrap .hub-row{padding:8px 0 6px}
+  .hub-wrap .entries-row{padding:0 0 8px}
+  .eligibility{display:block;margin-top:2px;font-size:9px;line-height:13px;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:0 4px;text-align:left}
+  .row.ineligible{background:#fffdf5}
+  .row.ineligible .price{color:#94a3b8}
+  .row .btn[disabled]{opacity:.4}
+  .main-nav .tab{position:relative;flex:1;min-height:40px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--mut);font-size:13px;font-weight:500;padding:0 4px;white-space:nowrap}
+  .main-nav .tab.on{border-bottom-color:var(--acc);color:var(--ink);font-weight:600}
+  .main-nav .tab-inner{display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
+  .badge{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#f43f5e;color:#fff;font-size:10px;font-weight:700;line-height:16px;flex:0 0 auto}
+  .page{padding:10px 12px 16px;display:flex;flex-direction:column;gap:8px}
+  .hub-row{display:flex;align-items:center;gap:6px}
+  .view-tabs{display:grid;grid-template-columns:1fr 1fr;gap:0;flex:1;min-width:0;background:#f1f5f9;border-radius:9px;padding:3px}
+  .view-tabs button{min-height:32px;border:0;background:transparent;border-radius:7px;font-size:12px;color:var(--mut);white-space:nowrap}
+  .view-tabs button.on{background:#fff;color:var(--acc);font-weight:700;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+  .btn{min-height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 10px;font-size:11.5px;color:#475569;white-space:nowrap}
+  .btn.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .btn.small{min-height:27px;padding:0 8px;font-size:10.5px}
+  .btn.warn{border-color:#fcd34d;background:var(--warn2);color:#b45309}
+  .btn[disabled]{opacity:.42}
+  .entries-row{display:flex;align-items:center;gap:7px;min-height:24px;font-size:11px;color:var(--mut)}
+  .entry-link{border:0;background:transparent;padding:0;font-size:11px;color:#334155;white-space:nowrap}
+  .entry-link b{color:var(--acc);font-weight:700;margin-left:2px;font-variant-numeric:tabular-nums}
+  .dot{color:#cbd5e1}
+  .search{width:100%;min-height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:13px;color:#334155;background:#fff}
+  .search::placeholder{color:#cbd5e1}
+  .filter-panel{border-radius:12px;background:#fff;padding:2px 8px 8px;box-shadow:0 1px 3px rgba(15,23,42,.06)}
+  .filter-panel.collapsed{padding-bottom:4px}
+  .fp-head{display:flex;align-items:center;justify-content:space-between;min-height:30px}
+  .fp-title{border:0;background:transparent;font-size:10.5px;font-weight:600;color:#047857;min-height:28px;padding:0 2px;text-align:left}
+  .fp-reset{font-size:10px;color:#64748b;border:0;background:transparent;min-height:26px;padding:0 6px}
+  .fp-summary{margin:0;font-size:10px;line-height:15px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px 1px}
+  .fp-tiles{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px}
+  .fp-tile{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:28px;border:1px solid transparent;background:#f8fafc;border-radius:7px;padding:0 7px;font-size:10.5px;color:#475569;font-weight:500;text-align:left}
+  .fp-tile.on{border-color:#a7f3d0;background:#ecfdf5;color:#047857;font-weight:600}
+  .fp-tile .state{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;border-radius:999px;font-size:9px;font-weight:700}
+  .fp-tile .state.none{color:#cbd5e1;font-weight:400;min-width:auto}
+  .fp-tile .state.some{background:#059669;color:#fff;padding:0 4px}
+  .fp-dim{border:1px solid #f1f5f9;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.05);padding:6px 7px;margin-top:4px}
+  .fp-dim-head{display:flex;align-items:center;justify-content:space-between;padding:0 1px 4px}
+  .fp-dim-head strong{font-size:10.5px;color:#334155}
+  .fp-dim-clear{border:0;background:transparent;font-size:10px;color:#059669;min-height:24px;padding:0 4px}
+  .fp-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:4px}
+  .fp-mode{border:1px solid var(--line);background:#f8fafc;border-radius:6px;min-height:26px;padding:0 7px;font-size:10px;color:#64748b}
+  .fp-mode.on{border-color:var(--acc);background:var(--acc);color:#fff;font-weight:600}
+  .fp-mode[disabled]{opacity:.3}
+  .fp-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .fp-grid4 .chip{min-width:0;padding:0 3px;font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fp-icon-row{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
+  .fp-icon-row::-webkit-scrollbar{display:none}
+  .fp-label{flex:0 0 auto;font-size:9.5px;color:#94a3b8}
+  .icon-opt{width:36px;height:36px;border:0;background:transparent;border-radius:999px;display:grid;place-items:center;flex:0 0 auto;opacity:.85}
+  .icon-opt.on{background:#ecfdf5;opacity:1}
+  .icon-opt img{width:24px;height:24px;object-fit:contain}
+  .voice-opt{display:inline-flex;align-items:center;gap:3px;flex:0 0 auto;border:0;border-radius:999px;background:#f1f5f9;min-height:28px;padding:0 7px;font-size:10px;color:#64748b}
+  .voice-opt.on{background:var(--acc);color:#fff;font-weight:600}
+  .voice-opt img{width:14px;height:14px;object-fit:contain}
+  .chip{min-height:26px;border:1px solid var(--line);background:#f1f5f9;border-radius:6px;padding:0 8px;font-size:10.5px;color:#64748b;font-weight:500}
+  .chip.on{border-color:var(--acc);background:var(--acc);color:#fff;font-weight:600}
+  .chip[disabled]{opacity:.3;cursor:not-allowed}
+  .price-input{width:64px;min-height:28px;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:11px;color:#334155;font-variant-numeric:tabular-nums}
+  .dash{font-size:10px;color:#94a3b8}
+  .sub-label{font-size:10px;color:#94a3b8}
+  .sort-row{display:flex;align-items:center;gap:4px}
+  .sort-row .flabel{width:auto;font-size:9px;color:#94a3b8}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .market-cards{display:flex;flex-direction:column;gap:6px}
+  .card-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .egg-card{border:1px solid var(--line);border-radius:10px;background:#fff;padding:2px 3px 0;position:relative;text-align:center;overflow:hidden;min-width:0}
+  .egg-card.on{border-color:#34d399}
+  .egg-card.green{border-color:#10b981}
+  .card-badges{display:flex;align-items:center;justify-content:space-between;height:15px;padding:0 1px}
+  .nest-icon{width:12px;height:12px;object-fit:contain;flex:0 0 auto}
+  .self-badge{display:inline-block;border-radius:3px;background:#ecfdf5;color:#047857;font-size:8px;font-weight:600;line-height:12px;padding:0 3px}
+  .card-status{display:block;width:100%;margin-top:1px;background:#ecfdf5;color:#047857;font-size:9.5px;line-height:16px;font-weight:600}
+  .egg{display:block;width:52px;height:52px;margin:5px auto 2px;background:url('market-eggs/egg-a.png') center/contain no-repeat;position:relative}
+  .egg.b{background-image:url('market-eggs/egg-b.png')}
+  .egg.c{background-image:url('market-eggs/egg-a.png')}
+  .egg.d{background-image:url('market-eggs/egg-d.png')}
+  .egg.small{display:block;width:26px;height:26px;margin:0;flex:0 0 auto}
+  .egg-card strong{display:block;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+  .tag{display:block;font-size:9.5px;line-height:15px;color:#047857;background:var(--acc2);margin-top:1px}
+  .tag.amber{color:#b45309;background:var(--warn2)}
+  .expand{grid-column:1/-1;border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px}
+  .sect{font-size:10.5px;color:var(--mut);font-weight:600;padding:2px 4px}
+  .row{display:flex;align-items:center;gap:6px;padding:5px 4px;border-radius:7px}
+  .row:hover{background:#f8fafc}
+  .row .grow{flex:1;min-width:0}
+  .row strong{display:block;font-size:11px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row small{display:block;font-size:9.5px;line-height:15px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .market-row{display:flex;align-items:center;gap:6px;padding:6px 4px;border-top:1px dashed #f1f5f9;border-radius:6px;cursor:pointer}
+  .market-row:first-of-type{border-top:0}
+  .market-row:hover{background:#f8fafc}
+  .row-main{flex:1;min-width:0}
+  .row-line1{display:flex;align-items:baseline;gap:5px;min-width:0}
+  .row-line1 strong{font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .metric{font-size:9.5px;color:#475569;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .metric.missing{color:#94a3b8}
+  .row-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:2px;font-size:9px;line-height:14px;color:#64748b}
+  .voice{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+  .voice-icon{width:12px;height:12px;object-fit:contain;flex:0 0 auto}
+  .egggroup{white-space:nowrap}
+  .mini-badge{display:inline-flex;align-items:center;gap:1px;border-radius:3px;font-size:8.5px;line-height:13px;padding:0 3px;background:#ecfdf5;color:#047857}
+  .mini-badge.self{font-weight:600}
+  .price{font-size:11.5px;font-weight:700;color:#047857;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .list{border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px}
+  .list .row{border-top:1px dashed var(--line)}
+  .list .row:first-child{border-top:0}
+  .subhead{display:flex;align-items:center;gap:4px}
+  .subhead strong{font-size:14px;font-weight:700}
+  .hint{font-size:11px;color:var(--mut);line-height:1.6}
+  .warnline{font-size:11px;color:#b45309;background:var(--warn2);border:1px solid #fde68a;border-radius:8px;padding:6px 8px}
+  .back{border:0;background:transparent;color:#047857;font-size:11px;min-height:28px;padding:0 4px}
+  .empty{padding:26px 0;text-align:center;color:var(--mut);font-size:12px}
+  .empty strong{display:block;color:#334155;font-size:14px;margin-bottom:4px}
+  /* 我的页 */
+  .page-title{font-size:17px;font-weight:700;line-height:24px;margin:2px 0 0}
+  .points-card{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#f0fdf4,#fff);padding:12px}
+  .points-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .points-head strong{font-size:12px;color:#334155}
+  .points-nums{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .points-nums div{background:#fff;border:1px solid #dcfce7;border-radius:10px;padding:7px 9px}
+  .points-nums b{display:block;font-size:22px;line-height:28px;color:#047857;font-variant-numeric:tabular-nums}
+  .points-nums span{font-size:10px;color:var(--mut)}
+  .ledger{border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px 10px}
+  .ledger-head{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:#334155;padding:2px 0 4px}
+  .ledger-head span{font-size:10px;color:#94a3b8;font-weight:400}
+  .ledger-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed var(--line);font-size:11px}
+  .ledger-row:first-of-type{border-top:0}
+  .ledger-row .delta{width:44px;flex:0 0 auto;text-align:right;font-weight:700;color:#047857;font-variant-numeric:tabular-nums}
+  .ledger-row .delta.minus{color:#e11d48}
+  .ledger-row .what{flex:1;min-width:0}
+  .ledger-row .what small{display:block;color:#94a3b8;font-size:9.5px}
+  .order-entry{display:flex;align-items:center;justify-content:space-between;min-height:44px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:0 12px;font-size:12px;color:#334155}
+  .order-entry b{color:var(--acc);margin-left:3px}
+  /* 订单 */
+  .order-card{border:1px solid var(--line);border-radius:12px;background:#fff;padding:9px}
+  .order-top{display:flex;align-items:center;gap:6px}
+  .order-top .grow{flex:1;min-width:0}
+  .order-top strong{display:block;font-size:12px;line-height:17px}
+  .order-top small{display:block;font-size:10px;line-height:15px;color:var(--mut)}
+  .status-pill{display:inline-block;border-radius:999px;padding:1px 7px;font-size:9.5px;line-height:16px;background:#f1f5f9;color:#475569;flex:0 0 auto}
+  .status-pill.placed{background:#fffbeb;color:#b45309}
+  .status-pill.handed{background:#ecfdf5;color:#047857}
+  .status-pill.disputed{background:#fff1f2;color:#be123c}
+  .status-pill.done{background:#f1f5f9;color:#64748b}
+  .order-note{margin:6px 0 0;font-size:10px;line-height:1.5;color:#64748b}
+  .order-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  .admin-actions{display:flex;align-items:center;gap:5px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)}
+  .admin-label{font-size:9px;color:#94a3b8;margin-right:2px}
+  /* 实际父母 */
+  .parent-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .parent-card{border:1px solid var(--line);border-radius:10px;background:#fff;padding:7px}
+  .parent-top{display:flex;align-items:center;gap:4px}
+  .parent-top strong{font-size:11px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gender{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:999px;font-size:9px;font-weight:700;flex:0 0 auto}
+  .gender.mother{background:#fce7f3;color:#be185d}
+  .gender.father{background:#dbeafe;color:#1d4ed8}
+  .parent-line{font-size:9.5px;line-height:15px;color:#64748b;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .parent-line.voice{display:flex;align-items:center;gap:2px}
+  .parent-empty{padding:18px 0;text-align:center;color:#94a3b8;font-size:12px}
+  /* 上架弹层 */
+  .modal-mask{position:absolute;inset:0;background:rgba(15,23,42,.42);z-index:10;display:flex;align-items:flex-end}
+  .modal-mask.center{align-items:center;justify-content:center;padding:16px}
+  .modal{width:100%;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.18);padding:0 0 10px}
+  .parent-modal{width:calc(100% - 32px);max-width:360px;max-height:82%;border-radius:16px;box-shadow:0 18px 40px rgba(15,23,42,.25);display:flex;flex-direction:column;padding-bottom:8px}
+  .parent-modal .modal-body{overflow-y:auto;min-height:0}
+  .parent-modal .modal-actions .btn{flex:1}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid #f1f5f9}
+  .modal-head strong{font-size:14px}
+  .modal-head button{border:0;background:transparent;font-size:18px;color:#94a3b8;min-height:28px;min-width:28px}
+  .modal-body{padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+  .modal-egg{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px}
+  .modal-egg .grow{flex:1;min-width:0}
+  .modal-egg strong{display:block;font-size:12px}
+  .modal-egg small{display:block;font-size:10px;color:var(--mut)}
+  .price-line{display:flex;align-items:center;gap:8px;font-size:11px;color:#475569}
+  .price-line input{flex:1;min-height:36px;border:1px solid var(--line);border-radius:8px;padding:0 9px;font-size:15px;font-variant-numeric:tabular-nums}
+  .modal-actions{display:flex;gap:8px;padding:4px 14px 0}
+  .modal-actions .btn{flex:1;min-height:36px}
+  /* 红点对比 */
+  .compare{display:flex;flex-direction:column;gap:10px}
+  .cap{font-size:11px;color:#475569;background:#f8fafc;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+  .cap b{color:#b91c1c}
+  .nav-demo{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+  .nav-demo .row-nav{display:flex;padding:0 6px}
+  .nav-demo .t{flex:1;min-width:0;min-height:38px;border:0;border-bottom:2px solid transparent;background:#fff;color:var(--mut);font-size:12px;padding:0 2px;text-align:center}
+  .nav-demo .t.on{border-bottom-color:var(--acc);color:var(--ink);font-weight:700}
+  .nav-demo.before .ti{display:block;font-size:11px;line-height:16px}
+  .nav-demo.before .badge{display:block;width:max-content;margin:1px auto 0;clear:both}
+  .nav-demo.before .t{padding-top:6px;padding-bottom:6px}
+  .nav-demo.after .ti{display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;font-size:11px}
+  .note{font-size:10px;color:#94a3b8;padding:0 2px}
+  .demo{position:fixed;left:12px;bottom:12px;z-index:20}
+  .demo-toggle{border:0;border-radius:999px;background:#0f172a;color:#fff;font-size:11px;padding:6px 12px;box-shadow:0 4px 12px rgba(15,23,42,.2)}
+  .demo-body{display:none;margin-top:6px;width:200px;background:#0f172a;color:#fff;border-radius:10px;padding:8px 10px;font-size:11px;line-height:1.6}
+  .demo.open .demo-body{display:block}
+  .demo-body b{color:#6ee7b7}
+  .demo-body button{display:block;width:100%;margin-top:4px;background:#1e293b;color:#e2e8f0;border:0;border-radius:6px;padding:4px 6px;font-size:10.5px;text-align:left}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;border-radius:999px;padding:6px 12px;font-size:11px;opacity:0;pointer-events:none;transition:.18s;z-index:30}
+  .toast.on{opacity:1}
+  /* ===== 标注工具（复用「我的页-仿真v2-可标注」交互与样式） ===== */
+  :root{--ann:#2563eb;--ann-soft:#eff6ff}
+  body{display:block;padding:0;background:#eef2f7}
+  .annbar{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:60}
+  body.hide-annbar .annbar{display:none}
+  .annbar b{font-size:13px;color:#0f172a}
+  .annbar .grow{flex:1}
+  .tb{min-height:28px;padding:0 10px;font-size:12px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit}
+  .tb:hover{border-color:#cbd5e1;color:var(--ink)}
+  .tb.on{background:var(--ann-soft);border-color:var(--ann);color:var(--ann);font-weight:600}
+  .tb.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  .tb .n{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;background:var(--ann);color:#fff;font-size:10px;padding:0 4px}
+  .ann-shell{display:flex;justify-content:center;align-items:flex-start;gap:18px;padding:16px}
+  .ann-center{display:flex;justify-content:center;min-width:0}
+  .ann-shell .phone{width:390px;min-height:844px;height:auto;flex:none}
+  .ann-shell .phone[data-w="375"]{width:375px;min-height:812px}
+  .ann-side{width:300px;flex:none;background:#fff;border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;max-height:calc(100vh - 80px);position:sticky;top:62px;overflow:hidden}
+  .ann-side h3{margin:0;padding:10px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid var(--line);background:#fbfdff}
+  .ann-side .hint{font-size:11px;color:var(--muted);line-height:1.6;padding:9px 12px;border-bottom:1px solid var(--line-soft)}
+  .ann-list{flex:1;overflow:auto;padding:8px}
+  .ann{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:9px;padding:8px;margin-bottom:8px;background:#fff}
+  .ann.sel{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .ann .head{display:flex;align-items:center;gap:6px}
+  .ann .no{width:18px;height:18px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .ann .lab{flex:1;min-width:0;font-size:11.5px;color:var(--ink-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ann textarea{width:100%;min-height:52px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none;color:var(--ink)}
+  .ann textarea:focus{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .ann .acts{display:flex;gap:6px}
+  .ann .acts button{min-height:24px;padding:0 8px;font-size:11px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:6px;cursor:pointer;font-family:inherit}
+  .ann .acts .del{color:#be123c;border-color:#fecdd3}
+  .ann-empty{padding:18px 10px;font-size:11.5px;line-height:1.7;color:var(--muted);text-align:center}
+  body.annotating [data-ann]{cursor:crosshair}
+  body.annotating [data-ann]:hover{outline:2px solid var(--ann);background:rgba(37,99,235,.04)}
+  #page{position:relative}
+  .pin{position:absolute;z-index:5;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(37,99,235,.35);cursor:pointer;transform:translate(-50%,-50%)}
+  .pin.sel{background:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+  .pin.flash{animation:flash 1s ease 2}
+  @keyframes flash{0%,100%{box-shadow:0 0 0 0 rgba(37,99,235,.5)}50%{box-shadow:0 0 0 8px rgba(37,99,235,0)}}
+  .pop{position:absolute;z-index:6;width:230px;background:#fff;border:1px solid var(--ann);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);padding:8px}
+  .pop .t{font-size:11px;color:var(--muted);margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pop textarea{width:100%;min-height:56px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none}
+  .pop .acts{display:flex;gap:6px;margin-top:6px}
+  .pop .acts button{flex:1;min-height:28px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;color:var(--muted);cursor:pointer;font-family:inherit}
+  .pop .acts .ok{background:var(--ann);border-color:var(--ann);color:#fff;font-weight:600}
+  .ann-modal{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:20px}
+  .ann-modal.open{display:flex}
+  .ann-modal .box{background:#fff;border-radius:14px;width:min(760px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+  .ann-modal .hd{padding:11px 14px;border-bottom:1px solid var(--line);font-size:13.5px;font-weight:600}
+  .ann-modal textarea{flex:1;min-height:300px;border:0;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.7;resize:none;outline:none}
+  .ann-modal .ft{display:flex;gap:8px;justify-content:flex-end;padding:9px 14px;border-top:1px solid var(--line)}
+  .ann-modal .ft button{min-height:30px;padding:0 11px;font-size:12px;border-radius:7px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  .ann-modal .ft .primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  @media (max-width:760px){
+    .ann-side{display:none}
+    .ann-side.show{display:flex;position:fixed;right:8px;top:70px;bottom:8px;z-index:80;width:calc(100vw - 16px);max-width:340px;max-height:none;box-shadow:0 12px 32px rgba(15,23,42,.22)}
+    .ann-shell{padding:0}
+    .annbar{height:auto;flex-wrap:wrap;padding:5px 8px;gap:4px}
+    .annbar b{flex:1 0 100%;font-size:11.5px}
+    .annbar > span:not(.grow){display:none}
+    .tb{min-height:24px;padding:0 6px;font-size:10.5px}
+  }
+</style>
+</head>
+<body>
+<div class="annbar">
+  <b>集市 · 可标注原型</b>
+  <span style="font-size:11px;color:#94a3b8">点「标注模式」后点页面元素留批注</span>
+  <span class="grow"></span>
+  <button class="tb" id="w375">375</button>
+  <button class="tb on" id="w390">390</button>
+  <button class="tb" id="annBtn">开始标注</button>
+  <button class="tb" id="listBtn">标注列表 <span class="n" id="annCount">0</span></button>
+  <button class="tb primary" id="exportBtn">导出标注</button>
+</div>
+<div class="ann-shell">
+  <div class="ann-center">
+    <div class="phone" id="phone" data-w="390" data-ann="prototype-phone">
+      <div class="status" data-ann="phone-status"><span data-ann="phone-time">9:41</span><span data-ann="phone-brand">小布助手</span><span data-ann="phone-battery">100%</span></div>
+      <main class="page" id="page" data-ann="page-root"></main>
+    </div>
+  </div>
+  <aside class="ann-side">
+    <h3>标注 <span id="sideCount" style="color:#94a3b8;font-weight:400">0 条</span></h3>
+    <div class="hint">点「开始标注」后点页面里任意元素 → 写一句要改什么。同一处可以标多次；标注存在本机浏览器，换文件/清缓存会丢，建议导出 JSON 发回。</div>
+    <div class="ann-list" id="annList"></div>
+  </aside>
+</div>
+
+<div class="ann-modal" id="annModal">
+  <div class="box">
+    <div class="hd">导出标注（文本 + JSON）</div>
+    <textarea id="annText" spellcheck="false"></textarea>
+    <div class="ft"><button id="annCopy">复制</button><button id="annDownload">下载 .json</button><button id="annClose" class="primary">关闭</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- 假数据（只用于原型） ---------- */
+const EGGS = [
+  { id:'e1', species:'恶魔叮', egg:'a', nature:'急躁', body:'大块头', voice:'+100', price:45, seller:'小号', account:'other', at:10, listed:true, eggGroups:[2,5], heightCm:23, weightGrams:12886,
+    parents:{ mother:{ name:'恶魔叮', gender:'母', nature:'固执', body:'大块头', voice:'+100', nestName:'绿窝', academy:true }, fathers:[
+      { name:'恶魔叮', gender:'公', nature:'急躁', body:'大块头', voice:'婉转声', nestName:'普通窝', academy:false },
+      { name:'火鸡', gender:'公', nature:'冷静', body:'小不点', voice:'粗嗓门', nestName:'绿窝', academy:false }
+    ] } },
+  { id:'e2', species:'恶魔叮', egg:'a', nature:'平和', body:'大块头', voice:'婉转声', price:30, seller:'我', account:'me', at:8, listed:true, eggGroups:[2], heightCm:21, weightGrams:null, greenNest:true, selfProduced:true },
+  { id:'e7', species:'恶魔叮', egg:'c', nature:'冷静', body:'小不点', voice:'粗嗓门', price:35, seller:'我', account:'me', at:6, listed:true, ordered:true, eggGroups:[2,5], heightCm:null, weightGrams:9800, selfProduced:true },
+  { id:'e3', species:'火鸡', egg:'d', nature:'急躁', body:'大块头', voice:'+100', price:50, seller:'小号', account:'other', at:9, listed:true, eggGroups:[2], heightCm:25, weightGrams:15020, greenNest:true,
+    parents:{ mother:{ name:'火鸡', gender:'母', nature:'急躁', body:'大块头', voice:'+100', nestName:'绿窝', academy:true }, fathers:[
+      { name:'火鸡', gender:'公', nature:'冷静', body:'小不点', voice:'-100', nestName:'普通窝', academy:false }
+    ] } },
+  { id:'e8', species:'火鸡', egg:'d', nature:'冷静', body:'小不点', voice:'-100', price:40, seller:'大号', account:'other', at:7, listed:true, eggGroups:[12], heightCm:22, weightGrams:11000 },
+  { id:'e5', species:'地鼠', egg:'b', nature:'平和', body:'小不点', voice:'婉转声', price:70, seller:'我', account:'me', at:5, listed:true, eggGroups:[6], heightCm:null, weightGrams:null, selfProduced:true,
+    parents:{ mother:{ name:'地鼠', gender:'母', nature:'平和', body:'小不点', voice:'婉转声', nestName:'普通窝', academy:true }, fathers:[
+      { name:'地鼠', gender:'公', nature:'固执', body:'大块头', voice:'粗嗓门', nestName:'绿窝', academy:false }
+    ] } },
+  { id:'e6', species:'地鼠', egg:'b', nature:'平和', body:'小不点', voice:'粗嗓门', price:60, seller:'大号', account:'other', at:4, listed:true, eggGroups:[6,9], heightCm:24, weightGrams:13000 },
+  { id:'e9', species:'恶魔叮', egg:'a', nature:'平和', body:'大块头', voice:'+100', price:null, seller:'我', account:'me', at:3, listed:false, noise:true, eggGroups:[2], heightCm:22, weightGrams:13200, selfProduced:true },
+  { id:'e10', species:'火鸡', egg:'d', nature:'急躁', body:'小不点', voice:'+100', price:null, seller:'我', account:'me', at:2, listed:false, eggGroups:[2], heightCm:24, weightGrams:14600, selfProduced:true },
+  { id:'e11', species:'地鼠', egg:'b', nature:'平和', body:'大块头', voice:null, price:null, seller:'我', account:'me', at:1, listed:false, eggGroups:[6], heightCm:20, weightGrams:11800, selfProduced:true },
+];
+
+const ORDERS = [
+  { id:'o1', species:'恶魔叮', egg:'a', price:45, seller:'小号', status:'placed', time:'今天 09:12', note:'已下单 2h · 72h 未交付自动取消退款；每 4h 群内催卖家，第 3 天 @管理员。' },
+  { id:'o2', species:'火鸡', egg:'d', price:50, seller:'小号', status:'handed', time:'今天 08:40', note:'系统看到卖家背包少了一颗匹配蛋 · 等买家采集；采集到自动结单。' },
+  { id:'o4', species:'地鼠', egg:'b', price:30, seller:'大号', status:'disputed', time:'昨天 18:20', note:'买家说没收到 · 钱停在结算中，已暂停自动结单与催单。' },
+  { id:'o3', species:'地鼠', egg:'b', price:20, seller:'大号', status:'done', time:'昨天 21:05', note:'已完成 · 结算中已转给卖家。' }
+];
+
+const S = {
+  state:'browse', hubTab:'market', view:'browse',
+  filters:{ q:'', natures:[], bodies:[], voices:[], eggGroups:[], min:'', max:'' },
+  filtersOpen:false, activeDim:null, parentEggId:null, listingEggId:'e1', eggMode:'multi',
+  sort:'price', expanded:null, signed:false, demo:true
+};
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const listed = () => EGGS.filter(e => e.listed);
+const myStock = () => EGGS.filter(e => e.account === 'me' && !e.listed);
+const myShelf = () => listed().filter(e => e.account === 'me');
+const mine = () => myShelf();
+const openOrders = () => ORDERS.filter(o => o.status !== 'done');
+const settling = () => openOrders().reduce((sum, o) => sum + o.price, 0);
+
+/** 上架资格：串窝 / 声音未标 / 非双奖牌，三类原因必须写清楚 */
+function unlistableReason(e){
+  if (e.noise) return '串窝蛋不能上架';
+  if (!e.voice) return '声音未标注，先标注';
+  if (e.body !== '大块头' || e.voice !== '+100') return '非双奖牌（体型或声音未达标）';
+  return '';
+}
+
+function filteredEggs(){
+  const q = S.filters.q.trim();
+  const min = S.filters.min === '' ? null : Number(S.filters.min);
+  const max = S.filters.max === '' ? null : Number(S.filters.max);
+  return listed().filter(e => {
+    if (q && !e.species.includes(q)) return false;
+    if (S.filters.natures.length && !S.filters.natures.includes(e.nature)) return false;
+    if (S.filters.bodies.length && !S.filters.bodies.includes(e.body)) return false;
+    if (S.filters.voices.length && !S.filters.voices.includes(e.voice)) return false;
+    if (S.filters.eggGroups.length) {
+      const hit = S.eggMode === 'dual'
+        ? S.filters.eggGroups.every(id => e.eggGroups.includes(Number(id)))
+        : e.eggGroups.some(g => S.filters.eggGroups.includes(String(g)));
+      if (!hit) return false;
+    }
+    if (min != null || max != null) {
+      if (min != null && e.price < min) return false;
+      if (max != null && e.price > max) return false;
+    }
+    return true;
+  });
+}
+
+function groups(){
+  const hits = filteredEggs();
+  const species = [...new Set(listed().map(e => e.species))];
+  const out = species.map(name => {
+    const all = listed().filter(e => e.species === name);
+    const rowHits = hits.filter(e => e.species === name);
+    const minPrice = Math.min(...rowHits.map(e => e.price).concat([Infinity]));
+    const latest = Math.max(...rowHits.map(e => e.at), 0);
+    return { name, hits: rowHits, total: all.length, minPrice, latest,
+      green: rowHits.some(e => e.greenNest), self: rowHits.some(e => e.selfProduced) };
+  }).filter(g => g.hits.length > 0);
+  if (S.sort === 'price') out.sort((a,b) => a.minPrice - b.minPrice);
+  else if (S.sort === 'listed') out.sort((a,b) => b.latest - a.latest);
+  else out.sort((a,b) => a.name.localeCompare(b.name, 'zh'));
+  return out;
+}
+
+function sortRows(rows){
+  const copy = [...rows];
+  if (S.sort === 'price') copy.sort((a,b) => a.price - b.price);
+  else if (S.sort === 'listed') copy.sort((a,b) => b.at - a.at);
+  else copy.sort((a,b) => a.species.localeCompare(b.species,'zh') || a.nature.localeCompare(b.nature,'zh'));
+  return copy;
+}
+
+/* ---------- 顶栏：5 个页签；对比态另画 ---------- */
+function renderNav(){
+  const tabs = [
+    ['看板','dashboard'], ['家园','home'], ['收集','collection'], ['换蛋','groups'], ['我的','profile']
+  ];
+  const active = S.state === 'profile' ? 'profile' : 'groups';
+  const nav = document.querySelector('#shell-mount .toolbox-nav');
+  if (!nav) return;
+  nav.setAttribute('data-ann', 'app-nav');
+  nav.innerHTML = tabs.map(([label,key]) => {
+    const on = key === active;
+    const badge = key === 'groups' ? '<span class="badge" data-testid="tab-badge-groups">3</span>' : '';
+    return '<button type="button" data-nav="' + key + '" data-ann="tab-' + key + '" aria-label="' + label + '" ' + (on ? 'aria-current="page"' : '') + '><span class="tab-inner">' + label + badge + '</span></button>';
+  }).join('');
+}
+
+function compareBlock(){
+  const nowTabs = ['看板','家园','收集','换蛋','集市','我的'];
+  const afterTabs = ['看板','家园','收集','换蛋','我的'];
+  const now = nowTabs.map(t => '<button type="button" class="t ' + (t==='换蛋'?'on':'') + '"><span class="ti">' + t + (t==='换蛋' ? '<span class="badge">3</span>' : '') + '</span></button>').join('');
+  const after = afterTabs.map(t => '<button type="button" class="t ' + (t==='换蛋'?'on':'') + '"><span class="ti">' + t + (t==='换蛋' ? '<span class="badge">3</span>' : '') + '</span></button>').join('');
+  return '<div class="compare" data-ann="nav-compare">'
+    + '<p class="cap">现在：6 个页签，<b>徽标被挤到第二行</b>（换蛋 + 数字分两行）</p>'
+    + '<div class="nav-demo before" data-ann="nav-before"><div class="row-nav">' + now + '</div></div>'
+    + '<p class="cap">改后：5 个页签，<b>标签与红点同一行</b>（flex + 徽标 shrink-0）</p>'
+    + '<div class="nav-demo after" data-ann="nav-after"><div class="row-nav">' + after + '</div></div>'
+    + '<p class="note">页签保持现在 App 的顶部 sticky，不挪到底部。</p>'
+    + '</div>';
+}
+
+/* ---------- 集市页 ---------- */
+function hubRow(){
+  return '<div class="hub-row" data-ann="hub-tabs">'
+    + '<div class="view-tabs">'
+    + '<button type="button" data-hub="mine" data-ann="hub-tab-mine" class="' + (S.hubTab==='mine'?'on':'') + '">我的收集</button>'
+    + '<button type="button" data-hub="market" data-ann="hub-tab-market" class="' + (S.hubTab==='market'?'on':'') + '">集市</button>'
+    + '</div>'
+    + '</div>';
+}
+
+function topHeader(){
+  return '<div class="app-title-row" data-ann="app-title-row">'
+    + '<button type="button" class="back" data-state="browse" data-ann="top-back">‹ 蛋仓</button>'
+    + '<h1 data-ann="page-title">集市</h1>'
+    + '<span class="sub" data-ann="page-sub">蛋仓 / 货架 / 订单</span>'
+    + '</div>'
+    + '<div class="hub-wrap" data-ann="hub-wrap">' + hubRow() + entriesRow() + '</div>';
+}
+function collectionView(){
+  return '<div class="list" data-ann="my-collection">'
+    + '<div class="row" data-ann="collection-row-1"><div class="grow"><strong>想收 · 菊花梨</strong><small>平和 · 2 只 · 等待组员回应</small></div><span class="price">2</span></div>'
+    + '<div class="row" data-ann="collection-row-2"><div class="grow"><strong>想收 · 火鸡</strong><small>急躁 · 大块头 · 1 只 · 已有匹配</small></div><span class="price">1</span></div>'
+    + '</div>'
+    + '<p class="hint" data-ann="collection-hint">（原型只展开集市；这里保留「我的收集」入口）</p>';
+}
+
+function entriesRow(){
+  return '<div class="entries-row" data-ann="market-entries">'
+    + '<button type="button" class="entry-link" data-view="stock" data-ann="entry-stock">蛋仓<b data-ann="entry-stock-count">' + myStock().length + '</b></button>'
+    + '<span class="dot">·</span>'
+    + '<button type="button" class="entry-link" data-view="shelf" data-ann="entry-shelf">我的货架<b data-ann="entry-shelf-count">' + myShelf().length + '</b></button>'
+    + '<span class="dot">·</span>'
+    + '<button type="button" class="entry-link" data-view="orders" data-ann="entry-orders">我的订单<b data-ann="entry-orders-count">' + ORDERS.length + '</b></button>'
+    + '</div>';
+}
+
+const NATURE_OPTIONS = [
+  { label:'急躁', count:283 }, { label:'平和', count:260 }, { label:'冷静', count:240 }, { label:'勇敢', count:180 },
+  { label:'固执', count:220 }, { label:'开朗', count:160 }, { label:'胆小', count:140 }, { label:'保守', count:120 },
+  { label:'温和', count:90 }, { label:'大胆', count:80 }, { label:'沉着', count:70 }, { label:'慎重', count:0 },
+];
+const EGG_GROUP_OPTIONS = [
+  { id:'2', label:'巨灵组', count:94 }, { id:'3', label:'两栖组', count:66 }, { id:'4', label:'昆虫组', count:0 }, { id:'5', label:'天空组', count:101 },
+  { id:'6', label:'动物组', count:283 }, { id:'7', label:'妖精组', count:138 }, { id:'8', label:'植物组', count:63 }, { id:'9', label:'拟人组', count:76 },
+  { id:'10', label:'软体组', count:51 }, { id:'11', label:'大地组', count:48 }, { id:'12', label:'魔力组', count:54 }, { id:'13', label:'海洋组', count:60 },
+  { id:'14', label:'飞龙组', count:12 }, { id:'15', label:'机械组', count:32 },
+];
+const BODY_OPTIONS = [
+  { label:'大块头', icon:'1001.png' }, { label:'小不点', icon:'1002.png' },
+  { label:'满体重', icon:'1001-max.png' }, { label:'零体重', icon:'1002-min.png' },
+];
+const VOICE_OPTIONS = [
+  { label:'婉转声', icon:'1026.png' }, { label:'粗嗓门', icon:'1025.png' },
+  { label:'+100', icon:'1026-max.png' }, { label:'-100', icon:'1025-max.png' },
+];
+const DIMENSIONS = [
+  { id:'eggGroups', label:'蛋组' },
+  { id:'natures', label:'性格' },
+  { id:'bodies', label:'体型' },
+  { id:'voices', label:'声音' },
+  { id:'price', label:'价格' },
+];
+
+function dimSelected(dim){
+  if (dim.id === 'price') return (S.filters.min !== '' || S.filters.max !== '') ? 1 : 0;
+  return S.filters[dim.id].length;
+}
+
+function filterCount(){
+  return DIMENSIONS.reduce((sum, dim) => sum + dimSelected(dim), 0);
+}
+
+function selectedSummary(){
+  const labels = [];
+  if (S.filters.eggGroups.length) {
+    labels.push(...S.filters.eggGroups.map(id => EGG_GROUP_OPTIONS.find(o => o.id === id)?.label ?? ('组 ' + id)));
+  }
+  if (S.filters.natures.length) labels.push(...S.filters.natures);
+  if (S.filters.bodies.length) labels.push(...S.filters.bodies);
+  if (S.filters.voices.length) labels.push(...S.filters.voices);
+  if (S.filters.min !== '' || S.filters.max !== '') {
+    labels.push((S.filters.min || '不限') + '–' + (S.filters.max || '不限') + ' 分');
+  }
+  return '已选：' + (labels.length ? labels.join('、') : '无');
+}
+
+function filterPanel(){
+  const count = filterCount();
+  const open = S.filtersOpen;
+  const head = '<div class="fp-head" data-ann="filter-head">'
+    + '<button type="button" class="fp-title" id="filters-toggle" data-ann="filter-toggle">筛选' + (count ? '（' + count + '）' : '') + ' <span aria-hidden="true">' + (open ? '▲' : '▼') + '</span></button>'
+    + '<button type="button" class="fp-reset" id="filters-reset" data-ann="filter-reset">重置' + (count ? '（' + count + '）' : '') + '</button>'
+    + '</div>';
+  if (!open) return '<div class="filter-panel collapsed" data-ann="market-filters">' + head + '<p class="fp-summary" data-ann="filter-summary">' + selectedSummary() + '</p></div>';
+
+  const tiles = '<div class="fp-tiles" data-ann="filter-tiles">' + DIMENSIONS.map(dim => {
+    const n = dimSelected(dim);
+    const on = S.activeDim === dim.id;
+    return '<button type="button" class="fp-tile ' + (on ? 'on' : '') + '" data-dim="' + dim.id + '" data-ann="filter-tile-' + dim.id + '" aria-expanded="' + on + '">'
+      + '<span>' + dim.label + '</span>'
+      + '<span class="state ' + (n ? 'some' : 'none') + '">' + (n || '不限') + '</span>'
+      + '</button>';
+  }).join('') + '</div>';
+
+  let dimPanel = '';
+  const active = DIMENSIONS.find(dim => dim.id === S.activeDim);
+  if (active) {
+    let content = '';
+    if (active.id === 'eggGroups') {
+      const selected = S.filters.eggGroups;
+      const dualDisabled = selected.length > 2;
+      content = '<div class="fp-actions">'
+        + '<button type="button" class="chip ' + (selected.length ? '' : 'on') + '" data-clear-dim="eggGroups" data-ann="filter-egg-unlimited">不限</button>'
+        + '<button type="button" class="fp-mode ' + (S.eggMode === 'multi' ? 'on' : '') + '" data-egg-mode="multi" data-ann="filter-egg-multi" aria-pressed="' + (S.eggMode === 'multi') + '">多选</button>'
+        + '<button type="button" class="fp-mode ' + (S.eggMode === 'dual' ? 'on' : '') + '" data-egg-mode="dual" data-ann="filter-egg-dual" aria-pressed="' + (S.eggMode === 'dual') + '" ' + (dualDisabled ? 'disabled title="请先减到两个以内"' : '') + '>双组</button>'
+        + '</div><div class="fp-grid4">' + EGG_GROUP_OPTIONS.map(o => {
+          const on = selected.includes(o.id);
+          const limit = S.eggMode === 'dual' && selected.length >= 2 && !on;
+          const disabled = (o.count === 0 && !on) || limit;
+          return '<button type="button" class="chip ' + (on ? 'on' : '') + '" data-filter-kind="eggGroups" data-value="' + o.id + '" data-ann="filter-egg-' + o.id + '" aria-pressed="' + on + '" ' + (disabled ? 'disabled' : '') + ' title="' + (limit ? '双组最多选两个' : o.label) + '">' + o.label + ' (' + o.count + ')</button>';
+        }).join('') + '</div>';
+    } else if (active.id === 'natures') {
+      content = '<div class="fp-actions"><button type="button" class="chip ' + (S.filters.natures.length ? '' : 'on') + '" data-clear-dim="natures" data-ann="filter-nature-unlimited">不限</button></div>'
+        + '<div class="fp-grid4">' + NATURE_OPTIONS.map(o => {
+          const on = S.filters.natures.includes(o.label);
+          const disabled = o.count === 0 && !on;
+          return '<button type="button" class="chip ' + (on ? 'on' : '') + '" data-filter-kind="natures" data-value="' + o.label + '" data-ann="filter-nature-' + o.label + '" aria-pressed="' + on + '" ' + (disabled ? 'disabled' : '') + '>' + o.label + ' (' + o.count + ')</button>';
+        }).join('') + '</div>';
+    } else if (active.id === 'bodies') {
+      content = '<div class="fp-icon-row">'
+        + '<button type="button" class="chip ' + (S.filters.bodies.length ? '' : 'on') + '" data-clear-dim="bodies" data-ann="filter-body-unlimited">不限</button>'
+        + BODY_OPTIONS.map(o => {
+          const on = S.filters.bodies.includes(o.label);
+          return '<button type="button" class="icon-opt ' + (on ? 'on' : '') + '" data-filter-kind="bodies" data-value="' + o.label + '" data-ann="filter-body-' + o.label + '" aria-pressed="' + on + '" aria-label="' + o.label + '" title="' + o.label + '"><img src="medals/' + o.icon + '" alt="' + o.label + '"/></button>';
+        }).join('') + '</div>';
+    } else if (active.id === 'voices') {
+      content = '<div class="fp-icon-row">'
+        + '<button type="button" class="chip ' + (S.filters.voices.length ? '' : 'on') + '" data-clear-dim="voices" data-ann="filter-voice-unlimited">不限</button>'
+        + VOICE_OPTIONS.map(o => {
+          const on = S.filters.voices.includes(o.label);
+          return '<button type="button" class="voice-opt ' + (on ? 'on' : '') + '" data-filter-kind="voices" data-value="' + o.label + '" data-ann="filter-voice-' + o.label + '" aria-pressed="' + on + '" title="' + o.label + '"><img src="medals/' + o.icon + '" alt=""/>' + o.label + '</button>';
+        }).join('') + '</div>';
+    } else {
+      content = '<div class="fp-actions"><span class="fp-label">价格:</span>'
+        + '<input class="price-input" id="min-price" data-ann="filter-price-min" inputmode="numeric" value="' + esc(S.filters.min) + '" aria-label="最低价格" placeholder="最低"/>'
+        + '<span class="dash">–</span>'
+        + '<input class="price-input" id="max-price" data-ann="filter-price-max" inputmode="numeric" value="' + esc(S.filters.max) + '" aria-label="最高价格" placeholder="最高"/>'
+        + '<span class="sub-label">积分</span>'
+        + '<button type="button" class="chip ' + (S.filters.min || S.filters.max ? '' : 'on') + '" data-clear-dim="price" data-ann="filter-price-unlimited">不限</button></div>';
+    }
+    const label = active.id === 'bodies' ? '体型:' : active.id === 'voices' ? '声音:' : active.label;
+    dimPanel = '<div class="fp-dim" data-ann="filter-panel-' + active.id + '">'
+      + '<div class="fp-dim-head"><strong>' + label + '</strong><button type="button" class="fp-dim-clear" data-clear-dim="' + active.id + '" data-ann="filter-clear-' + active.id + '">清除</button></div>'
+      + content + '</div>';
+  }
+  return '<div class="filter-panel" data-ann="market-filters">' + head + tiles + dimPanel + '</div>';
+}
+
+function sortRow(){
+  const items = [['price','价格'],['listed','上架时间'],['species','物种']];
+  return '<div class="sort-row" data-ann="market-sort"><span class="flabel" data-ann="sort-label">排序</span>'
+    + items.map(([k,label]) => '<button type="button" class="chip ' + (S.sort===k?'on':'') + '" data-sort="' + k + '" data-ann="sort-' + k + '">' + label + '</button>').join('')
+    + '</div>';
+}
+
+const GREEN_NEST_ICON = 'nest/green-nest.png';
+const VOICE_ICONS = { '婉转声':'1026.png', '粗嗓门':'1025.png', '+100':'1026-max.png', '-100':'1025-max.png' };
+
+function heightText(e){
+  return typeof e.heightCm === 'number' && e.heightCm > 0 ? Number((e.heightCm / 100).toFixed(3)) + ' m' : '未采集';
+}
+function weightText(e){
+  return typeof e.weightGrams === 'number' && e.weightGrams > 0 ? (e.weightGrams / 1000).toFixed(3) + ' kg' : '未采集';
+}
+function missing(e, kind){
+  return kind === 'height' ? !(typeof e.heightCm === 'number' && e.heightCm > 0) : !(typeof e.weightGrams === 'number' && e.weightGrams > 0);
+}
+function voiceIcon(e){
+  const file = VOICE_ICONS[e.voice];
+  return file ? '<img class="voice-icon" src="medals/' + file + '" alt=""/>' : '';
+}
+function groupText(e){
+  return e.eggGroups.map(g => '组 ' + g).join(' · ');
+}
+
+function cardRow(g){
+  const eggClass = g.hits[0].egg || 'a';
+  return '<button type="button" class="egg-card ' + (S.expanded===g.name?'on':'') + (g.green?' green':'') + '" data-expand="' + esc(g.name) + '" data-ann="egg-card-' + esc(g.name) + '" data-species="' + esc(g.name) + '">'
+    + '<span class="card-badges" data-ann="card-badges-' + esc(g.name) + '"><span data-ann="card-badges-left-' + esc(g.name) + '">' + (g.green ? '<img class="nest-icon" data-ann="card-nest-' + esc(g.name) + '" src="' + GREEN_NEST_ICON + '" alt="绿窝"/>' : '') + '</span>'
+    + '<span data-ann="card-badges-right-' + esc(g.name) + '">' + (g.self ? '<span class="self-badge" data-ann="card-self-' + esc(g.name) + '">自产</span>' : '') + '</span></span>'
+    + '<span class="egg ' + eggClass + '" data-ann="card-egg-' + esc(g.name) + '"></span>'
+    + '<strong data-ann="card-name-' + esc(g.name) + '">' + esc(g.name) + '</strong>'
+    + '<span class="card-status" data-ann="card-status-' + esc(g.name) + '">' + g.hits.length + ' 颗在售</span>'
+    + '</button>';
+}
+
+function rowHtml(e){
+  const own = e.account === 'me';
+  return '<div class="market-row" data-ann="market-row-' + e.id + '" data-egg-id="' + e.id + '" data-open-parents="' + e.id + '" role="button" tabindex="0">'
+    + '<span class="egg small ' + e.egg + '" data-ann="row-egg-' + e.id + '"></span>'
+    + '<div class="row-main">'
+    + '<div class="row-line1"><strong data-ann="row-name-' + e.id + '">' + esc(e.species) + '</strong>'
+    + '<span class="metric ' + (missing(e,'height')?'missing':'') + '" data-ann="row-height-' + e.id + '">' + heightText(e) + '</span>'
+    + '<span class="metric ' + (missing(e,'weight')?'missing':'') + '" data-ann="row-weight-' + e.id + '">' + weightText(e) + '</span></div>'
+    + '<div class="row-meta"><span class="voice" data-ann="row-voice-' + e.id + '">' + voiceIcon(e) + esc(e.voice) + '</span>'
+    + '<span class="egggroup" data-ann="row-groups-' + e.id + '">' + groupText(e) + '</span>'
+    + (e.greenNest ? '<span class="mini-badge nest" data-ann="row-green-' + e.id + '"><img class="nest-icon" src="' + GREEN_NEST_ICON + '" alt=""/>绿窝</span>' : '')
+    + (e.selfProduced ? '<span class="mini-badge self" data-ann="row-self-' + e.id + '">自产</span>' : '')
+    + '</div></div>'
+    + '<span class="price" data-ann="row-price-' + e.id + '">' + e.price + '</span>'
+    + '<button type="button" class="btn small primary" data-buy="' + e.id + '" data-ann="buy-' + e.id + '" ' + (own||e.ordered?'disabled':'') + ' title="' + (e.ordered?'已被下单':own?'自己的货架':'') + '">买</button>'
+    + '</div>';
+}
+
+function parentCard(parent, index = 0){
+  return '<div class="parent-card" data-ann="parent-' + index + '">'
+    + '<div class="parent-top"><span class="gender ' + (parent.gender==='母'?'mother':'father') + '">' + parent.gender + '</span><strong>' + esc(parent.name) + '</strong>'
+    + (parent.nestName === '绿窝' ? '<img class="nest-icon" src="' + GREEN_NEST_ICON + '" alt="绿窝"/>' : '') + '</div>'
+    + '<div class="parent-line">' + esc(parent.nature) + ' · ' + esc(parent.body) + '</div>'
+    + '<div class="parent-line voice">' + voiceIcon(parent) + esc(parent.voice) + '</div>'
+    + '<div class="parent-line">窝：' + esc(parent.nestName) + (parent.academy ? ' · 100% 性格' : '') + '</div>'
+    + '</div>';
+}
+
+function parentModal(){
+  const egg = EGGS.find(e => e.id === S.parentEggId);
+  if (!egg) return '';
+  const parents = egg.parents;
+  const body = parents
+    ? '<div class="parent-grid">' + parentCard(parents.mother, 0) + (parents.fathers || []).map((p, i) => parentCard(p, i + 1)).join('') + '</div>'
+    : '<p class="parent-empty" data-ann="parents-empty">没有父母记录</p>';
+  return '<div class="modal-mask center" data-ann="parents-modal"><div class="modal parent-modal" role="dialog" aria-modal="true" aria-labelledby="parents-title">'
+    + '<div class="modal-head"><strong id="parents-title">实际父母 · ' + esc(egg.species) + '</strong><button type="button" data-close-parents data-ann="parents-close" aria-label="关闭">×</button></div>'
+    + '<div class="modal-body">' + body + '</div>'
+    + '<div class="modal-actions"><button type="button" class="btn" data-close-parents data-ann="parents-close-bottom">关闭</button></div>'
+    + '</div></div>';
+}
+
+function expandPanel(hit){
+  const sections = [];
+  for (const nature of [...new Set(hit.hits.map(e => e.nature))]) {
+    const rows = sortRows(hit.hits.filter(e => e.nature === nature));
+    sections.push('<div class="sect">' + esc(nature) + ' · ' + rows.length + '</div>' + rows.map(rowHtml).join(''));
+  }
+  return '<div class="expand" data-ann="market-expand">' + sections.join('') + '</div>';
+}
+
+function browseView(){
+  const gs = groups();
+  const rows = [];
+  for (let i = 0; i < gs.length; i += 4) rows.push(gs.slice(i, i + 4));
+  const grid = rows.map(row => {
+    const expanded = row.find(g => g.name === S.expanded);
+    return '<div class="card-row" data-ann="card-row-' + row.map((g) => esc(g.name)).join('-') + '">' + row.map(cardRow).join('') + '</div>' + (expanded ? expandPanel(expanded) : '');
+  }).join('');
+  const content = gs.length
+    ? '<div class="market-cards" data-ann="market-grid">' + grid + '</div>'
+    : '<div class="empty" data-ann="market-empty"><strong>没有符合的蛋</strong>换个筛选条件试试。</div>';
+  return '<div data-ann="market-browse">'
+    + '<input class="search" id="m-search" placeholder="搜索蛋名" value="' + esc(S.filters.q) + '" data-ann="market-search"/>'
+    + filterPanel()
+    + sortRow()
+    + content
+    + '</div>';
+}
+
+function stockView(){
+  const rows = myStock().map(e => {
+    const reason = unlistableReason(e);
+    const voice = e.voice || '声音未标注';
+    return '<div class="row ' + (reason ? 'ineligible' : '') + '" data-ann="stock-row-' + e.id + '" data-egg-id="' + e.id + '">'
+      + '<span class="egg small ' + e.egg + '"></span>'
+      + '<div class="grow"><strong>' + esc(e.species) + '</strong><small>' + esc(e.body) + ' · ' + esc(voice) + (reason ? '' : ' · 可上架') + '</small>'
+      + (reason ? '<span class="eligibility" data-ann="stock-blocked-' + e.id + '">' + esc(reason) + '</span>' : '')
+      + '</div>'
+      + '<span class="price">' + (e.price == null ? '—' : e.price) + '</span>'
+      + '<button type="button" class="btn small" data-ann="stock-list-' + e.id + '" ' + (reason ? 'disabled title="' + esc(reason) + '"' : (e.parents ? 'data-list-egg="' + e.id + '"' : 'data-state="listing-noparents"')) + '>上架</button>'
+      + '</div>';
+  }).join('');
+  return '<div class="subhead"><button type="button" class="back" data-state="browse" data-ann="stock-back">‹ 集市</button><strong data-ann="stock-title">我的蛋仓</strong></div>'
+    + '<div class="list" data-ann="stock-list">' + (rows || '<div class="empty">你的蛋仓还空着</div>') + '</div>'
+    + '<p class="hint" data-ann="stock-hint">上架前先看资格：串窝、非双奖牌、声音未标注都会写明原因，不能点「上架」。</p>';
+}
+
+function mineView(){
+  const rows = myShelf().map(e => {
+    const disabled = e.ordered;
+    const actions = disabled
+      ? '<button type="button" class="btn small" data-ann="shelf-edit-' + e.id + '" disabled title="已有订单，需先撤单">改价</button><button type="button" class="btn small" data-ann="shelf-unlist-' + e.id + '" disabled title="已有订单，需先撤单">下架</button>'
+      : '<button type="button" class="btn small" data-ann="shelf-edit-' + e.id + '" data-toast="改价弹层（原型）">改价</button><button type="button" class="btn small" data-ann="shelf-unlist-' + e.id + '" data-toast="已下架，保留价格 ' + e.price + '（原型）">下架</button>';
+    return '<div class="row" data-ann="shelf-row-' + e.id + '" data-egg-id="' + e.id + '" ' + (disabled?'data-ordered="true"':'') + '>'
+      + '<span class="egg small ' + e.egg + '"></span>'
+      + '<div class="grow"><strong>' + esc(e.species) + '</strong><small>' + esc(e.body) + ' · ' + esc(e.voice) + ' · ' + (e.ordered?'已被下单':'在售') + '</small></div>'
+      + '<span class="price">' + e.price + '</span>'
+      + actions
+      + '</div>';
+  }).join('');
+  const ordered = mine().some(e => e.ordered);
+  return '<div class="subhead"><button type="button" class="back" data-view="browse" data-ann="shelf-back">‹ 集市</button><strong data-ann="shelf-title">我的货架</strong></div>'
+    + '<div class="list" data-ann="shelf-list">' + (rows || '<div class="empty">你的货架还空着</div>') + '</div>'
+    + (ordered ? '<p class="warnline">已有人下单：改价与下架暂不可用，等买家撤单或单子结束。</p>' : '')
+    + '<p class="hint">下架保留上次价格；重新上架时预填，可改。集市上架必须填价，蛋仓的「挂出」只是可换标记。</p>';
+}
+
+function orderStatus(o){
+  if (o.status === 'placed') return ['已下单（结算中）','placed'];
+  if (o.status === 'handed') return ['卖家已交出','handed'];
+  if (o.status === 'disputed') return ['争议（结算中）','disputed'];
+  return ['已完成','done'];
+}
+
+function orderCard(o){
+  const [label, cls] = orderStatus(o);
+  const active = o.status !== 'done';
+  let actions = '';
+  if (o.status === 'placed') actions += '<button type="button" class="btn small" data-ann="order-cancel-' + o.id + '" data-toast="撤单：结算中退回可用（原型）">撤单</button>';
+  if (o.status === 'placed' || o.status === 'handed') {
+    actions += '<button type="button" class="btn small primary" data-ann="order-receive-' + o.id + '" data-toast="我已收到：结算中 → 卖家（原型）">我已收到</button>';
+    actions += '<button type="button" class="btn small warn" data-ann="order-missing-' + o.id + '" data-toast="已提交争议：结算中暂停（原型）">没收到</button>';
+  }
+  let admin = '';
+  if (o.status === 'disputed') {
+    admin = '<div class="admin-actions" data-ann="admin-' + o.id + '"><span class="admin-label">管理员</span>'
+      + '<button type="button" class="btn small warn" data-ann="admin-force-' + o.id + '" data-toast="强制结单：结算中 → 卖家（原型）">强制结单</button>'
+      + '<button type="button" class="btn small" data-ann="admin-refund-' + o.id + '" data-toast="取消并退款：结算中 → 买家（原型）">取消退款</button></div>';
+  } else if (active) {
+    admin = '<div class="admin-actions" data-ann="admin-' + o.id + '"><span class="admin-label">管理员</span>'
+      + '<button type="button" class="btn small warn" data-ann="admin-force-' + o.id + '" data-toast="强制结单：结算中 → 卖家（原型）">强制结单</button>'
+      + '<button type="button" class="btn small" data-ann="admin-pause-' + o.id + '" data-toast="已暂停该单催单（原型）">暂停催单</button></div>';
+  }
+  return '<div class="order-card" data-ann="order-' + o.id + '" data-status="' + o.status + '">'
+    + '<div class="order-top"><span class="egg small ' + o.egg + '"></span>'
+    + '<div class="grow"><strong>' + esc(o.species) + '</strong><small>' + esc(o.seller) + ' · ' + esc(o.time) + '</small></div>'
+    + '<span class="status-pill ' + cls + '">' + esc(label) + '</span>'
+    + '<span class="price">' + o.price + '</span></div>'
+    + '<p class="order-note">' + esc(o.note) + '</p>'
+    + '<div class="order-actions">' + actions + '</div>'
+    + admin + '</div>';
+}
+
+function ordersView(){
+  return '<div class="subhead"><button type="button" class="back" data-view="browse" data-ann="orders-back">‹ 集市</button><strong data-ann="orders-title">我的订单</strong></div>'
+    + ORDERS.map(orderCard).join('')
+    + '<p class="hint">时间锚点=订单创建时刻，按 Asia/Shanghai 自然小时；服务端读单时惰性结算，群机器人每 4h 催；7 天未匹配转人工。同一颗蛋同时只允许一笔进行中订单；价格按下单时快照。</p>';
+}
+
+/* ---------- 我的页 ---------- */
+function ledgerRows(){
+  const rows = [
+    ...(S.signed ? [['+50','签到 · 今天','今天 09:41','']] : []),
+    ['+50','签到 · 昨天','昨天 09:20',''],
+    ['-45','买蛋 · 恶魔叮（结算中）','今天 09:12','minus'],
+    ['-50','买蛋 · 火鸡（结算中）','今天 08:40','minus'],
+    ['-30','买蛋 · 地鼠（争议，结算中）','昨天 18:20','minus'],
+    ['+30','卖蛋 · 地鼠','昨天 21:05',''],
+    ['+100','初始积分','12-01',''],
+  ];
+  return rows.map(([delta, what, when, cls], i) => '<div class="ledger-row" data-ann="ledger-' + i + '"><span class="delta ' + cls + '">' + delta + '</span><div class="what">' + esc(what) + '<small>' + esc(when) + '</small></div></div>').join('');
+}
+
+function profileView(){
+  const available = 75 + (S.signed ? 50 : 0);
+  return '<h2 class="page-title" data-ann="profile-title">我的</h2>'
+    + '<div class="points-card" data-ann="profile-points">'
+    + '<div class="points-head"><strong>我的积分</strong><button type="button" class="btn small ' + (S.signed?'':'primary') + '" id="profile-signin" data-ann="profile-signin" ' + (S.signed?'disabled':'') + '>' + (S.signed?'今日已签':'签到 +50') + '</button></div>'
+    + '<div class="points-nums"><div><b data-ann="points-available">' + available + '</b><span>可用</span></div><div><b data-ann="points-settling">' + settling() + '</b><span>结算中</span></div></div>'
+    + '</div>'
+    + '<div class="ledger" data-ann="points-ledger"><div class="ledger-head">最近积分明细<span>全部 ›</span></div>' + ledgerRows() + '</div>'
+    + '<button type="button" class="order-entry" data-ann="profile-orders-entry" data-state="orders">我的订单<b>' + ORDERS.length + '</b><span aria-hidden="true">›</span></button>';
+}
+
+/* ---------- 上架弹层 ---------- */
+function listingModal(noParents = false){
+  const wanted = noParents ? 'e2' : (S.listingEggId || 'e1');
+  const egg = EGGS.find(e => e.id === wanted) || EGGS.find(e => e.id === 'e1');
+  const blocked = unlistableReason(egg);
+  const canList = !noParents && !blocked;
+  return '<div class="modal-mask" data-ann="listing-modal">'
+    + '<div class="modal">'
+    + '<div class="modal-head"><strong data-ann="listing-title">上架到集市</strong><button type="button" data-close-listing data-ann="listing-close" aria-label="关闭">×</button></div>'
+    + '<div class="modal-body">'
+    + '<div class="modal-egg"><span class="egg small ' + egg.egg + '"></span><div class="grow"><strong>' + esc(egg.species) + '</strong><small>' + esc(egg.body) + ' · ' + (egg.voice || '声音未标注') + ' · 从蛋仓上架</small></div></div>'
+    + '<label class="price-line">价格 <input id="listing-price" data-ann="listing-price" inputmode="numeric" value="50" aria-label="上架价格"/><span>积分</span></label>'
+    + '<p class="hint">必须填 1~999；没填价格不会上架。</p>'
+    + (noParents
+      ? '<p class="warnline" data-ann="listing-no-parents">先标父母：这颗蛋没有实际父母记录，不能上架。</p>'
+      : blocked
+        ? '<p class="warnline" data-ann="listing-blocked">' + esc(blocked) + '</p>'
+        : '<p class="hint">蛋仓的「挂出」只表示可换，不等于上架；这里填价后才进集市。下架保留上次价格。</p>')
+    + '</div>'
+    + '<div class="modal-actions"><button type="button" class="btn" data-close-listing data-ann="listing-cancel">取消</button><button type="button" class="btn primary" id="confirm-listing" data-ann="listing-confirm" ' + (!canList ? 'disabled' : '') + '>' + (noParents ? '先标父母' : blocked ? '不能上架' : '确认上架') + '</button></div>'
+    + '</div></div>';
+}
+
+function marketView(){
+  return S.view === 'shelf' ? mineView() : S.view === 'orders' ? ordersView() : browseView();
+}
+
+function renderPage(){
+  const header = topHeader();
+  if (S.state === 'compare') { $('#page').innerHTML = header + compareBlock(); return; }
+  if (S.state === 'profile') { $('#page').innerHTML = header + profileView(); return; }
+  if (S.state === 'listing') { $('#page').innerHTML = header + marketView() + listingModal(); return; }
+  if (S.state === 'listing-noparents') { $('#page').innerHTML = header + marketView() + listingModal(true); return; }
+  if (S.state === 'stock') { $('#page').innerHTML = header + stockView(); return; }
+  if (S.state === 'shelf') { $('#page').innerHTML = header + mineView(); return; }
+  if (S.state === 'orders') { $('#page').innerHTML = header + ordersView(); return; }
+  const body = S.hubTab === 'mine' ? collectionView() : marketView();
+  $('#page').innerHTML = header + body + (S.parentEggId ? parentModal() : '');
+}
+
+function render(){
+  renderPage();
+  if (typeof repositionPins === 'function') repositionPins();
+}
+
+/* ---------- 交互 ---------- */
+function setState(name){
+  if (name === 'mine') name = 'shelf';
+  S.state = name;
+  S.hubTab = 'market';
+  S.view = name === 'orders' ? 'orders' : name === 'shelf' ? 'shelf' : 'browse';
+  S.expanded = null;
+  S.parentEggId = null;
+  if (name === 'listing-noparents') S.listingEggId = 'e2';
+  if (name === 'listing') {
+    const cur = EGGS.find(e => e.id === S.listingEggId);
+    if (!cur || !cur.parents) S.listingEggId = 'e1';
+  }
+  S.filtersOpen = name === 'filtered';
+  S.activeDim = name === 'filtered' ? 'eggGroups' : null;
+  S.eggMode = name === 'filtered' ? 'dual' : 'multi';
+  if (name === 'browse' || name === 'listing' || name === 'listing-noparents' || name === 'collapsed' || name === 'stock') S.filters = { q:'', natures:[], bodies:[], voices:[], eggGroups:[], min:'', max:'' };
+  if (name === 'filtered') S.filters = { q:'', natures:[], bodies:[], voices:[], eggGroups:['2','5'], min:'', max:'' };
+  if (name === 'shelf' || name === 'orders') S.filters = { q:'', natures:[], bodies:[], voices:[], eggGroups:[], min:'', max:'' };
+  render();
+}
+
+function toast(text){
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => el.classList.remove('on'), 1400);
+}
+
+function rerenderPreservingFocus(){
+  const active = document.activeElement;
+  const id = active && active.id;
+  const start = active && active.selectionStart;
+  const end = active && active.selectionEnd;
+  render();
+  if (id) {
+    const next = document.getElementById(id);
+    if (next) {
+      next.focus();
+      if (typeof next.setSelectionRange === 'function' && start != null) {
+        try { next.setSelectionRange(start, end); } catch {}
+      }
+    }
+  }
+}
+
+document.addEventListener('click', (event) => {
+  const target = event.target.closest('button, [data-state], [data-nav], [data-hub], [data-view], [data-expand], [data-sort], [data-filter-kind], [data-dim], [data-clear-dim], [data-egg-mode], [data-open-parents], [data-buy], [data-list-egg], [data-close-parents], [data-close-listing]');
+  if (!target) return;
+  if (target.dataset.listEgg) { S.listingEggId = target.dataset.listEgg; setState('listing'); return; }
+  if (target.dataset.buy) { toast('下单弹层（原型）'); return; }
+  if (target.hasAttribute('data-close-parents')) { S.parentEggId = null; render(); return; }
+  if (target.dataset.openParents) { S.parentEggId = target.dataset.openParents; render(); return; }
+  if (target.id === 'demo-toggle') { return; }
+  if (target.dataset.state) {
+    setState(target.dataset.state);
+    return;
+  }
+  if (target.dataset.closeListing !== undefined && target.hasAttribute('data-close-listing')) { setState('browse'); return; }
+  if (target.id === 'confirm-listing') { setState('browse'); toast('已上架：恶魔叮 50 分'); return; }
+  if (target.dataset.nav) {
+    const key = target.dataset.nav;
+    if (key === 'groups') { setState('browse'); return; }
+    if (key === 'profile') { setState('profile'); return; }
+    toast('原型只演示「换蛋」与「我的」页');
+    return;
+  }
+  if (target.dataset.hub) { S.hubTab = target.dataset.hub; S.state = 'browse'; render(); return; }
+  if (target.dataset.view) {
+    if (target.dataset.view === 'stock') { setState('stock'); return; }
+    if (target.dataset.view === 'shelf') { setState('shelf'); return; }
+    if (target.dataset.view === 'orders') { setState('orders'); return; }
+    S.view = target.dataset.view; render(); return;
+  }
+  if (target.dataset.expand) { S.expanded = S.expanded === target.dataset.expand ? '' : target.dataset.expand; render(); return; }
+  if (target.dataset.sort) { S.sort = target.dataset.sort; render(); return; }
+  if (target.dataset.eggMode) { S.eggMode = target.dataset.eggMode; render(); return; }
+  if (target.dataset.dim) {
+    S.filtersOpen = true;
+    S.activeDim = S.activeDim === target.dataset.dim ? null : target.dataset.dim;
+    render();
+    return;
+  }
+  if (target.dataset.clearDim) {
+    const dim = target.dataset.clearDim;
+    if (dim === 'price') { S.filters.min = ''; S.filters.max = ''; }
+    else S.filters[dim] = [];
+    render();
+    return;
+  }
+  if (target.dataset.filterKind) {
+    const kind = target.dataset.filterKind;
+    const value = target.dataset.value;
+    S.filters[kind] = S.filters[kind].includes(value) ? S.filters[kind].filter(v => v !== value) : [...S.filters[kind], value];
+    render();
+    return;
+  }
+  if (target.id === 'filters-toggle') { S.filtersOpen = !S.filtersOpen; render(); return; }
+  if (target.id === 'filters-reset') { S.filters = { ...S.filters, natures:[], bodies:[], voices:[], eggGroups:[], min:'', max:'' }; S.eggMode = 'multi'; S.activeDim = null; render(); return; }
+  if (target.id === 'profile-signin') { S.signed = true; render(); toast('已签到：+50 分'); return; }
+  if (target.dataset.toast) { toast(target.dataset.toast); return; }
+});
+
+document.addEventListener('input', (event) => {
+  const t = event.target;
+  if (t.id === 'm-search') { S.filters.q = t.value; rerenderPreservingFocus(); }
+  else if (t.id === 'min-price') { S.filters.min = t.value; rerenderPreservingFocus(); }
+  else if (t.id === 'max-price') { S.filters.max = t.value; rerenderPreservingFocus(); }
+});
+
+/* ---------- 启动：支持 ?state= ---------- */
+const params = new URLSearchParams(location.search);
+S.signed = params.get('signed') === '1';
+const preset = params.get('state');
+setState(['browse','collapsed','filtered','listing','listing-noparents','profile','orders','shelf','stock','mine','compare'].includes(preset) ? preset : 'browse');
+</script>
+<script>window.__ANN_KEY='roco.market.ann.v6';</script>
+<script src="mobile-annotator.js"></script>
+</body>
+</html>
+<script>
+/* ==========================================================================
+   标注工具（照抄「我的页-仿真v2-可标注」交互）
+   ========================================================================== */
+const annPage = document.querySelector('#page');
+const annPhone = document.querySelector('#phone');
+const annQ = (s) => document.querySelector(s);
+const ANN_LS = 'roco.market.ann.v6';
+let annMode = false, anns = [], selectedAnn = null, pendingAnn = null;
+try { anns = JSON.parse(localStorage.getItem(ANN_LS) || '[]'); } catch { anns = []; }
+const annSave = () => { try { localStorage.setItem(ANN_LS, JSON.stringify(anns)); } catch {} };
+const annEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+function annLabel(el) {
+  let text = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  const card = el.closest('.egg-card');
+  if (card && card !== el) text = (card.innerText || card.textContent || '').replace(/\s+/g, ' ').trim();
+  return text.length > 22 ? text.slice(0, 22) + '…' : (text || el.dataset.ann || '元素');
+}
+function annOffset(el) {
+  let x = 0, y = 0, node = el;
+  while (node && node !== annPage) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function repositionPins() {
+  if (!annPage) return;
+  document.querySelectorAll('.pin').forEach((p) => p.remove());
+  const seen = {};
+  for (const a of anns) {
+    const el = annPage.querySelector(`[data-ann="${a.sel}"]`);
+    if (!el) continue;
+    const o = annOffset(el);
+    const pin = document.createElement('div');
+    pin.className = 'pin' + (selectedAnn === a.id ? ' sel' : '');
+    pin.textContent = a.n;
+    pin.style.left = (o.x - 6) + 'px';
+    const k = seen[a.sel] || 0; seen[a.sel] = k + 1;
+    pin.style.top = (o.y + 2 + k * 13) + 'px';
+    pin.addEventListener('click', (e) => { e.stopPropagation(); selectAnn(a.id, true); });
+    annPage.appendChild(pin);
+  }
+}
+function renderAnnList() {
+  annQ('#annCount').textContent = String(anns.length);
+  annQ('#sideCount').textContent = anns.length + ' 条';
+  const list = annQ('#annList');
+  if (!anns.length) {
+    list.innerHTML = '<div class="ann-empty">还没有标注。<br />打开「开始标注」后点页面里的元素。</div>';
+    return;
+  }
+  list.innerHTML = anns.map((a) => `
+    <div class="ann ${selectedAnn === a.id ? 'sel' : ''}">
+      <div class="head"><span class="no">${a.n}</span><span class="lab">${annEsc(a.label)}</span></div>
+      <textarea data-note="${a.id}" placeholder="要改什么？">${annEsc(a.note || '')}</textarea>
+      <div class="acts"><button data-loc="${a.id}">定位</button><button class="del" data-del="${a.id}">删除</button></div>
+    </div>`).join('');
+  list.querySelectorAll('[data-note]').forEach((t) => t.addEventListener('input', () => {
+    const a = anns.find((x) => x.id === t.dataset.note);
+    if (a) { a.note = t.value; annSave(); }
+  }));
+  list.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => selectAnn(b.dataset.loc, true)));
+  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    anns = anns.filter((x) => x.id !== b.dataset.del);
+    anns.forEach((x, i) => { x.n = i + 1; });
+    if (selectedAnn === b.dataset.del) selectedAnn = null;
+    annSave(); renderAnnList(); repositionPins();
+  }));
+}
+function selectAnn(id, scrollTo) {
+  selectedAnn = id; renderAnnList(); repositionPins();
+  if (!scrollTo) return;
+  const a = anns.find((x) => x.id === id);
+  const el = a && annPage.querySelector(`[data-ann="${a.sel}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const pin = [...document.querySelectorAll('.pin')].find((p) => p.textContent === String(a.n));
+  if (pin) { pin.classList.add('flash'); setTimeout(() => pin.classList.remove('flash'), 2100); }
+}
+function showAnnPop() {
+  document.querySelectorAll('.pop').forEach((p) => p.remove());
+  if (!pendingAnn) return;
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.innerHTML = `<div class="t">${annEsc(pendingAnn.label)}</div>
+    <textarea placeholder="要改什么？"></textarea>
+    <div class="acts"><button class="ok">保存标注</button><button class="cancel">取消</button></div>`;
+  const left = Math.min(Math.max(4, pendingAnn.x), annPage.clientWidth - 238);
+  const below = pendingAnn.y + pendingAnn.h + 6, popH = 150;
+  pop.style.left = left + 'px';
+  pop.style.top = (below + popH > annPage.clientHeight ? Math.max(4, pendingAnn.y - popH - 6) : below) + 'px';
+  annPage.appendChild(pop);
+  const ta = pop.querySelector('textarea');
+  ta.focus();
+  pop.querySelector('.ok').addEventListener('click', () => {
+    const note = ta.value.trim();
+    if (!note) { pop.remove(); pendingAnn = null; return; }
+    anns.push({ id: 'a' + Date.now() + Math.round(Math.random() * 1000), n: anns.length + 1, sel: pendingAnn.sel, label: pendingAnn.label, note });
+    selectedAnn = anns[anns.length - 1].id;
+    annSave(); pop.remove(); pendingAnn = null; renderAnnList(); repositionPins();
+  });
+  pop.querySelector('.cancel').addEventListener('click', () => { pop.remove(); pendingAnn = null; });
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) pop.querySelector('.ok').click(); });
+}
+annPhone.addEventListener('click', (e) => {
+  if (!annMode) return;
+  if (e.target.closest('.pop') || e.target.closest('.pin')) return;
+  const el = e.target.closest('[data-ann]');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const o = annOffset(el);
+  pendingAnn = { sel: el.dataset.ann, label: annLabel(el), x: o.x, y: o.y, w: o.w, h: o.h };
+  showAnnPop();
+}, true);
+annQ('#annBtn').addEventListener('click', (e) => {
+  annMode = !annMode;
+  document.body.classList.toggle('annotating', annMode);
+  e.currentTarget.classList.toggle('on', annMode);
+  e.currentTarget.textContent = annMode ? '结束标注' : '开始标注';
+  if (!annMode) { document.querySelectorAll('.pop').forEach((p) => p.remove()); pendingAnn = null; }
+});
+function openExport() {
+  const text = anns.length ? anns.map((a) => `${a.n}. [${a.label}] ${a.note}`).join('\n') : '（还没有标注）';
+  annQ('#annText').value = text + '\n\n----- JSON -----\n' + JSON.stringify({ page: '集市并入换蛋', width: Number(annPhone.dataset.w), anns }, null, 2);
+  annQ('#annModal').classList.add('open');
+}
+annQ('#exportBtn').addEventListener('click', openExport);
+annQ('#listBtn').addEventListener('click', () => {
+  const side = annQ('.ann-side');
+  if (window.innerWidth <= 760) { side.classList.toggle('show'); return; }
+  annQ('#annList').scrollIntoView({ block: 'nearest' });
+});
+annQ('#annClose').addEventListener('click', () => annQ('#annModal').classList.remove('open'));
+annQ('#annCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(annQ('#annText').value); } catch {} });
+annQ('#annDownload').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ page: '集市并入换蛋', anns }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '集市-标注.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+function applyAnnWidth(w) {
+  annPhone.dataset.w = String(w);
+  annQ('#w375').classList.toggle('on', w === 375);
+  annQ('#w390').classList.toggle('on', w === 390);
+  repositionPins();
+}
+annQ('#w375').addEventListener('click', () => applyAnnWidth(375));
+annQ('#w390').addEventListener('click', () => applyAnnWidth(390));
+const annParams = new URLSearchParams(location.search);
+applyAnnWidth(annParams.get('w') === '375' ? 375 : 390);
+if (annParams.get('annbar') === '0') document.body.classList.add('hide-annbar');
+renderAnnList();
+requestAnimationFrame(repositionPins);
+</script>

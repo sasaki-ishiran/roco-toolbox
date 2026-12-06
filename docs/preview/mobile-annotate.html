@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>手机标注 · 竖屏 / 横屏</title>
+<style>
+  :root { --ann:#2563eb; --line:#e2e8f0; --ink:#0f172a; --mut:#64748b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; }
+  body { display:flex; flex-direction:column; background:#e9eef5; color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif; overflow:hidden; }
+  .topbar { flex:0 0 auto; display:flex; flex-direction:column; gap:5px; padding:6px 8px; background:#fff; border-bottom:1px solid var(--line); }
+  .bar-row { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+  .topbar .title { font-size:12px; font-weight:700; white-space:nowrap; }
+  .topbar .grow { flex:1; }
+  .tb { min-height:28px; border:1px solid var(--line); background:#fff; color:#475569; border-radius:8px; padding:0 8px; font-size:11px; font-family:inherit; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; }
+  .tb:hover { border-color:#cbd5e1; color:var(--ink); }
+  .tb.on { border-color:var(--ann); background:#eff6ff; color:var(--ann); font-weight:700; }
+  .tb.primary { background:#059669; border-color:#059669; color:#fff; font-weight:700; }
+  .tb .n { min-width:16px; height:16px; line-height:16px; text-align:center; border-radius:8px; background:var(--ann); color:#fff; font-size:10px; padding:0 4px; }
+  select.tb { max-width:128px; }
+  .seg { display:inline-flex; background:#f1f5f9; border-radius:9px; padding:2px; gap:2px; }
+  .seg .tb { border:0; background:transparent; min-height:24px; border-radius:7px; padding:0 7px; }
+  .seg .tb.on { background:#fff; color:var(--ann); box-shadow:0 1px 2px rgba(15,23,42,.08); }
+  .stage { position:relative; flex:1; min-height:0; overflow:hidden; display:flex; align-items:center; justify-content:center; padding:8px; }
+  .frame-holder { position:relative; flex:none; transform-origin:center center; background:#fff; border-radius:18px; box-shadow:0 16px 46px rgba(15,23,42,.22); overflow:hidden; }
+  .frame-holder iframe { display:block; border:0; background:#fff; }
+  .size-tip { position:absolute; left:50%; bottom:4px; transform:translateX(-50%); font-size:10px; color:#64748b; background:rgba(255,255,255,.86); border:1px solid var(--line); border-radius:999px; padding:2px 8px; white-space:nowrap; pointer-events:none; }
+  .frame-holder.land .size-tip { display:none; }
+  .notice { display:none; position:absolute; left:12px; right:12px; top:8px; background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; border-radius:8px; padding:8px 10px; font-size:11px; line-height:1.5; z-index:20; }
+  @media (max-width: 600px) {
+    .topbar { padding:5px 6px; gap:4px; }
+    .tb { min-height:26px; padding:0 6px; font-size:10.5px; }
+    .stage { padding:4px; }
+    select.tb { max-width:108px; }
+  }
+  @media (min-width: 760px) {
+    .topbar { flex-direction:row; align-items:center; }
+    .bar-row { flex-wrap:nowrap; }
+    .bar-row:last-child { margin-left:auto; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="bar-row">
+    <span class="title">手机标注</span>
+    <select class="tb" id="pageSel" aria-label="选择原型页面">
+      <option value="my-page.html">我的页</option>
+      <option value="market-merge.html">集市</option>
+      <option value="pending-pairing.html">待标注配对</option>
+      <option value="profile-v2.html">我的页仿真 v2</option>
+    </select>
+    <span class="seg" aria-label="屏幕方向">
+      <button type="button" class="tb on" id="portrait" data-ann-orient="portrait">竖屏</button>
+      <button type="button" class="tb" id="landscape" data-ann-orient="landscape">横屏</button>
+    </span>
+  </div>
+  <div class="bar-row">
+    <button type="button" class="tb" id="modeBtn">标注</button>
+    <button type="button" class="tb" id="listBtn">列表 <span class="n" id="count">0</span></button>
+    <button type="button" class="tb primary" id="exportBtn">导出</button>
+    <span class="grow"></span>
+  </div>
+</div>
+<div class="stage" id="stage">
+  <div class="notice" id="notice">同源 iframe 读取失败：请用同一域名/端口访问本页，或直接打开原型页；不要用 file:// 打开外层页。</div>
+  <div class="frame-holder" id="frameHolder">
+    <iframe id="frame" title="原型页面" width="390" height="844" allow="clipboard-write; clipboard-read"></iframe>
+  </div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var frame = document.getElementById('frame');
+  var holder = document.getElementById('frameHolder');
+  var stage = document.getElementById('stage');
+  var pageSel = document.getElementById('pageSel');
+  var modeBtn = document.getElementById('modeBtn');
+  var listBtn = document.getElementById('listBtn');
+  var countEl = document.getElementById('count');
+  var exportBtn = document.getElementById('exportBtn');
+  var notice = document.getElementById('notice');
+  var portraitBtn = document.getElementById('portrait');
+  var landscapeBtn = document.getElementById('landscape');
+  var w = 390, h = 844;
+  var orient = 'portrait';
+
+  function api() {
+    try {
+      var cw = frame.contentWindow;
+      return cw && cw.MobileAnnotator ? cw.MobileAnnotator : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function showNotice(text) {
+    if (!text) { notice.style.display = 'none'; return; }
+    notice.textContent = text;
+    notice.style.display = 'block';
+  }
+
+  function updateCount(n) {
+    if (typeof n === 'number') {
+      countEl.textContent = String(n);
+      var inside = listBtn.querySelector('.n');
+      if (inside) inside.textContent = String(n);
+    }
+  }
+
+  function bind() {
+    try {
+      var cw = frame.contentWindow;
+      cw.addEventListener('ma-count', function (e) {
+        updateCount(e && e.detail ? e.detail.count : 0);
+      });
+      var a = api();
+      if (a) {
+        updateCount(a.count());
+        modeBtn.textContent = a.isMode() ? '结束标注' : '标注';
+        modeBtn.classList.toggle('on', a.isMode());
+        showNotice('');
+      } else {
+        showNotice('原型已加载，但标注脚本未就绪。请确认 mobile-annotator.js 与页面在同一目录，且通过 http(s) 访问。');
+      }
+    } catch (e) {
+      showNotice('同源 iframe 读取失败：请把本页和原型放在同一域名/端口下访问；file:// 外层页会受浏览器限制。');
+    }
+  }
+
+  function load(page) {
+    showNotice('');
+    frame.src = page + '?embed=1';
+  }
+
+  function applyOrientation(next) {
+    orient = next;
+    if (next === 'landscape') {
+      w = 844; h = 390;
+      holder.classList.add('land');
+    } else {
+      w = 390; h = 844;
+      holder.classList.remove('land');
+    }
+    frame.setAttribute('width', String(w));
+    frame.setAttribute('height', String(h));
+    frame.style.width = w + 'px';
+    frame.style.height = h + 'px';
+    holder.style.width = w + 'px';
+    holder.style.height = h + 'px';
+    portraitBtn.classList.toggle('on', next === 'portrait');
+    landscapeBtn.classList.toggle('on', next === 'landscape');
+    scale();
+  }
+
+  function scale() {
+    var availW = Math.max(100, stage.clientWidth - 16);
+    var availH = Math.max(100, stage.clientHeight - 16);
+    var s = Math.min(1, availW / w, availH / h);
+    holder.style.transform = 'scale(' + s + ')';
+  }
+
+  portraitBtn.addEventListener('click', function () { applyOrientation('portrait'); });
+  landscapeBtn.addEventListener('click', function () { applyOrientation('landscape'); });
+  window.addEventListener('resize', scale);
+
+  modeBtn.addEventListener('click', function () {
+    var a = api();
+    if (!a) { showNotice('标注脚本未就绪，先确认同源与脚本路径。'); return; }
+    var on = a.toggleMode();
+    modeBtn.textContent = on ? '结束标注' : '标注';
+    modeBtn.classList.toggle('on', on);
+  });
+  listBtn.addEventListener('click', function () {
+    var a = api();
+    if (a) a.openList();
+    else showNotice('标注脚本未就绪。');
+  });
+  exportBtn.addEventListener('click', function () {
+    var a = api();
+    if (a) a.openExport();
+    else showNotice('标注脚本未就绪。');
+  });
+  pageSel.addEventListener('change', function () { load(pageSel.value); });
+  frame.addEventListener('load', function () { setTimeout(bind, 120); });
+
+  load(pageSel.value);
+  applyOrientation('portrait');
+})();
+</script>
+</body>
+</html>
