@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="native">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>换蛋页 · 页头合并与暗色精灵名（增量整页稿）2026-12-07</title>
+<link rel="stylesheet" href="../docs/prototypes/shared/toolbox-shell.css">
+<link rel="stylesheet" href="../tools/annotator/mobile-annotator.css">
+<link rel="stylesheet" href="https://test.roco-toolbox.pages.dev/assets/index-kdmsu8DU.css">
+<style>
+  /* 只补原型自身的说明条，不重写任何 Tailwind 类 */
+  body { background: rgb(var(--p-slate-100)); margin: 0; }
+  .proto-bar { display: flex; align-items: center; gap: 6px; padding: 8px 12px; background: #0f172a; color: #fff; font: 12px/1.4 -apple-system, "PingFang SC", sans-serif; }
+  .proto-bar b { background: #334155; border-radius: 4px; padding: 0 5px; font-size: 10px; }
+  .proto-sec { margin: 0 auto; max-width: 448px; padding: 12px 16px 4px; font: 11px/1.4 -apple-system, "PingFang SC", sans-serif; color: #475569; }
+  .phantom { width: 43px; height: 43px; border-radius: 999px; background: rgb(var(--p-slate-200)); }
+</style>
+</head>
+<body>
+
+<div class="proto-bar" data-ann="protobar"><b>增量整页稿</b>换蛋页 · 页头四段同款 + 搜索与「去计划添加」同行 + 暗色精灵名（2026-12-07）</div>
+
+<div class="mx-auto max-w-md space-y-3 p-4" data-ann="egg-hub-page">
+
+  <!-- ① 页头：四段同款（实现类名 = 本段） -->
+  <div class="flex items-center gap-2" data-ann="egg-hub-header-row">
+    <div class="grid min-w-0 flex-1 grid-cols-4 rounded-lg bg-slate-100 p-1" data-ann="egg-hub-segments" role="group" aria-label="换蛋入口">
+      <button type="button" aria-pressed="true" data-ann="egg-hub-tab-mine" data-testid="egg-hub-tab-mine" class="flex min-h-8 min-w-0 items-center justify-center gap-0.5 rounded-md px-1 text-xs bg-white font-semibold text-emerald-700 shadow-sm">我的收集</button>
+      <button type="button" aria-pressed="false" data-ann="egg-hub-tab-market" data-testid="egg-hub-tab-market" class="flex min-h-8 min-w-0 items-center justify-center gap-0.5 rounded-md px-1 text-xs text-slate-500">集市</button>
+      <button type="button" aria-pressed="false" data-ann="egg-hub-page-stock" data-testid="egg-hub-page-stock" class="flex min-h-8 min-w-0 items-center justify-center gap-0.5 rounded-md px-1 text-xs text-slate-500">蛋仓<span class="tabular-nums text-[10px] text-slate-400" data-ann="seg-stock-count">226</span></button>
+      <button type="button" aria-pressed="false" data-ann="egg-hub-page-tasks" data-testid="egg-hub-page-tasks" class="flex min-h-8 min-w-0 items-center justify-center gap-0.5 rounded-md px-1 text-xs text-slate-500">我的换蛋<span class="tabular-nums text-[10px] text-amber-600" data-ann="seg-tasks-count">5</span></button>
+    </div>
+  </div>
+
+  <!-- ② 搜索行：搜索框 + 去计划添加 同一行 -->
+  <div class="flex items-center gap-2" data-ann="egg-hub-search-row" data-testid="egg-hub-search-row">
+    <div class="min-w-0 flex-1" data-ann="search-field-wrap">
+      <label for="q" class="sr-only">搜索需求</label>
+      <input id="q" type="search" placeholder="搜索精灵名" data-ann="search-input" class="min-h-[36px] w-full rounded-lg border border-slate-200 bg-white px-2.5 pr-12 text-sm text-slate-700 placeholder:text-slate-300 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+    </div>
+    <button type="button" data-ann="plan-action" class="min-h-[32px] shrink-0 inline-flex items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-medium text-emerald-700">去计划添加</button>
+  </div>
+
+  <!-- ③ 需求卡（我的收集，保持现有卡型） -->
+  <div class="egg-demand-grid grid grid-cols-3 gap-[7px]" data-ann="demand-grid">
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1" data-ann="demand-card-1">
+      <div class="flex w-full items-center justify-center py-0.5" data-ann="demand-card-1-art"><span class="phantom"></span></div>
+      <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="demand-card-1-name">鸭吉吉</strong>
+      <span class="w-full truncate px-0.5 text-center text-[9.5px] text-slate-400" data-ann="demand-card-1-nature">孤僻 / 勇敢</span>
+      <span class="mt-0.5 w-full rounded bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700" data-ann="demand-card-1-status">已收 1/2</span>
+    </div>
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1" data-ann="demand-card-2">
+      <div class="flex w-full items-center justify-center py-0.5" data-ann="demand-card-2-art"><span class="phantom"></span></div>
+      <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="demand-card-2-name">火神</strong>
+      <span class="w-full truncate px-0.5 text-center text-[9.5px] text-slate-400" data-ann="demand-card-2-nature">固执</span>
+      <span class="mt-0.5 w-full rounded bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700" data-ann="demand-card-2-status">等待回应</span>
+    </div>
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white p-1" data-ann="demand-card-3">
+      <div class="flex w-full items-center justify-center py-0.5" data-ann="demand-card-3-art"><span class="phantom"></span></div>
+      <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="demand-card-3-name">蹦蹦种子</strong>
+      <span class="w-full truncate px-0.5 text-center text-[9.5px] text-slate-400" data-ann="demand-card-3-nature">胆小</span>
+      <span class="mt-0.5 w-full rounded bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500" data-ann="demand-card-3-status">待认领</span>
+    </div>
+  </div>
+
+  <!-- ④ 蛋仓聚合卡：浅色档（名字加 text-slate-900，浅色档仍是深字） -->
+  <div class="proto-sec" data-ann="sec-light">蛋仓聚合卡 · 浅色档（native）</div>
+  <div class="grid grid-cols-3 gap-[7px]" data-ann="stock-grid-light">
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-ann="stock-card-1">
+      <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1" data-ann="stock-card-1-top"><span class="truncate rounded bg-emerald-50 px-1 py-px text-[8.5px] font-semibold leading-none text-emerald-700">自产</span></div>
+      <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5" data-ann="stock-card-1-body">
+        <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×3</span></span>
+        <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="stock-card-1-name">鸭吉吉</strong>
+        <span class="text-[10px] leading-4 tabular-nums text-slate-400" data-ann="stock-card-1-time">11-29 04:29</span>
+        <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums" data-ann="stock-card-1-foot">2/3 已挂出</span></div>
+      </div>
+    </div>
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-emerald-500 bg-white" data-ann="stock-card-2">
+      <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1" data-ann="stock-card-2-top"><img src="/ui/nest/green-nest.png" alt="" class="size-3.5 object-contain" onerror="this.style.display='none'"></div>
+      <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5" data-ann="stock-card-2-body">
+        <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×1</span></span>
+        <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="stock-card-2-name">蹦蹦种子</strong>
+        <span class="text-[10px] leading-4 tabular-nums text-emerald-700" data-ann="stock-card-2-time">11-28 21:10</span>
+        <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500" data-ann="stock-card-2-foot">未挂出</span></div>
+      </div>
+    </div>
+    <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-ann="stock-card-3">
+      <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1" data-ann="stock-card-3-top"><span class="truncate rounded bg-emerald-50 px-1 py-px text-[8.5px] font-semibold leading-none text-emerald-700">自产1/2</span></div>
+      <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5" data-ann="stock-card-3-body">
+        <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×2</span></span>
+        <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="stock-card-3-name">火神</strong>
+        <span class="text-[10px] leading-4 tabular-nums text-slate-400" data-ann="stock-card-3-time">11-27 09:02</span>
+        <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700" data-ann="stock-card-3-foot">1 待认领</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 同一批卡在暗色档（editorial）下的样子：名字靠 text-slate-900 跟随档位变浅 -->
+  <div class="proto-sec" data-ann="sec-dark">同一批卡 · 暗色档（editorial）</div>
+  <div data-theme="editorial" class="rounded-xl p-2" style="background: rgb(var(--p-slate-50))" data-ann="dark-scope">
+    <div class="grid grid-cols-3 gap-[7px]" data-ann="stock-grid-dark">
+      <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-ann="dark-card-1">
+        <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1"><span class="truncate rounded bg-emerald-50 px-1 py-px text-[8.5px] font-semibold leading-none text-emerald-700">自产</span></div>
+        <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5">
+          <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×3</span></span>
+          <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="dark-card-1-name">鸭吉吉</strong>
+          <span class="text-[10px] leading-4 tabular-nums text-slate-400">11-29 04:29</span>
+          <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums">2/3 已挂出</span></div>
+        </div>
+      </div>
+      <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-ann="dark-card-2">
+        <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1"></div>
+        <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5">
+          <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×1</span></span>
+          <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="dark-card-2-name">蹦蹦种子</strong>
+          <span class="text-[10px] leading-4 tabular-nums text-slate-400">11-28 21:10</span>
+          <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500">未挂出</span></div>
+        </div>
+      </div>
+      <div class="relative flex min-w-0 flex-col items-center overflow-hidden rounded-lg border border-slate-200 bg-white" data-ann="dark-card-3">
+        <div class="flex h-4 w-full shrink-0 items-center justify-between gap-0.5 px-1"><span class="truncate rounded bg-emerald-50 px-1 py-px text-[8.5px] font-semibold leading-none text-emerald-700">自产1/2</span></div>
+        <div class="flex w-full min-w-0 flex-1 flex-col items-center px-0.5 pb-0.5">
+          <span class="relative my-0.5 inline-flex"><span class="phantom" style="width:43px;height:43px"></span><span class="absolute -bottom-1 -right-1 rounded bg-emerald-600 px-1 text-[9px] font-bold leading-4 text-white tabular-nums shadow-sm">×2</span></span>
+          <strong class="w-full truncate px-0.5 text-center text-[10.5px] text-slate-900" data-ann="dark-card-3-name">火神</strong>
+          <span class="text-[10px] leading-4 tabular-nums text-slate-400">11-27 09:02</span>
+          <div class="mt-auto flex w-full flex-col pt-0.5"><span class="w-full bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700">1 待认领</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="proto-sec" data-ann="note" style="padding-bottom:24px">改动只用现有类名：页头四段共用一套分段样式；搜索与「去计划添加」同 flex 行；精灵名补 text-slate-900，字号/行高/卡高不变。蛋仓 / 我的换蛋就地切换（点亮对应段、页头常驻），不再跳转新屏、上方不出返回按钮。横屏标题栏、集市内搜索不在本轮。</div>
+</div>
+
+<script src="../tools/annotator/annotator.js"></script>
+</body>
+</html>
