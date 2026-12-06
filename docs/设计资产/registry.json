@@ -804,7 +804,7 @@
       "files": [
         {
           "path": "docs/preview/my-page.html",
-          "sha256": "cab7306b61a2459ea3324d9ff22095fdda030b90d27be5db6491e3e54fe41cba"
+          "sha256": "c1335a1619319a3911e932e486abadac23261b9efa8653edb8680413a788859c"
         },
         {
           "path": "docs/preview/my-page.full.css",
@@ -812,7 +812,7 @@
         },
         {
           "path": "docs/preview/pairing-2026-12-06/我的页-对齐表.md",
-          "sha256": "bb81696caf0e2c344511f7b06e86c19b03a9ef61febded816a26570569084ab4"
+          "sha256": "d7577b33c8e69cc6ff90b37f45d3102a704c69198f8739b5f8d9ba148ac96505"
         }
       ],
       "evidence": [
@@ -923,6 +923,10 @@
         {
           "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-download-feedback.png",
           "detail": "下载开始反馈：按钮已开始下载✓ + toast。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/signstate-before-after.png",
+          "detail": "第2条标注删副标题前后对比：状态只在签到按钮。"
         }
       ],
       "supersededBy": []
