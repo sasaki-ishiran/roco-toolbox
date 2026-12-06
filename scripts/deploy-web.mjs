@@ -164,6 +164,10 @@ if (headSha) {
         fail(`这份产物落后 origin/test ${behindTest} 个提交：用旧分支发正式会把已经上线的改动回退。先合回 test 再发（或加 --allow-behind-test 恢复已知良好构建）。`);
       } else {
         console.warn(`[警告] --allow-behind-test：允许落后 origin/test ${behindTest} 个提交发正式，仅用于恢复已知良好构建，事后必须说明原因。`);
+    }
+    const aheadRelease = git(['rev-list', '--count', `origin/release..HEAD`]);
+    if (aheadRelease && Number(aheadRelease) > 0 && !allowBehindTest) {
+      fail(`HEAD 有 ${aheadRelease} 个 origin/release 没有的提交：正式站必须从 release 构建，先把改动合进 release 再发。`);
       }
     }
   }
