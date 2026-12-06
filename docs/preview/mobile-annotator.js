@@ -523,28 +523,85 @@
     var ta = document.getElementById('ma-export-text');
     ta.value = text + '\n\n----- JSON -----\n' + json;
     document.getElementById('ma-export-close').addEventListener('click', closeDrawer);
-    document.getElementById('ma-copy').addEventListener('click', function () {
-      var value = ta.value;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(value).then(function () { toast('已复制'); }, function () { fallbackCopy(value); });
-      } else {
-        fallbackCopy(value);
-      }
+    var copyBtn = document.getElementById('ma-copy');
+    copyBtn.addEventListener('click', function () {
+      copyWithFeedback(ta.value, copyBtn, ta);
     });
-    document.getElementById('ma-download').addEventListener('click', function () {
+    var dlBtn = document.getElementById('ma-download');
+    dlBtn.addEventListener('click', function () {
       var blob = new Blob([json], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'annotations-' + (location.pathname.split('/').pop() || 'page').replace(/\.html?$/i, '') + '.json';
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      buttonFeedback(dlBtn, '已开始下载 ✓', 'ma-copied');
+      toast('已开始下载 .json');
     });
   }
 
-  function fallbackCopy(text) {
+  function buttonFeedback(btn, label, cls) {
+    if (!btn) return;
+    if (!btn.dataset.maLabel) btn.dataset.maLabel = btn.textContent;
+    btn.textContent = label;
+    btn.classList.add(cls);
+    clearTimeout(btn._maTimer);
+    btn._maTimer = setTimeout(function () {
+      btn.textContent = btn.dataset.maLabel || '复制';
+      btn.classList.remove(cls);
+    }, 2000);
+  }
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function copyWithFeedback(text, btn, selectEl) {
+    var done = false;
+    function success() {
+      if (done) return;
+      done = true;
+      buttonFeedback(btn, '已复制 ✓', 'ma-copied');
+      toast('已复制');
+    }
+    function manual() {
+      if (done) return;
+      done = true;
+      if (selectEl) {
+        selectEl.focus();
+        selectEl.select();
+        try { selectEl.setSelectionRange(0, selectEl.value.length); } catch (e) {}
+      }
+      buttonFeedback(btn, '请手动复制', 'ma-failed');
+      toast('自动复制失败，请按 Ctrl+C / 长按复制');
+    }
+    function fallback() {
+      if (legacyCopy(text)) success();
+      else manual();
+    }
     try {
-      window.prompt('复制失败，请手动选择下面的文本复制：', text);
-    } catch (e) {}
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(success, fallback);
+      } else {
+        fallback();
+      }
+    } catch (e) {
+      fallback();
+    }
   }
 
   function bindDrag() {
