@@ -33,7 +33,6 @@
   .points-value-wrap{display:inline-flex;align-items:baseline;flex:0 0 auto}
   .points-num{font-size:20px;line-height:1;font-weight:700;color:#059669;letter-spacing:-.2px}
   .points-unit{font-size:10px;line-height:1;color:#64748b;margin-left:2px}
-  .points-state{font-size:10px;line-height:1.2;color:#64748b;overflow:hidden;text-overflow:ellipsis;min-width:0}
   html[data-points-variant="2"] .points-value-wrap{background:#ecfdf5;border:1px solid #d1fae5;border-radius:7px;padding:3px 6px}
   html[data-points-variant="2"] .points-num{font-size:18px}
   html[data-points-variant="2"] .points-unit{margin-left:3px}
@@ -84,7 +83,6 @@
     .q-card [data-ann$="-title"]{font-size:12px;line-height:16px}
     .q-card [data-ann$="-badge"]{font-size:9px;padding-left:4px;padding-right:4px}
     .points-line{gap:4px}
-    .points-state{font-size:9.5px}
   }
   @media (max-width:340px){
     .q-grid{gap:8px}
@@ -235,7 +233,6 @@
                     <span class="points-value-wrap">
                       <span class="points-num" data-ann="entry-points-value">1,240</span><span class="points-unit" data-ann="entry-points-unit">分</span>
                     </span>
-                    <span class="points-state" data-ann="entry-points-signstate">今日未签到</span>
                   </div>
                 </div>
               </div>
@@ -358,9 +355,7 @@ function signIn() {
     btn.classList.add('border-line', 'bg-surface', 'text-ink-muted');
   }
   const value = document.querySelector('[data-ann="entry-points-value"]');
-  const state = document.querySelector('[data-ann="entry-points-signstate"]');
   if (value) value.textContent = '1,290';
-  if (state) state.textContent = '今日已签到';
   const available = document.querySelector('[data-ann="points-available"]');
   if (available) available.textContent = '1,290';
   const ledger = $('#pointsLedgerRows');
