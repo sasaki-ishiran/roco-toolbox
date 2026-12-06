@@ -1,0 +1,44 @@
+{
+  "page": "my-page.html",
+  "width": 390,
+  "height": 844,
+  "orient": "portrait",
+  "anns": [
+    {
+      "id": "ma1796575637772135",
+      "n": 1,
+      "sel": "[data-ann=\"entry-egg-badge\"]",
+      "label": "span「待标注 5」",
+      "note": "三处统一改",
+      "group": "g1796575637772135",
+      "dx": 0,
+      "dy": 0,
+      "orient": "portrait",
+      "moves": { "p": { "dx": 0, "dy": 0 }, "l": { "dx": 0, "dy": 0 } }
+    },
+    {
+      "id": "ma1796575637772136",
+      "n": 2,
+      "sel": "[data-ann=\"entry-points\"] > div:nth-of-type(1)",
+      "label": "div「我的积分」",
+      "note": "三处统一改",
+      "group": "g1796575637772135",
+      "dx": 0,
+      "dy": 0,
+      "orient": "portrait",
+      "moves": { "p": { "dx": 0, "dy": 0 }, "l": { "dx": 0, "dy": 0 } }
+    },
+    {
+      "id": "ma1796575637772137",
+      "n": 3,
+      "sel": "[data-ann=\"entry-shelf-sub\"]",
+      "label": "p「在售 2 颗」",
+      "note": "三处统一改",
+      "group": "g1796575637772135",
+      "dx": 0,
+      "dy": 0,
+      "orient": "portrait",
+      "moves": { "p": { "dx": 0, "dy": 0 }, "l": { "dx": 0, "dy": 0 } }
+    }
+  ]
+}

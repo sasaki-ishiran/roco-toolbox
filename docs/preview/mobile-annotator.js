@@ -25,6 +25,7 @@
   var targetEl = null;
   var listTouch = null;
   var suppressListClick = false;
+  var listPressTimer = null;
   var dragStart = null;
   var root = null;
   var pins = null;
@@ -35,6 +36,14 @@
   var suppressClick = false;
   var scrollLock = null;
   var twoFinger = null;
+  var dialog = null;
+  var floatState = { side: 'right', y: 0.62, collapsed: false };
+  var fabPress = null;
+  var suppressFabClick = false;
+  var FLOAT_KEY = 'roco.ann.float.v1';
+  var SETTINGS_KEY = 'roco.annot.settings.v1';
+  var settings = { fineSelect: true, autoFocus: false, multiSelect: false, dragMove: true, showHints: true };
+  var multiSel = [];
   var moveSnap = 2;
 
   function bridge() {
@@ -344,12 +353,19 @@
     root.id = 'ma-root';
     root.innerHTML =
       '<div id="ma-fabs">' +
-        '<button type="button" class="ma-fab on" id="ma-fine">精细</button>' +
-        '<button type="button" class="ma-fab" id="ma-move">挪动</button>' +
-        '<button type="button" class="ma-fab" id="ma-mode">标注</button>' +
-        '<button type="button" class="ma-fab" id="ma-list">列表 <span class="ma-n" id="ma-count">0</span></button>' +
+        '<div class="ma-fab-stack" id="ma-fab-stack">' +
+          '<button type="button" class="ma-fab" id="ma-move">挪动</button>' +
+          '<button type="button" class="ma-fab" id="ma-mode">标注</button>' +
+          '<button type="button" class="ma-fab" id="ma-list">列表 <span class="ma-n" id="ma-count">0</span></button>' +
+        '</div>' +
+        '<button type="button" class="ma-tool" id="ma-settings" aria-label="设置">⚙</button>' +
+        '<button type="button" class="ma-fab-more" id="ma-more" aria-label="更多">…</button>' +
+        '<button type="button" id="ma-handle" aria-label="收起标注工具">▾</button>' +
+        '<button type="button" id="ma-dot" aria-label="展开标注工具">•</button>' +
       '</div>' +
       '<div id="ma-pins"></div>' +
+      '<div id="ma-multi-marks"></div>' +
+      '<div id="ma-multi"></div>' +
       '<div id="ma-move-outline"></div>' +
       '<div id="ma-move-badge"></div>' +
       '<div id="ma-drawer" aria-hidden="true">' +
@@ -359,17 +375,33 @@
       '</div>' +
       '<div id="ma-toast"></div>';
     document.body.appendChild(root);
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'ma-dialog';
+      dialog.setAttribute('aria-label', '标注工具');
+      document.body.appendChild(dialog);
+    }
     pins = document.getElementById('ma-pins');
     drawer = document.getElementById('ma-drawer');
     moveOutline = document.getElementById('ma-move-outline');
     moveBadge = document.getElementById('ma-move-badge');
     document.getElementById('ma-move').addEventListener('click', toggleMove);
     document.getElementById('ma-mode').addEventListener('click', toggleMode);
-    document.getElementById('ma-fine').addEventListener('click', toggleFine);
     document.getElementById('ma-parent').addEventListener('click', selectParent);
     document.getElementById('ma-list').addEventListener('click', function () { openList(); });
+    document.getElementById('ma-settings').addEventListener('click', function () { openSettings(); });
     document.getElementById('ma-close').addEventListener('click', closeDrawer);
+    document.getElementById('ma-handle').addEventListener('click', function (e) { e.stopPropagation(); setCollapsed(true); });
+    document.getElementById('ma-dot').addEventListener('click', function (e) { e.stopPropagation(); setCollapsed(false); });
+    document.getElementById('ma-more').addEventListener('click', function (e) { e.stopPropagation(); toggleMore(); });
     bindDrag();
+    bindFabPosition();
+    loadSettings();
+    applySettings();
+    loadFloatState();
+    applyFloat();
+    setTimeout(applyFloat, 0);
+    requestAnimationFrame(applyFloat);
     updateCount();
   }
 
@@ -398,8 +430,337 @@
 
   function toggleFine() {
     fineMode = !fineMode;
+    settings.fineSelect = fineMode;
+    saveSettings();
     updateCount();
     toast(fineMode ? '精细选择：点最深元素 · 可选中父级' : '整块选择：优先 data-ann');
+  }
+
+  function loadSettings() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        Object.keys(settings).forEach(function (key) {
+          if (typeof saved[key] === 'boolean') settings[key] = saved[key];
+        });
+      }
+    } catch (e) {}
+  }
+
+  function saveSettings() {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+  }
+
+  function applySettings() {
+    fineMode = settings.fineSelect;
+    var moveBtn = document.getElementById('ma-move');
+    if (moveBtn) moveBtn.style.display = settings.dragMove ? '' : 'none';
+    if (!settings.dragMove && moveMode) setMoveMode(false);
+    if (!settings.multiSelect) clearMulti();
+    document.body.classList.toggle('ma-hide-hints', !settings.showHints);
+    updateCount();
+    renderMulti();
+  }
+
+  function settingsRow(label, key, desc) {
+    return '<div class="ma-setting-row"><div class="ma-setting-copy"><strong>' + label + '</strong><span>' + desc + '</span></div>' +
+      '<button type="button" class="ma-switch ' + (settings[key] ? 'on' : '') + '" data-setting="' + key + '" role="switch" aria-checked="' + settings[key] + '"><span></span></button></div>';
+  }
+
+  function openSettings() {
+    openDrawer('settings');
+    document.getElementById('ma-title').textContent = '设置';
+    document.getElementById('ma-body').innerHTML =
+      '<div class="ma-settings">' +
+        settingsRow('精细选择', 'fineSelect', '默认开 · 取最深元素，可选中父级') +
+        settingsRow('自动聚焦', 'autoFocus', '默认关 · 点元素后不自动弹输入法') +
+        settingsRow('多选模式', 'multiSelect', '默认关 · 点元素加入选择集，统一写批注') +
+        settingsRow('挪动模式', 'dragMove', '默认开 · 显示「挪动」入口') +
+        settingsRow('行内提示', 'showHints', '默认开 · 列表底部的小字说明') +
+      '</div>';
+    document.querySelectorAll('[data-setting]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var key = btn.getAttribute('data-setting');
+        settings[key] = !settings[key];
+        saveSettings();
+        applySettings();
+        btn.classList.toggle('on', settings[key]);
+        btn.setAttribute('aria-checked', String(settings[key]));
+        if (key === 'multiSelect' && settings[key]) toast('多选已开启 · 点「标注」后选元素');
+      });
+    });
+  }
+
+  function clearMulti() {
+    multiSel.forEach(function (item) { if (item.el) item.el.classList.remove('ma-multi-sel'); });
+    multiSel = [];
+    renderMulti();
+  }
+
+  function renderMulti() {
+    var bar = document.getElementById('ma-multi');
+    var marks = document.getElementById('ma-multi-marks');
+    if (!bar || !marks) return;
+    if (!settings.multiSelect || !multiSel.length || drawerKind) {
+      bar.classList.remove('on');
+      marks.innerHTML = '';
+      return;
+    }
+    bar.classList.add('on');
+    bar.innerHTML = '<div class="ma-multi-chips">' + multiSel.map(function (item, i) {
+      return '<button type="button" class="ma-multi-chip" data-multi-remove="' + i + '"><b>' + (i + 1) + '</b>' + esc(item.label) + '</button>';
+    }).join('') + '</div>' +
+      '<div class="ma-multi-actions"><button type="button" id="ma-multi-clear">清空</button><button type="button" class="primary" id="ma-multi-write">写批注</button></div>';
+    bar.querySelectorAll('[data-multi-remove]').forEach(function (btn) {
+      btn.addEventListener('click', function (e) { e.stopPropagation(); toggleMultiIndex(Number(btn.getAttribute('data-multi-remove'))); });
+    });
+    document.getElementById('ma-multi-clear').addEventListener('click', clearMulti);
+    document.getElementById('ma-multi-write').addEventListener('click', composeMulti);
+    renderMultiMarks();
+  }
+
+  function renderMultiMarks() {
+    var marks = document.getElementById('ma-multi-marks');
+    if (!marks) return;
+    marks.innerHTML = '';
+    if (!settings.multiSelect) return;
+    multiSel.forEach(function (item, i) {
+      var r = item.el && item.el.getBoundingClientRect();
+      if (!r || r.bottom < 0 || r.top > window.innerHeight) return;
+      var mark = document.createElement('div');
+      mark.className = 'ma-multi-mark';
+      mark.textContent = String(i + 1);
+      mark.style.left = Math.max(6, r.left + 2) + 'px';
+      mark.style.top = Math.max(6, r.top + 2) + 'px';
+      marks.appendChild(mark);
+    });
+  }
+
+  function toggleMultiIndex(index) {
+    var item = multiSel[index];
+    if (!item) return;
+    if (item.el) item.el.classList.remove('ma-multi-sel');
+    multiSel.splice(index, 1);
+    multiSel.forEach(function (entry, i) { if (entry.el) entry.el.classList.add('ma-multi-sel'); });
+    renderMulti();
+  }
+
+  function toggleMulti(el) {
+    var sel = selectorFor(el);
+    var index = -1;
+    for (var i = 0; i < multiSel.length; i++) if (multiSel[i].sel === sel) index = i;
+    if (index >= 0) { toggleMultiIndex(index); return; }
+    multiSel.push({ el: el, sel: sel, label: elementLabel(el) });
+    el.classList.add('ma-multi-sel');
+    renderMulti();
+  }
+
+  function composeMulti() {
+    if (!multiSel.length) return;
+    openDrawer('compose');
+    document.getElementById('ma-title').textContent = '多选 · ' + multiSel.length + ' 个元素';
+    document.getElementById('ma-body').innerHTML =
+      '<div id="ma-compose">' +
+        '<div class="ma-selpath">' + esc(multiSel.map(function (item) { return item.label; }).join(' · ')) + '</div>' +
+        '<textarea id="ma-note" placeholder="一条批注应用到以上 ' + multiSel.length + ' 个元素"></textarea>' +
+        '<div class="ma-actions"><button type="button" id="ma-cancel">取消</button><button type="button" class="primary" id="ma-save">保存到 ' + multiSel.length + ' 个元素</button></div>' +
+      '</div>';
+    var ta = document.getElementById('ma-note');
+    if (settings.autoFocus) ta.focus();
+    document.getElementById('ma-cancel').addEventListener('click', closeDrawer);
+    document.getElementById('ma-save').addEventListener('click', function () {
+      var note = ta.value.trim();
+      if (!note) { closeDrawer(); return; }
+      var group = 'g' + Date.now() + Math.round(Math.random() * 1000);
+      multiSel.forEach(function (item) {
+        anchorElement(item.el, item.sel);
+        anns.push({
+          id: 'ma' + Date.now() + Math.round(Math.random() * 1000),
+          n: anns.length + 1,
+          sel: item.sel,
+          label: item.label,
+          note: note,
+          group: group,
+          moves: {}
+        });
+      });
+      multiSel.forEach(function (item) { if (item.el) item.el.classList.remove('ma-multi-sel'); });
+      multiSel = [];
+      save();
+      closeDrawer();
+      updateCount();
+      renderPins();
+      renderMulti();
+    });
+  }
+
+  function loadFloatState() {
+    try {
+      var saved = JSON.parse(localStorage.getItem(FLOAT_KEY) || 'null');
+      if (saved && (saved.side === 'left' || saved.side === 'right')) {
+        floatState.side = saved.side;
+        floatState.y = Math.min(1, Math.max(0, Number(saved.y)));
+        if (!isFinite(floatState.y)) floatState.y = 0.62;
+        floatState.collapsed = !!saved.collapsed;
+      }
+    } catch (e) {}
+  }
+
+  function saveFloatState() {
+    try { localStorage.setItem(FLOAT_KEY, JSON.stringify(floatState)); } catch (e) {}
+  }
+
+  function safeInset(side) {
+    try {
+      var probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom);';
+      if (side === 'top') probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;padding-top:env(safe-area-inset-top);';
+      document.body.appendChild(probe);
+      var value = side === 'top' ? getComputedStyle(probe).paddingTop : getComputedStyle(probe).paddingBottom;
+      probe.remove();
+      return parseFloat(value) || 0;
+    } catch (e) {}
+    return 0;
+  }
+
+  function applyFloat() {
+    var fabs = document.getElementById('ma-fabs');
+    if (!fabs || !mobile) return;
+    var width = fabs.offsetWidth || 56;
+    var height = fabs.offsetHeight || 56;
+    var minTop = 8 + safeInset('top');
+    var maxTop = Math.max(minTop, window.innerHeight - height - 12 - safeInset('bottom'));
+    var top = minTop + (maxTop - minTop) * Math.min(1, Math.max(0, floatState.y));
+    var left = floatState.side === 'left' ? 12 : window.innerWidth - width - 12;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    fabs.style.left = left + 'px';
+    fabs.style.top = top + 'px';
+    fabs.style.right = 'auto';
+    fabs.style.bottom = 'auto';
+    fabs.classList.toggle('ma-left', floatState.side === 'left');
+    fabs.classList.toggle('ma-collapsed', floatState.collapsed);
+  }
+
+  function setCollapsed(on, silent) {
+    var fabs = document.getElementById('ma-fabs');
+    floatState.collapsed = !!on;
+    if (fabs) {
+      fabs.classList.toggle('ma-collapsed', floatState.collapsed);
+      if (floatState.collapsed) fabs.classList.remove('ma-menu-open');
+      applyFloat();
+    }
+    saveFloatState();
+    if (!silent) toast(floatState.collapsed ? '已收起 · 点小圆点展开' : '已展开');
+  }
+
+  function toggleMore() {
+    var fabs = document.getElementById('ma-fabs');
+    if (!fabs || floatState.collapsed) return;
+    fabs.classList.toggle('ma-menu-open');
+    applyFloat();
+  }
+
+  function bindFabPosition() {
+    var fabs = document.getElementById('ma-fabs');
+    if (!fabs) return;
+    fabs.addEventListener('pointerdown', function (e) {
+      if (e.button != null && e.button !== 0) return;
+      if (floatState.collapsed && !e.target.closest('#ma-dot')) return;
+      var rect = fabs.getBoundingClientRect();
+      fabPress = {
+        x: e.clientX,
+        y: e.clientY,
+        pointerId: e.pointerId,
+        startLeft: rect.left,
+        startTop: rect.top,
+        target: e.target.closest('button'),
+        timer: setTimeout(function () {
+          if (!fabPress) return;
+          fabPress.dragging = true;
+          suppressFabClick = true;
+          fabs.classList.add('ma-dragging');
+          try { fabs.setPointerCapture(fabPress.pointerId); } catch (err) {}
+        }, 260)
+      };
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!fabPress) return;
+      var dx = e.clientX - fabPress.x;
+      var dy = e.clientY - fabPress.y;
+      if (!fabPress.dragging) {
+        if (Math.abs(dx) + Math.abs(dy) > 8) {
+          clearTimeout(fabPress.timer);
+          fabPress = null;
+        }
+        return;
+      }
+      e.preventDefault();
+      if (Math.abs(dx) + Math.abs(dy) > 3) fabPress.moved = true;
+      var fw = fabs.offsetWidth || 56;
+      var fh = fabs.offsetHeight || 56;
+      var minTop = 8 + safeInset('top');
+      var maxTop = Math.max(minTop, window.innerHeight - fh - 12 - safeInset('bottom'));
+      var left = Math.max(12, Math.min(fabPress.startLeft + dx, window.innerWidth - fw - 12));
+      var top = Math.max(minTop, Math.min(fabPress.startTop + dy, maxTop));
+      fabs.style.left = left + 'px';
+      fabs.style.top = top + 'px';
+      fabPress.lastLeft = left;
+      fabPress.lastTop = top;
+    }, true);
+    document.addEventListener('pointerup', function () {
+      if (!fabPress) return;
+      clearTimeout(fabPress.timer);
+      if (fabPress.dragging) {
+        var fabsW = fabs.offsetWidth || 56;
+        var fabsH = fabs.offsetHeight || 56;
+        var minTop = 8 + safeInset('top');
+        var maxTop = Math.max(minTop, window.innerHeight - fabsH - 12 - safeInset('bottom'));
+        var left = fabPress.lastLeft == null ? fabs.getBoundingClientRect().left : fabPress.lastLeft;
+        var top = fabPress.lastTop == null ? fabs.getBoundingClientRect().top : fabPress.lastTop;
+        floatState.side = left + fabsW / 2 < window.innerWidth / 2 ? 'left' : 'right';
+        floatState.y = maxTop > minTop ? Math.min(1, Math.max(0, (top - minTop) / (maxTop - minTop))) : 0.62;
+        saveFloatState();
+        fabs.classList.remove('ma-dragging');
+        applyFloat();
+        suppressFabClick = true;
+        setTimeout(function () { suppressFabClick = false; }, 60);
+      }
+      fabPress = null;
+    }, true);
+    document.addEventListener('pointercancel', function () {
+      if (!fabPress) return;
+      clearTimeout(fabPress.timer);
+      fabs.classList.remove('ma-dragging');
+      fabPress = null;
+      applyFloat();
+    }, true);
+    fabs.addEventListener('click', function (e) {
+      if (suppressFabClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        suppressFabClick = false;
+      }
+      if (e.target.closest('.ma-fab')) {
+        fabs.classList.remove('ma-menu-open');
+        applyFloat();
+      }
+    }, true);
+  }
+
+  function openDialog() {
+    if (!dialog || !root) return;
+    if (!dialog.open) {
+      if (root.parentNode !== dialog) dialog.appendChild(root);
+      try { dialog.showModal(); } catch (e) { if (root.parentNode === dialog) document.body.appendChild(root); }
+    }
+  }
+
+  function closeDialog() {
+    if (!dialog || !dialog.open) return;
+    try { dialog.close(); } catch (e) {}
+    if (root && root.parentNode === dialog) document.body.appendChild(root);
   }
 
   function toggleMode() {
@@ -451,15 +812,18 @@
 
   function openDrawer(kind) {
     ensureRoot();
+    openDialog();
+    setCollapsed(true, true);
     var t = document.getElementById('ma-toast');
     if (t) t.classList.remove('on');
     clearTimeout(toastTimer);
     drawerKind = kind;
-    drawer.classList.remove('ma-compose', 'ma-list', 'ma-export');
+    drawer.classList.remove('ma-compose', 'ma-list', 'ma-export', 'ma-settings');
     drawer.classList.add('ma-' + kind);
     drawer.classList.add('ma-show');
     drawer.setAttribute('aria-hidden', 'false');
     document.getElementById('ma-fabs').classList.add('ma-open');
+    renderMulti();
   }
 
   function closeDrawer() {
@@ -469,6 +833,9 @@
     document.getElementById('ma-fabs').classList.remove('ma-open');
     drawerKind = '';
     clearTarget();
+    closeDialog();
+    applyFloat();
+    renderMulti();
   }
 
   function compose() {
@@ -482,7 +849,7 @@
         '<div class="ma-actions"><button type="button" id="ma-cancel">取消</button><button type="button" class="primary" id="ma-save">保存标注</button></div>' +
       '</div>';
     var ta = document.getElementById('ma-note');
-    ta.focus();
+    if (settings.autoFocus) ta.focus();
     document.getElementById('ma-cancel').addEventListener('click', closeDrawer);
     document.getElementById('ma-save').addEventListener('click', function () {
       var note = ta.value.trim();
@@ -577,14 +944,23 @@
         var t = e.touches[0];
         listTouch = { id: item.getAttribute('data-ma-id'), x: t.clientX, y: t.clientY, dx: 0, dy: 0, axis: '' };
         item.classList.add('ma-swiping');
+        clearTimeout(listPressTimer);
+        listPressTimer = setTimeout(function () {
+          if (!listTouch || listTouch.axis === 'y') return;
+          item.classList.add('ma-longpressed');
+          item.querySelector('.ma-item-body').style.transform = 'translateX(-88px)';
+          suppressListClick = true;
+        }, 400);
       }, { passive: true });
       item.addEventListener('touchmove', function (e) {
         if (!listTouch || !e.touches[0]) return;
+        if (item.classList.contains('ma-longpressed')) return;
         var t = e.touches[0];
         var dx = t.clientX - listTouch.x;
         var dy = t.clientY - listTouch.y;
         listTouch.dx = dx;
         listTouch.dy = dy;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) clearTimeout(listPressTimer);
         if (!listTouch.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
           listTouch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
         }
@@ -595,14 +971,20 @@
           bodyEl.style.transform = 'translateX(' + Math.max(-88, dx) + 'px)';
         }
       }, { passive: false });
-      item.addEventListener('touchend', function () {
+      item.addEventListener('touchend', function (e) {
+        clearTimeout(listPressTimer);
         if (!listTouch) return;
         var dx = listTouch.dx, axis = listTouch.axis, id = listTouch.id;
         listTouch = null;
         item.classList.remove('ma-swiping');
         var bodyEl = item.querySelector('.ma-item-body');
         if (axis === 'x' && dx < -6) suppressListClick = true;
-        if (axis === 'x' && dx <= -35.2) {
+        if (item.classList.contains('ma-longpressed')) {
+          if (e && e.preventDefault) e.preventDefault();
+          if (bodyEl) bodyEl.style.transform = 'translateX(-88px)';
+          return;
+        }
+        if (axis === 'x' && dx <= -22) {
           bodyEl.style.transform = 'translateX(-88px)';
           item.classList.add('ma-deleting');
           setTimeout(function () { removeAnn(id); }, 140);
@@ -688,7 +1070,7 @@
     var orient = orientKey();
     var exportAnns = anns.map(function (a) {
       var m = getMove(a);
-      return {
+      var row = {
         id: a.id,
         n: a.n,
         sel: a.sel,
@@ -702,6 +1084,8 @@
           l: a.moves && a.moves.l ? { dx: a.moves.l.dx || 0, dy: a.moves.l.dy || 0 } : { dx: 0, dy: 0 }
         }
       };
+      if (a.group) row.group = a.group;
+      return row;
     });
     var text = exportAnns.length ? exportAnns.map(function (a) {
       var mt = moveText({ dx: a.dx, dy: a.dy });
@@ -833,6 +1217,7 @@
     if (!isSelectable(el)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     var sel = selectorFor(el);
     var a = annForSel(sel);
     var m = a ? getMove(a) : { dx: 0, dy: 0 };
@@ -950,6 +1335,7 @@
     if (e.target.closest('#ma-root')) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     suppressClick = false;
   }
 
@@ -977,7 +1363,7 @@
 
   function renderPins() {
     if (raf) cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(function () { raf = 0; updatePins(); });
+    raf = requestAnimationFrame(function () { raf = 0; updatePins(); renderMultiMarks(); });
   }
 
   var toastTimer = null;
@@ -995,11 +1381,22 @@
     if (e.target.closest('#ma-root')) return;
     var hit = hitElement(e);
     if (!hit) return;
-    if (e.shiftKey && targetEl) { selectParent(); e.preventDefault(); e.stopPropagation(); return; }
+    if (e.shiftKey && targetEl) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+      selectParent();
+      return;
+    }
     var el = fineMode ? hit : (hit.closest('[data-ann]') || hit);
     if (!isSelectable(el)) return;
     e.preventDefault();
     e.stopPropagation();
+    if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    if (settings.multiSelect) {
+      toggleMulti(el);
+      return;
+    }
     clearTarget();
     targetEl = el;
     el.classList.add('ma-target');
