@@ -169,8 +169,12 @@ describe('集市页（吃蛋仓真实蛋）', () => {
     expect(screen.getByTestId('market-entry-orders')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('market-entry-mine'));
-    expect(screen.getByTestId('market-back-browse')).toBeInTheDocument();
-    expect(screen.getByText('我的挂单')).toBeInTheDocument();
+    // 2026-12-07：不切走集市列表，改用悬浮窗
+    expect(screen.getByTestId('market-entries-overlay')).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '我的挂单' })).toBeInTheDocument();
+    expect(screen.getByTestId('market-grid')).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('market-entries-overlay')).toBeNull();
   });
 
   test('蛋仓挂出后集市才出现；没挂出的蛋不出现', () => {
@@ -268,6 +272,51 @@ describe('集市页（吃蛋仓真实蛋）', () => {
 
     fireEvent.click(screen.getByTestId('market-sort-listed'));
     expect(first()).toHaveAttribute('data-egg-id', 'e4');
+  });
+
+  test('排序：编号 / 蛋组可排，右侧正序↔倒序会反转顺序', () => {
+    const { data, eggs } = s1States();
+    render(<Harness initial={data} eggs={eggs} />);
+    const keys = () =>
+      Array.from(document.querySelectorAll('[data-group-key]')).map((el) =>
+        el.getAttribute('data-group-key'),
+      );
+
+    fireEvent.click(screen.getByTestId('market-sort-number'));
+    const byNumber = keys();
+    expect(byNumber.length).toBeGreaterThan(1);
+    expect(screen.getByTestId('market-sort-asc')).toHaveAttribute('aria-pressed', 'true');
+
+    // 正序右侧就是倒序，两个按钮并存
+    expect(screen.getByTestId('market-sort-desc')).toHaveTextContent('倒序');
+    fireEvent.click(screen.getByTestId('market-sort-desc'));
+    expect(screen.getByTestId('market-sort-desc')).toHaveAttribute('aria-pressed', 'true');
+    expect(keys()).toEqual([...byNumber].reverse());
+
+    fireEvent.click(screen.getByTestId('market-sort-group'));
+    const byGroup = keys();
+    expect(byGroup.length).toBe(byNumber.length);
+    fireEvent.click(screen.getByTestId('market-sort-asc'));
+    expect(screen.getByTestId('market-sort-asc')).toHaveAttribute('aria-pressed', 'true');
+    expect(keys()).toEqual([...byGroup].reverse());
+  });
+
+  test('排序：按编号时卡左上角显示编号；按蛋组时显示蛋组并按蛋组分区', () => {
+    const { data, eggs } = s1States();
+    render(<Harness initial={data} eggs={eggs} />);
+
+    fireEvent.click(screen.getByTestId('market-sort-number'));
+    const numberBadges = screen.getAllByTestId('stock-group-badge');
+    expect(numberBadges.length).toBeGreaterThan(0);
+    expect(numberBadges[0].textContent).toMatch(/^\d+/);
+
+    fireEvent.click(screen.getByTestId('market-sort-group'));
+    const sections = screen.getAllByTestId('market-group-section');
+    expect(sections.length).toBeGreaterThan(0);
+    const label = sections[0].getAttribute('data-egg-group');
+    expect(label).toBeTruthy();
+    // 分区标题里的蛋组名 = 卡左上角角标
+    expect(within(sections[0]).getAllByTestId('stock-group-badge')[0].textContent).toBe(label);
   });
 
   test('我的挂单：待定价可补价；已有订单的改价/下架都禁用；下架走蛋仓 action', async () => {
