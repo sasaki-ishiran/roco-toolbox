@@ -12,6 +12,11 @@ const { Worker } = require('node:worker_threads');
 const npcap = require('./npcap.cjs');
 
 const MAX_FILES = 10;
+/**
+ * 自动清理时永远保留的最新原包数。
+ * 与安卓壳 `android-shell/.../capture/CapturePrune.java` 的 KEEP_NEWEST 同口径（2026-12-06）。
+ */
+const KEEP_NEWEST = 3;
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
 /** 到上限后的可读原因：桌面端不做滚动裁剪，只能提示用户停止后重新开始 */
 const CAP_MESSAGE = '已达 128MiB 上限，请停止后重新开始';
@@ -132,6 +137,11 @@ class CaptureManager {
 
   /** 文件名即 id，网页端据此拼 URL 与展示 */
   listFiles() {
+    return this.readFiles().slice(0, MAX_FILES);
+  }
+
+  /** 目录里的全部原包（不截断），按开始时间从新到旧 */
+  readFiles() {
     let names = [];
     try {
       names = fs.readdirSync(this.dir);
@@ -148,11 +158,39 @@ class CaptureManager {
           name,
           size: stat.size,
           createdAt: Number(ID_PATTERN.exec(name)[1]) || stat.mtimeMs,
+          // 只有 pcap 头的文件表示刚开始写就中断了，与安卓的 .incomplete 同义
           valid: name !== this.activeId && stat.size > 24,
         };
       })
-      .sort((a, b) => b.createdAt - a.createdAt)
-      .slice(0, MAX_FILES);
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /**
+   * 数量软上限清理（2026-12-06）：与安卓壳 CapturePrune.selectForDeletion 同口径。
+   *
+   * 开始采集前若已完成原包已满 MAX_FILES，就删掉最旧的、只留最新 KEEP_NEWEST 个，
+   * 用户不必先手动删。只清已完成的 `.pcap`：正在写的（activeId）与未完成的（只剩 pcap 头，
+   * 对应安卓的 `.incomplete`）一律不动。单个文件删不掉（被占用 / 已被移走）只记一条日志，
+   * 继续清下一个，不阻塞本次采集。
+   *
+   * @returns {string[]} 实际删掉的文件名，按删除顺序（旧 → 新）
+   */
+  pruneOldest() {
+    const completed = this.readFiles().filter((file) => file.valid);
+    if (completed.length < MAX_FILES) return [];
+    const removed = [];
+    // 列表从新到旧：从尾部（最旧）往前删，头部 KEEP_NEWEST 个保留
+    for (let index = completed.length - 1; index >= KEEP_NEWEST; index -= 1) {
+      const id = completed[index].id;
+      try {
+        fs.unlinkSync(path.join(this.dir, id));
+        removed.push(id);
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : String(cause);
+        console.warn(`[capture] 自动清理原包失败，已跳过 ${id}：${message}`);
+      }
+    }
+    return removed;
   }
 
   state() {
@@ -201,12 +239,19 @@ class CaptureManager {
   start() {
     if (!this.supported) return this.npcapError;
     if (this.phase !== 'idle' && this.phase !== 'failed') return '已经在采集了';
-    const completed = this.listFiles().filter((file) => file.valid);
-    if (completed.length >= MAX_FILES) return `最多保留 ${MAX_FILES} 个原包，请先删除旧的再开始`;
 
     const { devices, error } = this.devicesToOpen();
     if (error) return error;
     if (devices.length === 0) return '没有可用的网卡，请先安装 Npcap 并确认网络已连接';
+
+    // 数量软上限（2026-12-06，与安卓 CapturePrune 同口径）：满 MAX_FILES 时先自动清理最旧的，
+    // 不再因为「已有 10 个」把用户拦在门口。清理结果随成功响应回给网页，
+    // 采集卡会显示「已自动清理 N 个旧原包」（与安卓壳同一套 JSON 协议）。
+    const pruned = this.pruneOldest();
+    if (this.readFiles().filter((file) => file.valid).length >= MAX_FILES) {
+      // 旧文件全被占用、一个都没删掉：仍按旧行为拦住，避免原包无限增长
+      return `最多保留 ${MAX_FILES} 个原包，请先删除旧的再开始`;
+    }
 
     const id = `capture-${Date.now()}.pcap`;
     const file = path.join(this.dir, id);
@@ -227,7 +272,7 @@ class CaptureManager {
       if (this.worker === worker) this.worker = null;
     });
     worker.postMessage({ type: 'start', devices, file, filter: npcap.DEFAULT_FILTER });
-    return '';
+    return pruned.length > 0 ? JSON.stringify({ pruned }) : '';
   }
 
   onWorkerMessage(message) {
@@ -323,4 +368,4 @@ class CaptureManager {
   }
 }
 
-module.exports = { CaptureManager, MAX_FILES };
+module.exports = { CaptureManager, MAX_FILES, KEEP_NEWEST };
