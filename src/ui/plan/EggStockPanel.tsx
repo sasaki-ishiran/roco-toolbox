@@ -1,4 +1,4 @@
-﻿import { Fragment, useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import type { SpeciesEntry } from '../../domain/types';
 import { academyParentsOf, hasAcademyParent, type WorkflowEgg } from '../../shared/eggWorkflow';
 import { canCirculateEgg, type EggParentInfo } from '../../shared/eggMatching';
@@ -302,26 +302,26 @@ export function EggStockPanel({ eggs, species, busy, mutate, collapsibleFilterRa
   const groupFacts={natureText:eggNatureText,isGreenNest:isGreenNestEgg,isSelfProduced:selfProduced,isAnnotated:annotated,isSpecial:special};
   const grouped=visible.length?groupEggStock(visible,groupFacts):[];
   const groupOfEgg=new Map(grouped.flatMap(g=>g.items.map(item=>[item.egg.id,g] as const)));
+  /** 2026-12-07 用户批注：点聚合卡的二级面板改成弹窗，不再在网格里就地展开。 */
+  const expandedGroupData=expandedGroup?grouped.find(g=>g.key===expandedGroup):undefined;
+  const groupPanel=(group:NonNullable<typeof expandedGroupData>)=><div data-testid="stock-group-expanded" className="space-y-1">
+    {group.natureSections.map(section=><div key={section.text||'未标注'}>
+      <p className="px-1 text-[10.5px] font-semibold text-slate-500">{`${section.text||'性格未标注'} · ${section.items.length}`}</p>
+      {section.items.map(item=><button key={item.egg.id} type="button" data-testid="stock-group-row" data-egg-id={item.egg.id} onClick={()=>{setSelected(item.egg.id);setLabeling(false);setConfirmSplit(false);setError('');setNotice('');}} className="flex w-full items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-slate-50">
+        <EggArt eggGameId={item.egg.eggGameId} name={name(item.egg.eggGameId)} size={18}/>
+        <span className="min-w-0 flex-1 truncate text-[11px]">{name(item.egg.eggGameId)}</span>
+        <span className="shrink-0 rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">{eggRowStatus(item.egg)}</span>
+        {item.selfProduced?<span className="shrink-0 text-[9.5px] text-emerald-700">自产</span>:null}
+        {item.greenNest?<span className="shrink-0 text-[9.5px] text-emerald-700">绿窝</span>:null}
+      </button>)}
+    </div>)}
+  </div>;
   const cards=visible.length?<div className="egg-stock-grid grid grid-cols-4 gap-1.5" data-testid="egg-stock-grid">{visible.map(e=>{
       const groupedOf=groupOfEgg.get(e.id);
       if(groupedOf&&groupedOf.count>1){
         if(groupedOf.items[0].egg.id!==e.id) return null; // 同一物种只在第一颗的位置渲染一张聚合卡
         const expanded=expandedGroup===groupedOf.key;
-        return <Fragment key={groupedOf.key}>
-          <EggGroupCard group={groupedOf} total={groupedOf.count} name={name} expanded={expanded} onToggle={()=>setExpandedGroup(expanded?null:groupedOf.key)}/>
-          {expanded?<div data-testid="stock-group-expanded" className="col-span-4 rounded-lg border border-slate-200 bg-white p-1.5">
-            {groupedOf.natureSections.map(section=><div key={section.text||'未标注'}>
-              <p className="px-1 text-[10.5px] font-semibold text-slate-500">{`${section.text||'性格未标注'} · ${section.items.length}`}</p>
-              {section.items.map(item=><button key={item.egg.id} type="button" data-testid="stock-group-row" data-egg-id={item.egg.id} onClick={()=>{setSelected(item.egg.id);setLabeling(false);setConfirmSplit(false);setError('');setNotice('');}} className="flex w-full items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-slate-50">
-                <EggArt eggGameId={item.egg.eggGameId} name={name(item.egg.eggGameId)} size={18}/>
-                <span className="min-w-0 flex-1 truncate text-[11px]">{name(item.egg.eggGameId)}</span>
-                <span className="shrink-0 rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">{eggRowStatus(item.egg)}</span>
-                {item.selfProduced?<span className="shrink-0 text-[9.5px] text-emerald-700">自产</span>:null}
-                {item.greenNest?<span className="shrink-0 text-[9.5px] text-emerald-700">绿窝</span>:null}
-              </button>)}
-            </div>)}
-          </div>:null}
-        </Fragment>;
+        return <EggGroupCard key={groupedOf.key} group={groupedOf} total={groupedOf.count} name={name} expanded={expanded} onToggle={()=>setExpandedGroup(expanded?null:groupedOf.key)}/>;
       }
       // 待认领的卡留在网格里（不藏起来）：虚线琥珀框 + 「待认领」标，父母只在详情里看得到。
       const border=e.claimPending?'border-dashed border-amber-400':isGreenNestEgg(e)?'border-emerald-500':'border-slate-200';
@@ -490,6 +490,9 @@ export function EggStockPanel({ eggs, species, busy, mutate, collapsibleFilterRa
         {cards}
       </>}
     </>}
+    {expandedGroupData?<ModalSurface open title={`${name(expandedGroupData.eggGameId)} ×${expandedGroupData.count}`} placement="dialog" size="lg" testId="stock-group-dialog" onClose={()=>setExpandedGroup(null)}>
+      <div className="p-2">{groupPanel(expandedGroupData)}</div>
+    </ModalSurface>:null}
     {egg?<ModalSurface open title="蛋详情" size="xl" onClose={()=>{setSelected(null);setConfirmSplit(false);}} footer={<div className="w-full">{canCirculateEgg(egg)?<>
     <div className="grid grid-cols-3 gap-2">
       <Button variant="secondary" size="sm" busy={busy} onClick={()=>labeling?run({type:'label',id:egg.id,...labelValues(egg)},()=>setLabeling(false)):beginLabeling(egg)}>标注此蛋</Button>
