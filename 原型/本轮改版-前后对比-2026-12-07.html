@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="native">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>本轮四切片 · 前后对比（390）2026-12-07</title>
+<link rel="stylesheet" href="../docs/prototypes/shared/toolbox-shell.css">
+<link rel="stylesheet" href="../tools/annotator/mobile-annotator.css">
+<link rel="stylesheet" href="https://test.roco-toolbox.pages.dev/assets/index-kdmsu8DU.css">
+<style>
+  body { margin: 0; background: #e2e8f0; font: 12px/1.5 -apple-system, "PingFang SC", sans-serif; }
+  .pair { display: flex; align-items: stretch; gap: 0; width: max-content; background: #fff; }
+  .pane { width: 390px; padding: 12px; box-sizing: border-box; }
+  .pane.before { border-right: 2px dashed #cbd5e1; }
+  .cap { display: flex; align-items: center; gap: 6px; padding: 4px 0 8px; font-size: 11px; font-weight: 600; color: #0f172a; }
+  .cap b { border-radius: 4px; padding: 0 6px; font-size: 10px; line-height: 16px; color: #fff; background: #64748b; }
+  .pane.after .cap b { background: #047857; }
+  .phantom { width: 43px; height: 43px; border-radius: 999px; background: rgb(var(--p-slate-200)); }
+  .dark-scope { background: rgb(var(--p-slate-50)); border-radius: 12px; padding: 8px; }
+  .modalish { border-radius: 14px; background: #fff; box-shadow: 0 20px 25px -5px rgb(15 23 42 / .18); padding: 8px; }
+</style>
+</head>
+<body>
+
+<!-- ① 换蛋页头 -->
+<div class="pair" data-ann="pair-header">
+  <div class="pane before">
+    <div class="cap"><b>改前</b>分段 + 两个描边按钮；搜索与「去计划添加」占两行</div>
+    <div class="flex items-center gap-2">
+      <div class="grid grid-cols-2 flex-1 rounded-lg bg-slate-100 p-1">
+        <button class="min-h-8 rounded-md bg-white text-xs font-semibold text-emerald-700 shadow-sm">我的收集</button>
+        <button class="min-h-8 rounded-md text-xs text-slate-500">集市</button>
+      </div>
+      <button class="min-h-[32px] shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600">蛋仓 <span class="text-slate-400">226</span></button>
+      <button class="min-h-[32px] shrink-0 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600">我的换蛋 <span class="text-amber-600">5</span></button>
+    </div>
+    <div class="mt-2"><input placeholder="搜索精灵名" class="min-h-[36px] w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm placeholder:text-slate-300"></div>
+    <div class="mt-1 flex justify-end"><button class="text-xs font-medium text-emerald-700">去计划添加</button></div>
+  </div>
+  <div class="pane after">
+    <div class="cap"><b>改后</b>四段同款控件；搜索与「去计划添加」同一行</div>
+    <div class="grid grid-cols-4 rounded-lg bg-slate-100 p-1" role="group">
+      <button class="flex min-h-8 items-center justify-center rounded-md bg-white text-xs font-semibold text-emerald-700 shadow-sm">我的收集</button>
+      <button class="flex min-h-8 items-center justify-center rounded-md text-xs text-slate-500">集市</button>
+      <button class="flex min-h-8 items-center justify-center gap-0.5 rounded-md text-xs text-slate-500">蛋仓<span class="text-[10px] tabular-nums text-slate-400">226</span></button>
+      <button class="flex min-h-8 items-center justify-center gap-0.5 rounded-md text-xs text-slate-500">我的换蛋<span class="text-[10px] tabular-nums text-amber-600">5</span></button>
+    </div>
+    <div class="mt-2 flex items-center gap-2">
+      <input placeholder="搜索精灵名" class="min-h-[36px] w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm placeholder:text-slate-300">
+      <button class="min-h-[32px] shrink-0 rounded-lg px-2.5 text-xs font-medium text-emerald-700">去计划添加</button>
+    </div>
+  </div>
+</div>
+
+<!-- ② 聚合卡名字 + 角标 -->
+<div class="pair" data-ann="pair-card">
+  <div class="pane before">
+    <div class="cap"><b>改前</b>暗色档：名字继承默认黑字，压在深卡上几乎看不见</div>
+    <div class="dark-scope" data-theme="editorial">
+      <div class="grid grid-cols-3 gap-[7px]">
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="h-4"></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong style="color:#000" class="mt-1 w-full truncate text-center text-[10.5px]">鸭吉吉</strong>
+            <span class="text-[10px] text-slate-400">11-29 04:29</span></div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="h-4"></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong style="color:#000" class="mt-1 w-full truncate text-center text-[10.5px]">蹦蹦种子</strong>
+            <span class="text-[10px] text-slate-400">11-28 21:10</span></div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="h-4"></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong style="color:#000" class="mt-1 w-full truncate text-center text-[10.5px]">火神</strong>
+            <span class="text-[10px] text-slate-400">11-27 09:02</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pane after">
+    <div class="cap"><b>改后</b>名字跟随档位变浅；按编号/蛋组排序时左上角出角标</div>
+    <div class="dark-scope" data-theme="editorial">
+      <div class="grid grid-cols-3 gap-[7px]">
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="flex h-4 items-center justify-start gap-1 px-1"><span class="rounded bg-slate-100 px-1 py-px text-[8.5px] font-semibold text-slate-500">002</span></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong class="mt-1 w-full truncate text-center text-[10.5px] text-slate-900">鸭吉吉</strong>
+            <span class="text-[10px] text-slate-400">11-29 04:29</span></div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="flex h-4 items-center justify-start gap-1 px-1"><span class="rounded bg-slate-100 px-1 py-px text-[8.5px] font-semibold text-slate-500">014</span></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong class="mt-1 w-full truncate text-center text-[10.5px] text-slate-900">蹦蹦种子</strong>
+            <span class="text-[10px] text-slate-400">11-28 21:10</span></div>
+        </div>
+        <div class="rounded-lg border border-slate-200 bg-white p-1">
+          <div class="flex h-4 items-center justify-start gap-1 px-1"><span class="rounded bg-slate-100 px-1 py-px text-[8.5px] font-semibold text-slate-500">021</span></div>
+          <div class="flex flex-col items-center"><span class="phantom"></span>
+            <strong class="mt-1 w-full truncate text-center text-[10.5px] text-slate-900">火神</strong>
+            <span class="text-[10px] text-slate-400">11-27 09:02</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ③ 集市两行 -->
+<div class="pair" data-ann="pair-market">
+  <div class="pane before">
+    <div class="cap"><b>改前</b>余额/签到一行、入口另一行；搜索独占一行，筛选/重置在面板里</div>
+    <div class="flex items-center justify-between gap-2">
+      <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">可用 100 · 冻结 0</span>
+      <button class="min-h-[32px] rounded-lg bg-emerald-600 px-2.5 text-xs font-medium text-white">签到 +100</button>
+    </div>
+    <div class="mt-2 flex items-center gap-1.5">
+      <button class="min-h-[28px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-600">我的挂单<span class="ml-1 text-emerald-700">3</span></button>
+      <button class="min-h-[28px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-600">我的订单<span class="ml-1 text-emerald-700">2</span></button>
+    </div>
+    <div class="mt-2"><input placeholder="搜索蛋名" class="min-h-[36px] w-full rounded-lg border border-slate-200 px-2.5 text-sm placeholder:text-slate-300"></div>
+    <div class="mt-1 rounded-xl bg-white px-2 py-2 shadow-sm"><span class="text-[10px] font-medium text-emerald-700">筛选 ▼</span><span class="float-right text-[10px] text-slate-500">重置</span></div>
+  </div>
+  <div class="pane after">
+    <div class="cap"><b>改后</b>入口在左、余额+签到贴右；搜索/筛选/重置一行</div>
+    <div class="flex items-center gap-1.5">
+      <button class="min-h-[28px] rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600">我的挂单<span class="ml-0.5 text-emerald-700">3</span></button>
+      <button class="min-h-[28px] rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600">我的订单<span class="ml-0.5 text-emerald-700">2</span></button>
+      <span class="ml-auto flex items-center gap-1.5">
+        <span class="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] text-emerald-700">可用 100 · 冻结 0</span>
+        <button class="min-h-[28px] rounded-lg bg-emerald-600 px-1.5 text-[11px] font-medium text-white">签到 +100</button>
+      </span>
+    </div>
+    <div class="mt-2 flex items-center gap-1.5">
+      <input placeholder="搜索蛋名" class="min-h-[36px] w-full rounded-lg border border-slate-200 px-2.5 text-sm placeholder:text-slate-300">
+      <button class="min-h-[28px] shrink-0 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-medium text-emerald-700">筛选（2）▼</button>
+      <button class="min-h-[28px] shrink-0 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600">重置</button>
+    </div>
+    <div class="mt-2 flex items-center gap-1">
+      <span class="text-[9px] text-slate-400">排序</span>
+      <span class="rounded border border-emerald-200 bg-emerald-50 px-1 text-[10.5px] text-emerald-700">编号</span>
+      <span class="rounded border border-slate-200 bg-white px-1 text-[10.5px] text-slate-500">蛋组</span>
+      <span class="ml-auto flex items-center gap-0.5 rounded-lg bg-slate-100 p-0.5">
+        <button class="flex min-h-6 items-center rounded-md bg-white px-1.5 text-[10.5px] font-semibold text-emerald-700 shadow-sm">正序</button>
+        <button class="flex min-h-6 items-center rounded-md px-1.5 text-[10.5px] text-slate-500">倒序</button>
+      </span>
+    </div>
+    <div class="modalish mt-2">
+      <div class="text-[13px] font-semibold text-slate-900">我的挂单</div>
+      <div class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600"><span class="phantom" style="width:20px;height:20px"></span>鸭吉吉 · 30 分</div>
+    </div>
+  </div>
+</div>
+
+<!-- ④ 蛋仓二级 -->
+<div class="pair" data-ann="pair-stock">
+  <div class="pane before">
+    <div class="cap"><b>改前</b>点卡在本行下方就地展开，占满整行宽度</div>
+    <div class="grid grid-cols-4 gap-1.5">
+      <div class="rounded-lg border border-slate-200 bg-white p-1"><div class="flex h-4 justify-end px-1"><span class="rounded bg-emerald-50 px-1 text-[8.5px] font-semibold text-emerald-700">自产</span></div><div class="flex flex-col items-center"><span class="phantom"></span><strong class="mt-1 text-[10.5px] text-slate-900">鸭吉吉</strong><span class="text-[10px] text-slate-400">04:29</span></div></div>
+      <div class="rounded-lg border border-slate-200 bg-white p-1"><div class="h-4"></div><div class="flex flex-col items-center"><span class="phantom"></span><strong class="mt-1 text-[10.5px] text-slate-900">火神</strong><span class="text-[10px] text-slate-400">09:02</span></div></div>
+    </div>
+    <div class="mt-1.5 rounded-lg border border-slate-200 bg-white p-1.5">
+      <p class="text-[10.5px] font-semibold text-slate-500">孤僻 · 2</p>
+      <div class="flex items-center gap-1.5 py-1 text-[11px]"><span class="phantom" style="width:18px;height:18px"></span>鸭吉吉<span class="ml-auto rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">未挂出</span></div>
+      <div class="flex items-center gap-1.5 py-1 text-[11px]"><span class="phantom" style="width:18px;height:18px"></span>鸭吉吉<span class="ml-auto rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">已挂出</span></div>
+    </div>
+  </div>
+  <div class="pane after">
+    <div class="cap"><b>改后</b>点卡弹窗看二级列表，网格不动</div>
+    <div class="grid grid-cols-4 gap-1.5">
+      <div class="rounded-lg border border-slate-200 bg-white p-1"><div class="flex h-4 justify-end px-1"><span class="rounded bg-emerald-50 px-1 text-[8.5px] font-semibold text-emerald-700">自产</span></div><div class="flex flex-col items-center"><span class="phantom"></span><strong class="mt-1 text-[10.5px] text-slate-900">鸭吉吉</strong><span class="text-[10px] text-slate-400">04:29 ▴</span></div></div>
+      <div class="rounded-lg border border-slate-200 bg-white p-1"><div class="h-4"></div><div class="flex flex-col items-center"><span class="phantom"></span><strong class="mt-1 text-[10.5px] text-slate-900">火神</strong><span class="text-[10px] text-slate-400">09:02</span></div></div>
+    </div>
+    <div class="modalish mt-1.5">
+      <div class="mb-1 text-[13px] font-semibold text-slate-900">鸭吉吉 ×2</div>
+      <p class="text-[10.5px] font-semibold text-slate-500">孤僻 · 2</p>
+      <div class="flex items-center gap-1.5 py-1 text-[11px]"><span class="phantom" style="width:18px;height:18px"></span>鸭吉吉<span class="ml-auto rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">未挂出</span></div>
+      <div class="flex items-center gap-1.5 py-1 text-[11px]"><span class="phantom" style="width:18px;height:18px"></span>鸭吉吉<span class="ml-auto rounded bg-slate-50 px-1 text-[9.5px] text-slate-500">已挂出</span></div>
+    </div>
+  </div>
+</div>
+
+<script src="../tools/annotator/annotator.js"></script>
+</body>
+</html>
