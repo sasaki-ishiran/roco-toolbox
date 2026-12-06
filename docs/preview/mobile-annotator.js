@@ -18,6 +18,7 @@
   var anns = [];
   var mode = false;
   var moveMode = false;
+  var fineMode = true;
   var drawer = null;
   var drawerKind = '';
   var pending = null;
@@ -71,8 +72,62 @@
     return null;
   }
 
+  function attrValue(value) {
+    return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\a ');
+  }
+
+  function selectorFor(el) {
+    if (!el || el.nodeType !== 1) return '';
+    var ann = el.getAttribute('data-ann');
+    if (ann) return '[data-ann="' + attrValue(ann) + '"]';
+    var testid = el.getAttribute('data-testid');
+    if (testid) return '[data-testid="' + attrValue(testid) + '"]';
+    var parts = [];
+    var node = el;
+    while (node && node.nodeType === 1 && node !== document.documentElement) {
+      if (node !== el) {
+        var parentAnn = node.getAttribute('data-ann');
+        var parentTestid = node.getAttribute('data-testid');
+        if (parentAnn) { parts.unshift('[data-ann="' + attrValue(parentAnn) + '"]'); break; }
+        if (parentTestid) { parts.unshift('[data-testid="' + attrValue(parentTestid) + '"]'); break; }
+      }
+      if (node === document.body) { parts.unshift('body'); break; }
+      var tag = node.tagName.toLowerCase();
+      var index = 1;
+      for (var sib = node.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib.tagName === node.tagName) index++;
+      }
+      parts.unshift(tag + ':nth-of-type(' + index + ')');
+      node = node.parentElement;
+    }
+    return parts.join(' > ');
+  }
+
+  function resolveSel(sel) {
+    if (!sel) return null;
+    try {
+      var el = document.querySelector(sel);
+      if (el) return el;
+    } catch (e) {}
+    try {
+      return document.querySelector('[data-ann="' + cssEscape(sel) + '"]');
+    } catch (e) {}
+    return null;
+  }
+
   function elForSel(sel) {
-    return document.querySelector('[data-ann="' + cssEscape(sel) + '"]');
+    return resolveSel(sel);
+  }
+
+  function hitElement(e) {
+    var t = e && e.composedPath ? e.composedPath()[0] : (e && e.target);
+    if (t && t.nodeType === 3) t = t.parentElement;
+    if (!t && e && typeof e.clientX === 'number') t = document.elementFromPoint(e.clientX, e.clientY);
+    return t && t.nodeType === 1 ? t : null;
+  }
+
+  function isSelectable(el) {
+    return !!(el && el.nodeType === 1 && el !== document.body && el !== document.documentElement && !el.closest('#ma-root'));
   }
 
   function getMove(a) {
@@ -117,8 +172,14 @@
       applyMoveToEl(elForSel(sel), bySel[sel]);
     });
     document.querySelectorAll('[data-ann]').forEach(function (el) {
-      var sel = el.getAttribute('data-ann');
-      if (!bySel[sel]) applyMoveToEl(el, { dx: 0, dy: 0 });
+      var key = el.getAttribute('data-ann');
+      var selector = '[data-ann="' + attrValue(key) + '"]';
+      if (!bySel[key] && !bySel[selector]) applyMoveToEl(el, { dx: 0, dy: 0 });
+    });
+    document.querySelectorAll('.ma-moved').forEach(function (el) {
+      var sel = selectorFor(el);
+      var raw = el.getAttribute('data-ann');
+      if (!bySel[sel] && !(raw && bySel[raw])) applyMoveToEl(el, { dx: 0, dy: 0 });
     });
   }
 
@@ -173,19 +234,22 @@
       return (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
     }
     var titleEl = el.querySelector ? el.querySelector('[data-ann$="-title"]') : null;
-    var scope = el;
-    while (!titleEl && scope && scope !== document.body) {
-      titleEl = scope.querySelector ? scope.querySelector('[data-ann$="-title"]') : null;
-      scope = scope.parentElement;
-    }
     var t = titleEl ? textOf(titleEl) : textOf(el);
     var p = el.parentElement;
-    while (!t && p && p !== document.body) {
-      t = textOf(p);
-      p = p.parentElement;
+    if (!t) {
+      while (!t && p && p !== document.body) {
+        t = textOf(p);
+        p = p.parentElement;
+      }
     }
     if (!t) t = el.getAttribute('data-ann') || '元素';
     return t.length > 24 ? t.slice(0, 24) + '…' : t;
+  }
+
+  function elementLabel(el) {
+    var text = labelOf(el);
+    var tag = el.tagName ? el.tagName.toLowerCase() : 'element';
+    return tag + '「' + text + '」';
   }
 
   function injectCSS() {
@@ -254,6 +318,7 @@
     root.id = 'ma-root';
     root.innerHTML =
       '<div id="ma-fabs">' +
+        '<button type="button" class="ma-fab on" id="ma-fine">精细</button>' +
         '<button type="button" class="ma-fab" id="ma-move">挪动</button>' +
         '<button type="button" class="ma-fab" id="ma-mode">标注</button>' +
         '<button type="button" class="ma-fab" id="ma-list">列表 <span class="ma-n" id="ma-count">0</span></button>' +
@@ -263,7 +328,7 @@
       '<div id="ma-move-badge"></div>' +
       '<div id="ma-drawer" aria-hidden="true">' +
         '<div id="ma-grab"></div>' +
-        '<div id="ma-head"><strong id="ma-title">标注</strong><button type="button" id="ma-close">收起</button></div>' +
+        '<div id="ma-head"><strong id="ma-title">标注</strong><button type="button" id="ma-parent" hidden>选中父级 ↑</button><button type="button" id="ma-close">收起</button></div>' +
         '<div id="ma-body"></div>' +
       '</div>' +
       '<div id="ma-toast"></div>';
@@ -274,6 +339,8 @@
     moveBadge = document.getElementById('ma-move-badge');
     document.getElementById('ma-move').addEventListener('click', toggleMove);
     document.getElementById('ma-mode').addEventListener('click', toggleMode);
+    document.getElementById('ma-fine').addEventListener('click', toggleFine);
+    document.getElementById('ma-parent').addEventListener('click', selectParent);
     document.getElementById('ma-list').addEventListener('click', function () { openList(); });
     document.getElementById('ma-close').addEventListener('click', closeDrawer);
     bindDrag();
@@ -293,9 +360,20 @@
       moveEl.textContent = moveMode ? '结束挪动' : '挪动';
       moveEl.classList.toggle('on', moveMode);
     }
+    var fineEl = document.getElementById('ma-fine');
+    if (fineEl) {
+      fineEl.textContent = fineMode ? '精细 ✓' : '精细';
+      fineEl.classList.toggle('on', fineMode);
+    }
     try {
-      window.dispatchEvent(new CustomEvent('ma-count', { detail: { count: anns.length, mode: mode, move: moveMode } }));
+      window.dispatchEvent(new CustomEvent('ma-count', { detail: { count: anns.length, mode: mode, move: moveMode, fine: fineMode } }));
     } catch (e) {}
+  }
+
+  function toggleFine() {
+    fineMode = !fineMode;
+    updateCount();
+    toast(fineMode ? '精细选择：点最深元素 · 可选中父级' : '整块选择：优先 data-ann');
   }
 
   function toggleMode() {
@@ -335,6 +413,14 @@
     if (targetEl) targetEl.classList.remove('ma-target');
     targetEl = null;
     pending = null;
+    showParent(false);
+  }
+
+  function showParent(on) {
+    var b = document.getElementById('ma-parent');
+    if (!b) return;
+    if (on) b.removeAttribute('hidden');
+    else b.setAttribute('hidden', '');
   }
 
   function openDrawer(kind) {
@@ -362,8 +448,10 @@
   function compose() {
     openDrawer('compose');
     document.getElementById('ma-title').textContent = pending.label;
+    showParent(!!pending.el);
     document.getElementById('ma-body').innerHTML =
       '<div id="ma-compose">' +
+        '<div class="ma-selpath" id="ma-selpath">' + esc(pending.sel) + '</div>' +
         '<textarea id="ma-note" placeholder="要改什么？例如：这个按钮太靠下、这块文案不对、缺一个入口"></textarea>' +
         '<div class="ma-actions"><button type="button" id="ma-cancel">取消</button><button type="button" class="primary" id="ma-save">保存标注</button></div>' +
       '</div>';
@@ -389,6 +477,26 @@
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) document.getElementById('ma-save').click();
     });
+  }
+
+  function selectParent() {
+    var base = targetEl || (pending && pending.el) || null;
+    if (!base) return;
+    var parent = base.parentElement;
+    if (!parent || parent === document.body || parent === document.documentElement) {
+      toast('已经是最外层');
+      return;
+    }
+    targetEl.classList.remove('ma-target');
+    targetEl = parent;
+    parent.classList.add('ma-target');
+    pending = { el: parent, sel: selectorFor(parent), label: elementLabel(parent) };
+    var title = document.getElementById('ma-title');
+    if (title) title.textContent = pending.label;
+    var path = document.getElementById('ma-selpath');
+    if (path) path.textContent = pending.sel;
+    showParent(true);
+    toast('已选中父级：' + parent.tagName.toLowerCase());
   }
 
   function openList() {
@@ -539,7 +647,7 @@
   function locate(id) {
     var a = anns.find(function (x) { return x.id === id; });
     if (!a) return;
-    var el = document.querySelector('[data-ann="' + cssEscape(a.sel) + '"]');
+    var el = resolveSel(a.sel);
     if (!el) return;
     closeDrawer();
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -673,14 +781,14 @@
   }
 
   function makeMoveEntry(el) {
-    var sel = el.getAttribute('data-ann');
+    var sel = selectorFor(el);
     var a = annForSel(sel);
     if (a) return a;
     a = {
       id: 'ma' + Date.now() + Math.round(Math.random() * 1000),
       n: anns.length + 1,
       sel: sel,
-      label: labelOf(el),
+      label: elementLabel(el),
       note: '',
       moves: {}
     };
@@ -692,15 +800,22 @@
     if (!moveMode) return;
     if (e.target.closest('#ma-root')) return;
     if (e.button != null && e.button !== 0) return;
-    var el = e.target.closest('[data-ann]');
-    if (!el) return;
+    var hit = hitElement(e);
+    if (!hit) return;
+    var el = fineMode ? hit : (hit.closest('[data-ann]') || hit);
+    if (!isSelectable(el)) return;
     e.preventDefault();
     e.stopPropagation();
-    var a = annForSel(el.getAttribute('data-ann'));
+    var sel = selectorFor(el);
+    var a = annForSel(sel);
     var m = a ? getMove(a) : { dx: 0, dy: 0 };
+    if (targetEl && targetEl !== el) targetEl.classList.remove('ma-target');
+    targetEl = el;
+    el.classList.add('ma-target');
+    pending = { el: el, sel: sel, label: elementLabel(el) };
     moveDrag = {
       el: el,
-      sel: el.getAttribute('data-ann'),
+      sel: sel,
       startX: e.clientX,
       startY: e.clientY,
       baseX: m.dx,
@@ -818,7 +933,7 @@
     if (!pins || !mobile) return;
     pins.innerHTML = '';
     anns.forEach(function (a) {
-      var el = document.querySelector('[data-ann="' + cssEscape(a.sel) + '"]');
+      var el = resolveSel(a.sel);
       if (!el) return;
       var r = el.getBoundingClientRect();
       if (r.bottom < 0 || r.top > window.innerHeight) return;
@@ -850,14 +965,17 @@
   function onClick(e) {
     if (!mode) return;
     if (e.target.closest('#ma-root')) return;
-    var el = e.target.closest('[data-ann]');
-    if (!el) return;
+    var hit = hitElement(e);
+    if (!hit) return;
+    if (e.shiftKey && targetEl) { selectParent(); e.preventDefault(); e.stopPropagation(); return; }
+    var el = fineMode ? hit : (hit.closest('[data-ann]') || hit);
+    if (!isSelectable(el)) return;
     e.preventDefault();
     e.stopPropagation();
     clearTarget();
     targetEl = el;
     el.classList.add('ma-target');
-    pending = { sel: el.getAttribute('data-ann'), label: labelOf(el) };
+    pending = { el: el, sel: selectorFor(el), label: elementLabel(el) };
     compose();
   }
 
