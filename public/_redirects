@@ -1,0 +1,4 @@
+# Main site only hosts manifests; APK lives on the downloads site.
+# Without this, /android/*.apk falls back to the SPA and looks like "it jumps to the app" (2026-12-06).
+/android/roco-toolbox-latest.apk  https://roco-toolbox-downloads.pages.dev/android/roco-toolbox-latest.apk  302
+/android/roco-toolbox-*.apk       https://roco-toolbox-downloads.pages.dev/android/:splat  302
