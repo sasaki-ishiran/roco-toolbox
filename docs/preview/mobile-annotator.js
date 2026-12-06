@@ -1,0 +1,422 @@
+/*!
+ * 手机标注器（原生 JS，无依赖）
+ *
+ * 用法：页面在 </body> 前设置 window.__ANN_KEY，再引入本脚本：
+ *   <script>window.__ANN_KEY='roco.xxx.ann.v1';</script>
+ *   <script src="mobile-annotator.js"></script>
+ *
+ * 桌面（>600px）完全不介入，保留页面原来的顶栏标注工具。
+ * 手机（<=600px）隐藏原顶栏/右侧列表，改用右下角悬浮按钮 + 底部抽屉。
+ */
+(function () {
+  'use strict';
+
+  var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
+  var MAX_W = 600;
+  var mobile = window.innerWidth <= MAX_W;
+  var anns = [];
+  var mode = false;
+  var drawer = null;
+  var drawerKind = '';
+  var pending = null;
+  var targetEl = null;
+  var listTouch = null;
+  var dragStart = null;
+  var root = null;
+  var pins = null;
+  var raf = 0;
+
+  try { anns = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { anns = []; }
+  if (!Array.isArray(anns)) anns = [];
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(anns)); } catch (e) {}
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+
+  function labelOf(el) {
+    function textOf(node) {
+      return (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+    var t = textOf(el);
+    var p = el.parentElement;
+    while (!t && p && p !== document.body) {
+      t = textOf(p);
+      p = p.parentElement;
+    }
+    if (!t) t = el.getAttribute('data-ann') || '元素';
+    return t.length > 24 ? t.slice(0, 24) + '…' : t;
+  }
+
+  function injectCSS() {
+    if (document.getElementById('ma-style')) return;
+    var css = [
+      'body.mobile-ann .annbar,body.mobile-ann .topbar,body.mobile-ann .ann-side,body.mobile-ann .side{display:none!important}',
+      'body.mobile-ann .ann-modal{display:none!important}',
+      'body.mobile-ann .ann-shell{padding:0!important;display:block!important}',
+      'body.mobile-ann .ann-center{display:block!important}',
+      'body.mobile-ann .shell{height:100vh!important}',
+      'body.mobile-ann .pin,body.mobile-ann .pop{display:none!important}',
+      '#ma-fabs{position:fixed;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:2147483000;display:flex;flex-direction:column;gap:8px;align-items:flex-end;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}',
+      '#ma-fabs.ma-open{display:none}',
+      '.ma-fab{min-height:38px;border:1px solid #cbd5e1;background:rgba(255,255,255,.97);color:#334155;border-radius:999px;padding:0 14px;font-size:12px;font-weight:600;box-shadow:0 4px 14px rgba(15,23,42,.16);display:inline-flex;align-items:center;gap:6px;font-family:inherit}',
+      '.ma-fab.on{background:#059669;border-color:#059669;color:#fff}',
+      '.ma-fab .ma-n{display:inline-flex;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#2563eb;color:#fff;font-size:10px;line-height:17px;justify-content:center}',
+      '#ma-drawer{position:fixed;left:0;right:0;bottom:0;z-index:2147483001;background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(15,23,42,.22);transform:translateY(110%);transition:transform .2s ease;max-height:45vh;display:flex;flex-direction:column;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;padding-bottom:env(safe-area-inset-bottom)}',
+      '#ma-drawer.ma-show{transform:translateY(0)}',
+      '#ma-grab{height:22px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;touch-action:none}',
+      '#ma-grab:before{content:"";width:42px;height:4px;border-radius:2px;background:#cbd5e1}',
+      '#ma-head{display:flex;align-items:center;gap:8px;padding:0 14px 8px;flex:0 0 auto}',
+      '#ma-head strong{font-size:12.5px;color:#0f172a;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '#ma-head button{min-height:26px;border:1px solid #e2e8f0;background:#fff;color:#64748b;border-radius:7px;padding:0 8px;font-size:11px;font-family:inherit}',
+      '#ma-body{padding:0 14px 12px;overflow:auto;-webkit-overflow-scrolling:touch;min-height:0}',
+      '#ma-compose textarea,#ma-export textarea{width:100%;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:9px;padding:8px 9px;font-size:13px;line-height:1.55;font-family:inherit;resize:vertical;outline:none;color:#0f172a;background:#fff}',
+      '#ma-compose textarea{min-height:78px;max-height:24vh}',
+      '#ma-compose .ma-actions,#ma-export .ma-actions,#ma-body .ma-actions{display:flex;gap:7px;margin-top:8px}',
+      '#ma-compose .ma-actions button,#ma-export .ma-actions button,#ma-body .ma-actions button{flex:1;min-height:34px;border:1px solid #e2e8f0;background:#fff;color:#475569;border-radius:8px;font-size:12px;font-family:inherit}',
+      '#ma-compose .ma-actions .primary,#ma-export .ma-actions .primary,#ma-body .ma-actions .primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}',
+      '#ma-export textarea{min-height:120px;font-family:ui-monospace,Consolas,monospace;font-size:10.5px}',
+      '.ma-list{padding-bottom:2px}',
+      '.ma-item{border:1px solid #e2e8f0;border-radius:9px;padding:8px;margin-bottom:7px;background:#fff;touch-action:pan-y}',
+      '.ma-item .ma-line{display:flex;align-items:center;gap:6px}',
+      '.ma-item .ma-no{width:18px;height:18px;border-radius:9px;background:#2563eb;color:#fff;font-size:10px;line-height:18px;text-align:center;flex:0 0 auto}',
+      '.ma-item .ma-label{flex:1;min-width:0;font-size:11.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.ma-item .ma-del{border:0;background:transparent;color:#be123c;font-size:11px;padding:2px 4px;font-family:inherit}',
+      '.ma-item .ma-note{font-size:12px;color:#334155;line-height:1.6;margin-top:5px;white-space:pre-wrap;word-break:break-word}',
+      '.ma-item .ma-hint{font-size:9.5px;color:#94a3b8;margin-top:4px}',
+      '.ma-empty{text-align:center;color:#64748b;font-size:11.5px;line-height:1.8;padding:18px 8px}',
+      '.ma-swipe{transform:translateX(0);transition:transform .16s ease}',
+      '#ma-toast{position:fixed;left:50%;bottom:calc(140px + env(safe-area-inset-bottom));transform:translateX(-50%);background:rgba(15,23,42,.9);color:#fff;border-radius:999px;padding:6px 12px;font-size:11px;z-index:2147483002;opacity:0;pointer-events:none;transition:.18s;white-space:nowrap}',
+      '#ma-toast.on{opacity:1}',
+      '#ma-pins{position:fixed;inset:0;z-index:2147482999;pointer-events:none}',
+      '.ma-pin{position:fixed;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#2563eb;color:#fff;font-size:10.5px;line-height:18px;text-align:center;font-weight:700;box-shadow:0 2px 6px rgba(37,99,235,.35);pointer-events:auto;transform:translate(-50%,-50%)}',
+      '@media (min-width:601px){#ma-fabs,#ma-drawer,#ma-pins,#ma-toast{display:none!important}}',
+      '@media (max-width:600px){body.mobile-ann .phone{width:100vw!important;max-width:390px!important;border-radius:0!important;min-height:100vh!important}}',
+      '@media (max-width:340px){#ma-fabs{right:8px;bottom:calc(76px + env(safe-area-inset-bottom))}.ma-fab{min-height:36px;padding:0 11px;font-size:11px}}'
+    ].join('');
+    var st = document.createElement('style');
+    st.id = 'ma-style';
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  function ensureRoot() {
+    if (root) return;
+    injectCSS();
+    root = document.createElement('div');
+    root.id = 'ma-root';
+    root.innerHTML =
+      '<div id="ma-fabs">' +
+        '<button type="button" class="ma-fab" id="ma-mode">标注</button>' +
+        '<button type="button" class="ma-fab" id="ma-list">列表 <span class="ma-n" id="ma-count">0</span></button>' +
+      '</div>' +
+      '<div id="ma-pins"></div>' +
+      '<div id="ma-drawer" aria-hidden="true">' +
+        '<div id="ma-grab"></div>' +
+        '<div id="ma-head"><strong id="ma-title">标注</strong><button type="button" id="ma-close">收起</button></div>' +
+        '<div id="ma-body"></div>' +
+      '</div>' +
+      '<div id="ma-toast"></div>';
+    document.body.appendChild(root);
+    pins = document.getElementById('ma-pins');
+    drawer = document.getElementById('ma-drawer');
+    document.getElementById('ma-mode').addEventListener('click', toggleMode);
+    document.getElementById('ma-list').addEventListener('click', function () { openList(); });
+    document.getElementById('ma-close').addEventListener('click', closeDrawer);
+    bindDrag();
+    updateCount();
+  }
+
+  function updateCount() {
+    var el = document.getElementById('ma-count');
+    if (el) el.textContent = String(anns.length);
+    var modeEl = document.getElementById('ma-mode');
+    if (modeEl) {
+      modeEl.textContent = mode ? '结束标注' : '标注';
+      modeEl.classList.toggle('on', mode);
+    }
+  }
+
+  function toggleMode() {
+    mode = !mode;
+    document.body.classList.toggle('ma-mode', mode);
+    updateCount();
+    if (!mode) {
+      closeDrawer();
+      clearTarget();
+    }
+  }
+
+  function clearTarget() {
+    if (targetEl) targetEl.classList.remove('ma-target');
+    targetEl = null;
+    pending = null;
+  }
+
+  function openDrawer(kind) {
+    ensureRoot();
+    drawerKind = kind;
+    drawer.classList.add('ma-show');
+    drawer.setAttribute('aria-hidden', 'false');
+    document.getElementById('ma-fabs').classList.add('ma-open');
+  }
+
+  function closeDrawer() {
+    if (!drawer) return;
+    drawer.classList.remove('ma-show');
+    drawer.setAttribute('aria-hidden', 'true');
+    document.getElementById('ma-fabs').classList.remove('ma-open');
+    drawerKind = '';
+    clearTarget();
+  }
+
+  function compose() {
+    openDrawer('compose');
+    document.getElementById('ma-title').textContent = pending.label;
+    document.getElementById('ma-body').innerHTML =
+      '<div id="ma-compose">' +
+        '<textarea id="ma-note" placeholder="要改什么？例如：这个按钮太靠下、这块文案不对、缺一个入口"></textarea>' +
+        '<div class="ma-actions"><button type="button" id="ma-cancel">取消</button><button type="button" class="primary" id="ma-save">保存标注</button></div>' +
+      '</div>';
+    var ta = document.getElementById('ma-note');
+    ta.focus();
+    document.getElementById('ma-cancel').addEventListener('click', closeDrawer);
+    document.getElementById('ma-save').addEventListener('click', function () {
+      var note = ta.value.trim();
+      if (!note) { closeDrawer(); return; }
+      anns.push({
+        id: 'ma' + Date.now() + Math.round(Math.random() * 1000),
+        n: anns.length + 1,
+        sel: pending.sel,
+        label: pending.label,
+        note: note
+      });
+      save();
+      closeDrawer();
+      updateCount();
+      renderPins();
+    });
+    ta.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) document.getElementById('ma-save').click();
+    });
+  }
+
+  function openList() {
+    openDrawer('list');
+    document.getElementById('ma-title').textContent = '标注列表 · ' + anns.length + ' 条';
+    var body = document.getElementById('ma-body');
+    if (!anns.length) {
+      body.innerHTML = '<div class="ma-empty">还没有标注。<br>点「标注」后再点页面元素。</div>';
+      return;
+    }
+    body.innerHTML = '<div class="ma-list">' + anns.map(function (a) {
+      return '<div class="ma-item" data-ma-id="' + esc(a.id) + '">' +
+        '<div class="ma-line"><span class="ma-no">' + a.n + '</span><span class="ma-label">' + esc(a.label) + '</span><button type="button" class="ma-del" data-ma-del="' + esc(a.id) + '">删除</button></div>' +
+        '<div class="ma-note">' + esc(a.note || '') + '</div>' +
+        '<div class="ma-hint">点一下定位 · 右滑删除</div>' +
+      '</div>';
+    }).join('') + '</div>' +
+      '<div class="ma-actions"><button type="button" class="primary" id="ma-export-open">导出标注</button></div>';
+    document.getElementById('ma-export-open').addEventListener('click', openExport);
+    body.querySelectorAll('[data-ma-del]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        removeAnn(b.getAttribute('data-ma-del'));
+      });
+    });
+    body.querySelectorAll('.ma-item').forEach(function (item) {
+      item.addEventListener('click', function (e) {
+        if (e.target.closest('[data-ma-del]')) return;
+        locate(item.getAttribute('data-ma-id'));
+      });
+      item.addEventListener('touchstart', function (e) {
+        var t = e.touches[0];
+        listTouch = { id: item.getAttribute('data-ma-id'), x: t.clientX, y: t.clientY, dx: 0 };
+        item.classList.add('ma-swipe');
+      }, { passive: true });
+      item.addEventListener('touchmove', function (e) {
+        if (!listTouch) return;
+        var t = e.touches[0];
+        listTouch.dx = t.clientX - listTouch.x;
+        if (Math.abs(listTouch.dx) > 10) item.style.transform = 'translateX(' + Math.min(80, Math.max(-80, listTouch.dx)) + 'px)';
+      }, { passive: true });
+      item.addEventListener('touchend', function () {
+        if (!listTouch) return;
+        var dx = listTouch.dx, id = listTouch.id;
+        listTouch = null;
+        item.style.transform = '';
+        if (dx > 60) removeAnn(id);
+      });
+    });
+  }
+
+  function removeAnn(id) {
+    anns = anns.filter(function (a) { return a.id !== id; });
+    anns.forEach(function (a, i) { a.n = i + 1; });
+    save();
+    updateCount();
+    renderPins();
+    if (drawerKind === 'list') openList();
+  }
+
+  function locate(id) {
+    var a = anns.find(function (x) { return x.id === id; });
+    if (!a) return;
+    var el = document.querySelector('[data-ann="' + cssEscape(a.sel) + '"]');
+    if (!el) return;
+    closeDrawer();
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('ma-target');
+    setTimeout(function () { el.classList.remove('ma-target'); }, 1800);
+  }
+
+  function openExport() {
+    openDrawer('export');
+    document.getElementById('ma-title').textContent = '导出标注';
+    var text = anns.length ? anns.map(function (a) { return a.n + '. [' + a.label + '] ' + a.note; }).join('\n') : '（还没有标注）';
+    var json = JSON.stringify({ page: location.pathname.split('/').pop(), width: window.innerWidth, anns: anns }, null, 2);
+    document.getElementById('ma-body').innerHTML =
+      '<div id="ma-export">' +
+        '<textarea id="ma-export-text" readonly></textarea>' +
+        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" id="ma-download">下载 .json</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
+      '</div>';
+    var ta = document.getElementById('ma-export-text');
+    ta.value = text + '\n\n----- JSON -----\n' + json;
+    document.getElementById('ma-export-close').addEventListener('click', closeDrawer);
+    document.getElementById('ma-copy').addEventListener('click', function () {
+      var value = ta.value;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(value).then(function () { toast('已复制'); }, function () { fallbackCopy(value); });
+      } else {
+        fallbackCopy(value);
+      }
+    });
+    document.getElementById('ma-download').addEventListener('click', function () {
+      var blob = new Blob([json], { type: 'application/json' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '标注-' + (location.pathname.split('/').pop() || 'page').replace(/\.html?$/i, '') + '.json';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+  }
+
+  function fallbackCopy(text) {
+    try {
+      window.prompt('复制失败，请手动选择下面的文本复制：', text);
+    } catch (e) {}
+  }
+
+  function bindDrag() {
+    var grab = document.getElementById('ma-grab');
+    grab.addEventListener('touchstart', function (e) {
+      dragStart = e.touches[0].clientY;
+      drawer.style.transition = 'none';
+    }, { passive: true });
+    grab.addEventListener('touchmove', function (e) {
+      if (dragStart == null) return;
+      var dy = Math.max(0, e.touches[0].clientY - dragStart);
+      drawer.style.transform = 'translateY(' + dy + 'px)';
+    }, { passive: true });
+    grab.addEventListener('touchend', function () {
+      if (dragStart == null) return;
+      var dy = parseInt((drawer.style.transform.match(/translateY\((\d+)px\)/) || [0, 0])[1], 10);
+      drawer.style.transition = '';
+      drawer.style.transform = '';
+      dragStart = null;
+      if (dy > 70) closeDrawer();
+    });
+  }
+
+  function cssEscape(s) {
+    return String(s).replace(/["\\]/g, '\\$&');
+  }
+
+  function updatePins() {
+    if (!pins || !mobile) return;
+    pins.innerHTML = '';
+    anns.forEach(function (a) {
+      var el = document.querySelector('[data-ann="' + cssEscape(a.sel) + '"]');
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return;
+      var pin = document.createElement('div');
+      pin.className = 'ma-pin';
+      pin.textContent = a.n;
+      pin.style.left = (r.left + 6) + 'px';
+      pin.style.top = (r.top + 6) + 'px';
+      pin.addEventListener('click', function (e) { e.stopPropagation(); openList(); });
+      pins.appendChild(pin);
+    });
+  }
+
+  function renderPins() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(function () { raf = 0; updatePins(); });
+  }
+
+  var toastTimer = null;
+  function toast(text) {
+    var el = document.getElementById('ma-toast');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('on'); }, 1500);
+  }
+
+  function onClick(e) {
+    if (!mode) return;
+    if (e.target.closest('#ma-root')) return;
+    var el = e.target.closest('[data-ann]');
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    clearTarget();
+    targetEl = el;
+    el.classList.add('ma-target');
+    pending = { sel: el.getAttribute('data-ann'), label: labelOf(el) };
+    compose();
+  }
+
+  function sync() {
+    var next = window.innerWidth <= MAX_W;
+    if (next === mobile) return;
+    mobile = next;
+    if (mobile) {
+      document.body.classList.add('mobile-ann');
+      ensureRoot();
+      updateCount();
+      renderPins();
+    } else {
+      document.body.classList.remove('mobile-ann');
+      closeDrawer();
+      if (pins) pins.innerHTML = '';
+    }
+  }
+
+  function init() {
+    if (!mobile) return;
+    document.body.classList.add('mobile-ann');
+    ensureRoot();
+    updateCount();
+    renderPins();
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('scroll', renderPins, true);
+    window.addEventListener('resize', sync);
+    window.addEventListener('resize', renderPins);
+    window.addEventListener('orientationchange', renderPins);
+    setInterval(function () { if (mobile) renderPins(); }, 1200);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
