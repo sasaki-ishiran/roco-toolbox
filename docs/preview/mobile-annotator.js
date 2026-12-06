@@ -17,6 +17,7 @@
   var mobile = embed || window.innerWidth <= MAX_W;
   var anns = [];
   var mode = false;
+  var moveMode = false;
   var drawer = null;
   var drawerKind = '';
   var pending = null;
@@ -26,12 +27,127 @@
   var root = null;
   var pins = null;
   var raf = 0;
+  var moveOutline = null;
+  var moveBadge = null;
+  var moveDrag = null;
+  var suppressClick = false;
+  var scrollLock = null;
+  var twoFinger = null;
+  var moveSnap = 2;
 
   try { anns = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { anns = []; }
   if (!Array.isArray(anns)) anns = [];
+  anns.forEach(function (a) {
+    if (!a.moves) a.moves = {};
+    if ((a.dx || a.dy) && !a.moves[orientKey()]) a.moves[orientKey()] = { dx: a.dx || 0, dy: a.dy || 0 };
+  });
+
+  function orientKey() {
+    return window.innerWidth > window.innerHeight ? 'l' : 'p';
+  }
+
+  function syncDxDy() {
+    anns.forEach(function (a) {
+      var m = getMove(a);
+      a.dx = m.dx;
+      a.dy = m.dy;
+    });
+  }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(anns)); } catch (e) {}
+    try {
+      syncDxDy();
+      localStorage.setItem(KEY, JSON.stringify(anns));
+    } catch (e) {}
+  }
+
+  function annForSel(sel) {
+    for (var i = 0; i < anns.length; i++) if (anns[i].sel === sel) return anns[i];
+    return null;
+  }
+
+  function elForSel(sel) {
+    return document.querySelector('[data-ann="' + cssEscape(sel) + '"]');
+  }
+
+  function getMove(a) {
+    var m = a && a.moves ? a.moves[orientKey()] : null;
+    return m ? { dx: Number(m.dx) || 0, dy: Number(m.dy) || 0 } : { dx: 0, dy: 0 };
+  }
+
+  function setMove(a, dx, dy) {
+    if (!a.moves) a.moves = {};
+    if (!dx && !dy) delete a.moves[orientKey()];
+    else a.moves[orientKey()] = { dx: dx, dy: dy };
+  }
+
+  function moveText(m) {
+    var dx = Number(m && m.dx) || 0;
+    var dy = Number(m && m.dy) || 0;
+    var parts = [];
+    if (dx > 0) parts.push('右移 ' + dx);
+    if (dx < 0) parts.push('左移 ' + (-dx));
+    if (dy > 0) parts.push('下移 ' + dy);
+    if (dy < 0) parts.push('上移 ' + (-dy));
+    return parts.join(' · ');
+  }
+
+  function applyMoveToEl(el, m) {
+    if (!el) return;
+    if (el.dataset.maBase == null) el.dataset.maBase = el.style.transform || '';
+    var base = el.dataset.maBase === 'none' ? '' : el.dataset.maBase;
+    var dx = Number(m && m.dx) || 0;
+    var dy = Number(m && m.dy) || 0;
+    el.style.transform = (base ? base + ' ' : '') + (dx || dy ? 'translate(' + dx + 'px,' + dy + 'px)' : '');
+    el.classList.toggle('ma-moved', !!(dx || dy));
+  }
+
+  function applyAllMoves() {
+    var bySel = {};
+    anns.forEach(function (a) { bySel[a.sel] = getMove(a); });
+    Object.keys(bySel).forEach(function (sel) {
+      applyMoveToEl(elForSel(sel), bySel[sel]);
+    });
+  }
+
+  function showMoveOutline(el, m) {
+    if (!moveOutline || !el || !moveMode) return;
+    var r = el.getBoundingClientRect();
+    moveOutline.style.left = r.left + 'px';
+    moveOutline.style.top = r.top + 'px';
+    moveOutline.style.width = r.width + 'px';
+    moveOutline.style.height = r.height + 'px';
+    moveOutline.classList.add('on');
+    var txt = moveText(m);
+    moveBadge.textContent = txt ? '已移动 ' + txt : '拖动中…';
+    moveBadge.style.left = Math.max(8, r.left) + 'px';
+    moveBadge.style.top = Math.max(8, r.top - 28) + 'px';
+    moveBadge.classList.add('on');
+  }
+
+  function hideMoveOutline() {
+    if (moveOutline) moveOutline.classList.remove('on');
+    if (moveBadge) moveBadge.classList.remove('on');
+  }
+
+  function lockScroll() {
+    if (scrollLock) return;
+    var root = document.documentElement;
+    scrollLock = {
+      html: root.style.overflow,
+      body: document.body.style.overflow
+    };
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    document.body.classList.add('ma-move-lock');
+  }
+
+  function unlockScroll() {
+    if (!scrollLock) return;
+    document.documentElement.style.overflow = scrollLock.html;
+    document.body.style.overflow = scrollLock.body;
+    document.body.classList.remove('ma-move-lock');
+    scrollLock = null;
   }
 
   function esc(s) {
@@ -44,7 +160,13 @@
     function textOf(node) {
       return (node.innerText || node.textContent || '').replace(/\s+/g, ' ').trim();
     }
-    var t = textOf(el);
+    var titleEl = el.querySelector ? el.querySelector('[data-ann$="-title"]') : null;
+    var scope = el;
+    while (!titleEl && scope && scope !== document.body) {
+      titleEl = scope.querySelector ? scope.querySelector('[data-ann$="-title"]') : null;
+      scope = scope.parentElement;
+    }
+    var t = titleEl ? textOf(titleEl) : textOf(el);
     var p = el.parentElement;
     while (!t && p && p !== document.body) {
       t = textOf(p);
@@ -120,10 +242,13 @@
     root.id = 'ma-root';
     root.innerHTML =
       '<div id="ma-fabs">' +
+        '<button type="button" class="ma-fab" id="ma-move">挪动</button>' +
         '<button type="button" class="ma-fab" id="ma-mode">标注</button>' +
         '<button type="button" class="ma-fab" id="ma-list">列表 <span class="ma-n" id="ma-count">0</span></button>' +
       '</div>' +
       '<div id="ma-pins"></div>' +
+      '<div id="ma-move-outline"></div>' +
+      '<div id="ma-move-badge"></div>' +
       '<div id="ma-drawer" aria-hidden="true">' +
         '<div id="ma-grab"></div>' +
         '<div id="ma-head"><strong id="ma-title">标注</strong><button type="button" id="ma-close">收起</button></div>' +
@@ -133,6 +258,9 @@
     document.body.appendChild(root);
     pins = document.getElementById('ma-pins');
     drawer = document.getElementById('ma-drawer');
+    moveOutline = document.getElementById('ma-move-outline');
+    moveBadge = document.getElementById('ma-move-badge');
+    document.getElementById('ma-move').addEventListener('click', toggleMove);
     document.getElementById('ma-mode').addEventListener('click', toggleMode);
     document.getElementById('ma-list').addEventListener('click', function () { openList(); });
     document.getElementById('ma-close').addEventListener('click', closeDrawer);
@@ -148,12 +276,18 @@
       modeEl.textContent = mode ? '结束标注' : '标注';
       modeEl.classList.toggle('on', mode);
     }
+    var moveEl = document.getElementById('ma-move');
+    if (moveEl) {
+      moveEl.textContent = moveMode ? '结束挪动' : '挪动';
+      moveEl.classList.toggle('on', moveMode);
+    }
     try {
-      window.dispatchEvent(new CustomEvent('ma-count', { detail: { count: anns.length, mode: mode } }));
+      window.dispatchEvent(new CustomEvent('ma-count', { detail: { count: anns.length, mode: mode, move: moveMode } }));
     } catch (e) {}
   }
 
   function toggleMode() {
+    if (moveMode) setMoveMode(false);
     mode = !mode;
     document.body.classList.toggle('ma-mode', mode);
     updateCount();
@@ -161,6 +295,28 @@
       closeDrawer();
       clearTarget();
     }
+  }
+
+  function toggleMove() {
+    setMoveMode(!moveMode);
+  }
+
+  function setMoveMode(on) {
+    moveMode = !!on;
+    if (moveMode) {
+      if (mode) { mode = false; document.body.classList.remove('ma-mode'); }
+      closeDrawer();
+      lockScroll();
+      document.body.classList.add('ma-moving');
+      hideMoveOutline();
+      toast('单指拖动元素 · 双指滚动');
+    } else {
+      cancelMoveDrag();
+      unlockScroll();
+      document.body.classList.remove('ma-moving');
+      hideMoveOutline();
+    }
+    updateCount();
   }
 
   function clearTarget() {
@@ -171,6 +327,9 @@
 
   function openDrawer(kind) {
     ensureRoot();
+    var t = document.getElementById('ma-toast');
+    if (t) t.classList.remove('on');
+    clearTimeout(toastTimer);
     drawerKind = kind;
     drawer.classList.remove('ma-compose', 'ma-list', 'ma-export');
     drawer.classList.add('ma-' + kind);
@@ -207,7 +366,8 @@
         n: anns.length + 1,
         sel: pending.sel,
         label: pending.label,
-        note: note
+        note: note,
+        moves: {}
       });
       save();
       closeDrawer();
@@ -228,14 +388,23 @@
       return;
     }
     body.innerHTML = '<div class="ma-list">' + anns.map(function (a) {
+      var mt = moveText(getMove(a));
       return '<div class="ma-item" data-ma-id="' + esc(a.id) + '">' +
         '<div class="ma-line"><span class="ma-no">' + a.n + '</span><span class="ma-label">' + esc(a.label) + '</span><button type="button" class="ma-del" data-ma-del="' + esc(a.id) + '">删除</button></div>' +
-        '<div class="ma-note">' + esc(a.note || '') + '</div>' +
+        '<div class="ma-note">' + esc(a.note || '（仅位移，未写备注）') + '</div>' +
+        (mt ? '<div class="ma-move-row"><span>→ ' + mt + '</span><button type="button" class="ma-reset" data-ma-reset="' + esc(a.id) + '">重置位移</button></div>' : '') +
         '<div class="ma-hint">点一下定位 · 右滑删除</div>' +
       '</div>';
     }).join('') + '</div>' +
-      '<div class="ma-actions"><button type="button" class="primary" id="ma-export-open">导出标注</button></div>';
+      '<div class="ma-actions"><button type="button" class="danger" id="ma-clear-moves">清空本方向位移</button><button type="button" class="primary" id="ma-export-open">导出标注</button></div>';
     document.getElementById('ma-export-open').addEventListener('click', openExport);
+    document.getElementById('ma-clear-moves').addEventListener('click', clearOrientationMoves);
+    body.querySelectorAll('[data-ma-reset]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        resetMove(b.getAttribute('data-ma-reset'));
+      });
+    });
     body.querySelectorAll('[data-ma-del]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation();
@@ -244,7 +413,7 @@
     });
     body.querySelectorAll('.ma-item').forEach(function (item) {
       item.addEventListener('click', function (e) {
-        if (e.target.closest('[data-ma-del]')) return;
+        if (e.target.closest('[data-ma-del]') || e.target.closest('[data-ma-reset]')) return;
         locate(item.getAttribute('data-ma-id'));
       });
       item.addEventListener('touchstart', function (e) {
@@ -277,6 +446,34 @@
     if (drawerKind === 'list') openList();
   }
 
+  function hasAnyMove(a) {
+    return !!(a.moves && ((a.moves.p && (a.moves.p.dx || a.moves.p.dy)) || (a.moves.l && (a.moves.l.dx || a.moves.l.dy))));
+  }
+
+  function resetMove(id) {
+    var a = anns.find(function (x) { return x.id === id; });
+    if (!a) return;
+    setMove(a, 0, 0);
+    if (!a.note && !hasAnyMove(a)) { removeAnn(id); return; }
+    save();
+    applyAllMoves();
+    if (drawerKind === 'list') openList();
+  }
+
+  function clearOrientationMoves() {
+    var key = orientKey();
+    anns = anns.filter(function (a) {
+      if (a.moves) delete a.moves[key];
+      return !!a.note || hasAnyMove(a);
+    });
+    anns.forEach(function (a, i) { a.n = i + 1; });
+    save();
+    applyAllMoves();
+    updateCount();
+    renderPins();
+    if (drawerKind === 'list') openList();
+  }
+
   function locate(id) {
     var a = anns.find(function (x) { return x.id === id; });
     if (!a) return;
@@ -291,8 +488,29 @@
   function openExport() {
     openDrawer('export');
     document.getElementById('ma-title').textContent = '导出标注';
-    var text = anns.length ? anns.map(function (a) { return a.n + '. [' + a.label + '] ' + a.note; }).join('\n') : '（还没有标注）';
-    var json = JSON.stringify({ page: location.pathname.split('/').pop(), width: window.innerWidth, anns: anns }, null, 2);
+    var orient = orientKey();
+    var exportAnns = anns.map(function (a) {
+      var m = getMove(a);
+      return {
+        id: a.id,
+        n: a.n,
+        sel: a.sel,
+        label: a.label,
+        note: a.note || '',
+        dx: m.dx,
+        dy: m.dy,
+        orient: orient,
+        moves: {
+          p: a.moves && a.moves.p ? { dx: a.moves.p.dx || 0, dy: a.moves.p.dy || 0 } : { dx: 0, dy: 0 },
+          l: a.moves && a.moves.l ? { dx: a.moves.l.dx || 0, dy: a.moves.l.dy || 0 } : { dx: 0, dy: 0 }
+        }
+      };
+    });
+    var text = exportAnns.length ? exportAnns.map(function (a) {
+      var mt = moveText({ dx: a.dx, dy: a.dy });
+      return a.n + '. 块：' + a.label + (mt ? ' → ' + mt : '') + '，备注：' + (a.note || '（无）');
+    }).join('\n') : '（还没有标注）';
+    var json = JSON.stringify({ page: location.pathname.split('/').pop(), width: window.innerWidth, height: window.innerHeight, orient: orient, anns: exportAnns }, null, 2);
     document.getElementById('ma-body').innerHTML =
       '<div id="ma-export">' +
         '<textarea id="ma-export-text" readonly></textarea>' +
@@ -313,7 +531,7 @@
       var blob = new Blob([json], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = '标注-' + (location.pathname.split('/').pop() || 'page').replace(/\.html?$/i, '') + '.json';
+      a.download = 'annotations-' + (location.pathname.split('/').pop() || 'page').replace(/\.html?$/i, '') + '.json';
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     });
@@ -344,6 +562,144 @@
       dragStart = null;
       if (dy > 70) closeDrawer();
     });
+  }
+
+  function makeMoveEntry(el) {
+    var sel = el.getAttribute('data-ann');
+    var a = annForSel(sel);
+    if (a) return a;
+    a = {
+      id: 'ma' + Date.now() + Math.round(Math.random() * 1000),
+      n: anns.length + 1,
+      sel: sel,
+      label: labelOf(el),
+      note: '',
+      moves: {}
+    };
+    anns.push(a);
+    return a;
+  }
+
+  function onPointerDown(e) {
+    if (!moveMode) return;
+    if (e.target.closest('#ma-root')) return;
+    if (e.button != null && e.button !== 0) return;
+    var el = e.target.closest('[data-ann]');
+    if (!el) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var a = annForSel(el.getAttribute('data-ann'));
+    var m = a ? getMove(a) : { dx: 0, dy: 0 };
+    moveDrag = {
+      el: el,
+      sel: el.getAttribute('data-ann'),
+      startX: e.clientX,
+      startY: e.clientY,
+      baseX: m.dx,
+      baseY: m.dy,
+      curX: m.dx,
+      curY: m.dy,
+      pointerId: e.pointerId
+    };
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    document.body.classList.add('ma-dragging');
+    el.classList.add('ma-dragging');
+    showMoveOutline(el, m);
+  }
+
+  function onPointerMove(e) {
+    if (!moveDrag) return;
+    if (moveDrag.pointerId != null && e.pointerId !== moveDrag.pointerId) return;
+    e.preventDefault();
+    moveDrag.curX = moveDrag.baseX + Math.round(e.clientX - moveDrag.startX);
+    moveDrag.curY = moveDrag.baseY + Math.round(e.clientY - moveDrag.startY);
+    applyMoveToEl(moveDrag.el, { dx: moveDrag.curX, dy: moveDrag.curY });
+    showMoveOutline(moveDrag.el, { dx: moveDrag.curX, dy: moveDrag.curY });
+  }
+
+  function onPointerUp(e) {
+    if (!moveDrag) return;
+    if (moveDrag.pointerId != null && e.pointerId !== moveDrag.pointerId) return;
+    var d = moveDrag;
+    var dx = Math.round(d.curX / moveSnap) * moveSnap;
+    var dy = Math.round(d.curY / moveSnap) * moveSnap;
+    if (dx === d.baseX && dy === d.baseY && !annForSel(d.sel)) {
+      cancelMoveDrag();
+      return;
+    }
+    var a = makeMoveEntry(d.el);
+    setMove(a, dx, dy);
+    save();
+    applyAllMoves();
+    updateCount();
+    showMoveOutline(d.el, { dx: dx, dy: dy });
+    d.el.classList.remove('ma-dragging');
+    document.body.classList.remove('ma-dragging');
+    moveDrag = null;
+    suppressClick = true;
+    setTimeout(function () { suppressClick = false; }, 350);
+  }
+
+  function cancelMoveDrag() {
+    if (!moveDrag) return;
+    applyMoveToEl(moveDrag.el, { dx: moveDrag.baseX, dy: moveDrag.baseY });
+    moveDrag.el.classList.remove('ma-dragging');
+    document.body.classList.remove('ma-dragging');
+    moveDrag = null;
+  }
+
+  function findScrollable(node) {
+    var p = node;
+    while (p && p !== document.body && p !== document.documentElement) {
+      var st = window.getComputedStyle(p);
+      if (/(auto|scroll)/.test(st.overflowY) && p.scrollHeight > p.clientHeight + 2) return p;
+      p = p.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function onTouchStart(e) {
+    if (!moveMode) return;
+    if (e.touches.length >= 2) {
+      cancelMoveDrag();
+      var t0 = e.touches[0], t1 = e.touches[1];
+      twoFinger = {
+        y: (t0.clientY + t1.clientY) / 2,
+        x: (t0.clientX + t1.clientX) / 2,
+        target: findScrollable(e.target)
+      };
+      try { e.preventDefault(); } catch (err) {}
+      hideMoveOutline();
+    }
+  }
+
+  function onTouchMove(e) {
+    if (!moveMode || !twoFinger || e.touches.length < 2) return;
+    e.preventDefault();
+    var t0 = e.touches[0], t1 = e.touches[1];
+    var y = (t0.clientY + t1.clientY) / 2;
+    var x = (t0.clientX + t1.clientX) / 2;
+    var dy = y - twoFinger.y;
+    var dx = x - twoFinger.x;
+    twoFinger.y = y;
+    twoFinger.x = x;
+    var t = twoFinger.target;
+    if (t) {
+      t.scrollTop += -dy;
+      t.scrollLeft += -dx;
+    }
+  }
+
+  function onTouchEnd(e) {
+    if (twoFinger && e.touches.length < 2) twoFinger = null;
+  }
+
+  function onClickMove(e) {
+    if (!moveMode && !suppressClick) return;
+    if (e.target.closest('#ma-root')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    suppressClick = false;
   }
 
   function cssEscape(s) {
@@ -419,11 +775,32 @@
     if (embed) document.body.classList.add('ma-embed');
     ensureRoot();
     updateCount();
+    applyAllMoves();
     renderPins();
     document.addEventListener('click', onClick, true);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('pointermove', onPointerMove, true);
+    document.addEventListener('pointerup', onPointerUp, true);
+    document.addEventListener('pointercancel', onPointerUp, true);
+    document.addEventListener('touchstart', onTouchStart, { capture: true, passive: false });
+    document.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
+    document.addEventListener('touchend', onTouchEnd, true);
+    document.addEventListener('click', onClickMove, true);
     document.addEventListener('scroll', renderPins, true);
     window.addEventListener('resize', sync);
+    window.addEventListener('resize', function () {
+      applyAllMoves();
+      hideMoveOutline();
+      if (anns.length) save();
+      if (drawerKind === 'list') openList();
+    });
     window.addEventListener('resize', renderPins);
+    window.addEventListener('orientationchange', function () {
+      applyAllMoves();
+      hideMoveOutline();
+      if (anns.length) save();
+      if (drawerKind === 'list') openList();
+    });
     window.addEventListener('orientationchange', renderPins);
     setInterval(function () { if (mobile) renderPins(); }, 1200);
   }
@@ -431,11 +808,15 @@
   window.MobileAnnotator = {
     toggleMode: function () { toggleMode(); return mode; },
     setMode: function (on) { if (!!on !== mode) toggleMode(); return mode; },
+    toggleMove: function () { toggleMove(); return moveMode; },
+    setMove: function (on) { if (!!on !== moveMode) toggleMove(); return moveMode; },
+    clearOrientationMoves: clearOrientationMoves,
     openList: openList,
     openExport: openExport,
     close: closeDrawer,
     count: function () { return anns.length; },
-    isMode: function () { return mode; }
+    isMode: function () { return mode; },
+    isMove: function () { return moveMode; }
   };
 
   if (document.readyState === 'loading') {

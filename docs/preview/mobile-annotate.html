@@ -16,6 +16,7 @@
   .tb { min-height:28px; border:1px solid var(--line); background:#fff; color:#475569; border-radius:8px; padding:0 8px; font-size:11px; font-family:inherit; white-space:nowrap; display:inline-flex; align-items:center; gap:4px; }
   .tb:hover { border-color:#cbd5e1; color:var(--ink); }
   .tb.on { border-color:var(--ann); background:#eff6ff; color:var(--ann); font-weight:700; }
+  #moveBtn.on { border-color:#d97706; background:#fffbeb; color:#b45309; }
   .tb.primary { background:#059669; border-color:#059669; color:#fff; font-weight:700; }
   .tb .n { min-width:16px; height:16px; line-height:16px; text-align:center; border-radius:8px; background:var(--ann); color:#fff; font-size:10px; padding:0 4px; }
   select.tb { max-width:128px; }
@@ -57,6 +58,7 @@
     </span>
   </div>
   <div class="bar-row">
+    <button type="button" class="tb" id="moveBtn">挪动</button>
     <button type="button" class="tb" id="modeBtn">标注</button>
     <button type="button" class="tb" id="listBtn">列表 <span class="n" id="count">0</span></button>
     <button type="button" class="tb primary" id="exportBtn">导出</button>
@@ -76,6 +78,7 @@
   var holder = document.getElementById('frameHolder');
   var stage = document.getElementById('stage');
   var pageSel = document.getElementById('pageSel');
+  var moveBtn = document.getElementById('moveBtn');
   var modeBtn = document.getElementById('modeBtn');
   var listBtn = document.getElementById('listBtn');
   var countEl = document.getElementById('count');
@@ -109,17 +112,25 @@
     }
   }
 
+  function syncTools(a) {
+    if (!a) return;
+    moveBtn.textContent = a.isMove() ? '结束挪动' : '挪动';
+    moveBtn.classList.toggle('on', a.isMove());
+    modeBtn.textContent = a.isMode() ? '结束标注' : '标注';
+    modeBtn.classList.toggle('on', a.isMode());
+  }
+
   function bind() {
     try {
       var cw = frame.contentWindow;
       cw.addEventListener('ma-count', function (e) {
         updateCount(e && e.detail ? e.detail.count : 0);
+        syncTools(api());
       });
       var a = api();
       if (a) {
         updateCount(a.count());
-        modeBtn.textContent = a.isMode() ? '结束标注' : '标注';
-        modeBtn.classList.toggle('on', a.isMode());
+        syncTools(a);
         showNotice('');
       } else {
         showNotice('原型已加载，但标注脚本未就绪。请确认 mobile-annotator.js 与页面在同一目录，且通过 http(s) 访问。');
@@ -165,12 +176,17 @@
   landscapeBtn.addEventListener('click', function () { applyOrientation('landscape'); });
   window.addEventListener('resize', scale);
 
+  moveBtn.addEventListener('click', function () {
+    var a = api();
+    if (!a) { showNotice('标注脚本未就绪，先确认同源与脚本路径。'); return; }
+    a.toggleMove();
+    syncTools(a);
+  });
   modeBtn.addEventListener('click', function () {
     var a = api();
     if (!a) { showNotice('标注脚本未就绪，先确认同源与脚本路径。'); return; }
-    var on = a.toggleMode();
-    modeBtn.textContent = on ? '结束标注' : '标注';
-    modeBtn.classList.toggle('on', on);
+    a.toggleMode();
+    syncTools(a);
   });
   listBtn.addEventListener('click', function () {
     var a = api();
