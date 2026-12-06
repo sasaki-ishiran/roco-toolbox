@@ -796,57 +796,61 @@
     },
     {
       "id": "my-page-annotatable-2026-12-06",
-      "title": "我的 · 整页原型（可标注）",
+      "title": "我的 · 整页原型（真构建 CSS）",
       "status": "评审中",
       "releaseScope": "仅原型",
-      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（48 白边头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」（可用积分、结算中积分、流水列表、签到记录），签到按钮不触发跳转。按 Profile/ProfileHeader/CollectNearby/Settings 类名与 token 落地；复用 annotator（localStorage roco.my-page.ann.v1），data-ann 101 个唯一锚点；375/390 普通/签到后/明细/标注截图。",
+      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（线上同款 48px 初始头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」。样式直接引用线上真实构建 CSS index-3qC2SZ8w.css（本地副本 my-page.full.css，123KB），不再使用自制 Tailwind 子集；四入口语义类 q-grid/q-card/q-icon/q-svg 只补 10px 间距/96px 卡高/36px 图标位/24px SVG。复用 annotator（localStorage roco.my-page.ann.v1），data-ann 104 个唯一锚点；375/390 普通/签到后/明细/标注截图 + 与线上并排图。",
       "remaining": "等用户确认四个入口的视觉与顺序；确认前不改 src。",
       "files": [
         {
-          "path": "docs/preview/my-page-annotatable-2026-12-06.html",
-          "sha256": "20e2c948ae4b510f0e71e4d637e9a55b3be353a45ed93dee158fd72701fb3348"
+          "path": "docs/preview/my-page.html",
+          "sha256": "e70f0ccedb059e4bb3f1acb1c8a590c3f0ce21ab3add1388aaad092abdbf7534"
         },
         {
-          "path": "docs/preview/my-page-tailwind.css",
-          "sha256": "99f39e4d4558e80a6903657e5f3fa5c5445e080401ca744673327847ab2f9b04"
+          "path": "docs/preview/my-page.full.css",
+          "sha256": "f2d36bc53cc8f561c064f92a49bab139e024e7f87c106e48688938e3e24c4449"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/我的页-对齐表.md",
-          "sha256": "751665a2e8e2f0223969f56eb4596a7e6ae2871f3a2abc8da951b290a09f7a7f"
+          "sha256": "bf59fccd79b8079245849f90d07a8972358118ec7b87abafa0482ebc5884902d"
         }
       ],
       "evidence": [
         {
           "path": "docs/preview/pairing-2026-12-06/my-page-390.png",
-          "detail": "390 普通态：蛋仓→积分→货架→订单；积分块右上角签到。"
+          "detail": "390 普通态整页：真构建 CSS，有颜色、阴影、初始头像、四入口图标。"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/my-page-375.png",
           "detail": "375 普通态整页。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/my-page-390-signed.png",
-          "detail": "390 签到后：按钮已签置灰，1,290 分，今日已签到。"
+          "path": "docs/preview/pairing-2026-12-06/side-by-side-my-page.png",
+          "detail": "与 test 站实际页并排（裁掉全局 5 页签）。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/my-page-375-signed.png",
-          "detail": "375 签到后。"
+          "path": "docs/preview/pairing-2026-12-06/my-page-390-signed.png",
+          "detail": "390 签到后：已签置灰，1,290 分，今日已签到。"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/my-page-390-points.png",
           "detail": "390 积分明细：可用 1,290 / 结算中 75 / 流水 / 签到记录。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/my-page-375-points.png",
-          "detail": "375 积分明细。"
+          "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-my-page-compose.png",
+          "detail": "390 手机标注：点积分块出底部输入抽屉。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/390-my-page-annotation.png",
-          "detail": "390 标注模式：开始标注、批注、编号 pin、导出。"
+          "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-my-page-list.png",
+          "detail": "390 手机列表抽屉展开：收起/删除/导出。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/375-my-page-annotation.png",
-          "detail": "375 标注模式。"
+          "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-wrapper-compose.png",
+          "detail": "mobile-annotate.html 外框页 390×844 标注。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/mobile-annotator/844-wrapper-closed.png",
+          "detail": "外框页 844×390 横屏，iframe 媒体查询重排。"
         }
       ],
       "supersededBy": []

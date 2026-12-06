@@ -4,9 +4,8 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>我的 · 整页原型（可标注）</title>
-<link rel="stylesheet" href="./theme.css" />
-<link rel="stylesheet" href="./tokens.css" />
-<link rel="stylesheet" href="./my-page-tailwind.css" />
+<!-- 线上真实构建 CSS：https://test.roco-toolbox.pages.dev/assets/index-3qC2SZ8w.css -->
+<link rel="stylesheet" href="./my-page.full.css" />
 <style>
   :root{
     --ann:#2563eb;--ann-soft:#eff6ff;
@@ -24,6 +23,10 @@
   .tb.primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}
   .tb .n{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;background:var(--ann);color:#fff;font-size:10px;padding:0 4px}
   body.hide-annbar .annbar{display:none}
+  .q-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+  .q-card{display:block;width:100%;min-height:96px}
+  .q-icon{width:36px;height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--color-accent-soft);color:var(--color-accent-strong)}
+  .q-icon .q-svg{width:24px;height:24px;display:block}
   .ann-shell{display:flex;justify-content:center;align-items:flex-start;gap:18px;padding:16px}
   .ann-center{display:flex;justify-content:center;min-width:0}
   .phone{position:relative;width:390px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(15,23,42,.18);overflow:hidden;min-height:844px}
@@ -67,9 +70,19 @@
   .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;border-radius:999px;padding:6px 12px;font-size:11px;opacity:0;pointer-events:none;transition:.18s;z-index:40;white-space:nowrap}
   .toast.on{opacity:1}
   @media (max-width:380px){
-    [data-ann^="entry-"][data-ann$="-iconbox"]{width:32px;height:32px}
-    [data-ann^="entry-"][data-ann$="-title"]{font-size:12px;line-height:16px}
-    [data-ann^="entry-"][data-ann$="-badge"]{font-size:9px;padding-left:4px;padding-right:4px}
+    .q-icon{width:32px;height:32px;flex-basis:32px}
+    .q-card [data-ann$="-title"]{font-size:12px;line-height:16px}
+    .q-card [data-ann$="-badge"]{font-size:9px;padding-left:4px;padding-right:4px}
+  }
+  @media (max-width:340px){
+    .q-grid{gap:8px}
+    .q-card{min-height:92px;padding:8px}
+    .q-icon{width:28px;height:28px;flex-basis:28px}
+    .q-icon .q-svg{width:20px;height:20px}
+    .q-card [data-ann$="-title"]{font-size:11px;line-height:15px}
+    .q-card [data-ann$="-badge"]{font-size:8px;min-height:15px;padding-left:2px;padding-right:2px}
+    .q-card [data-ann$="-sub"]{font-size:10.5px}
+    .q-card button{font-size:9.5px;padding-left:5px;padding-right:5px}
   }
   @media (max-width:760px){
     .ann-side{display:none}
@@ -114,15 +127,15 @@
             <!-- 身份卡 -->
             <section class="rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="identity-card" data-tour="profile-identity">
               <div class="flex items-center gap-s2" data-ann="identity-main">
-                <span class="inline-flex min-h-12 min-w-12 size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-surface ring-1 ring-line" data-ann="identity-avatar">
-                  <img src="pairing-2026-12-06/avatars/shengjian.png" alt="" class="block h-[115%] w-[115%] max-w-none object-cover" style="margin:-7.5%" />
-                </span>
+                <button type="button" aria-label="本机模式 · 未登录" data-ann="identity-avatar" data-kind="initial" class="inline-flex min-h-12 min-w-12 shrink-0 items-center justify-center overflow-hidden rounded-full align-middle size-12 border border-line bg-surface-raised text-ink-soft">
+                  <span aria-hidden="true" class="text-title font-semibold leading-none">本</span>
+                </button>
                 <button type="button" class="min-w-0 flex-1 text-left" data-ann="identity-name-btn">
                   <span class="block truncate text-body font-semibold leading-tight text-ink-strong" data-ann="identity-name">本机模式 · 未登录</span>
                 </button>
                 <div class="flex shrink-0 gap-s1" data-ann="identity-actions">
-                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile border border-accent-line bg-surface px-s2 text-meta font-semibold text-accent-strong" data-ann="identity-register">注册</button>
-                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile border border-accent bg-accent px-s2 text-meta font-semibold text-on-accent" data-ann="identity-login">登录</button>
+                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile px-s2 text-meta font-semibold border border-accent-line bg-surface text-accent-strong" data-ann="identity-register">注册</button>
+                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile px-s2 text-meta font-semibold border border-accent bg-accent text-on-accent" data-ann="identity-login">登录</button>
                 </div>
               </div>
               <div class="mt-s2 flex flex-wrap items-center gap-s1" data-ann="identity-roles">
@@ -131,12 +144,12 @@
             </section>
 
             <!-- 四个入口：2×2 -->
-            <section class="grid grid-cols-2 items-stretch gap-2.5" data-ann="quick-entries">
-              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-egg">
+            <section class="q-grid" data-ann="quick-entries">
+              <button type="button" class="h-full q-card cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-egg">
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-egg-iconbox">
-                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-egg-icon"><ellipse cx="12" cy="13" rx="6.4" ry="7.6"/><path d="M10.4 10.2 12 11.8l-1.4 1.6 1.6 1.4"/></svg>
+                    <span class="q-icon" data-ann="entry-egg-iconbox">
+                      <svg viewBox="0 0 24 24" class="q-svg" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-egg-icon"><ellipse cx="12" cy="13" rx="6.4" ry="7.6"/><path d="M10.4 10.2 12 11.8l-1.4 1.6 1.6 1.4"/></svg>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-egg-title">我的蛋仓</span>
                     <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-amber-200 bg-amber-50 px-1 text-caption font-semibold text-amber-700" data-ann="entry-egg-badge">待标注 5</span>
@@ -145,11 +158,11 @@
                 </div>
               </button>
 
-              <button type="button" style="order:4" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-orders">
+              <button type="button" style="order:4" class="h-full q-card cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-orders">
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-orders-iconbox">
-                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-orders-icon"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6"/><path d="M9 12h6"/><path d="M9 15.5h3.5"/></svg>
+                    <span class="q-icon" data-ann="entry-orders-iconbox">
+                      <svg viewBox="0 0 24 24" class="q-svg" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-orders-icon"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6"/><path d="M9 12h6"/><path d="M9 15.5h3.5"/></svg>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-orders-title">我的订单</span>
                     <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-orders-badge">3</span>
@@ -158,11 +171,11 @@
                 </div>
               </button>
 
-              <button type="button" style="order:3" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-shelf">
+              <button type="button" style="order:3" class="h-full q-card cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-shelf">
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-shelf-iconbox">
-                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-shelf-icon"><path d="M6 4v16"/><path d="M18 4v16"/><path d="M5 4h14"/><path d="M5 12h14"/><path d="M5 20h14"/><ellipse cx="9" cy="9.2" rx="2" ry="2.8"/><ellipse cx="8.5" cy="17.2" rx="2" ry="2.8"/><ellipse cx="14.5" cy="17.2" rx="2" ry="2.8"/></svg>
+                    <span class="q-icon" data-ann="entry-shelf-iconbox">
+                      <svg viewBox="0 0 24 24" class="q-svg" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-shelf-icon"><path d="M6 4v16"/><path d="M18 4v16"/><path d="M5 4h14"/><path d="M5 12h14"/><path d="M5 20h14"/><ellipse cx="9" cy="9.2" rx="2" ry="2.8"/><ellipse cx="8.5" cy="17.2" rx="2" ry="2.8"/><ellipse cx="14.5" cy="17.2" rx="2" ry="2.8"/></svg>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-shelf-title">我的货架</span>
                     <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-shelf-badge">2</span>
@@ -171,11 +184,11 @@
                 </div>
               </button>
 
-              <div role="button" tabindex="0" style="order:2" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-points" data-points-entry>
+              <div role="button" tabindex="0" style="order:2" class="h-full q-card cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-points" data-points-entry>
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
-                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-points-iconbox">
-                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-points-icon"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/></svg>
+                    <span class="q-icon" data-ann="entry-points-iconbox">
+                      <svg viewBox="0 0 24 24" class="q-svg" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-points-icon"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/></svg>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-points-title">我的积分</span>
                     <button type="button" class="inline-flex min-h-[24px] shrink-0 items-center justify-center rounded-md border border-accent bg-accent px-2 text-[10.5px] font-semibold text-on-accent" data-ann="entry-points-signin" data-signin>签到</button>
@@ -186,7 +199,7 @@
             </section>
 
             <!-- 采集 / 附近 -->
-            <section class="grid grid-cols-2 items-stretch gap-2.5" data-ann="collect-nearby">
+            <section class="q-grid" data-ann="collect-nearby">
               <div class="h-full min-h-[104px] rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="collect-card">
                 <div class="flex h-full flex-col">
                   <div class="flex items-center gap-s1" data-ann="collect-head">
