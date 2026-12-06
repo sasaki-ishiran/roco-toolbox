@@ -72,8 +72,14 @@ const checks = [
 ];
 
 // 正式清单校验（2026-11-11）：清单跟着 dist 一起发，所以每次发正式都必须确认
-// 两份清单存在、可解析、版本一致，且 apkUrl 只指向正式包（不能混内测/测试站）。
-const PROD_APK_URL = 'https://roco-toolbox-downloads.pages.dev/android/roco-toolbox-latest.apk';
+// 两份清单存在、可解析、版本一致，且 apkUrl 只指向正式下载源（不能混内测/测试站）。
+// 2026-12-06 起允许第二个正式源：用户自己的服务器 https://xbzs.fun（实测比 Pages 快 7~20 倍），
+// 同一个固定名包，不是内测位置；内测站与 /internal/ 依然拒绝。
+const PROD_APK_URLS = [
+  'https://roco-toolbox-downloads.pages.dev/android/roco-toolbox-latest.apk',
+  'https://xbzs.fun/dl/android/roco-toolbox-latest.apk',
+];
+const PROD_APK_HINT = `允许的正式地址：${PROD_APK_URLS.join('、')}`;
 const manifestProblems = [];
 const manifestInfo = [];
 if (branch === 'main') {
@@ -96,11 +102,13 @@ if (branch === 'main') {
       manifestProblems.push(`dist/android/${name} 缺少 versionCode / versionName / apkUrl`);
       continue;
     }
-    if (manifest.apkUrl !== PROD_APK_URL) {
-      manifestProblems.push(`dist/android/${name} 的 apkUrl 不是正式包：${manifest.apkUrl}`);
-    }
-    if (/test\.roco-toolbox\.pages\.dev|\/internal\//i.test(manifest.apkUrl)) {
-      manifestProblems.push(`dist/android/${name} 的 apkUrl 指向内测：${manifest.apkUrl}`);
+    if (!PROD_APK_URLS.includes(manifest.apkUrl)) {
+      const isInternal = /test\.roco-toolbox\.pages\.dev|\/internal\//i.test(manifest.apkUrl);
+      manifestProblems.push(
+        isInternal
+          ? `dist/android/${name} 的 apkUrl 指向内测：${manifest.apkUrl}（${PROD_APK_HINT}）`
+          : `dist/android/${name} 的 apkUrl 不是正式包：${manifest.apkUrl}（${PROD_APK_HINT}）`,
+      );
     }
     manifestInfo.push({
       name,
