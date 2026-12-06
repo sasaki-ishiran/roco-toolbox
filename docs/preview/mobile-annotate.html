@@ -45,6 +45,13 @@
     .bar-row { flex-wrap:nowrap; }
     .bar-row:last-child { margin-left:auto; }
   }
+  @media (min-width: 760px) and (max-height: 500px) {
+    .topbar { padding:3px 8px; gap:3px; }
+    .tb { min-height:26px; }
+    .seg .tb { min-height:22px; }
+    .stage { padding:3px; }
+    .rotate-hint { top:42px; }
+  }
 </style>
 </head>
 <body>
@@ -190,7 +197,7 @@
   }
 
   function scale() {
-    var pad = 16;
+    var pad = 8;
     var availW = Math.max(100, stage.clientWidth - pad);
     var availH = Math.max(100, stage.clientHeight - pad);
     var s = manualLand ? Math.min(1, availH / h) : Math.min(1, availW / w, availH / h);

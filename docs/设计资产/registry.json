@@ -799,7 +799,7 @@
       "title": "我的 · 整页原型（真构建 CSS）",
       "status": "评审中",
       "releaseScope": "仅原型",
-      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（线上同款 48px 初始头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」。样式直接引用线上真实构建 CSS index-3qC2SZ8w.css（本地副本 my-page.full.css，123KB），不再使用自制 Tailwind 子集；四入口语义类 q-grid/q-card/q-icon/q-svg 只补 10px 间距/96px 卡高/36px 图标位/24px SVG。复用 annotator（localStorage roco.my-page.ann.v1），data-ann 104 个唯一锚点；375/390 普通/签到后/明细/标注截图 + 与线上并排图。 手机标注新增「挪动」模式：单指拖动 data-ann 元素、2px 吸附、虚线框提示、列表显示位移/重置、清空本方向、导出 dx/dy，位移按竖/横方向分别存 moves.p/moves.l。 2026-12-06 真实标注（entry-points-value「这个积分数展示得不够亮眼」）驱动：积分数字 20px/bold/#059669，单位10px灰色，标题12px regular；变体B为18px+浅绿胶囊；?points=2 切换，375/390 无横向滚动。 mobile-annotate.html 改为自动/竖屏/横屏：自动用 matchMedia(orientation) 跟随手机，390竖屏 scale≈.90、844横屏≈.85；手机竖着选横屏时 iframe 844x390 scale=1、外层横向滚动并提示「请把手机横过来」，不再缩到44%。",
+      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（线上同款 48px 初始头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」。样式直接引用线上真实构建 CSS index-3qC2SZ8w.css（本地副本 my-page.full.css，123KB），不再使用自制 Tailwind 子集；四入口语义类 q-grid/q-card/q-icon/q-svg 只补 10px 间距/96px 卡高/36px 图标位/24px SVG。复用 annotator（localStorage roco.my-page.ann.v1），data-ann 104 个唯一锚点；375/390 普通/签到后/明细/标注截图 + 与线上并排图。 手机标注新增「挪动」模式：单指拖动 data-ann 元素、2px 吸附、虚线框提示、列表显示位移/重置、清空本方向、导出 dx/dy，位移按竖/横方向分别存 moves.p/moves.l。 2026-12-06 真实标注（entry-points-value「这个积分数展示得不够亮眼」）驱动：积分数字 20px/bold/#059669，单位10px灰色，标题12px regular；变体B为18px+浅绿胶囊；?points=2 切换，375/390 无横向滚动。 mobile-annotate.html 改为自动/竖屏/横屏：自动用 matchMedia(orientation) 跟随手机，390竖屏 scale≈.91、844横屏≈.895；手机竖着选横屏时 iframe 844x390 scale=1、外层横向滚动并提示「请把手机横过来」，不再缩到44%。",
       "remaining": "等用户确认四个入口的视觉与顺序；确认前不改 src。",
       "files": [
         {
@@ -882,7 +882,7 @@
         },
         {
           "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-wrapper-closed.png",
-          "detail": "390×844 自动竖屏：scale≈0.90，文字正常。"
+          "detail": "390×844 自动竖屏：scale≈0.91，文字正常。"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-wrapper-manual-landscape.png",
