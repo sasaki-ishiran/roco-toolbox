@@ -162,6 +162,8 @@ function registerCaptureIpc() {
   ipcMain.handle('capture:start', () => captureManager?.start() ?? '采集组件未就绪');
   ipcMain.handle('capture:stop', () => captureManager?.stop() ?? '采集组件未就绪');
   ipcMain.handle('capture:delete', (_event, id) => captureManager?.delete(String(id ?? '')) ?? '采集组件未就绪');
+  // 网页导入成功后回写「已导入」：满 10 个时优先清理这些原包（与安卓壳 markCaptureImported 同名同语义）
+  ipcMain.handle('capture:mark-imported', (_event, id) => captureManager?.markImported(String(id ?? '')) ?? '采集组件未就绪');
   ipcMain.handle('capture:devices', () => JSON.stringify(captureManager?.devices() ?? { ok: false, devices: [], selected: null, error: '采集组件未就绪' }));
   ipcMain.handle('capture:select-device', (_event, name) => captureManager?.selectDevice(String(name ?? '')) ?? '采集组件未就绪');
   ipcMain.handle('capture:open-game', () => '');

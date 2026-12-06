@@ -43,6 +43,8 @@ contextBridge.exposeInMainWorld('RocoCapture', {
   importCapture: (id) => invoke('capture:import', id),
   shareCapture: (id) => invoke('capture:share', id),
   deleteCapture: (id) => invoke('capture:delete', id),
+  // 导入成功回写「已导入」（2026-12-06，与安卓壳同名）：满 10 个时先清理这些原包
+  markCaptureImported: (id) => invoke('capture:mark-imported', id),
   openGame: () => invoke('capture:open-game'),
   notifyRareAlert: (title, body) => invoke('capture:notify', title, body),
   // 桌面版没有系统悬浮窗，网页端会回退到应用内悬浮球

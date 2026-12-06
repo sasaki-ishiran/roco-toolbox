@@ -17,6 +17,8 @@ const MAX_FILES = 10;
  * 与安卓壳 `android-shell/.../capture/CapturePrune.java` 的 KEEP_NEWEST 同口径（2026-12-06）。
  */
 const KEEP_NEWEST = 3;
+/** 已导入标记的后缀：安卓写 `capture-….pcap.imported`，PC 用同目录 sidecar、同名（2026-12-06） */
+const IMPORTED_SUFFIX = '.imported';
 const MAX_FILE_BYTES = 128 * 1024 * 1024;
 /** 到上限后的可读原因：桌面端不做滚动裁剪，只能提示用户停止后重新开始 */
 const CAP_MESSAGE = '已达 128MiB 上限，请停止后重新开始';
@@ -168,29 +170,80 @@ class CaptureManager {
   /**
    * 数量软上限清理（2026-12-06）：与安卓壳 CapturePrune.selectForDeletion 同口径。
    *
-   * 开始采集前若已完成原包已满 MAX_FILES，就删掉最旧的、只留最新 KEEP_NEWEST 个，
-   * 用户不必先手动删。只清已完成的 `.pcap`：正在写的（activeId）与未完成的（只剩 pcap 头，
-   * 对应安卓的 `.incomplete`）一律不动。单个文件删不掉（被占用 / 已被移走）只记一条日志，
-   * 继续清下一个，不阻塞本次采集。
+   * 开始采集前若已完成原包已满 MAX_FILES，就按下面的顺序清理，用户不必先手动删：
+   *   1. 先删最旧的「已导入」原包（数据已进工具箱，原包可丢）；
+   *   2. 还不够再删最旧的未导入原包，但永远保留最新 KEEP_NEWEST 个。
+   * 「够」= 数量回到 MAX_FILES 以下：安卓 CaptureFiles.create() 就是先 prune 到 9 个、
+   * 再创建新文件补回第 10 个；不是一次删到只剩 3 个。
+   * 只清已完成的 `.pcap`：正在写的（activeId）与未完成的（只剩 pcap 头，对应安卓的
+   * `.incomplete`）一律不动。单个文件删不掉（被占用 / 已被移走）只记一条日志，继续清下一个。
    *
-   * @returns {string[]} 实际删掉的文件名，按删除顺序（旧 → 新）
+   * @returns {string[]} 实际删掉的文件名，按删除顺序（最旧的已导入在前）
    */
   pruneOldest() {
     const completed = this.readFiles().filter((file) => file.valid);
     if (completed.length < MAX_FILES) return [];
+    const entries = completed.map((file) => ({ id: file.id, imported: this.imported(file.id) }));
     const removed = [];
-    // 列表从新到旧：从尾部（最旧）往前删，头部 KEEP_NEWEST 个保留
-    for (let index = completed.length - 1; index >= KEEP_NEWEST; index -= 1) {
-      const id = completed[index].id;
+    const deleted = new Set();
+    let remaining = entries.length;
+    // 删一个；删不掉不回退 remaining，下一轮继续试别的文件
+    const drop = (index) => {
+      const { id } = entries[index];
       try {
-        fs.unlinkSync(path.join(this.dir, id));
+        this.removeFiles(id);
         removed.push(id);
+        deleted.add(index);
+        remaining -= 1;
       } catch (cause) {
         const message = cause instanceof Error ? cause.message : String(cause);
         console.warn(`[capture] 自动清理原包失败，已跳过 ${id}：${message}`);
       }
+    };
+    // 列表从新到旧。1) 已导入的最旧优先（安卓第 1 条规则，不设「保留最新 3 个」下限）
+    for (let index = entries.length - 1; index >= 0 && remaining >= MAX_FILES; index -= 1) {
+      if (entries[index].imported) drop(index);
+    }
+    // 2) 还不够就删最旧的未导入，但永远保留最新 KEEP_NEWEST 个
+    for (let index = entries.length - 1; index >= KEEP_NEWEST && remaining >= MAX_FILES; index -= 1) {
+      if (deleted.has(index)) continue;
+      drop(index);
     }
     return removed;
+  }
+
+  /** 已导入标记的 sidecar（与安卓同名：`capture-….pcap.imported`） */
+  importedPath(id) {
+    return path.join(this.dir, `${id}${IMPORTED_SUFFIX}`);
+  }
+
+  imported(id) {
+    return fs.existsSync(this.importedPath(id));
+  }
+
+  /**
+   * 标记「这个原包已导入工具箱」（2026-12-06，与安卓壳 CaptureFiles.markImported 同语义）。
+   * 网页导入成功后会调它；满 10 个时先自动清理带标记的原包。重复标记幂等。
+   */
+  markImported(id) {
+    if (!ID_PATTERN.test(id)) return '无效的采集文件';
+    if (!fs.existsSync(path.join(this.dir, id))) return '采集文件不存在';
+    try {
+      fs.writeFileSync(this.importedPath(id), '1');
+      return '';
+    } catch {
+      return '无法写入导入标记';
+    }
+  }
+
+  /** 删原包连同它的 `.imported` sidecar（标记缺失 / 删不掉都不算失败） */
+  removeFiles(id) {
+    fs.unlinkSync(path.join(this.dir, id));
+    try {
+      fs.unlinkSync(this.importedPath(id));
+    } catch {
+      /* 没有标记，或标记已被清掉 */
+    }
   }
 
   state() {
@@ -343,7 +396,8 @@ class CaptureManager {
     if (!ID_PATTERN.test(id)) return '无效的采集文件';
     if (id === this.activeId) return '正在采集的文件不能删除';
     try {
-      fs.unlinkSync(path.join(this.dir, id));
+      // 连同 .imported 标记一起清，别留下孤儿 sidecar
+      this.removeFiles(id);
       return '';
     } catch {
       return '删除失败，文件可能已被移动';
