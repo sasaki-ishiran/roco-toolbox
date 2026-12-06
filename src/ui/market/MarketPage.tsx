@@ -9,7 +9,6 @@ import {
 } from '../../domain/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
 import { Button } from '../primitives/Button';
-import { FilterPanel } from '../primitives/FilterPanel';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { SearchField } from '../primitives/SearchField';
 import { CARD } from '../primitives/styles';
@@ -21,6 +20,8 @@ import {
   BODY_OPTIONS,
   VOICE_OPTIONS,
   browseGroups,
+  dexNumberOf,
+  eggGroupKeyOf,
   emptyFilters,
   listingStatusText,
   listingIdOf,
@@ -38,6 +39,7 @@ import {
   type MarketFilters,
   type MarketRow,
   type MarketSort,
+  type MarketSortOrder,
 } from './marketModel';
 
 /**
@@ -88,6 +90,8 @@ const SORTS: Array<{ id: MarketSort; label: string; testId: string }> = [
   { id: 'price', label: '价格', testId: 'market-sort-price' },
   { id: 'listed', label: '上架时间', testId: 'market-sort-listed' },
   { id: 'species', label: '物种', testId: 'market-sort-species' },
+  { id: 'number', label: '编号', testId: 'market-sort-number' },
+  { id: 'group', label: '蛋组', testId: 'market-sort-group' },
 ];
 
 export function MarketPage({
@@ -108,16 +112,20 @@ export function MarketPage({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
+  /** 2026-12-07 用户批注：「我的挂单 / 我的订单」改悬浮窗，不再切走集市列表。 */
+  const [entryOverlay, setEntryOverlay] = useState<'mine' | 'orders' | null>(null);
   const [filters, setFilters] = useState<MarketFilters>(emptyFilters);
   const [sort, setSort] = useState<MarketSort>('price');
+  /** 2026-12-07 用户批注：排序行最右侧加正序 / 倒序。 */
+  const [order, setOrder] = useState<MarketSortOrder>('asc');
   const [pendingEggId, setPendingEggId] = useState<string | null>(null);
 
   const available = availableBalance(stateOf(data), me);
   const frozen = frozenBalance(stateOf(data), me);
   const signed = hasSignedInToday(stateOf(data), me, now);
   const groups = useMemo(
-    () => browseGroups(data, eggs, me, filters, sort),
-    [data, eggs, me, filters, sort],
+    () => browseGroups(data, eggs, me, filters, sort, order),
+    [data, eggs, me, filters, sort, order],
   );
   const myListings = useMemo(() => myListingRows(data, eggs, me), [data, eggs, me]);
   const myOrders = useMemo(() => myOrderRows(data, eggs, me), [data, eggs, me]);
@@ -268,10 +276,50 @@ export function MarketPage({
     sortRows(
       entry.group.items.map((item) => rowOfGroup(item.egg, entry.rowById)),
       sort,
+      order,
     ).map((row) => eggCard(row));
 
   const openEntry =
     openGroup == null ? undefined : groups.find((entry) => entry.group.key === openGroup);
+
+  /** 卡片左上角角标：按编号排显示图鉴编号，按蛋组排显示蛋组名。 */
+  const cardBadge = (eggGameId: number): string | undefined =>
+    sort === 'number' ? dexNumberOf(eggGameId) : sort === 'group' ? eggGroupKeyOf(eggGameId) : undefined;
+
+  const groupCardNode = (entry: ReturnType<typeof browseGroups>[number]) => {
+    const { group } = entry;
+    const isOpen = openGroup === group.key;
+    const pricedCount = group.items.filter((item) => priceOf(data, item.egg.id) != null).length;
+    const unpriced = group.count - pricedCount;
+    return (
+      <EggGroupCard
+        key={group.key}
+        group={group}
+        total={entry.total}
+        name={nameOf}
+        badge={cardBadge(group.eggGameId)}
+        expanded={isOpen}
+        onToggle={() => setOpenGroup(isOpen ? null : group.key)}
+        footerText={
+          unpriced > 0
+            ? `${pricedCount} 在售 · ${unpriced} 待定价`
+            : `${pricedCount} 颗在售`
+        }
+      />
+    );
+  };
+
+  /** 按蛋组分类：保持 groups 的当前排序，只把它们按蛋组切成一段一段。 */
+  const eggGroupSections = useMemo(() => {
+    const sections = new Map<string, ReturnType<typeof browseGroups>>();
+    for (const entry of groups) {
+      const key = eggGroupKeyOf(entry.group.eggGameId) || '未分组';
+      const list = sections.get(key) ?? [];
+      list.push(entry);
+      sections.set(key, list);
+    }
+    return [...sections.entries()];
+  }, [groups]);
 
   const browsePanel =
     groups.length === 0 ? (
@@ -281,28 +329,27 @@ export function MarketPage({
       </div>
     ) : (
       <>
-        <div className="grid grid-cols-4 gap-1.5" data-testid="market-grid" data-tour="market-grid">
-          {groups.map((entry) => {
-            const { group } = entry;
-            const isOpen = openGroup === group.key;
-            const pricedCount = group.items.filter((item) => priceOf(data, item.egg.id) != null).length;
-            const unpriced = group.count - pricedCount;
-            return (
-              <EggGroupCard
-                key={group.key}
-                group={group}
-                total={entry.total}
-                name={nameOf}
-                expanded={isOpen}
-                onToggle={() => setOpenGroup(isOpen ? null : group.key)}
-                footerText={
-                  unpriced > 0
-                    ? `${pricedCount} 在售 · ${unpriced} 待定价`
-                    : `${pricedCount} 颗在售`
-                }
-              />
-            );
-          })}
+        <div data-testid="market-grid" data-tour="market-grid">
+          {sort === 'group' ? (
+            <div className="space-y-2" data-testid="market-group-sections">
+              {eggGroupSections.map(([label, entries]) => (
+                <section
+                  key={label}
+                  data-testid="market-group-section"
+                  data-egg-group={label}
+                  className="rounded-xl border border-slate-200 p-1.5"
+                >
+                  <h4 className="mb-1 flex items-baseline gap-1 text-[10.5px] font-semibold text-slate-600">
+                    {label}
+                    <span className="text-[9px] font-normal text-slate-400">{`${entries.length} 种`}</span>
+                  </h4>
+                  <div className="grid grid-cols-4 gap-1.5">{entries.map(groupCardNode)}</div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-4 gap-1.5">{groups.map(groupCardNode)}</div>
+          )}
         </div>
         {openEntry ? (
           <ModalSurface
@@ -477,18 +524,9 @@ export function MarketPage({
       </>
     );
 
+  // 2026-12-07 用户批注：搜索框 / 筛选 / 重置 收成一行；面板本身只留条件 chips。
   const filterPanel = (
-    <FilterPanel
-      title={`筛选${selectedFilterCount > 0 ? `（${selectedFilterCount}）` : ''}`}
-      dense
-      open={filtersOpen}
-      onOpenChange={setFiltersOpen}
-      onClear={() => setFilters(emptyFilters())}
-      clearLabel="重置"
-      testId="market-filters"
-      toggleTestId="market-filters-toggle"
-      clearTestId="market-filters-reset"
-    >
+    <section className="mt-1.5 space-y-1.5 rounded-xl bg-white px-2 pb-2 pt-1.5 shadow-sm" data-testid="market-filters">
       <div className="flex flex-wrap items-center gap-1" data-testid="market-filter-natures">
         <span className="w-7 shrink-0 text-[9px] text-slate-400">性格</span>
         {natures.map((value) =>
@@ -549,7 +587,7 @@ export function MarketPage({
         />
         <span className="text-[10px] text-slate-400">积分</span>
       </div>
-    </FilterPanel>
+    </section>
   );
 
   const sheetTitle =
@@ -583,54 +621,60 @@ export function MarketPage({
           </div>
         </div>
       )}
-      <div className={embedded ? 'flex items-center justify-between gap-2' : 'mt-1 flex items-center justify-between gap-2'}>
-        <span
-          data-testid="market-balance"
-          data-tour="market-balance"
-          className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] tabular-nums text-emerald-700"
-        >
-          {`可用 ${available} · 冻结 ${frozen}`}
-        </span>
-        <Button
-          size="sm"
-          variant={signed ? 'secondary' : 'primary'}
-          data-testid="market-signin"
-          disabled={signed}
-          onClick={() => run(() => signInToday(data, me, now), `已签到：+${SIGN_IN_POINTS} 分`)}
-        >
-          {signed ? '今日已签' : `签到 +${SIGN_IN_POINTS}`}
-        </Button>
-      </div>
-
-      {embedded ? (
-        tab === 'browse' ? (
-          <div className="mt-2 flex items-center gap-1.5" data-testid="market-entries">
+      {/* 2026-12-07 用户批注：可用 / 冻结 / 签到 / 我的挂单 / 我的订单 收成一行；
+          两组互换位置：入口在左，余额+签到贴右边缘。 */}
+      <div className={embedded ? 'flex items-center gap-1.5' : 'mt-1 flex items-center gap-1.5'}>
+        {embedded && tab === 'browse' ? (
+          <div className="flex min-w-0 items-center gap-1" data-testid="market-entries">
             <button
               type="button"
               data-testid="market-entry-mine"
               onClick={() => {
-                setTab('mine');
+                setEntryOverlay('mine');
                 setError('');
                 setNotice('');
               }}
-              className="min-h-[28px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-600"
+              className="min-h-[28px] shrink-0 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600"
             >
-              我的挂单<span className="ml-1 tabular-nums text-emerald-700">{myListings.length}</span>
+              我的挂单<span className="ml-0.5 tabular-nums text-emerald-700">{myListings.length}</span>
             </button>
             <button
               type="button"
               data-testid="market-entry-orders"
               onClick={() => {
-                setTab('orders');
+                setEntryOverlay('orders');
                 setError('');
                 setNotice('');
               }}
-              className="min-h-[28px] rounded-md border border-slate-200 bg-white px-2 text-[11px] text-slate-600"
+              className="min-h-[28px] shrink-0 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600"
             >
-              我的订单<span className="ml-1 tabular-nums text-emerald-700">{myOrders.length}</span>
+              我的订单<span className="ml-0.5 tabular-nums text-emerald-700">{myOrders.length}</span>
             </button>
           </div>
-        ) : (
+        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span
+            data-testid="market-balance"
+            data-tour="market-balance"
+            className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[10.5px] tabular-nums text-emerald-700"
+          >
+            {`可用 ${available} · 冻结 ${frozen}`}
+          </span>
+          <Button
+            size="sm"
+            variant={signed ? 'secondary' : 'primary'}
+            data-testid="market-signin"
+            className="shrink-0 px-1.5 text-[11px]"
+            disabled={signed}
+            onClick={() => run(() => signInToday(data, me, now), `已签到：+${SIGN_IN_POINTS} 分`)}
+          >
+            {signed ? '今日已签' : `签到 +${SIGN_IN_POINTS}`}
+          </Button>
+        </div>
+      </div>
+
+      {embedded ? (
+        tab === 'browse' ? null : (
           <div className="mt-2 flex items-center gap-1">
             <Button
               size="sm"
@@ -677,18 +721,64 @@ export function MarketPage({
 
       {tab === 'browse' ? (
         <div className="mt-2 space-y-1.5" data-testid="market-browse-filters">
-          <SearchField
-            label="搜索蛋名"
-            value={filters.query}
-            onValueChange={(query) => setFilters((current) => ({ ...current, query }))}
-            placeholder="搜索蛋名"
-            testId="market-search"
-            className="[&_input]:text-left"
-          />
-          {filterPanel}
+          {/* 2026-12-07 用户批注：搜索框 / 筛选 / 重置 收成一行。 */}
+          <div className="flex items-center gap-1.5" data-testid="market-search-row">
+            <SearchField
+              label="搜索蛋名"
+              value={filters.query}
+              onValueChange={(query) => setFilters((current) => ({ ...current, query }))}
+              placeholder="搜索蛋名"
+              testId="market-search"
+              className="min-w-0 flex-1 [&_input]:text-left"
+            />
+            <button
+              type="button"
+              aria-expanded={filtersOpen}
+              data-testid="market-filters-toggle"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              className="min-h-[28px] shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] font-medium text-emerald-700"
+            >
+              {`筛选${selectedFilterCount > 0 ? `（${selectedFilterCount}）` : ''}`}
+              <span aria-hidden="true" className="ml-1 text-[10px] text-slate-400">{filtersOpen ? '▲' : '▼'}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="market-filters-reset"
+              onClick={() => setFilters(emptyFilters())}
+              className="min-h-[28px] shrink-0 rounded-md border border-slate-200 bg-white px-1.5 text-[10.5px] text-slate-600"
+            >
+              重置
+            </button>
+          </div>
+          {filtersOpen ? filterPanel : null}
           <div className="flex items-center gap-1" data-testid="market-sort">
             <span className="shrink-0 text-[9px] text-slate-400">排序</span>
             {SORTS.map((item) => chip(item.label, sort === item.id, () => setSort(item.id), item.testId))}
+            <div
+              className="ml-auto flex shrink-0 items-center gap-0.5 rounded-lg bg-slate-100 p-0.5"
+              data-testid="market-sort-order"
+              role="group"
+              aria-label="排序方向"
+            >
+              {([['asc', '正序', 'market-sort-asc'], ['desc', '倒序', 'market-sort-desc']] as const).map(
+                ([value, label, testId]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={order === value}
+                    data-testid={testId}
+                    onClick={() => setOrder(value)}
+                    className={`flex min-h-6 min-w-0 items-center justify-center rounded-md px-1.5 text-[10.5px] ${
+                      order === value
+                        ? 'bg-white font-semibold text-emerald-700 shadow-sm'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ),
+              )}
+            </div>
           </div>
         </div>
       ) : null}
@@ -759,6 +849,18 @@ export function MarketPage({
               </p>
             ) : null}
           </div>
+        </ModalSurface>
+      ) : null}
+
+      {entryOverlay ? (
+        <ModalSurface
+          open
+          title={entryOverlay === 'mine' ? '我的挂单' : '我的订单'}
+          testId="market-entries-overlay"
+          size="lg"
+          onClose={() => setEntryOverlay(null)}
+        >
+          <div className="p-3">{entryOverlay === 'mine' ? minePanel : ordersPanel}</div>
         </ModalSurface>
       ) : null}
     </section>
