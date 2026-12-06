@@ -35,6 +35,7 @@ const DIST = resolve(ROOT, value('--dist') ?? 'dist');
 const branch = value('--branch');
 const dryRun = flag('--dry-run');
 const approveProduction = flag('--approve-production');
+const allowBehindTest = flag('--allow-behind-test');
 const expectHash = value('--expect-hash');
 
 const fail = (message) => {
@@ -159,7 +160,11 @@ if (headSha) {
   if (branch === 'main') {
     const behindTest = git(['rev-list', '--count', `HEAD..origin/test`]);
     if (behindTest && Number(behindTest) > 0) {
-      fail(`这份产物落后 origin/test ${behindTest} 个提交：用旧分支发正式会把已经上线的改动回退。先合回 test 再发。`);
+      if (!allowBehindTest) {
+        fail(`这份产物落后 origin/test ${behindTest} 个提交：用旧分支发正式会把已经上线的改动回退。先合回 test 再发（或加 --allow-behind-test 恢复已知良好构建）。`);
+      } else {
+        console.warn(`[警告] --allow-behind-test：允许落后 origin/test ${behindTest} 个提交发正式，仅用于恢复已知良好构建，事后必须说明原因。`);
+      }
     }
   }
 } else {
