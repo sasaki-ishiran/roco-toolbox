@@ -90,3 +90,15 @@ test('全在家园的组显示最近确认时间，悬停文案是「最近确�
   expect(time.textContent).toBe('12-06 09:00');
   expect(screen.queryByTitle('最后确认时间')).toBeNull();
 });
+
+/** 2026-12-07 批注：名字原来无颜色类，暗色档（editorial / doorline）bg-white 变深底后黑字看不清。 */
+test('精灵名跟随档位用 text-slate-900，且不改字号与截断', () => {
+  const group = groupOf([egg('a')]);
+  render(<EggGroupCard group={group} total={1} name={name} expanded={false} onToggle={() => undefined} />);
+  const title = screen.getByText('白发懒人');
+  expect(title.className).toContain('text-slate-900');
+  // 反向：字号、截断、行高不变
+  expect(title.className).toContain('text-[10.5px]');
+  expect(title.className).toContain('truncate');
+  expect(title.className).not.toContain('leading-');
+});
