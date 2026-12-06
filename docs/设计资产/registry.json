@@ -799,12 +799,12 @@
       "title": "我的 · 整页原型（真构建 CSS）",
       "status": "评审中",
       "releaseScope": "仅原型",
-      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（线上同款 48px 初始头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」。样式直接引用线上真实构建 CSS index-3qC2SZ8w.css（本地副本 my-page.full.css，123KB），不再使用自制 Tailwind 子集；四入口语义类 q-grid/q-card/q-icon/q-svg 只补 10px 间距/96px 卡高/36px 图标位/24px SVG。复用 annotator（localStorage roco.my-page.ann.v1），data-ann 104 个唯一锚点；375/390 普通/签到后/明细/标注截图 + 与线上并排图。 手机标注新增「挪动」模式：单指拖动 data-ann 元素、2px 吸附、虚线框提示、列表显示位移/重置、清空本方向、导出 dx/dy，位移按竖/横方向分别存 moves.p/moves.l。 2026-12-06 真实标注（entry-points-value「这个积分数展示得不够亮眼」）驱动：积分数字 20px/bold/#059669，单位10px灰色，标题12px regular；变体B为18px+浅绿胶囊；?points=2 切换，375/390 无横向滚动。 mobile-annotate.html 改为自动/竖屏/横屏：自动用 matchMedia(orientation) 跟随手机，390竖屏 scale≈.91、844横屏≈.895；手机竖着选横屏时 iframe 844x390 scale=1、外层横向滚动并提示「请把手机横过来」，不再缩到44%。 844×390 横屏：新增 #landscapeRail 复用构建 CSS 的 div.sticky.top-0 横屏规则，左侧竖排导航（标题/5页签/刷新教程），隐藏手机状态栏与页内 header，main 左侧 7rem，右侧身份卡通栏 + 四入口 2×2 + 采集/附近 2×2；标注/列表/导出/挪动均可用。 第2条真实标注 entry-points-signstate「今日未签到」删除：状态只在签到按钮（未签签到/已签已签置灰），副标题仅数字+单位，无空行；320/375/390 卡片高 92/96/96。 标注导出复制三级降级（clipboard→execCommand→选中文本提示），成功按钮已复制✓+toast，失败请手动复制；iframe 集市页实测复制成功。 第3批真实标注：积分标题600、四入口图标/标题垂直居中、副标题左对齐（缩进=图标宽+8）、货架图标2变体24/28、战斗/跑图分段圆角填充。工具：左滑88px红块删除（40%阈值+toast）、清空挪动并复位真移除transform/虚线/位移行且保留批注、按钮改名。",
+      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（线上同款 48px 初始头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」。样式直接引用线上真实构建 CSS index-3qC2SZ8w.css（本地副本 my-page.full.css，123KB），不再使用自制 Tailwind 子集；四入口语义类 q-grid/q-card/q-icon/q-svg 只补 10px 间距/96px 卡高/36px 图标位/24px SVG。复用 annotator（localStorage roco.my-page.ann.v1），data-ann 104 个唯一锚点；375/390 普通/签到后/明细/标注截图 + 与线上并排图。 手机标注新增「挪动」模式：单指拖动 data-ann 元素、2px 吸附、虚线框提示、列表显示位移/重置、清空本方向、导出 dx/dy，位移按竖/横方向分别存 moves.p/moves.l。 2026-12-06 真实标注（entry-points-value「这个积分数展示得不够亮眼」）驱动：积分数字 20px/bold/#059669，单位10px灰色，标题12px regular；变体B为18px+浅绿胶囊；?points=2 切换，375/390 无横向滚动。 mobile-annotate.html 改为自动/竖屏/横屏：自动用 matchMedia(orientation) 跟随手机，390竖屏 scale≈.91、844横屏≈.895；手机竖着选横屏时 iframe 844x390 scale=1、外层横向滚动并提示「请把手机横过来」，不再缩到44%。 844×390 横屏：新增 #landscapeRail 复用构建 CSS 的 div.sticky.top-0 横屏规则，左侧竖排导航（标题/5页签/刷新教程），隐藏手机状态栏与页内 header，main 左侧 7rem，右侧身份卡通栏 + 四入口 2×2 + 采集/附近 2×2；标注/列表/导出/挪动均可用。 第2条真实标注 entry-points-signstate「今日未签到」删除：状态只在签到按钮（未签签到/已签已签置灰），副标题仅数字+单位，无空行；320/375/390 卡片高 92/96/96。 标注导出复制三级降级（clipboard→execCommand→选中文本提示），成功按钮已复制✓+toast，失败请手动复制；iframe 集市页实测复制成功。 第3批真实标注：积分标题600、四入口图标/标题垂直居中、副标题左对齐（缩进=图标宽+8）、货架图标定稿正视柜子（2 厚板+3 蛋，24/28）、战斗/跑图分段圆角填充。工具：左滑88px红块删除（40%阈值+toast）、清空挪动并复位真移除transform/虚线/位移行且保留批注、按钮改名。",
       "remaining": "等用户确认四个入口的视觉与顺序；确认前不改 src。",
       "files": [
         {
           "path": "docs/preview/my-page.html",
-          "sha256": "eadbd0be4c6c1beecf505750c66d25dfc2dbd4af58d0600a1b632301911edefe"
+          "sha256": "6cbf5631961e35b32decd1ddba12a70d362931ac52684f07abd0cd4986b9a9c0"
         },
         {
           "path": "docs/preview/my-page.full.css",
@@ -812,7 +812,7 @@
         },
         {
           "path": "docs/preview/pairing-2026-12-06/我的页-对齐表.md",
-          "sha256": "86a287cb2cece768936d2521be7c7fdc95a9002506fa2b6659aaea3ef80f9c35"
+          "sha256": "4fd3ae4ce15bc0d6562f2f2fcba03974b95912a40ce80f0634200ed3a255f74a"
         },
         {
           "path": "docs/preview/mobile-annotator.js",
@@ -937,18 +937,6 @@
           "detail": "320 四入口：标题不截断、副标题不换行、页面不溢出。"
         },
         {
-          "path": "docs/preview/pairing-2026-12-06/shelf-variants-24-28.png",
-          "detail": "货架图标2变体×24/28，与线上入口图标并排。"
-        },
-        {
-          "path": "docs/preview/pairing-2026-12-06/shelf-v1-390.png",
-          "detail": "货架变体1（2横杆）390。"
-        },
-        {
-          "path": "docs/preview/pairing-2026-12-06/shelf-v2-390.png",
-          "detail": "货架变体2（3横杆）390。"
-        },
-        {
           "path": "docs/preview/pairing-2026-12-06/segmented-390.png",
           "detail": "战斗/跑图分段：外8px/2px、内6px、选中填满。"
         },
@@ -971,6 +959,18 @@
         {
           "path": "docs/preview/pairing-2026-12-06/mobile-annotator/390-reset-after.png",
           "detail": "复位后：transform none、位移行清空、toast已复位1个元素、批注保留。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/shelf-final-vs-baseline.png",
+          "detail": "货架定稿正视柜子 24/28 vs 03 基线杆子交叉。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/shelf-final-390-24.png",
+          "detail": "定稿货架页内 24 档（390）。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/shelf-final-390-28.png",
+          "detail": "定稿货架页内 28 档（390）。"
         }
       ],
       "supersededBy": []

@@ -6,7 +6,7 @@
 <title>我的 · 整页原型（可标注）</title>
 <!-- 线上真实构建 CSS：https://test.roco-toolbox.pages.dev/assets/index-3qC2SZ8w.css -->
 <link rel="stylesheet" href="./my-page.full.css" />
-<script>var __mp = new URLSearchParams(location.search); document.documentElement.setAttribute('data-points-variant', __mp.get('points') === '2' ? '2' : '1'); document.documentElement.setAttribute('data-shelf-variant', __mp.get('shelf') === '2' ? '2' : '1'); document.documentElement.setAttribute('data-shelf-size', __mp.get('shelfSize') === '28' ? '28' : '24');</script>
+<script>var __mp = new URLSearchParams(location.search); document.documentElement.setAttribute('data-points-variant', __mp.get('points') === '2' ? '2' : '1'); document.documentElement.setAttribute('data-shelf-variant', __mp.get('shelf') === '1' ? '1' : '2'); document.documentElement.setAttribute('data-shelf-size', __mp.get('shelfSize') === '28' ? '28' : '24');</script>
 <style>
   :root{
     --ann:#2563eb;--ann-soft:#eff6ff;
@@ -33,7 +33,7 @@
   .entry-sub{padding-left:44px;margin-top:4px}
   .shelf-icon-wrap{width:24px;height:24px;display:flex;align-items:center;justify-content:center}
   .shelf-icon-wrap .q-svg{width:24px;height:24px;display:block}
-  .shelf-v2{display:none}
+  .shelf-icon-wrap .shelf-v2{display:none}
   html[data-shelf-variant="2"] .shelf-v1{display:none}
   html[data-shelf-variant="2"] .shelf-v2{display:block}
   html[data-shelf-size="28"] .shelf-icon-wrap,
@@ -229,7 +229,7 @@
                     <span class="q-icon" data-ann="entry-shelf-iconbox">
                       <span class="shelf-icon-wrap" data-ann="entry-shelf-icon">
                         <svg viewBox="0 0 24 24" class="q-svg shelf-v1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M6.4 6.2v11.6"/><path d="M17.6 6.2v11.6"/><path d="M5.2 8.5h13.6"/><path d="M5.2 15.5h13.6"/><ellipse cx="9.4" cy="11.6" rx="1.7" ry="2.4"/><ellipse cx="9.2" cy="17.6" rx="1.7" ry="2.4"/><ellipse cx="14.6" cy="17.6" rx="1.7" ry="2.4"/></svg>
-                        <svg viewBox="0 0 24 24" class="q-svg shelf-v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden><path d="M6.2 3.8v16.4"/><path d="M17.8 3.8v16.4"/><path d="M5 4.8h14"/><path d="M5 12h14"/><path d="M5 19.2h14"/><ellipse cx="9.2" cy="8.6" rx="1.6" ry="2.2"/><ellipse cx="9" cy="15.5" rx="1.6" ry="2.2"/><ellipse cx="14.4" cy="15.5" rx="1.6" ry="2.2"/></svg>
+                        <svg viewBox="0 0 24 24" class="q-svg shelf-v2" fill="currentColor" aria-hidden><rect x="2.2" y="2.2" width="1.4" height="19.6" rx=".7"/><rect x="20.4" y="2.2" width="1.4" height="19.6" rx=".7"/><rect x="3.6" y="7" width="16.8" height="2.4" rx="1.2"/><rect x="3.6" y="15" width="16.8" height="2.4" rx="1.2"/><ellipse cx="12" cy="4.9" rx="1.6" ry="2.1"/><ellipse cx="8.4" cy="12.9" rx="1.6" ry="2.1"/><ellipse cx="15.6" cy="12.9" rx="1.6" ry="2.1"/></svg>
                       </span>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-shelf-title">我的货架</span>
