@@ -145,7 +145,7 @@
                 </div>
               </button>
 
-              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-orders">
+              <button type="button" style="order:4" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-orders">
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-orders-iconbox">
@@ -158,7 +158,7 @@
                 </div>
               </button>
 
-              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-shelf">
+              <button type="button" style="order:3" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-shelf">
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-shelf-iconbox">
@@ -171,18 +171,18 @@
                 </div>
               </button>
 
-              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-points">
+              <div role="button" tabindex="0" style="order:2" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-points" data-points-entry>
                 <div class="flex h-full flex-col">
                   <div class="flex items-start gap-s1">
                     <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-points-iconbox">
                       <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-points-icon"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/></svg>
                     </span>
                     <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-points-title">我的积分</span>
-                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-points-badge">1,240</span>
+                    <button type="button" class="inline-flex min-h-[24px] shrink-0 items-center justify-center rounded-md border border-accent bg-accent px-2 text-[10.5px] font-semibold text-on-accent" data-ann="entry-points-signin" data-signin>签到</button>
                   </div>
-                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-points-sub">今日未签到</p>
+                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-points-sub"><span data-ann="entry-points-value">1,240 分</span> · <span data-ann="entry-points-signstate">今日未签到</span></p>
                 </div>
-              </button>
+              </div>
             </section>
 
             <!-- 采集 / 附近 -->
@@ -234,6 +234,38 @@
             </div>
           </div>
         </main>
+        <section id="pointsDetail" style="display:none" data-ann="points-detail">
+          <div class="flex items-center gap-2 border-b border-line-soft bg-white px-4 py-2" data-ann="points-detail-head">
+            <button type="button" class="min-h-[32px] rounded-lg border border-line px-2 text-[11px] text-ink-muted" data-ann="points-back" data-points-back>‹ 我的</button>
+            <h1 class="text-[16px] font-semibold text-ink-strong" data-ann="points-detail-title">积分明细</h1>
+          </div>
+          <div class="mx-auto max-w-md space-y-2.5 bg-surface px-4 pb-5 pt-3" data-ann="points-detail-body">
+            <section class="rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="points-summary">
+              <div class="grid grid-cols-2 gap-s2">
+                <div data-ann="points-available-box"><p class="text-meta text-ink-muted">可用积分</p><b class="mt-0.5 block text-[24px] leading-8 text-ink-strong" data-ann="points-available">1,240</b></div>
+                <div data-ann="points-settling-box"><p class="text-meta text-ink-muted">结算中积分</p><b class="mt-0.5 block text-[24px] leading-8 text-ink-strong" data-ann="points-settling">75</b></div>
+              </div>
+            </section>
+            <section class="rounded-card border border-line bg-surface px-s3 shadow-card" data-ann="points-ledger">
+              <h2 class="py-2 text-body font-semibold text-ink-strong" data-ann="points-ledger-title">流水列表</h2>
+              <div id="pointsLedgerRows" data-ann="points-ledger-rows">
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-1"><span class="w-10 shrink-0 text-meta font-semibold text-accent-strong">+50</span><span class="min-w-0 flex-1 truncate text-meta text-ink">签到 · 昨天<small class="ml-1 text-caption text-ink-faint">09:20</small></span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-2"><span class="w-10 shrink-0 text-meta font-semibold text-danger">-45</span><span class="min-w-0 flex-1 truncate text-meta text-ink">买蛋 · 恶魔叮<small class="ml-1 text-caption text-ink-faint">今天 09:12</small></span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-3"><span class="w-10 shrink-0 text-meta font-semibold text-danger">-50</span><span class="min-w-0 flex-1 truncate text-meta text-ink">买蛋 · 火鸡<small class="ml-1 text-caption text-ink-faint">今天 08:40</small></span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-4"><span class="w-10 shrink-0 text-meta font-semibold text-accent-strong">+30</span><span class="min-w-0 flex-1 truncate text-meta text-ink">卖蛋 · 地鼠<small class="ml-1 text-caption text-ink-faint">昨天 21:05</small></span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-5"><span class="w-10 shrink-0 text-meta font-semibold text-accent-strong">+100</span><span class="min-w-0 flex-1 truncate text-meta text-ink">初始积分<small class="ml-1 text-caption text-ink-faint">12-01</small></span></div>
+              </div>
+            </section>
+            <section class="rounded-card border border-line bg-surface px-s3 shadow-card" data-ann="signin-records">
+              <h2 class="py-2 text-body font-semibold text-ink-strong" data-ann="signin-records-title">签到记录</h2>
+              <div id="signinRecordRows" data-ann="signin-record-rows">
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="signin-record-1"><span class="min-w-0 flex-1 truncate text-meta text-ink">昨天 09:20</span><span class="shrink-0 text-meta font-semibold text-accent-strong">+50</span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="signin-record-2"><span class="min-w-0 flex-1 truncate text-meta text-ink">12-05 09:18</span><span class="shrink-0 text-meta font-semibold text-accent-strong">+50</span></div>
+                <div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="signin-record-3"><span class="min-w-0 flex-1 truncate text-meta text-ink">12-04 09:30</span><span class="shrink-0 text-meta font-semibold text-accent-strong">+50</span></div>
+              </div>
+            </section>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -248,6 +280,56 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const annPage = $('#phone');
+let pointsSigned = false;
+
+function showPointsDetail(show) {
+  const home = document.querySelector('[data-ann="profile-page"]');
+  const detail = $('#pointsDetail');
+  if (!home || !detail) return;
+  home.style.display = show ? 'none' : '';
+  detail.style.display = show ? 'block' : 'none';
+  if (typeof repositionPins === 'function') repositionPins();
+}
+
+function signIn() {
+  if (pointsSigned) return;
+  pointsSigned = true;
+  const btn = document.querySelector('[data-signin]');
+  if (btn) {
+    btn.textContent = '已签';
+    btn.disabled = true;
+    btn.classList.remove('border-accent', 'bg-accent', 'text-on-accent');
+    btn.classList.add('border-line', 'bg-surface', 'text-ink-muted');
+  }
+  const value = document.querySelector('[data-ann="entry-points-value"]');
+  const state = document.querySelector('[data-ann="entry-points-signstate"]');
+  if (value) value.textContent = '1,290 分';
+  if (state) state.textContent = '今日已签到';
+  const available = document.querySelector('[data-ann="points-available"]');
+  if (available) available.textContent = '1,290';
+  const ledger = $('#pointsLedgerRows');
+  if (ledger) ledger.insertAdjacentHTML('afterbegin', '<div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="ledger-row-today"><span class="w-10 shrink-0 text-meta font-semibold text-accent-strong">+50</span><span class="min-w-0 flex-1 truncate text-meta text-ink">签到 · 今天<small class="ml-1 text-caption text-ink-faint">09:41</small></span></div>');
+  const records = $('#signinRecordRows');
+  if (records) records.insertAdjacentHTML('afterbegin', '<div class="flex min-h-[40px] items-center gap-s2 border-t border-line-soft" data-ann="signin-record-today"><span class="min-w-0 flex-1 truncate text-meta text-ink">今天 09:41</span><span class="shrink-0 text-meta font-semibold text-accent-strong">+50</span></div>');
+  toast('签到成功 +50');
+}
+
+let toastTimer = null;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1600);
+}
+
+$('#phone').addEventListener('click', (e) => {
+  if (document.body.classList.contains('annotating')) return;
+  if (e.target.closest('[data-signin]')) { e.preventDefault(); e.stopPropagation(); signIn(); return; }
+  if (e.target.closest('[data-points-back]')) { e.preventDefault(); showPointsDetail(false); return; }
+  if (e.target.closest('[data-points-entry]')) { e.preventDefault(); showPointsDetail(true); return; }
+});
+
 const ANN_LS = 'roco.my-page.ann.v1';
 let annMode = false, anns = [], selectedAnn = null, pendingAnn = null;
 try { anns = JSON.parse(localStorage.getItem(ANN_LS) || '[]'); } catch { anns = []; }

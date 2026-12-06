@@ -799,30 +799,46 @@
       "title": "我的 · 整页原型（可标注）",
       "status": "评审中",
       "releaseScope": "仅原型",
-      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（48 白边头像/角色 chip/注册登录）→ 四个入口 2×2（我的蛋仓 待标注5 琥珀、我的订单 3、我的货架 2、我的积分 1,240；副标题按用户口径）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。按 Profile.tsx/ProfileHeader/EggGroupSection/CollectNearbySection/SettingsSection 的类名与 token 落地（10px 区块间距、rounded-card、p-s3、shadow-card、44px 设置行等）；复用 annotator（开始标注/批注/编号 pin/列表/导出文本+JSON+下载，localStorage roco.my-page.ann.v1），data-ann 75 个唯一锚点；375/390 普通态与标注模式截图。",
+      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（48 白边头像/角色 chip/注册登录）→ 四个入口 2×2，顺序为我的蛋仓 → 我的积分 → 我的货架 → 我的订单（蛋仓待标注5琥珀；订单3；货架2；积分1,240/签到后1,290）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。积分块右上角「签到」按钮：点击+50，按钮变「已签」置灰，副标题变今日已签到；点积分块本体进入同文件第二页「积分明细」（可用积分、结算中积分、流水列表、签到记录），签到按钮不触发跳转。按 Profile/ProfileHeader/CollectNearby/Settings 类名与 token 落地；复用 annotator（localStorage roco.my-page.ann.v1），data-ann 101 个唯一锚点；375/390 普通/签到后/明细/标注截图。",
       "remaining": "等用户确认四个入口的视觉与顺序；确认前不改 src。",
       "files": [
         {
           "path": "docs/preview/my-page-annotatable-2026-12-06.html",
-          "sha256": "ba843a6936bc1a5ee3558e0885adc0112439578627b4126a9be7f7e77014c61b"
+          "sha256": "20e2c948ae4b510f0e71e4d637e9a55b3be353a45ed93dee158fd72701fb3348"
         },
         {
           "path": "docs/preview/my-page-tailwind.css",
-          "sha256": "e0b24cb139ac7269806b742a95d153adb6180fe4d259dd73a177a1cdb243b0f1"
+          "sha256": "99f39e4d4558e80a6903657e5f3fa5c5445e080401ca744673327847ab2f9b04"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/我的页-对齐表.md",
-          "sha256": "89bde50cb8a06f1f53f815d92da52bda0b395b6aa7c5e2ddd0bfc9b7b03d1684"
+          "sha256": "751665a2e8e2f0223969f56eb4596a7e6ae2871f3a2abc8da951b290a09f7a7f"
         }
       ],
       "evidence": [
         {
           "path": "docs/preview/pairing-2026-12-06/my-page-390.png",
-          "detail": "390 普通态整页：顶栏 → 身份卡 → 四个入口 → 采集/附近 → 设置 → 版本。"
+          "detail": "390 普通态：蛋仓→积分→货架→订单；积分块右上角签到。"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/my-page-375.png",
           "detail": "375 普通态整页。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-390-signed.png",
+          "detail": "390 签到后：按钮已签置灰，1,290 分，今日已签到。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-375-signed.png",
+          "detail": "375 签到后。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-390-points.png",
+          "detail": "390 积分明细：可用 1,290 / 结算中 75 / 流水 / 签到记录。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-375-points.png",
+          "detail": "375 积分明细。"
         },
         {
           "path": "docs/preview/pairing-2026-12-06/390-my-page-annotation.png",
