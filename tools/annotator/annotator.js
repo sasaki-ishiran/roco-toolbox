@@ -23,6 +23,7 @@
   var pending = null;
   var targetEl = null;
   var listTouch = null;
+  var suppressListClick = false;
   var dragStart = null;
   var root = null;
   var pins = null;
@@ -108,9 +109,16 @@
 
   function applyAllMoves() {
     var bySel = {};
-    anns.forEach(function (a) { bySel[a.sel] = getMove(a); });
+    anns.forEach(function (a) {
+      var m = getMove(a);
+      if (!bySel[a.sel] || (!bySel[a.sel].dx && !bySel[a.sel].dy)) bySel[a.sel] = m;
+    });
     Object.keys(bySel).forEach(function (sel) {
       applyMoveToEl(elForSel(sel), bySel[sel]);
+    });
+    document.querySelectorAll('[data-ann]').forEach(function (el) {
+      var sel = el.getAttribute('data-ann');
+      if (!bySel[sel]) applyMoveToEl(el, { dx: 0, dy: 0 });
     });
   }
 
@@ -394,13 +402,16 @@
     body.innerHTML = '<div class="ma-list">' + anns.map(function (a) {
       var mt = moveText(getMove(a));
       return '<div class="ma-item" data-ma-id="' + esc(a.id) + '">' +
-        '<div class="ma-line"><span class="ma-no">' + a.n + '</span><span class="ma-label">' + esc(a.label) + '</span><button type="button" class="ma-del" data-ma-del="' + esc(a.id) + '">删除</button></div>' +
-        '<div class="ma-note">' + esc(a.note || '（仅位移，未写备注）') + '</div>' +
-        (mt ? '<div class="ma-move-row"><span>→ ' + mt + '</span><button type="button" class="ma-reset" data-ma-reset="' + esc(a.id) + '">重置位移</button></div>' : '') +
-        '<div class="ma-hint">点一下定位 · 右滑删除</div>' +
+        '<button type="button" class="ma-swipe-del" data-ma-swipe="' + esc(a.id) + '" aria-label="删除">删除</button>' +
+        '<div class="ma-item-body">' +
+          '<div class="ma-line"><span class="ma-no">' + a.n + '</span><span class="ma-label">' + esc(a.label) + '</span><button type="button" class="ma-del" data-ma-del="' + esc(a.id) + '">删除</button></div>' +
+          '<div class="ma-note">' + esc(a.note || '（仅位移，未写备注）') + '</div>' +
+          (mt ? '<div class="ma-move-row"><span>→ ' + mt + '</span><button type="button" class="ma-reset" data-ma-reset="' + esc(a.id) + '">重置位移</button></div>' : '') +
+          '<div class="ma-hint">点一下定位 · 左滑删除</div>' +
+        '</div>' +
       '</div>';
     }).join('') + '</div>' +
-      '<div class="ma-actions"><button type="button" class="danger" id="ma-clear-moves">清空本方向位移</button><button type="button" class="primary" id="ma-export-open">导出标注</button></div>';
+      '<div class="ma-actions"><button type="button" class="danger" id="ma-clear-moves">清空挪动并复位</button><button type="button" class="primary" id="ma-export-open">导出标注</button></div>';
     document.getElementById('ma-export-open').addEventListener('click', openExport);
     document.getElementById('ma-clear-moves').addEventListener('click', clearOrientationMoves);
     body.querySelectorAll('[data-ma-reset]').forEach(function (b) {
@@ -415,39 +426,74 @@
         removeAnn(b.getAttribute('data-ma-del'));
       });
     });
+    body.querySelectorAll('[data-ma-swipe]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        removeAnn(b.getAttribute('data-ma-swipe'));
+      });
+    });
     body.querySelectorAll('.ma-item').forEach(function (item) {
       item.addEventListener('click', function (e) {
-        if (e.target.closest('[data-ma-del]') || e.target.closest('[data-ma-reset]')) return;
+        if (suppressListClick) { suppressListClick = false; return; }
+        if (e.target.closest('[data-ma-del]') || e.target.closest('[data-ma-reset]') || e.target.closest('[data-ma-swipe]')) return;
         locate(item.getAttribute('data-ma-id'));
       });
       item.addEventListener('touchstart', function (e) {
         var t = e.touches[0];
-        listTouch = { id: item.getAttribute('data-ma-id'), x: t.clientX, y: t.clientY, dx: 0 };
-        item.classList.add('ma-swipe');
+        listTouch = { id: item.getAttribute('data-ma-id'), x: t.clientX, y: t.clientY, dx: 0, dy: 0, axis: '' };
+        item.classList.add('ma-swiping');
       }, { passive: true });
       item.addEventListener('touchmove', function (e) {
-        if (!listTouch) return;
+        if (!listTouch || !e.touches[0]) return;
         var t = e.touches[0];
-        listTouch.dx = t.clientX - listTouch.x;
-        if (Math.abs(listTouch.dx) > 10) item.style.transform = 'translateX(' + Math.min(80, Math.max(-80, listTouch.dx)) + 'px)';
-      }, { passive: true });
+        var dx = t.clientX - listTouch.x;
+        var dy = t.clientY - listTouch.y;
+        listTouch.dx = dx;
+        listTouch.dy = dy;
+        if (!listTouch.axis && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+          listTouch.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+        }
+        if (listTouch.axis !== 'x') return;
+        e.preventDefault();
+        if (dx <= 0) {
+          var bodyEl = item.querySelector('.ma-item-body');
+          bodyEl.style.transform = 'translateX(' + Math.max(-88, dx) + 'px)';
+        }
+      }, { passive: false });
       item.addEventListener('touchend', function () {
         if (!listTouch) return;
-        var dx = listTouch.dx, id = listTouch.id;
+        var dx = listTouch.dx, axis = listTouch.axis, id = listTouch.id;
         listTouch = null;
-        item.style.transform = '';
-        if (dx > 60) removeAnn(id);
+        item.classList.remove('ma-swiping');
+        var bodyEl = item.querySelector('.ma-item-body');
+        if (axis === 'x' && dx < -6) suppressListClick = true;
+        if (axis === 'x' && dx <= -35.2) {
+          bodyEl.style.transform = 'translateX(-88px)';
+          item.classList.add('ma-deleting');
+          setTimeout(function () { removeAnn(id); }, 140);
+        } else if (bodyEl) {
+          bodyEl.style.transform = 'translateX(0)';
+        }
+      });
+      item.addEventListener('touchcancel', function () {
+        listTouch = null;
+        item.classList.remove('ma-swiping');
+        var bodyEl = item.querySelector('.ma-item-body');
+        if (bodyEl) bodyEl.style.transform = 'translateX(0)';
       });
     });
   }
 
-  function removeAnn(id) {
+  function removeAnn(id, quiet) {
     anns = anns.filter(function (a) { return a.id !== id; });
     anns.forEach(function (a, i) { a.n = i + 1; });
     save();
+    applyAllMoves();
+    hideMoveOutline();
     updateCount();
     renderPins();
     if (drawerKind === 'list') openList();
+    if (!quiet) toast('已删除');
   }
 
   function hasAnyMove(a) {
@@ -457,25 +503,37 @@
   function resetMove(id) {
     var a = anns.find(function (x) { return x.id === id; });
     if (!a) return;
-    setMove(a, 0, 0);
-    if (!a.note && !hasAnyMove(a)) { removeAnn(id); return; }
+    var sel = a.sel;
+    anns.forEach(function (x) { if (x.sel === sel) setMove(x, 0, 0); });
+    var before = anns.length;
+    anns = anns.filter(function (x) { return !!x.note || hasAnyMove(x); });
+    anns.forEach(function (a, i) { a.n = i + 1; });
     save();
     applyAllMoves();
+    hideMoveOutline();
+    updateCount();
+    renderPins();
     if (drawerKind === 'list') openList();
+    toast('已复位 ' + (before - anns.length || 1) + ' 个元素');
   }
 
   function clearOrientationMoves() {
     var key = orientKey();
-    anns = anns.filter(function (a) {
+    var count = 0;
+    anns.forEach(function (a) {
+      var m = a.moves && a.moves[key];
+      if (m && (m.dx || m.dy)) count++;
       if (a.moves) delete a.moves[key];
-      return !!a.note || hasAnyMove(a);
     });
+    anns = anns.filter(function (a) { return !!a.note || hasAnyMove(a); });
     anns.forEach(function (a, i) { a.n = i + 1; });
     save();
     applyAllMoves();
+    hideMoveOutline();
     updateCount();
     renderPins();
     if (drawerKind === 'list') openList();
+    toast('已复位 ' + count + ' 个元素');
   }
 
   function locate(id) {

@@ -5,9 +5,13 @@
 
 | 文件 | 来源 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
-| `annotator.js` | `docs/preview/mobile-annotator.js` @ `feat/market-1206` `8343809`（S10 维护） | 33,985 B | `465D29F8436C6D4BB779FCE98E4A611D9C6DBE1DFE072F325DAF6DE4DCBD341A` |
-| `mobile-annotator.css` | `docs/preview/mobile-annotator.css` @ 同一提交 | 8,800 B | `067CDE67DE18DC99A473BFB5D6817940FDCA355E1E532EB68ACCCED70046B850` |
+| `annotator.js` | `docs/preview/mobile-annotator.js` @ `feat/market-1206` `93e379a`（S10 最终版） | 36,447 B | `41BDD2D86A6F66254FF3CF3FC3556FD66F009D913BC269BE4550349617F0AE20` |
+| `mobile-annotator.css` | `docs/preview/mobile-annotator.css` @ 同一提交 | 9,427 B | `102C3E4C7FD9D2466D308909998ABBCA44F4FF059BD95B61D1F0937D43D4BA1B` |
 | `host-bridge.js` | 本会话新增（注入胶水，不属于 S10 交互） | — | 构建时随 bundle 生成 |
+
+S10 最终版新增（2026-12-06 深夜）：左滑红块删除（`.ma-swipe-del` / `#dc2626`）、
+复位真正还原（`applyAllMoves` / `resetMove`）、按钮文案「清空挪动并复位」。
+注入侧没有跟着改任何交互。
 
 ## 胶水只做三件事（不改 S10 的标注交互）
 
