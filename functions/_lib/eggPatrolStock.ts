@@ -1,5 +1,6 @@
 import type { PatrolEgg, PatrolObservation, PatrolTask } from '../../src/shared/eggPatrol';
 import {
+  markDepartedHomeEggs,
   recordIngestedHomeEggs as mergeIngestedHomeEggs,
   recordPatrolProducedEgg,
   type EggLabelIndex,
@@ -18,19 +19,32 @@ export interface ProducedPatrolEgg {
   egg: PatrolEgg;
 }
 
+/** 本轮那次完整家园巡查里还在的蛋（按 `actorId`），用来判「这一位是不是空了」。 */
+export interface PatrolHomePresence {
+  /** 蛋仓里这个 uid 的蛋属于哪个小组账号。 */
+  accountId: string;
+  /** 巡查账号的 uid（`gameAccountKey` 用）。 */
+  uid: string;
+  actorIds: readonly string[];
+}
+
 /**
  * 把巡查确认的蛋合并进小组蛋仓。
  *
  * 巡查和用户换蛋操作可能同时改同一份小组状态，因此使用 version 乐观锁；
  * 冲突时重读最新状态再合并，不能让后台巡查覆盖用户刚做的操作。
+ *
+ * `presence` 是这一轮完整家园场景里还在的蛋：传了就先做「离开判定」
+ * （`markDepartedHomeEggs`），所以**即使本轮没有产出蛋**也要调用（用来记录空巢）。
  */
 export async function recordProducedPatrolEggs(
   db: D1Database,
   groupId: string,
   inputs: readonly ProducedPatrolEgg[],
   now: number,
+  presence?: PatrolHomePresence,
 ): Promise<number> {
-  if (inputs.length === 0) return 0;
+  if (inputs.length === 0 && !presence) return 0;
   for (let attempt = 0; attempt < 4; attempt++) {
     const row = await db.prepare('SELECT version,state_json FROM egg_matching_groups WHERE group_id=?')
       .bind(groupId).first<StateRow>();
@@ -38,6 +52,13 @@ export async function recordProducedPatrolEggs(
     let state = JSON.parse(row.state_json) as EggWorkflowState;
     const before = state.eggs.length;
     let changed = false;
+    if (presence) {
+      const marked = markDepartedHomeEggs(state, presence.accountId, presence.uid, presence.actorIds, now);
+      if (marked !== state) {
+        state = marked;
+        changed = true;
+      }
+    }
     for (const input of inputs) {
       const next = recordPatrolProducedEgg(state, input.task, input.observation, input.egg, now);
       if (next !== state) {

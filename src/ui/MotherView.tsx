@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GRADE_BODY, GRADE_VOICE, type MotherGroup, type PetGrade, type TargetMode } from '../domain/petFilters';
 import type { OwnedPet } from '../domain/types';
 import { species as catalogSpecies } from '../data/catalog';
@@ -9,7 +9,7 @@ import {
   motherVoicesForMode,
   type MotherCriteria,
 } from '../domain/motherCriteria';
-import { useLandscape, useTabletLandscape, useWideLandscape } from './useWideLandscape';import { PetAvatar } from './PetAvatar';
+import { useLandscape, useTabletLandscape, useViewportWidth, useWideLandscape } from './useWideLandscape';import { PetAvatar } from './PetAvatar';
 import { PetCardLayout, type PetCardStatus } from './PetCardLayout';
 import { shouldUseThreeColumnsEstimated } from './motherColumnLayout';
 import {
@@ -211,7 +211,8 @@ export function MotherView({
   const tabletLandscape = useTabletLandscape();
   /** 2026-12-02 整块打包：横屏每行容量按可用宽度反推，竖屏固定 4 */
   const landscape = useLandscape();
-  const viewportWidth = typeof window === 'undefined' ? 0 : window.innerWidth;
+  /* 窗口变化要重算每行容量（REV RV-2）：不能只在渲染那一下读 innerWidth */
+  const viewportWidth = useViewportWidth();
   const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth });
   const initialSections = wideLandscape
     ? 10

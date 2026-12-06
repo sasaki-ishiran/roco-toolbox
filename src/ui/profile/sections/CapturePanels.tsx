@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import type { CaptureAnalysis } from '../../../collector/captureProgress';
 import { useCaptureProgress } from '../../../collector/useCaptureProgress';
 import { observeCollectorState } from '../../../collector/captureOriginStore';
@@ -159,8 +159,7 @@ export function SingleCapturePanel({
 
   /* 角色名取当前账号（ctx.accountName），不要拿「第一个导入过的快照」——
      快照顺序跟导入历史走、跟这次采集无关，会把石岚的号显示成昭序（2026-12-05 用户反馈）。 */
-  const roleName =
-    ctx.accountName ?? ctx.snapshots.find((item) => item.importedAt)?.accountName ?? '本机角色';
+  const roleName = captureRoleName(ctx);
 
   // 阶段以自动导入流程为准，采集阶段从解析进度推：数字是阶段进度，不是假字节百分比
   const flowStage: CaptureStage | null =
@@ -370,4 +369,12 @@ export function LiveCapturePanel({ mode, state, degraded, onStop, onCollapse }: 
       </div>
     </div>
   );
+}
+
+/**
+ * 采集卡「角色：X」取哪个名字（2026-12-05 用户反馈：采石岚显示昭序）。
+ * 以当前账号为准；快照顺序跟导入历史走、跟这次采集无关，只能当兜底。
+ */
+export function captureRoleName(ctx: Pick<ProfilePageContext, 'accountName' | 'snapshots'>): string {
+  return ctx.accountName ?? ctx.snapshots.find((item) => item.importedAt)?.accountName ?? '本机角色';
 }

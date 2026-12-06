@@ -141,3 +141,20 @@ export function usePhoneLandscape(): boolean {
   }, []);
   return phone;
 }
+
+/**
+ * 视口宽度（2026-12-05）：母本页蛋组整块打包的每行容量按可用宽度反推，
+ * 必须在窗口尺寸变化时重算——直接读 window.innerWidth 只在渲染那一下取一次，
+ * 转屏 / 拖窗口后容量会停在旧值（REV 复审 RV-2）。
+ */
+export function useViewportWidth(): number {
+  const read = () => (typeof window === 'undefined' ? 0 : window.innerWidth);
+  const [width, setWidth] = useState(read);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return width;
+}

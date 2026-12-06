@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { emptyEggWorkflow, type WorkflowEgg } from './eggWorkflow';
-import { mutationKindOf, recordIngestedHomeEggs, recordPatrolProducedEgg, type EggLabelIndex } from './eggPatrolStock';
+import {
+  markDepartedHomeEggs, mutationKindOf, recordIngestedHomeEggs, recordPatrolProducedEgg, type EggLabelIndex,
+} from './eggPatrolStock';
 import type { PatrolEgg, PatrolObservation, PatrolTask } from './eggPatrol';
 
 const task: PatrolTask = {
@@ -165,6 +167,7 @@ describe('recordIngestedHomeEggs', () => {
       status: 'available',
       listed: false,
       provenance: 'self-bred',
+      firstSeenAt: 1000,
       lastConfirmedAt: 1000,
     });
     expect(state.eggs[0].parents).toMatchObject({
@@ -326,7 +329,6 @@ describe('recordIngestedHomeEggs', () => {
     expect(mutationKindOf('异色')).toEqual({ kind: 'shiny', specialCategory: 'shiny' });
     expect(mutationKindOf('炫彩')).toEqual({ kind: 'special', specialCategory: 'special' });
   });
-
   test('ingest stores the mutation kind and upgrades an ordinary row', () => {
     const shiny: PatrolEgg = { ...egg, mutationName: '异色' };
     const first = recordIngestedHomeEggs(
@@ -341,5 +343,90 @@ describe('recordIngestedHomeEggs', () => {
       plain.state, 'b', '293143', [{ egg: { ...egg, mutationName: '炫彩' }, eggGameId: 3062 }], 1000 + 60_000,
     );
     expect(colorful.state.eggs[0]).toMatchObject({ kind: 'special', specialCategory: 'special' });
+  });
+});
+
+/**
+ * 2026-12-06 口径（`docs/方案/家园蛋时间与新旧判定-2026-12-06.md`）：
+ * 「首次巡查到」写一次不再改，「最近确认」每轮刷新；巡查发现位子空了写 `leftHomeAt`；
+ * 空了之后同一只宠又生 → 另起一行（新蛋），旧行留作「已收走」的历史。
+ */
+describe('家园蛋的首次巡查到 / 离开家园 / 收了又生', () => {
+  const T0 = 1_700_000_000_000;
+  const after = (minutes: number) => T0 + minutes * 60_000;
+  const baseId = JSON.stringify(['uid:293143', 'home', 'egg-1']);
+
+  test('第一次巡查到就写 firstSeenAt，与 lastConfirmedAt 同一个时间', () => {
+    const state = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    expect(state.eggs).toHaveLength(1);
+    expect(state.eggs[0]).toMatchObject({
+      id: baseId,
+      location: 'home',
+      firstSeenAt: after(0),
+      lastConfirmedAt: after(0),
+    });
+  });
+
+  test('30 分钟后再巡查：firstSeenAt 不动，只刷新 lastConfirmedAt', () => {
+    const first = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    const later = recordPatrolProducedEgg(first, task, produced, egg, after(30));
+    expect(later.eggs).toHaveLength(1);
+    expect(later.eggs[0].firstSeenAt).toBe(after(0));
+    expect(later.eggs[0].lastConfirmedAt).toBe(after(30));
+  });
+
+  test('升级前的旧行没有 firstSeenAt：首次确认时用旧 lastConfirmedAt 补一次，之后不再改', () => {
+    const first = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    const legacy = { ...first, eggs: first.eggs.map(({ firstSeenAt, ...rest }) => rest) };
+    const backfilled = recordPatrolProducedEgg(legacy, task, produced, egg, after(30));
+    expect(backfilled.eggs[0].firstSeenAt).toBe(after(0));
+    expect(backfilled.eggs[0].lastConfirmedAt).toBe(after(30));
+    const later = recordPatrolProducedEgg(backfilled, task, produced, egg, after(60));
+    expect(later.eggs[0].firstSeenAt).toBe(after(0));
+  });
+
+  test('一次完整巡查里该位空了 → 写 leftHomeAt；还在的蛋不误标', () => {
+    const first = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    // 同一账号、同一个 uid：这一轮 scene 里没有 egg-1
+    const gone = markDepartedHomeEggs(first, 'b', '293143', [], after(10));
+    expect(gone.eggs[0].leftHomeAt).toBe(after(10));
+    expect(gone.eggs[0].firstSeenAt).toBe(after(0));
+    // 还在家园 → 不标；已标过的行不被刷新
+    expect(markDepartedHomeEggs(gone, 'b', '293143', ['egg-1'], after(20))).toBe(gone);
+    // 别的账号 / 别的游戏角色的蛋不参与这一轮判定
+    const otherAccount = markDepartedHomeEggs(first, 'someone-else', '293143', [], after(10));
+    expect(otherAccount).toBe(first);
+  });
+
+  test('空了之后再出现 → 新建一行，firstSeenAt 是新的，旧行保留 leftHomeAt', () => {
+    let state = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    state = markDepartedHomeEggs(state, 'b', '293143', [], after(10));
+    const reborn = recordPatrolProducedEgg(state, task, produced, egg, after(40));
+    expect(reborn.eggs).toHaveLength(2);
+    const oldRow = reborn.eggs.find(value => value.id === baseId)!;
+    const newRow = reborn.eggs.find(value => value.id !== baseId)!;
+    expect(oldRow).toMatchObject({ firstSeenAt: after(0), lastConfirmedAt: after(0), leftHomeAt: after(10) });
+    expect(newRow).toMatchObject({
+      id: JSON.stringify(['uid:293143', 'home', 'egg-1', after(40)]),
+      accountId: 'b',
+      location: 'home',
+      status: 'available',
+      firstSeenAt: after(40),
+      lastConfirmedAt: after(40),
+    });
+    // 下一轮同一位还在：只刷新新行，不再多建
+    const again = recordPatrolProducedEgg(reborn, task, produced, egg, after(70));
+    expect(again.eggs).toHaveLength(2);
+    expect(again.eggs.find(value => value.id === newRow.id)?.lastConfirmedAt).toBe(after(70));
+    expect(again.eggs.find(value => value.id === baseId)?.leftHomeAt).toBe(after(10));
+  });
+
+  test('已标「待认领」的家园行不算当前这颗：再出现时另起一行', () => {
+    const first = recordPatrolProducedEgg(emptyEggWorkflow(), task, produced, egg, after(0));
+    const pending = { ...first, eggs: first.eggs.map(value => ({ ...value, claimPending: true })) };
+    const reborn = recordPatrolProducedEgg(pending, task, produced, egg, after(40));
+    expect(reborn.eggs).toHaveLength(2);
+    expect(reborn.eggs[0]).toMatchObject({ id: baseId, claimPending: true, firstSeenAt: after(0) });
+    expect(reborn.eggs[1]).toMatchObject({ firstSeenAt: after(40), lastConfirmedAt: after(40) });
   });
 });

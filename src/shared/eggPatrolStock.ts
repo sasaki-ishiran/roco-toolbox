@@ -22,6 +22,69 @@ export interface EggLabelIndex {
 /** 同一颗蛋重复上报时，确认时间至少间隔这么久才更新，避免每次都写库。 */
 const INGEST_CONFIRM_REFRESH_MS = 30 * 60 * 1000;
 
+/**
+ * 家园蛋行的 id：`[游戏账号, 'home', actorId]`（与抓包导入 `homeEggAdapter` 同一格式）。
+ *
+ * 收了又生时同一只宠的 `actorId` 会再出现：这时另起一行，id 追加出现时间
+ * （`[游戏账号, 'home', actorId, 出现时间]`），旧行保留成「已收走」的历史。
+ */
+function homeEggIdOf(gameAccountKey: string, actorId: string, appearedAt?: number): string {
+  return JSON.stringify(appearedAt === undefined
+    ? [gameAccountKey, 'home', actorId]
+    : [gameAccountKey, 'home', actorId, appearedAt]);
+}
+
+/** 从家园蛋行 id 解出「哪个游戏账号的哪只宠生的」；不是这种格式的 id 一律返回 null。 */
+function homeEggRefOf(id: string): { gameAccountKey: string; actorId: string } | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(id);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(value) || value.length < 3 || value.length > 4) return null;
+  if (value[1] !== 'home') return null;
+  if (typeof value[0] !== 'string' || !value[0] || typeof value[2] !== 'string' || !value[2]) return null;
+  return { gameAccountKey: value[0], actorId: value[2] };
+}
+
+/**
+ * 这一轮「还算现在这颗」的家园行：同一账号 + 游戏账号 + actorId，且既没标过离开家园
+ * （`leftHomeAt`），也不是「待认领」（`claimPending` = 上一轮完整家园快照里已经没了）。
+ * 收了又生会留下多行，只有这一行才能继续当同一颗蛋刷新，其余都按历史处理。
+ */
+function currentHomeEgg(
+  eggs: readonly WorkflowEgg[],
+  accountId: string,
+  gameAccountKey: string,
+  actorId: string,
+): WorkflowEgg | undefined {
+  let found: WorkflowEgg | undefined;
+  for (const egg of eggs) {
+    if (egg.accountId !== accountId || egg.leftHomeAt !== undefined || egg.claimPending === true) continue;
+    const ref = homeEggRefOf(egg.id);
+    if (!ref || ref.gameAccountKey !== gameAccountKey || ref.actorId !== actorId) continue;
+    // 历史数据若意外有重复，取「最晚首次确认」的那行，避免拿到更旧的一条。
+    const time = (value: WorkflowEgg) => value.firstSeenAt ?? value.lastConfirmedAt ?? 0;
+    if (!found || time(egg) >= time(found)) found = egg;
+  }
+  return found;
+}
+
+/** 再出现的新蛋要一个没被占用的行 id：先试原 id，被旧行占用时追加出现时间。 */
+function newHomeEggId(
+  eggs: readonly WorkflowEgg[],
+  accountId: string,
+  gameAccountKey: string,
+  actorId: string,
+  now: number,
+): string {
+  const taken = (id: string) => eggs.some(egg => egg.accountId === accountId && egg.id === id);
+  let candidate = homeEggIdOf(gameAccountKey, actorId);
+  for (let offset = 0; taken(candidate); offset += 1) candidate = homeEggIdOf(gameAccountKey, actorId, now + offset);
+  return candidate;
+}
+
 /** 家园蛋的变异名 → 蛋仓分类：异色 = shiny，炫彩等其它非普通 = special。 */
 export function mutationKindOf(name: string | undefined): {
   kind: WorkflowEgg['kind'];
@@ -126,7 +189,14 @@ export function inferEggLabels(egg: PatrolEgg, index: EggLabelIndex): InferredLa
   return { nature, body, voice };
 }
 
-/** 巡查确认的蛋补进蛋仓。 */
+/**
+ * 巡查确认的蛋补进蛋仓。
+ *
+ * 三态（2026-12-06，见 `docs/方案/家园蛋时间与新旧判定-2026-12-06.md`）：
+ * - 第一次看到这只宠的蛋 → 新建行，`firstSeenAt = now`；
+ * - 已经有「当前这颗」的行 → 只刷新 `lastConfirmedAt`，`firstSeenAt` 不动；
+ * - 旧行已标 `leftHomeAt`（或待认领）而同一 `actorId` 又出现 → 另起一行（新蛋），旧行留作历史。
+ */
 export function recordPatrolProducedEgg(
   previous: EggWorkflowState,
   task: PatrolTask,
@@ -137,14 +207,13 @@ export function recordPatrolProducedEgg(
   if (observation.status !== 'produced' || observation.actorId !== egg.actorId) return previous;
   const accountId = task.producerAccountId;
   const gameAccountKey = `uid:${task.uid}`;
-  const id = JSON.stringify([gameAccountKey, 'home', egg.actorId]);
   const parents = parentsInfo(egg);
   const greenNest = isGreenNestEgg(egg, parents);
-  const existing = previous.eggs.find(value => value.accountId === accountId && value.id === id);
+  const existing = currentHomeEgg(previous.eggs, accountId, gameAccountKey, egg.actorId);
   const mutation = mutationKindOf(egg.mutationName);
   if (!existing) {
     const next: WorkflowEgg = {
-      id,
+      id: newHomeEggId(previous.eggs, accountId, gameAccountKey, egg.actorId, now),
       accountId,
       gameAccountKey,
       eggGameId: task.eggGameId,
@@ -162,6 +231,7 @@ export function recordPatrolProducedEgg(
       // 服务端第一次建行：属于「新出现」，允许以后进背包时自动挂出（R4-01 的资格标记）。
       autoListEligible: true,
       labelSource: 'unknown',
+      firstSeenAt: now,
       lastConfirmedAt: now,
       ...(parents ? { parents } : {}),
     };
@@ -171,6 +241,10 @@ export function recordPatrolProducedEgg(
   const next: WorkflowEgg = {
     ...existing,
     location: existing.location ?? 'home',
+    // 首次巡查到只写一次：升级前的旧行没有这个字段，用当时已知的确认时间补一次，之后不再改。
+    ...(existing.firstSeenAt === undefined
+      ? { firstSeenAt: (existing.lastConfirmedAt ?? 0) > 0 ? existing.lastConfirmedAt : now }
+      : {}),
     lastConfirmedAt: Math.max(existing.lastConfirmedAt ?? 0, now),
     ...(existing.provenance === 'unknown' ? { provenance: 'self-bred' as const } : {}),
     ...(!existing.parents && parents ? { parents } : {}),
@@ -182,8 +256,35 @@ export function recordPatrolProducedEgg(
   };
   return autoListStock({
     ...previous,
-    eggs: previous.eggs.map(value => value.accountId === accountId && value.id === id ? next : value),
+    eggs: previous.eggs.map(value => value.accountId === accountId && value.id === existing.id ? next : value),
   }, accountId, gameAccountKey);
+}
+
+/**
+ * 一次完整家园巡查之后的「离开判定」：本轮不在 `presentActorIds` 里的家园蛋行写上 `leftHomeAt`。
+ *
+ * 放在这里（而不是单颗入库函数里）是因为要看到整场 `scene.eggs`：只有一次完整的家园快照
+ * 才能说「这一位空了」。只认本模块 / 抓包导入共用的家园行 id（`[游戏账号,'home',actorId]`）：
+ * 其它 id 的行不是「哪只宠生的」这种口径，不参与判定。已标过离开的行不再刷新。
+ */
+export function markDepartedHomeEggs(
+  previous: EggWorkflowState,
+  accountId: string,
+  uid: string,
+  presentActorIds: readonly string[],
+  now: number,
+): EggWorkflowState {
+  const gameAccountKey = `uid:${uid}`;
+  const present = new Set(presentActorIds);
+  let changed = false;
+  const eggs = previous.eggs.map(egg => {
+    if (egg.accountId !== accountId || egg.location !== 'home' || egg.leftHomeAt !== undefined) return egg;
+    const ref = homeEggRefOf(egg.id);
+    if (!ref || ref.gameAccountKey !== gameAccountKey || present.has(ref.actorId)) return egg;
+    changed = true;
+    return { ...egg, leftHomeAt: now };
+  });
+  return changed ? { ...previous, eggs } : previous;
 }
 
 function fillParents(existing: EggParentsInfo, incoming: EggParentsInfo): EggParentsInfo {
@@ -238,16 +339,27 @@ export function recordIngestedHomeEggs(
   if (eggs.length === 0) return { state: previous, written: 0, labeled: 0 };
   const gameAccountKey = `uid:${uid}`;
   const nextEggs = [...previous.eggs];
-  const indexById = new Map(nextEggs.map((egg, i) => [`${egg.accountId}\n${egg.id}`, i]));
+  // 按「哪只宠生的」找当前这颗的行：收了又生会留下多行（旧行带 leftHomeAt / claimPending），
+  // 只有还在家园的那行能继续刷新；找不到就说明这是新蛋，另起一行。
+  const actorKeyOf = (value: WorkflowEgg): string | null => {
+    if (value.accountId !== accountId || value.leftHomeAt !== undefined || value.claimPending === true) return null;
+    const ref = homeEggRefOf(value.id);
+    if (!ref || ref.gameAccountKey !== gameAccountKey) return null;
+    return `${accountId}\n${gameAccountKey}\n${ref.actorId}`;
+  };
+  const indexByActor = new Map<string, number>();
+  nextEggs.forEach((value, i) => {
+    const key = actorKeyOf(value);
+    if (key) indexByActor.set(key, i);
+  });
   let written = 0;
   let labeled = 0;
   let changed = false;
 
   for (const input of eggs) {
     if (!Number.isSafeInteger(input.eggGameId) || input.eggGameId <= 0) continue;
-    const id = JSON.stringify([gameAccountKey, 'home', input.egg.actorId]);
-    const key = `${accountId}\n${id}`;
-    const position = indexById.get(key);
+    const key = `${accountId}\n${gameAccountKey}\n${input.egg.actorId}`;
+    const position = indexByActor.get(key);
     const parents = parentsInfo(input.egg, index);
     const greenNest = isGreenNestEgg(input.egg, parents);
     const labels = index ? inferEggLabels(input.egg, index) : { nature: '', body: 'unknown' as const, voice: 'unknown' as const };
@@ -256,7 +368,7 @@ export function recordIngestedHomeEggs(
 
     if (position === undefined) {
       nextEggs.push({
-        id,
+        id: newHomeEggId(nextEggs, accountId, gameAccountKey, input.egg.actorId, now),
         accountId,
         gameAccountKey,
         eggGameId: input.eggGameId,
@@ -274,10 +386,11 @@ export function recordIngestedHomeEggs(
         // 同上：机器人首次入库的新行才有自动挂出资格（R4-01）。
         autoListEligible: true,
         labelSource: hasLabel ? 'system' : 'unknown',
+        firstSeenAt: now,
         lastConfirmedAt: now,
         ...(parents ? { parents } : {}),
       });
-      indexById.set(key, nextEggs.length - 1);
+      indexByActor.set(key, nextEggs.length - 1);
       written += 1;
       changed = true;
       continue;
@@ -316,6 +429,11 @@ export function recordIngestedHomeEggs(
     // 历史行缺绿窝标记（rc 入库早期）→ 按父母补；已有 true / 手动取消的 false 一律不动。
     if (next.greenNest === undefined && greenNest) {
       next = { ...next, greenNest: true };
+      changed = true;
+    }
+    // 首次巡查到只写一次；升级前的旧行用当时已知的确认时间补一次，之后不再改。
+    if (next.firstSeenAt === undefined) {
+      next = { ...next, firstSeenAt: (next.lastConfirmedAt ?? 0) > 0 ? next.lastConfirmedAt : now };
       changed = true;
     }
     const refresh = now - (next.lastConfirmedAt ?? 0) >= INGEST_CONFIRM_REFRESH_MS;

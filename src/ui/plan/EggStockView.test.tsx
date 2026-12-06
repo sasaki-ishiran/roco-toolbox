@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+﻿import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as motherGroupsApi from '../../api/motherGroups';
@@ -43,9 +43,9 @@ const detail = {
 
 const h = vi.hoisted(() => ({ eggs: [] as Array<Record<string, unknown>> }));
 
-const eggOf = (id: string, gameAccountKey: string, accountName?: string): Record<string, unknown> => ({
+const eggOf = (id: string, gameAccountKey: string, accountName?: string, eggGameId = 3227): Record<string, unknown> => ({
   id, accountId: 'acc-1', gameAccountKey, ...(accountName ? { accountName } : {}),
-  eggGameId: 3227, nature: '固执', body: '大块头', voice: '婉转声', kind: 'ordinary',
+  eggGameId, nature: '固执', body: '大块头', voice: '婉转声', kind: 'ordinary',
   status: 'available', listed: true, provenance: 'unknown', confidence: 'manual',
   labelSource: 'unknown', location: 'bag', lastConfirmedAt: 1,
 });
@@ -88,7 +88,7 @@ beforeEach(() => {
   window.localStorage.setItem('roco.accountId', 'acc-1');
   vi.mocked(motherGroupsApi.listMotherGroups).mockResolvedValue([summary]);
   vi.mocked(motherGroupsApi.getMotherGroup).mockResolvedValue(detail);
-  h.eggs = [eggOf('e1', 'uid:1', '阿甲'), eggOf('e2', 'uid:1', '阿甲')];
+  h.eggs = [eggOf('e1', 'uid:1', '阿甲'), eggOf('e2', 'uid:1', '阿甲', 3436)];
 });
 
 afterEach(() => {
@@ -153,7 +153,7 @@ test('没登录时提示先登录，不渲染蛋仓列表', async () => {
 });
 
 test('角色切换：一次只显示一个角色，选项带蛋数，默认第一个', async () => {
-  h.eggs = [eggOf('a1', 'uid:1', '阿甲'), eggOf('a2', 'uid:1', '阿甲'), eggOf('b1', 'uid:2', '阿乙')];
+  h.eggs = [eggOf('a1', 'uid:1', '阿甲'), eggOf('a2', 'uid:1', '阿甲', 3436), eggOf('b1', 'uid:2', '阿乙')];
   render(<SlotHarness />);
   // 默认落在第一个角色（阿甲）的蛋上，不再有「全部角色」
   expect(await screen.findAllByTestId('stock-card')).toHaveLength(2);

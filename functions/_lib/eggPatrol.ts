@@ -164,21 +164,34 @@ export async function runEggPatrol(env: Env, now: number, fetcher: typeof fetch 
         WHERE uid=? AND lease_token=?`).bind(JSON.stringify(scene), JSON.stringify(latestTasks.map(patrolTaskKey)), now, now + INTERVAL, cache.uid, lease));
       const results = await env.DB.batch(statements);
       count.queued += notificationIndexes.reduce((sum, index) => sum + results[index].meta.changes, 0);
-      const producedByGroup = new Map<string, ProducedPatrolEgg[]>();
+      /**
+       * 入库按「小组」分组，并且**每个小组都调一次**（哪怕本轮没有产出蛋）：
+       * 一次完整家园场景是判定「这颗蛋还在不在家园」的唯一依据，
+       * `recordProducedPatrolEggs` 会先按 scene 里还在的 `actorId` 给空巢的家园行写 `leftHomeAt`。
+       */
+      const homeByGroup = new Map<string, { accountId: string; inputs: ProducedPatrolEgg[] }>();
+      for (const task of latestTasks) {
+        if (!homeByGroup.has(task.groupId)) homeByGroup.set(task.groupId, { accountId: task.producerAccountId, inputs: [] });
+      }
       const seenProduced = new Set<string>();
       for (const observation of observations) {
         if (observation.status !== 'produced') continue;
         const egg = scene.eggs.find(value => value.actorId === observation.actorId);
         if (!egg) continue;
+        const group = homeByGroup.get(observation.task.groupId);
+        if (!group) continue;
         const dedupe = observation.task.groupId + '\n' + patrolTaskKey(observation.task) + '\n' + observation.actorId;
         if (seenProduced.has(dedupe)) continue;
         seenProduced.add(dedupe);
-        const inputs = producedByGroup.get(observation.task.groupId) ?? [];
-        inputs.push({ task: observation.task, observation, egg });
-        producedByGroup.set(observation.task.groupId, inputs);
+        group.inputs.push({ task: observation.task, observation, egg });
       }
-      for (const [groupId, inputs] of producedByGroup) {
-        await recordProducedPatrolEggs(env.DB, groupId, inputs, now);
+      const presentActorIds = scene.eggs.map(egg => egg.actorId);
+      for (const [groupId, group] of homeByGroup) {
+        await recordProducedPatrolEggs(env.DB, groupId, group.inputs, now, {
+          accountId: group.accountId,
+          uid: cache.uid,
+          actorIds: presentActorIds,
+        });
       }
     } catch (error) {
       // 强刷时把失败原因带回响应，方便内测排查（正式 tick 不返回，避免泄露上游细节）

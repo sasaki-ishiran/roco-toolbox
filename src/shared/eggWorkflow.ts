@@ -14,6 +14,21 @@ export interface WorkflowEgg extends EggRecord {
   listed: boolean;
   /** 游戏蛋数据里的获得时间（ISO 8601）。家园蛋与更新前的旧记录没有这个字段。 */
   obtainedAt?: string;
+  /**
+   * 首次巡查到这颗家园蛋的时间（ms，2026-12-06）。
+   *
+   * 只有巡查能写，写完不再改；背包蛋没有这个字段。旧家园蛋行第一次被巡查确认时
+   * 用当时的 `lastConfirmedAt` 回填一次，之后同样不再改（见 `recordPatrolProducedEgg`）。
+   */
+  firstSeenAt?: number;
+  /**
+   * 确认这颗家园蛋已经离开家园的时间（ms，2026-12-06）。
+   *
+   * 一次「家园场景完整」的巡查里，这个 `actorId` 不在本轮 `scene.eggs` 里时写入。
+   * 已经标了离开的行不会被后续巡查刷新；同一 `actorId` 再出现时另起一行（新蛋），
+   * 旧行带着这个时间留作「已收走」的历史。
+   */
+  leftHomeAt?: number;
   /** 家园蛋收进背包后对应的抓包实例 ID；用于后续同步继续合并，避免刷新后丢自产。 */
   capturedEggId?: string;
   /** 用户手动下架过这颗蛋；自动挂出必须尊重它。旧数据没有该字段 = 未下架。 */
@@ -520,6 +535,9 @@ export function applyEggAction(previous: EggWorkflowState, groupId: string, acto
         }
         // 新抓包偶尔缺时间时，保留已经记录过的获得时间。
         if (!egg.obtainedAt) egg.obtainedAt = before.obtainedAt;
+        // 首次巡查到 / 已离开家园只有巡查能写：采集快照不带这两个字段，不能把记录刷掉。
+        if (before.firstSeenAt !== undefined) egg.firstSeenAt = before.firstSeenAt;
+        if (before.leftHomeAt !== undefined) egg.leftHomeAt = before.leftHomeAt;
         if (!egg.capturedEggId) egg.capturedEggId = before.capturedEggId;
         if (egg.listingOptOut === undefined && before.listingOptOut === true) egg.listingOptOut = true;
         // 自动挂出资格跟行走：老行没有这个字段就永远没有（历史数据 = 已下架，R4-01）。
