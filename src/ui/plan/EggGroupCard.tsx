@@ -9,13 +9,18 @@ import type { EggGroup } from './eggStockGroups';
  * 性格 / 体型 / 声音的差异**不在卡上展开**——点开卡片看明细（二级分组卡已随死代码删除）。
  * `×N` 做在蛋图右下角，像「一堆蛋」的计数，不占名字宽度。
  */
-export function EggGroupCard({ group, total, name, expanded, onToggle }: {
+export function EggGroupCard({ group, total, name, expanded, onToggle, footerText }: {
   group: EggGroup;
   /** 当前筛选/搜索下该物种总颗数；大于卡上颗数时写 `×N/M`。 */
   total: number;
   name: (eggGameId: number) => string;
   expanded: boolean;
   onToggle: () => void;
+  /**
+   * 覆盖卡底状态行（集市用「N 颗在售」）。不传 = 蛋仓原有口径
+   * （已挂出 / 未挂出 + 待认领），集市不改变蛋仓的任何像素。
+   */
+  footerText?: string;
 }) {
   const partial = total > group.count;
   const latest = group.latestObtainedAt ? formatEggObtainedAt(group.latestObtainedAt) : '';
@@ -55,14 +60,20 @@ export function EggGroupCard({ group, total, name, expanded, onToggle }: {
       {latest
         ? <span className="text-[10px] leading-4 tabular-nums text-slate-400" title="最新获得时间">{latest}</span>
         : latestConfirmed
-          ? <span className="text-[10px] leading-4 tabular-nums text-emerald-700" title="最后确认时间">{latestConfirmed}</span>
+          ? <span className="text-[10px] leading-4 tabular-nums text-emerald-700" title="最近确认">{latestConfirmed}</span>
           : null}
       <div className="mt-auto flex w-full flex-col pt-0.5">
-        {group.listed > 0
-          ? <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums">{`${group.listed}/${group.count} 已挂出`}</span>
-          : group.availableBag > 0
-            ? <span className="w-full bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500">未挂出</span>
-            : null}
+        {footerText ? (
+          <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums">{footerText}</span>
+        ) : (
+          <>
+            {group.listed > 0
+              ? <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums">{`${group.listed}/${group.count} 已挂出`}</span>
+              : group.availableBag > 0
+                ? <span className="w-full bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500">未挂出</span>
+                : null}
+          </>
+        )}
         {group.claimPending > 0
           ? <span className="w-full bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700">{`${group.claimPending} 待认领`}</span>
           : null}

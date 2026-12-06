@@ -203,6 +203,34 @@ test('背包蛋详情仍用「获得时间」，有最近确认时一起显示',
   expect(screen.getByTestId('detail-confirmed-at').textContent).toBe('2026-11-18 08:05');
 });
 
+/**
+ * 2026-12-06 续（用户拍板）：`leftHomeAt` 的行照常显示在蛋仓里（历史要能查），
+ * 只加一个灰色「已离开」小标；没标过离开的家园行不许出现这个小标。
+ */
+test('已离开家园的行带灰色「已离开」标，未离开的行没有',()=>{
+  const left={...ordinary,id:'left',location:'home' as const,
+    firstSeenAt:Date.parse('2026-12-05T21:30:00+08:00'),
+    lastConfirmedAt:Date.parse('2026-12-05T21:30:00+08:00'),
+    leftHomeAt:Date.parse('2026-12-06T09:00:00+08:00')};
+  const here={...ordinary,id:'here',eggGameId:3436,location:'home' as const,
+    firstSeenAt:Date.parse('2026-12-06T10:00:00+08:00'),
+    lastConfirmedAt:Date.parse('2026-12-06T10:00:00+08:00')};
+  render(<EggStockPanel eggs={[left,here]} species={[
+    {gameId:3227,key:'p',name:'菊花梨',number:'1',eggGroups:[2]},
+    {gameId:3436,key:'q',name:'柴渣虫',number:'325',eggGroups:[4,8]},
+  ]} busy={false} mutate={vi.fn()}/>);
+  const cards=screen.getAllByTestId('stock-card');
+  const cardOf=(id:string)=>cards.find(card=>card.getAttribute('data-egg-id')===id)!;
+  // 已离开的行没有被过滤：仍在列表里，且还显示最近确认时间
+  expect(cardOf('left')).toBeTruthy();
+  expect(within(cardOf('left')).getByTestId('stock-left-home-badge').textContent).toBe('已离开');
+  expect(within(cardOf('left')).getByTestId('stock-confirmed').textContent).toBe('12-05 21:30');
+  // 反向断言：还在家园的那行不出现「已离开」
+  expect(cardOf('here')).toBeTruthy();
+  expect(within(cardOf('here')).queryByTestId('stock-left-home-badge')).toBeNull();
+  expect(within(cardOf('here')).queryByText('已离开')).toBeNull();
+});
+
 test('目前还在家园的蛋也标自产，不再出现「在地家园」说法',()=>{
   const home={...ordinary,id:'h',provenance:'unknown' as const,location:'home' as const,greenNest:true,lastConfirmedAt:Date.parse('2026-11-17T23:02:00+08:00'),
     nature:'',confidence:'system' as const,labelSource:'system' as const,

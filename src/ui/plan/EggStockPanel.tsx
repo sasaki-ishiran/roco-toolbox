@@ -342,7 +342,8 @@ export function EggStockPanel({ eggs, species, busy, mutate, collapsibleFilterRa
           {e.claimPending?<span data-testid="stock-pending-badge" className="rounded bg-amber-50 px-1.5 text-[9.5px] font-semibold leading-4 text-amber-700">待认领</span>
             :e.location==='home'&&e.lastConfirmedAt?<span data-testid="stock-confirmed" className="text-[10px] leading-4 tabular-nums text-emerald-700">{formatEggObtainedAt(new Date(e.lastConfirmedAt).toISOString())}</span>
             :formatEggObtainedAt(e.obtainedAt)?<span data-testid="stock-time" className="text-[10px] leading-4 tabular-nums text-slate-400">{formatEggObtainedAt(e.obtainedAt)}</span>:null}
-          {status(e)?<span className={'mt-0.5 w-full text-center text-[10px] leading-5 '+(special(e)?'bg-slate-100 text-slate-500':e.provenance==='self-bred'?'bg-emerald-50 text-emerald-700':e.listed?'bg-emerald-50 text-emerald-700':'bg-slate-50 text-slate-500')}>{status(e)}</span>:null}
+          {e.leftHomeAt?<span data-testid="stock-left-home-badge" title="已确认离开家园" className="mt-0.5 w-full bg-slate-100 text-center text-[10px] leading-5 text-slate-500">已离开</span>
+            :status(e)?<span className={'mt-0.5 w-full text-center text-[10px] leading-5 '+(special(e)?'bg-slate-100 text-slate-500':e.provenance==='self-bred'?'bg-emerald-50 text-emerald-700':e.listed?'bg-emerald-50 text-emerald-700':'bg-slate-50 text-slate-500')}>{status(e)}</span>:null}
         </div>
       </button>;
     })}</div>:<div className="py-6 text-center text-xs text-slate-500">{eggs.length?(character&&!eggs.some(e=>e.gameAccountKey===character)?'这个角色还没有蛋':'没有符合的蛋'):'暂无已采集的蛋'}</div>;

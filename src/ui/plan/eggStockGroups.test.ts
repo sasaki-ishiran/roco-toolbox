@@ -1,4 +1,4 @@
-﻿import { expect, test } from 'vitest';
+import { expect, test } from 'vitest';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
 import { groupEggStock, type EggGroupFacts } from './eggStockGroups';
 
@@ -50,6 +50,15 @@ test('同物种的蛋合成一组，并汇总自产 / 绿窝 / 挂出 / 换蛋�
   expect(group.home).toBe(2);
   expect(group.availableBag).toBe(1);
   expect(group.items.map((item) => item.status)).toEqual(['已挂出', '未挂出', '换蛋中', '待认领', '在家园']);
+});
+
+/** 2026-12-06 续：`leftHomeAt` 的行是「已离开」，不能再报「在家园」。 */
+test('已离开家园的行状态是「已离开」，还在家的仍是「在家园」', () => {
+  const groups = groupEggStock([
+    egg('left', { location: 'home', leftHomeAt: Date.parse('2026-12-06T09:00:00+08:00') }),
+    egg('home', { location: 'home' }),
+  ], facts);
+  expect(groups[0].items.map((item) => item.status)).toEqual(['已离开', '在家园']);
 });
 
 test('异色 / 特殊蛋不进物种组，各自一张', () => {

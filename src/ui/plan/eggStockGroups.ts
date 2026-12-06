@@ -13,7 +13,7 @@ import type { WorkflowEgg } from '../../shared/eggWorkflow';
 export type EggGroupMode = 'species' | 'species-nature' | 'strict';
 
 /** 展开面板每行右侧的状态（顺序即优先级）。 */
-export type EggGroupRowStatus = '待认领' | '换蛋中' | '已挂出' | '在家园' | '未挂出';
+export type EggGroupRowStatus = '待认领' | '换蛋中' | '已挂出' | '已离开' | '在家园' | '未挂出';
 
 export interface EggGroupFacts {
   /** 蛋的性格展示值：已落库值优先，没有就按父母推（面板的 `eggNatureText`）。 */
@@ -62,11 +62,17 @@ export interface EggGroup {
   latestConfirmedAt: number;
 }
 
-/** 一行的状态：待认领 > 换蛋中 > 已挂出 > 在家园 / 未挂出。 */
+/**
+ * 一行的状态：待认领 > 换蛋中 > 已挂出 > 已离开 > 在家园 / 未挂出。
+ *
+ * `leftHomeAt` = 某次完整巡查确认这位已经空了（2026-12-06）；这种行还要留在列表里
+ * 当历史查，但状态不能再写「在家园」。
+ */
 export function eggRowStatus(egg: WorkflowEgg): EggGroupRowStatus {
   if (egg.claimPending) return '待认领';
   if (egg.status === 'reserved') return '换蛋中';
   if (egg.listed) return '已挂出';
+  if (egg.leftHomeAt !== undefined) return '已离开';
   return egg.location === 'home' ? '在家园' : '未挂出';
 }
 
