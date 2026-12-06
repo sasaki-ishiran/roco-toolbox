@@ -619,7 +619,7 @@ test('手动认领合并后的详情有「拆开认领」：确认后走 claim-s
   await waitFor(() => expect(mutate).toHaveBeenCalledWith({ type: 'claim-split', id: 'home1' }));
 });
 
-test('同物种合成一张聚合卡：×N、点开就地展开、按性格分组',()=>{
+test('同物种合成一张聚合卡：×N、点开弹窗看按性格分组、关掉回网格',()=>{
   render(<EggStockPanel eggs={[
     {...ordinary,id:'group-a'},
     {...ordinary,id:'group-b',nature:'冷静'},
@@ -630,6 +630,8 @@ test('同物种合成一张聚合卡：×N、点开就地展开、按性格分�
   expect(card).toHaveAttribute('data-egg-count','2');
   expect(card).toHaveAttribute('aria-expanded','false');
   fireEvent.click(card);
+  // 2026-12-07：二级面板改成弹窗，网格里不再就地展开
+  expect(screen.getByTestId('stock-group-dialog')).toBeTruthy();
   expect(screen.getByTestId('stock-group-expanded')).toBeTruthy();
   expect(screen.getAllByTestId('stock-group-row')).toHaveLength(2);
   // 点行进详情（原有详情动作都在）
