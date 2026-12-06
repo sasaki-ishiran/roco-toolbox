@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>我的 · 整页原型（可标注）</title>
+<link rel="stylesheet" href="../../src/ui/theme/themes.css" />
+<link rel="stylesheet" href="../../src/ui/kit/tokens.css" />
+<link rel="stylesheet" href="./my-page-tailwind.css" />
+<style>
+  :root{
+    --ann:#2563eb;--ann-soft:#eff6ff;
+    --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef2f7;color:#0f172a;font-family:var(--font);-webkit-font-smoothing:antialiased}
+  button{font-family:inherit}
+  .annbar{height:46px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#fff;border-bottom:1px solid #e2e8f0;position:sticky;top:0;z-index:60}
+  .annbar b{font-size:13px;color:#0f172a}
+  .annbar .grow{flex:1}
+  .tb{min-height:28px;padding:0 10px;font-size:12px;border:1px solid #e2e8f0;background:#fff;color:#64748b;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit}
+  .tb:hover{border-color:#cbd5e1;color:#0f172a}
+  .tb.on{background:var(--ann-soft);border-color:var(--ann);color:var(--ann);font-weight:600}
+  .tb.primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+  .tb .n{display:inline-block;min-width:16px;height:16px;line-height:16px;text-align:center;border-radius:8px;background:var(--ann);color:#fff;font-size:10px;padding:0 4px}
+  body.hide-annbar .annbar{display:none}
+  .ann-shell{display:flex;justify-content:center;align-items:flex-start;gap:18px;padding:16px}
+  .ann-center{display:flex;justify-content:center;min-width:0}
+  .phone{position:relative;width:390px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(15,23,42,.18);overflow:hidden;min-height:844px}
+  .phone[data-w="375"]{width:375px;min-height:812px}
+  .status{height:26px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:11px;color:#64748b;background:#fff}
+  .phone-scroll{max-height:calc(100vh - 80px);overflow:auto;scrollbar-width:none}
+  .phone-scroll::-webkit-scrollbar{display:none}
+  .ann-side{width:300px;flex:none;background:#fff;border:1px solid #e2e8f0;border-radius:12px;display:flex;flex-direction:column;max-height:calc(100vh - 80px);position:sticky;top:62px;overflow:hidden}
+  .ann-side h3{margin:0;padding:10px 12px;font-size:12.5px;font-weight:600;border-bottom:1px solid #e2e8f0;background:#fbfdff}
+  .ann-side .hint{font-size:11px;color:#64748b;line-height:1.6;padding:9px 12px;border-bottom:1px solid #f1f5f9}
+  .ann-list{flex:1;overflow:auto;padding:8px}
+  .ann{display:flex;flex-direction:column;gap:5px;border:1px solid #e2e8f0;border-radius:9px;padding:8px;margin-bottom:8px;background:#fff}
+  .ann.sel{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.10)}
+  .ann .head{display:flex;align-items:center;gap:6px}
+  .ann .no{width:18px;height:18px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+  .ann .lab{flex:1;min-width:0;font-size:11.5px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ann textarea{width:100%;min-height:52px;border:1px solid #e2e8f0;border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none;color:#0f172a}
+  .ann textarea:focus{border-color:var(--ann);box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .ann .acts{display:flex;gap:6px}
+  .ann .acts button{min-height:24px;padding:0 8px;font-size:11px;border:1px solid #e2e8f0;background:#fff;color:#64748b;border-radius:6px;cursor:pointer;font-family:inherit}
+  .ann .acts .del{color:#be123c;border-color:#fecdd3}
+  .ann-empty{padding:18px 10px;font-size:11.5px;line-height:1.7;color:#64748b;text-align:center}
+  body.annotating [data-ann]{cursor:crosshair}
+  body.annotating [data-ann]:hover{outline:2px solid var(--ann);background:rgba(37,99,235,.04)}
+  .pin{position:absolute;z-index:20;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:var(--ann);color:#fff;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(37,99,235,.35);cursor:pointer;transform:translate(-50%,-50%)}
+  .pin.sel{background:#1d4ed8;box-shadow:0 0 0 3px rgba(37,99,235,.25)}
+  .pop{position:absolute;z-index:21;width:230px;background:#fff;border:1px solid var(--ann);border-radius:10px;box-shadow:0 10px 24px rgba(15,23,42,.18);padding:8px}
+  .pop .t{font-size:11px;color:#64748b;margin-bottom:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pop textarea{width:100%;min-height:56px;border:1px solid #e2e8f0;border-radius:7px;padding:6px 8px;font-size:12px;font-family:inherit;resize:vertical;outline:none}
+  .pop .acts{display:flex;gap:6px;margin-top:6px}
+  .pop .acts button{flex:1;min-height:28px;font-size:12px;border-radius:7px;border:1px solid #e2e8f0;background:#fff;color:#64748b;cursor:pointer;font-family:inherit}
+  .pop .acts .ok{background:var(--ann);border-color:var(--ann);color:#fff;font-weight:600}
+  .ann-modal{position:fixed;inset:0;z-index:90;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;padding:20px}
+  .ann-modal.open{display:flex}
+  .ann-modal .box{background:#fff;border-radius:14px;width:min(760px,100%);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+  .ann-modal .hd{padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13.5px;font-weight:600}
+  .ann-modal textarea{flex:1;min-height:300px;border:0;padding:12px 14px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.7;resize:none;outline:none}
+  .ann-modal .ft{display:flex;gap:8px;justify-content:flex-end;padding:9px 14px;border-top:1px solid #e2e8f0}
+  .ann-modal .ft button{min-height:30px;padding:0 11px;font-size:12px;border-radius:7px;border:1px solid #e2e8f0;background:#fff;cursor:pointer}
+  .ann-modal .ft .primary{background:#059669;border-color:#059669;color:#fff;font-weight:600}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:rgba(15,23,42,.88);color:#fff;border-radius:999px;padding:6px 12px;font-size:11px;opacity:0;pointer-events:none;transition:.18s;z-index:40;white-space:nowrap}
+  .toast.on{opacity:1}
+  @media (max-width:380px){
+    [data-ann^="entry-"][data-ann$="-iconbox"]{width:32px;height:32px}
+    [data-ann^="entry-"][data-ann$="-title"]{font-size:12px;line-height:16px}
+    [data-ann^="entry-"][data-ann$="-badge"]{font-size:9px;padding-left:4px;padding-right:4px}
+  }
+  @media (max-width:760px){
+    .ann-side{display:none}
+    .ann-side.show{display:flex;position:fixed;right:8px;top:70px;bottom:8px;z-index:80;width:calc(100vw - 16px);max-width:340px;max-height:none;box-shadow:0 12px 32px rgba(15,23,42,.22)}
+    .ann-shell{padding:0}
+    .annbar{height:auto;flex-wrap:wrap;padding:5px 8px;gap:4px}
+    .annbar b{flex:1 0 100%;font-size:11.5px}
+    .annbar > span:not(.grow){display:none}
+    .tb{min-height:24px;padding:0 6px;font-size:10.5px}
+    .phone{width:100vw;max-width:390px;border-radius:0;min-height:100vh}
+    .phone-scroll{max-height:none;overflow:visible}
+  }
+</style>
+</head>
+<body>
+<div class="annbar">
+  <b>我的 · 整页原型（可标注）</b>
+  <span style="font-size:11px;color:#94a3b8">点「开始标注」后点页面元素写批注</span>
+  <span class="grow"></span>
+  <button class="tb" id="w375">375</button>
+  <button class="tb on" id="w390">390</button>
+  <button class="tb" id="annBtn">开始标注</button>
+  <button class="tb" id="listBtn">标注列表 <span class="n" id="annCount">0</span></button>
+  <button class="tb primary" id="exportBtn">导出标注</button>
+</div>
+<div class="ann-shell">
+  <div class="ann-center">
+    <div class="phone" id="phone" data-w="390" data-ann="prototype-phone">
+      <div class="status" data-ann="phone-status"><span data-ann="phone-time">9:41</span><span data-ann="phone-brand">小布助手</span><span data-ann="phone-battery">100%</span></div>
+      <div class="phone-scroll">
+        <header class="sticky top-0 z-50 bg-white" data-ann="app-header">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2" data-ann="app-header-row">
+            <h1 class="text-base font-semibold text-slate-900" data-ann="app-title">小布助手</h1>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button type="button" class="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500" data-ann="app-refresh">刷新</button>
+              <button type="button" class="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500" data-ann="app-tour">教程</button>
+            </div>
+          </div>
+        </header>
+        <main class="mx-auto min-h-dvh max-w-md space-y-2.5 bg-surface px-4 pb-5 pt-3" data-ann="profile-page">
+          <div class="profile-section-fade space-y-2.5" data-ann="profile-home">
+            <!-- 身份卡 -->
+            <section class="rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="identity-card" data-tour="profile-identity">
+              <div class="flex items-center gap-s2" data-ann="identity-main">
+                <span class="inline-flex min-h-12 min-w-12 size-12 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-surface ring-1 ring-line" data-ann="identity-avatar">
+                  <img src="pairing-2026-12-06/avatars/shengjian.png" alt="" class="block h-[115%] w-[115%] max-w-none object-cover" style="margin:-7.5%" />
+                </span>
+                <button type="button" class="min-w-0 flex-1 text-left" data-ann="identity-name-btn">
+                  <span class="block truncate text-body font-semibold leading-tight text-ink-strong" data-ann="identity-name">本机模式 · 未登录</span>
+                </button>
+                <div class="flex shrink-0 gap-s1" data-ann="identity-actions">
+                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile border border-accent-line bg-surface px-s2 text-meta font-semibold text-accent-strong" data-ann="identity-register">注册</button>
+                  <button type="button" class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-tile border border-accent bg-accent px-s2 text-meta font-semibold text-on-accent" data-ann="identity-login">登录</button>
+                </div>
+              </div>
+              <div class="mt-s2 flex flex-wrap items-center gap-s1" data-ann="identity-roles">
+                <span class="inline-flex min-h-5 items-center gap-0.5 rounded-chip border border-line bg-surface px-1.5 text-caption text-ink-soft" data-ann="identity-role-chip">暂无角色</span>
+              </div>
+            </section>
+
+            <!-- 四个入口：2×2 -->
+            <section class="grid grid-cols-2 items-stretch gap-2.5" data-ann="quick-entries">
+              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-egg">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-start gap-s1">
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-egg-iconbox">
+                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-egg-icon"><ellipse cx="12" cy="13" rx="6.4" ry="7.6"/><path d="M10.4 10.2 12 11.8l-1.4 1.6 1.6 1.4"/></svg>
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-egg-title">我的蛋仓</span>
+                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-amber-200 bg-amber-50 px-1 text-caption font-semibold text-amber-700" data-ann="entry-egg-badge">待标注 5</span>
+                  </div>
+                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-egg-sub">采集覆盖 · 标注</p>
+                </div>
+              </button>
+
+              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-orders">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-start gap-s1">
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-orders-iconbox">
+                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-orders-icon"><rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M9 8.5h6"/><path d="M9 12h6"/><path d="M9 15.5h3.5"/></svg>
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-orders-title">我的订单</span>
+                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-orders-badge">3</span>
+                  </div>
+                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-orders-sub">待发货 1 · 待确认 2</p>
+                </div>
+              </button>
+
+              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-shelf">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-start gap-s1">
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-shelf-iconbox">
+                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-shelf-icon"><path d="M6 4v16"/><path d="M18 4v16"/><path d="M5 4h14"/><path d="M5 12h14"/><path d="M5 20h14"/><ellipse cx="9" cy="9.2" rx="2" ry="2.8"/><ellipse cx="8.5" cy="17.2" rx="2" ry="2.8"/><ellipse cx="14.5" cy="17.2" rx="2" ry="2.8"/></svg>
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-shelf-title">我的货架</span>
+                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-shelf-badge">2</span>
+                  </div>
+                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-shelf-sub">在售 2 颗</p>
+                </div>
+              </button>
+
+              <button type="button" class="h-full min-h-[96px] cursor-pointer rounded-card border border-line bg-surface p-s3 text-left shadow-card active:bg-surface-sunken" data-ann="entry-points">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-start gap-s1">
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-tile bg-accent-soft text-accent-strong" data-ann="entry-points-iconbox">
+                      <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-points-icon"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/></svg>
+                    </span>
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-points-title">我的积分</span>
+                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="entry-points-badge">1,240</span>
+                  </div>
+                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-points-sub">今日未签到</p>
+                </div>
+              </button>
+            </section>
+
+            <!-- 采集 / 附近 -->
+            <section class="grid grid-cols-2 items-stretch gap-2.5" data-ann="collect-nearby">
+              <div class="h-full min-h-[104px] rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="collect-card">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-center gap-s1" data-ann="collect-head">
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="collect-title">采集</span>
+                    <span class="inline-flex min-h-5 shrink-0 items-center rounded-chip border border-accent-line bg-accent-soft px-1.5 text-caption font-semibold text-accent-strong" data-ann="collect-status">已导入</span>
+                  </div>
+                  <p class="mt-s1 truncate text-meta text-ink-muted" data-ann="collect-last">上次 今天 08:40</p>
+                  <p class="mt-0.5 truncate text-meta text-ink-muted" data-ann="collect-result">+2 只 · 1 个角色</p>
+                  <button type="button" class="mt-s1 self-start rounded-sm text-meta text-ink-soft" data-ann="collect-history">历史 3 条 ›</button>
+                  <div class="mt-auto pt-s2">
+                    <button type="button" class="inline-flex min-h-8 w-full items-center justify-center rounded-tile border border-accent-line bg-surface px-s2 text-meta font-semibold text-accent-strong" data-ann="collect-single">单次采集</button>
+                  </div>
+                </div>
+              </div>
+              <div class="h-full min-h-[104px] rounded-card border border-line bg-surface p-s3 shadow-card" data-ann="nearby-card">
+                <div class="flex h-full flex-col">
+                  <div class="flex items-center gap-s1" data-ann="nearby-head">
+                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="nearby-title">附近精灵</span>
+                    <button type="button" class="shrink-0 rounded-sm text-caption font-normal text-ink-muted" data-ann="nearby-more">完整列表 ›</button>
+                  </div>
+                  <p class="mt-s1 flex items-baseline gap-0.5 text-hero font-bold leading-none text-ink-strong" data-ann="nearby-count">12<small class="text-meta font-normal text-ink-muted">只</small></p>
+                  <p class="mt-0.5 truncate text-meta text-ink-muted" data-ann="nearby-meta">稀有 2 · 目标 1 只</p>
+                  <div class="mt-auto pt-s2">
+                    <div class="flex gap-0.5 rounded-tile bg-surface-sunken p-0.5" role="group" data-ann="nearby-mode">
+                      <button type="button" class="flex-1 rounded-sm bg-surface py-1 text-caption font-semibold text-accent-strong shadow-card" data-ann="nearby-mode-battle">战斗</button>
+                      <button type="button" class="flex-1 rounded-sm py-1 text-caption text-ink-muted" data-ann="nearby-mode-map">跑图</button>
+                    </div>
+                    <button type="button" class="mt-1.5 inline-flex min-h-8 w-full items-center justify-center rounded-tile border border-accent-line bg-surface px-s2 text-meta font-semibold text-accent-strong" data-ann="nearby-live">持续采集</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 设置列表 -->
+            <section class="rounded-card border border-line bg-surface px-s3 shadow-card" data-ann="settings-list">
+              <button type="button" class="flex min-h-[44px] w-full items-center gap-s2 border-t border-line-soft text-left text-body text-ink first:border-t-0" data-ann="settings-guide"><span class="min-w-0 flex-1 truncate">新手引导</span><span class="shrink-0 text-meta text-ink-muted">重看一遍</span><span class="shrink-0 text-ink-faint">›</span></button>
+              <button type="button" class="flex min-h-[44px] w-full items-center gap-s2 border-t border-line-soft text-left text-body text-ink" data-ann="settings-export"><span class="min-w-0 flex-1 truncate">导出 / 数据来源</span><span class="shrink-0 text-meta text-ink-muted">设置</span><span class="shrink-0 text-ink-faint">›</span></button>
+              <div class="flex min-h-[44px] items-center gap-s2 border-t border-line-soft" data-ann="settings-analytics"><span class="min-w-0 flex-1 truncate text-body text-ink">使用统计</span><button type="button" class="shrink-0 rounded-sm text-meta text-ink-muted" data-ann="settings-analytics-toggle">已开启</button></div>
+              <button type="button" class="flex min-h-[44px] w-full items-center gap-s2 border-t border-line-soft text-left text-body text-ink" data-ann="settings-theme"><span class="min-w-0 flex-1 truncate">外观画风</span><span class="shrink-0 text-meta text-ink-muted">原生</span><span class="shrink-0 text-ink-faint">›</span></button>
+              <button type="button" class="flex min-h-[44px] w-full items-center gap-s2 border-t border-line-soft text-left text-body text-danger" data-ann="settings-clear"><span class="min-w-0 flex-1 truncate">清空本机数据</span><span class="shrink-0 text-meta text-ink-muted">不可撤销</span><span class="shrink-0 text-ink-faint">›</span></button>
+            </section>
+
+            <div class="flex flex-wrap items-center justify-center gap-1 rounded-tile px-s3 pt-1" data-ann="version-row">
+              <span class="text-caption text-ink-faint" data-ann="version-text">版本 1.3.6 · 内测</span>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+  <aside class="ann-side">
+    <h3>标注 <span id="sideCount" style="color:#94a3b8;font-weight:400">0 条</span></h3>
+    <div class="hint">点「开始标注」后点页面里任意元素 → 写一句要改什么。同一处可标多次；标注存在本机浏览器，换文件/清缓存会丢，建议导出 JSON 发回。</div>
+    <div class="ann-list" id="annList"></div>
+  </aside>
+</div>
+<div class="ann-modal" id="annModal"><div class="box"><div class="hd">导出标注（文本 + JSON）</div><textarea id="annText" spellcheck="false"></textarea><div class="ft"><button id="annCopy">复制</button><button id="annDownload">下载 .json</button><button id="annClose" class="primary">关闭</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const annPage = $('#phone');
+const ANN_LS = 'roco.my-page.ann.v1';
+let annMode = false, anns = [], selectedAnn = null, pendingAnn = null;
+try { anns = JSON.parse(localStorage.getItem(ANN_LS) || '[]'); } catch { anns = []; }
+const annSave = () => { try { localStorage.setItem(ANN_LS, JSON.stringify(anns)); } catch {} };
+const annEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function annLabel(el) {
+  const t = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+  return t.length > 22 ? t.slice(0, 22) + '…' : (t || el.dataset.ann || '元素');
+}
+function annOffset(el) {
+  let x = 0, y = 0, node = el;
+  while (node && node !== annPage) { x += node.offsetLeft; y += node.offsetTop; node = node.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+function repositionPins() {
+  if (!annPage) return;
+  document.querySelectorAll('.pin').forEach((p) => p.remove());
+  const seen = {};
+  for (const a of anns) {
+    const el = annPage.querySelector(`[data-ann="${a.sel}"]`);
+    if (!el) continue;
+    const o = annOffset(el);
+    const pin = document.createElement('div');
+    pin.className = 'pin' + (selectedAnn === a.id ? ' sel' : '');
+    pin.textContent = a.n;
+    pin.style.left = (o.x - 6) + 'px';
+    const k = seen[a.sel] || 0; seen[a.sel] = k + 1;
+    pin.style.top = (o.y + 2 + k * 13) + 'px';
+    pin.addEventListener('click', (e) => { e.stopPropagation(); selectAnn(a.id, true); });
+    annPage.appendChild(pin);
+  }
+}
+function renderAnnList() {
+  $('#annCount').textContent = String(anns.length);
+  $('#sideCount').textContent = anns.length + ' 条';
+  const list = $('#annList');
+  if (!anns.length) { list.innerHTML = '<div class="ann-empty">还没有标注。<br />打开「开始标注」后点页面里的元素。</div>'; return; }
+  list.innerHTML = anns.map((a) => `
+    <div class="ann ${selectedAnn === a.id ? 'sel' : ''}">
+      <div class="head"><span class="no">${a.n}</span><span class="lab">${annEsc(a.label)}</span></div>
+      <textarea data-note="${a.id}" placeholder="要改什么？">${annEsc(a.note || '')}</textarea>
+      <div class="acts"><button data-loc="${a.id}">定位</button><button class="del" data-del="${a.id}">删除</button></div>
+    </div>`).join('');
+  list.querySelectorAll('[data-note]').forEach((t) => t.addEventListener('input', () => {
+    const a = anns.find((x) => x.id === t.dataset.note); if (a) { a.note = t.value; annSave(); }
+  }));
+  list.querySelectorAll('[data-loc]').forEach((b) => b.addEventListener('click', () => selectAnn(b.dataset.loc, true)));
+  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    anns = anns.filter((x) => x.id !== b.dataset.del);
+    anns.forEach((x, i) => { x.n = i + 1; });
+    if (selectedAnn === b.dataset.del) selectedAnn = null;
+    annSave(); renderAnnList(); repositionPins();
+  }));
+}
+function selectAnn(id, scrollTo) {
+  selectedAnn = id; renderAnnList(); repositionPins();
+  if (!scrollTo) return;
+  const a = anns.find((x) => x.id === id);
+  const el = a && annPage.querySelector(`[data-ann="${a.sel}"]`);
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+function showPop() {
+  document.querySelectorAll('.pop').forEach((p) => p.remove());
+  if (!pendingAnn) return;
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  pop.innerHTML = `<div class="t">${annEsc(pendingAnn.label)}</div><textarea placeholder="要改什么？"></textarea><div class="acts"><button class="ok">保存标注</button><button class="cancel">取消</button></div>`;
+  const left = Math.min(Math.max(4, pendingAnn.x), annPage.clientWidth - 238);
+  const below = pendingAnn.y + pendingAnn.h + 6, popH = 150;
+  pop.style.left = left + 'px';
+  pop.style.top = (below + popH > annPage.clientHeight ? Math.max(4, pendingAnn.y - popH - 6) : below) + 'px';
+  annPage.appendChild(pop);
+  const ta = pop.querySelector('textarea'); ta.focus();
+  pop.querySelector('.ok').addEventListener('click', () => {
+    const note = ta.value.trim();
+    if (!note) { pop.remove(); pendingAnn = null; return; }
+    anns.push({ id: 'a' + Date.now() + Math.round(Math.random() * 1000), n: anns.length + 1, sel: pendingAnn.sel, label: pendingAnn.label, note });
+    selectedAnn = anns[anns.length - 1].id;
+    annSave(); pop.remove(); pendingAnn = null; renderAnnList(); repositionPins();
+  });
+  pop.querySelector('.cancel').addEventListener('click', () => { pop.remove(); pendingAnn = null; });
+}
+annPage.addEventListener('click', (e) => {
+  if (!annMode) return;
+  if (e.target.closest('.pop') || e.target.closest('.pin')) return;
+  const el = e.target.closest('[data-ann]');
+  if (!el) return;
+  e.preventDefault(); e.stopPropagation();
+  const o = annOffset(el);
+  pendingAnn = { sel: el.dataset.ann, label: annLabel(el), x: o.x, y: o.y, w: o.w, h: o.h };
+  showPop();
+}, true);
+$('#annBtn').addEventListener('click', (e) => {
+  annMode = !annMode;
+  document.body.classList.toggle('annotating', annMode);
+  e.currentTarget.classList.toggle('on', annMode);
+  e.currentTarget.textContent = annMode ? '结束标注' : '开始标注';
+  if (!annMode) { document.querySelectorAll('.pop').forEach((p) => p.remove()); pendingAnn = null; }
+});
+$('#exportBtn').addEventListener('click', () => {
+  const text = anns.length ? anns.map((a) => `${a.n}. [${a.label}] ${a.note}`).join('\n') : '（还没有标注）';
+  $('#annText').value = text + '\n\n----- JSON -----\n' + JSON.stringify({ page: '我的', width: Number(annPage.dataset.w), anns }, null, 2);
+  $('#annModal').classList.add('open');
+});
+$('#annClose').addEventListener('click', () => $('#annModal').classList.remove('open'));
+$('#annCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#annText').value); } catch {} });
+$('#annDownload').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ page: '我的', anns }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = '我的-标注.json'; a.click(); URL.revokeObjectURL(a.href);
+});
+function applyAnnWidth(w) {
+  annPage.dataset.w = String(w);
+  $('#w375').classList.toggle('on', w === 375);
+  $('#w390').classList.toggle('on', w === 390);
+  repositionPins();
+}
+$('#w375').addEventListener('click', () => applyAnnWidth(375));
+$('#w390').addEventListener('click', () => applyAnnWidth(390));
+$('#listBtn').addEventListener('click', () => {
+  const side = document.querySelector('.ann-side');
+  if (window.innerWidth <= 760) { side.classList.toggle('show'); return; }
+  $('#annList').scrollIntoView({ block: 'nearest' });
+});
+if (new URLSearchParams(location.search).get('annbar') === '0') document.body.classList.add('hide-annbar');
+renderAnnList();
+requestAnimationFrame(repositionPins);
+</script>
+</body>
+</html>

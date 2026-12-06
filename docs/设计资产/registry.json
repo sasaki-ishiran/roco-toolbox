@@ -793,6 +793,47 @@
         }
       ],
       "supersededBy": []
+    },
+    {
+      "id": "my-page-annotatable-2026-12-06",
+      "title": "我的 · 整页原型（可标注）",
+      "status": "评审中",
+      "releaseScope": "仅原型",
+      "scope": "「我的」整页原型：顶栏刷新/教程 → 身份卡（48 白边头像/角色 chip/注册登录）→ 四个入口 2×2（我的蛋仓 待标注5 琥珀、我的订单 3、我的货架 2、我的积分 1,240；副标题按用户口径）→ 采集/附近 → 设置列表 → 版本；不再有「我的小组」。按 Profile.tsx/ProfileHeader/EggGroupSection/CollectNearbySection/SettingsSection 的类名与 token 落地（10px 区块间距、rounded-card、p-s3、shadow-card、44px 设置行等）；复用 annotator（开始标注/批注/编号 pin/列表/导出文本+JSON+下载，localStorage roco.my-page.ann.v1），data-ann 75 个唯一锚点；375/390 普通态与标注模式截图。",
+      "remaining": "等用户确认四个入口的视觉与顺序；确认前不改 src。",
+      "files": [
+        {
+          "path": "docs/preview/my-page-annotatable-2026-12-06.html",
+          "sha256": "ba843a6936bc1a5ee3558e0885adc0112439578627b4126a9be7f7e77014c61b"
+        },
+        {
+          "path": "docs/preview/my-page-tailwind.css",
+          "sha256": "e0b24cb139ac7269806b742a95d153adb6180fe4d259dd73a177a1cdb243b0f1"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/我的页-对齐表.md",
+          "sha256": "89bde50cb8a06f1f53f815d92da52bda0b395b6aa7c5e2ddd0bfc9b7b03d1684"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-390.png",
+          "detail": "390 普通态整页：顶栏 → 身份卡 → 四个入口 → 采集/附近 → 设置 → 版本。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/my-page-375.png",
+          "detail": "375 普通态整页。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/390-my-page-annotation.png",
+          "detail": "390 标注模式：开始标注、批注、编号 pin、导出。"
+        },
+        {
+          "path": "docs/preview/pairing-2026-12-06/375-my-page-annotation.png",
+          "detail": "375 标注模式。"
+        }
+      ],
+      "supersededBy": []
     }
   ],
   "attachments": [],
