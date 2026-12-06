@@ -58,12 +58,6 @@
       "icon": "desktop/build/icon.ico",
       "target": [
         {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
           "target": "portable",
           "arch": [
             "x64"
@@ -71,16 +65,8 @@
         }
       ]
     },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "shortcutName": "小布助手",
-      "artifactName": "小布助手-Setup-${version}.${ext}"
-    },
     "portable": {
-      "artifactName": "小布助手-${version}-便携版.${ext}"
+      "artifactName": "xiaobu-${version}-portable.${ext}"
     }
   },
   "dependencies": {
