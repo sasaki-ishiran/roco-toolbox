@@ -98,6 +98,14 @@
     .points-line{flex-wrap:wrap;row-gap:2px}
     .points-num{font-size:18px}
   }
+  #landscapeRail{display:none}
+  @media (orientation:landscape) and (min-width:700px){
+    #landscapeRail{display:flex}
+    #phone .status,
+    #phone header[data-ann="app-header"]{display:none!important}
+    #phone{width:100vw!important;max-width:none!important;min-height:100vh!important;height:100vh!important;border-radius:0!important}
+    #phone .phone-scroll{max-height:100vh!important;height:100vh!important;overflow:auto!important}
+  }
   @media (max-width:760px){
     .ann-side{display:none}
     .ann-side.show{display:flex;position:fixed;right:8px;top:70px;bottom:8px;z-index:80;width:calc(100vw - 16px);max-width:340px;max-height:none;box-shadow:0 12px 32px rgba(15,23,42,.22)}
@@ -112,6 +120,22 @@
 </style>
 </head>
 <body>
+<div class="sticky top-0 z-50 bg-white" id="landscapeRail">
+  <header class="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
+    <h1 class="text-base font-semibold text-slate-900" data-ann="rail-title">小布助手</h1>
+    <div class="flex shrink-0 items-center gap-1.5">
+      <button type="button" class="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500" data-ann="rail-refresh">刷新</button>
+      <button type="button" class="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500" data-ann="rail-tutorial">教程</button>
+    </div>
+  </header>
+  <nav data-tour="tab-nav" class="flex border-b border-line-soft bg-surface px-2">
+    <button type="button" aria-label="看板" class="relative min-h-[40px] flex-1 whitespace-nowrap border-b-2 border-transparent px-2 text-sm font-medium text-ink-muted" data-ann="rail-dashboard"><span class="flex items-center justify-center gap-0.5 whitespace-nowrap">看板</span></button>
+    <button type="button" aria-label="家园" class="relative min-h-[40px] flex-1 whitespace-nowrap border-b-2 border-transparent px-2 text-sm font-medium text-ink-muted" data-ann="rail-home"><span class="flex items-center justify-center gap-0.5 whitespace-nowrap">家园</span></button>
+    <button type="button" aria-label="收集" class="relative min-h-[40px] flex-1 whitespace-nowrap border-b-2 border-transparent px-2 text-sm font-medium text-ink-muted" data-ann="rail-collection"><span class="flex items-center justify-center gap-0.5 whitespace-nowrap">收集</span></button>
+    <button type="button" aria-label="换蛋" class="relative min-h-[40px] flex-1 whitespace-nowrap border-b-2 border-transparent px-2 text-sm font-medium text-ink-muted" data-ann="rail-groups"><span class="flex items-center justify-center gap-0.5 whitespace-nowrap">换蛋</span></button>
+    <button type="button" aria-current="page" aria-label="我的" class="relative min-h-[40px] flex-1 whitespace-nowrap border-b-2 border-accent px-2 text-sm font-semibold text-ink" data-ann="rail-profile"><span class="flex items-center justify-center gap-0.5 whitespace-nowrap">我的</span></button>
+  </nav>
+</div>
 <div class="annbar">
   <b>我的 · 整页原型（可标注）</b>
   <span style="font-size:11px;color:#94a3b8">点「开始标注」后点页面元素写批注</span>
