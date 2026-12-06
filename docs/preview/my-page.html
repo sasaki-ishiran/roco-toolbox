@@ -6,6 +6,7 @@
 <title>我的 · 整页原型（可标注）</title>
 <!-- 线上真实构建 CSS：https://test.roco-toolbox.pages.dev/assets/index-3qC2SZ8w.css -->
 <link rel="stylesheet" href="./my-page.full.css" />
+<script>document.documentElement.setAttribute('data-points-variant', new URLSearchParams(location.search).get('points') === '2' ? '2' : '1');</script>
 <style>
   :root{
     --ann:#2563eb;--ann-soft:#eff6ff;
@@ -27,6 +28,15 @@
   .q-card{display:block;width:100%;min-height:96px}
   .q-icon{width:36px;height:36px;flex:0 0 36px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--color-accent-soft);color:var(--color-accent-strong)}
   .q-icon .q-svg{width:24px;height:24px;display:block}
+  .points-title{font-size:12px;line-height:16px;font-weight:400;color:#0f172a}
+  .points-line{display:flex;align-items:baseline;gap:5px;margin-top:6px;white-space:nowrap;min-width:0;overflow:hidden}
+  .points-value-wrap{display:inline-flex;align-items:baseline;flex:0 0 auto}
+  .points-num{font-size:20px;line-height:1;font-weight:700;color:#059669;letter-spacing:-.2px}
+  .points-unit{font-size:10px;line-height:1;color:#64748b;margin-left:2px}
+  .points-state{font-size:10px;line-height:1.2;color:#64748b;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  html[data-points-variant="2"] .points-value-wrap{background:#ecfdf5;border:1px solid #d1fae5;border-radius:7px;padding:3px 6px}
+  html[data-points-variant="2"] .points-num{font-size:18px}
+  html[data-points-variant="2"] .points-unit{margin-left:3px}
   .ann-shell{display:flex;justify-content:center;align-items:flex-start;gap:18px;padding:16px}
   .ann-center{display:flex;justify-content:center;min-width:0}
   .phone{position:relative;width:390px;background:#fff;border-radius:22px;box-shadow:0 18px 50px rgba(15,23,42,.18);overflow:hidden;min-height:844px}
@@ -73,6 +83,8 @@
     .q-icon{width:32px;height:32px;flex-basis:32px}
     .q-card [data-ann$="-title"]{font-size:12px;line-height:16px}
     .q-card [data-ann$="-badge"]{font-size:9px;padding-left:4px;padding-right:4px}
+    .points-line{gap:4px}
+    .points-state{font-size:9.5px}
   }
   @media (max-width:340px){
     .q-grid{gap:8px}
@@ -83,6 +95,8 @@
     .q-card [data-ann$="-badge"]{font-size:8px;min-height:15px;padding-left:2px;padding-right:2px}
     .q-card [data-ann$="-sub"]{font-size:10.5px}
     .q-card button{font-size:9.5px;padding-left:5px;padding-right:5px}
+    .points-line{flex-wrap:wrap;row-gap:2px}
+    .points-num{font-size:18px}
   }
   @media (max-width:760px){
     .ann-side{display:none}
@@ -190,10 +204,15 @@
                     <span class="q-icon" data-ann="entry-points-iconbox">
                       <svg viewBox="0 0 24 24" class="q-svg" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden data-ann="entry-points-icon"><circle cx="12" cy="12" r="8.4"/><path d="M12 6.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z"/></svg>
                     </span>
-                    <span class="min-w-0 flex-1 truncate text-body font-semibold text-ink-strong" data-ann="entry-points-title">我的积分</span>
+                    <span class="min-w-0 flex-1 truncate points-title" data-ann="entry-points-title">我的积分</span>
                     <button type="button" class="inline-flex min-h-[24px] shrink-0 items-center justify-center rounded-md border border-accent bg-accent px-2 text-[10.5px] font-semibold text-on-accent" data-ann="entry-points-signin" data-signin>签到</button>
                   </div>
-                  <p class="mt-0.5 text-meta text-ink-muted" data-ann="entry-points-sub"><span data-ann="entry-points-value">1,240 分</span> · <span data-ann="entry-points-signstate">今日未签到</span></p>
+                  <div class="points-line" data-ann="entry-points-sub">
+                    <span class="points-value-wrap">
+                      <span class="points-num" data-ann="entry-points-value">1,240</span><span class="points-unit" data-ann="entry-points-unit">分</span>
+                    </span>
+                    <span class="points-state" data-ann="entry-points-signstate">今日未签到</span>
+                  </div>
                 </div>
               </div>
             </section>
@@ -316,7 +335,7 @@ function signIn() {
   }
   const value = document.querySelector('[data-ann="entry-points-value"]');
   const state = document.querySelector('[data-ann="entry-points-signstate"]');
-  if (value) value.textContent = '1,290 分';
+  if (value) value.textContent = '1,290';
   if (state) state.textContent = '今日已签到';
   const available = document.querySelector('[data-ann="points-available"]');
   if (available) available.textContent = '1,290';
