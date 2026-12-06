@@ -37,6 +37,32 @@
   var twoFinger = null;
   var moveSnap = 2;
 
+  function bridge() {
+    try {
+      var b = window.__ROCO_ANN_BRIDGE__;
+      return b && typeof b === 'object' ? b : null;
+    } catch (e) {}
+    return null;
+  }
+
+  function anchorElement(el, sel) {
+    var b = bridge();
+    if (!b || typeof b.anchor !== 'function' || !el) return;
+    try {
+      var result = b.anchor(el, sel);
+      if (result && typeof result.catch === 'function') result.catch(function () {});
+    } catch (e) {}
+  }
+
+  function rehydrateBridge() {
+    var b = bridge();
+    if (!b || typeof b.rehydrate !== 'function') return;
+    try {
+      var result = b.rehydrate();
+      if (result && typeof result.catch === 'function') result.catch(function () {});
+    } catch (e) {}
+  }
+
   try { anns = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { anns = []; }
   if (!Array.isArray(anns)) anns = [];
   anns.forEach(function (a) {
@@ -461,6 +487,7 @@
     document.getElementById('ma-save').addEventListener('click', function () {
       var note = ta.value.trim();
       if (!note) { closeDrawer(); return; }
+      anchorElement(pending.el, pending.sel);
       anns.push({
         id: 'ma' + Date.now() + Math.round(Math.random() * 1000),
         n: anns.length + 1,
@@ -780,8 +807,8 @@
     });
   }
 
-  function makeMoveEntry(el) {
-    var sel = selectorFor(el);
+  function makeMoveEntry(el, forcedSel) {
+    var sel = forcedSel || selectorFor(el);
     var a = annForSel(sel);
     if (a) return a;
     a = {
@@ -850,7 +877,8 @@
       cancelMoveDrag();
       return;
     }
-    var a = makeMoveEntry(d.el);
+    var a = makeMoveEntry(d.el, d.sel);
+    anchorElement(d.el, d.sel);
     setMove(a, dx, dy);
     save();
     applyAllMoves();
@@ -987,6 +1015,7 @@
       document.body.classList.add('mobile-ann');
       ensureRoot();
       updateCount();
+      rehydrateBridge();
       renderPins();
     } else {
       document.body.classList.remove('mobile-ann');
@@ -1001,6 +1030,7 @@
     if (embed) document.body.classList.add('ma-embed');
     ensureRoot();
     updateCount();
+    rehydrateBridge();
     applyAllMoves();
     renderPins();
     document.addEventListener('click', onClick, true);
