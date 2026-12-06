@@ -14,7 +14,7 @@
   var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
   var MAX_W = 600;
   var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
-  var mobile = embed || window.innerWidth <= MAX_W;
+  var mobile = mobileViewport();
   var anns = [];
   var mode = false;
   var moveMode = false;
@@ -44,6 +44,10 @@
 
   function orientKey() {
     return window.innerWidth > window.innerHeight ? 'l' : 'p';
+  }
+
+  function mobileViewport() {
+    return embed || window.innerWidth <= MAX_W || (window.innerWidth > window.innerHeight && window.innerWidth <= 900);
   }
 
   function syncDxDy() {
@@ -754,7 +758,7 @@
   }
 
   function sync() {
-    var next = embed || window.innerWidth <= MAX_W;
+    var next = mobileViewport();
     if (next === mobile) return;
     mobile = next;
     if (mobile) {

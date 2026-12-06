@@ -337,10 +337,10 @@ body.ma-move-lock { overscroll-behavior: none; }
 }
 .ma-target { outline: 2px solid #2563eb !important; background: rgba(37,99,235,.05) !important; }
 @media (min-width: 601px) {
-  body:not(.ma-embed) #ma-fabs,
-  body:not(.ma-embed) #ma-drawer,
-  body:not(.ma-embed) #ma-pins,
-  body:not(.ma-embed) #ma-toast { display: none !important; }
+  body:not(.ma-embed):not(.mobile-ann) #ma-fabs,
+  body:not(.ma-embed):not(.mobile-ann) #ma-drawer,
+  body:not(.ma-embed):not(.mobile-ann) #ma-pins,
+  body:not(.ma-embed):not(.mobile-ann) #ma-toast { display: none !important; }
 }
 @media (max-width: 600px) {
   body:not(.ma-embed) .phone {
