@@ -319,8 +319,7 @@ body.ma-move-lock { overscroll-behavior: none; }
   border-color: #fed7aa !important;
   color: #c2410c !important;
 }
-#ma-copy.ma-copied,
-#ma-download.ma-copied {
+#ma-copy.ma-copied {
   background: #059669 !important;
   border-color: #059669 !important;
   color: #fff !important;

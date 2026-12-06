@@ -518,7 +518,7 @@
     document.getElementById('ma-body').innerHTML =
       '<div id="ma-export">' +
         '<textarea id="ma-export-text" readonly></textarea>' +
-        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" id="ma-download">下载 .json</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
+        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
       '</div>';
     var ta = document.getElementById('ma-export-text');
     ta.value = text + '\n\n----- JSON -----\n' + json;
@@ -526,17 +526,6 @@
     var copyBtn = document.getElementById('ma-copy');
     copyBtn.addEventListener('click', function () {
       copyWithFeedback(ta.value, copyBtn, ta);
-    });
-    var dlBtn = document.getElementById('ma-download');
-    dlBtn.addEventListener('click', function () {
-      var blob = new Blob([json], { type: 'application/json' });
-      var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'annotations-' + (location.pathname.split('/').pop() || 'page').replace(/\.html?$/i, '') + '.json';
-      a.click();
-      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-      buttonFeedback(dlBtn, '已开始下载 ✓', 'ma-copied');
-      toast('已开始下载 .json');
     });
   }
 
