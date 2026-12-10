@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
  *
  * 2026-10-29：种公视角取消后只剩「全部」页标签，旧版本残留的 stud* 字段一律忽略。
  */
-const KEY = 'roco.myPetsFilter.v2';
+const KEY = 'roco.myPetsFilter';
 
 afterEach(() => {
   localStorage.clear();
@@ -46,34 +46,6 @@ describe('myPetsFilterStore 持久化读取', () => {
     const store = await import('./myPetsFilterStore');
 
     expect([...store.getMyPetsSelected()]).toEqual(['nature:开朗']);
-  });
-
-  test('只有旧键时迁移到 v2，筛选仍生效', async () => {
-    localStorage.setItem(
-      'roco.myPetsFilter',
-      JSON.stringify({ selected: ['nature:开朗'], heightRange: { min: 10, max: 90 } }),
-    );
-
-    const store = await import('./myPetsFilterStore');
-
-    expect([...store.getMyPetsSelected()]).toEqual(['nature:开朗']);
-    expect(store.getMyPetsHeightRange()).toEqual({ min: 10, max: 90 });
-    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({
-      selected: ['nature:开朗'],
-      heightRange: { min: 10, max: 90 },
-    });
-  });
-
-  test('v2 为空或损坏时回退旧键', async () => {
-    localStorage.setItem(KEY, '{bad json');
-    localStorage.setItem('roco.myPetsFilter', JSON.stringify({ selected: ['nature:固执'] }));
-
-    const store = await import('./myPetsFilterStore');
-
-    expect([...store.getMyPetsSelected()]).toEqual(['nature:固执']);
-    expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).toMatchObject({
-      selected: ['nature:固执'],
-    });
   });
 
   test('保留性别、体型、声音标签，并读取身高范围', async () => {
@@ -201,12 +173,12 @@ describe('myPetsFilterStore 持久化读取', () => {
     expect(JSON.parse(localStorage.getItem(KEY) ?? '{}')).not.toHaveProperty('sizeUnit');
   });
 
-  test('旧版身高 / 体重字段不再影响默认：统一用百分比', async () => {
+  test('旧版身高 / 体重各自开关迁移成一个开关：任一边选过数值就保持数值', async () => {
     localStorage.setItem(KEY, JSON.stringify({ heightUnit: 'value', weightUnit: 'percent' }));
 
     const store = await import('./myPetsFilterStore');
 
-    expect(store.getMyPetsSizeUnit()).toBe('percent');
+    expect(store.getMyPetsSizeUnit()).toBe('value');
   });
 
   test('两边都是百分比时迁移后仍是百分比', async () => {

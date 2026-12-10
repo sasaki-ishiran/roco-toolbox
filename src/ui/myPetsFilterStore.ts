@@ -20,9 +20,7 @@ export type EggGroupMatchMode = 'multi' | 'dual';
  *
  * 2026-10-29：种公视角收进种公阵列后，本 store 只保留「全部」页标签。
  */
-const STORAGE_KEY = 'roco.myPetsFilter.v2';
-/** 旧版键：v2 为空 / 解析失败时回退读取并迁移，避免老用户筛选全回默认。 */
-const LEGACY_STORAGE_KEY = 'roco.myPetsFilter';
+const STORAGE_KEY = 'roco.myPetsFilter';
 interface PersistedFilter {
   selected?: string[];
   heightRange?: unknown;
@@ -38,33 +36,17 @@ interface PersistedFilter {
   detailMetric?: unknown;
   /** 竖屏卡是否显示蛋组标签（2026-11-30 用户口径，默认隐藏） */
   showEggGroups?: unknown;
-  /** 2026-12-09：卡片标签二选一——图鉴编号 / 蛋组 */
-  cardLabel?: unknown;
 }
 
 const readPersisted = (): PersistedFilter => {
-  const parse = (raw: string | null): PersistedFilter => {
-    if (!raw) return {};
-    try {
-      const parsed = JSON.parse(raw) as PersistedFilter;
-      return typeof parsed === 'object' && parsed !== null ? parsed : {};
-    } catch {
-      return {};
-    }
-  };
-  const hasValue = (value: PersistedFilter): boolean =>
-    Object.values(value).some((item) => Array.isArray(item) ? item.length > 0 : item != null);
-  const current = parse(window.localStorage.getItem(STORAGE_KEY));
-  if (hasValue(current)) return current;
-  const legacy = parse(window.localStorage.getItem(LEGACY_STORAGE_KEY));
-  if (!hasValue(legacy)) return {};
-  // 读到旧值后写回 v2；旧键保留但不再作为权威。
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(legacy));
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedFilter;
+    return typeof parsed === 'object' && parsed !== null ? parsed : {};
   } catch {
-    // 隐私模式写不了：本次仍按读到的旧值生效。
+    return {};
   }
-  return legacy;
 };
 
 const persisted = readPersisted();
@@ -154,9 +136,12 @@ let heightRange =
  * 2026-11-18 晚：身高和体重不再分开设置，共用一个「百分比 / 数值」开关。
  */
 let sizeUnit: SizeUnit =
-  persisted.sizeUnit === 'value' || persisted.sizeUnit === 'percent'
+  persisted.sizeUnit === 'value' ||
+  persisted.sizeUnit === 'percent'
     ? persisted.sizeUnit
-    : 'percent';
+    : persisted.heightUnit === 'value' || persisted.weightUnit === 'value'
+      ? 'value'
+      : 'percent';
 
 /** 卡片网格列数（2026-11-18 用户口径：三列时卡片整体放大、一行铺满；默认四列）。 */
 export type CardColumns = 3 | 4 | 5 | 6;
@@ -179,9 +164,6 @@ let detailMetric: CardDetailMetric = persisted.detailMetric === 'weight' ? 'weig
 
 /** 竖屏卡是否显示蛋组标签（原型默认隐藏，由顶部「蛋组」按钮切换）。 */
 let showEggGroups = persisted.showEggGroups === true;
-/** 2026-12-09：“编号 / 蛋组”滑块的选中值（默认蛋组，沿用旧行为） */
-let cardLabel: 'number' | 'eggGroup' =
-  persisted.cardLabel === 'eggGroup' ? 'eggGroup' : 'number';
 
 const listeners = new Set<Listener>();
 
@@ -196,7 +178,6 @@ const persist = (): void => {
     // 竖屏卡显示口径：体重/身高、蛋组显隐（2026-11-30 用户口径）
     if (detailMetric !== 'height') value.detailMetric = detailMetric;
     if (showEggGroups) value.showEggGroups = true;
-    if (cardLabel === 'eggGroup') value.cardLabel = 'eggGroup';
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify(value),
@@ -217,15 +198,6 @@ export function getMyPetsSelected(): ReadonlySet<string> {
 
 export function getMyPetsHeightRange(): HeightRange {
   return { ...heightRange };
-}
-
-export function getMyPetsCardLabel(): 'number' | 'eggGroup' {
-  return cardLabel;
-}
-
-export function setMyPetsCardLabel(next: 'number' | 'eggGroup'): void {
-  cardLabel = next;
-  commit();
 }
 
 export function getMyPetsEggGroupMatchMode(): EggGroupMatchMode {
@@ -322,7 +294,6 @@ export function useMyPetsFilters(): {
   columns: CardColumns;
   detailMetric: CardDetailMetric;
   showEggGroups: boolean;
-  cardLabel: 'number' | 'eggGroup';
 } {
   const [value, setValue] = useState({
     selected,
@@ -335,7 +306,6 @@ export function useMyPetsFilters(): {
     columns,
     detailMetric,
     showEggGroups,
-    cardLabel,
   });
 
   useEffect(() => {
@@ -348,7 +318,6 @@ export function useMyPetsFilters(): {
         columns,
         detailMetric,
         showEggGroups,
-        cardLabel,
       });
     listeners.add(listener);
     listener();
