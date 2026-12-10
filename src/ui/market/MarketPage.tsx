@@ -8,11 +8,7 @@ import {
 } from '../../domain/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
 import type { PetTag } from '../../domain/petFilters';
-import {
-  allNatureNames,
-  eggGroupNames,
-} from '../../data/catalog';
-import { FilterAccordion } from '../FilterAccordion';
+import { allNatureNames, eggGroupNames, species } from '../../data/catalog';
 import { Button } from '../primitives/Button';
 import { FilterOptionRow } from '../primitives/FilterOptionRow';
 import { ModalSurface } from '../primitives/ModalSurface';
@@ -22,13 +18,15 @@ import { EggArt } from '../plan/EggStockPanel';
 import { bodyMedalIconByLabel, voiceMedalIconByLabel, GREEN_NEST_ICON } from '../../domain/petIcons';
 import { EggGroupCard } from '../plan/EggGroupCard';
 import { MarketEggCard } from './MarketEggCard';
-import { clearPrice, setPrice } from './marketActions';
 import { EggGroupModeActions } from '../primitives/EggGroupModeActions';
 import { NatureFilterPanel } from '../primitives/NatureFilterPanel';
+import { FilterAccordion } from '../FilterAccordion';
 import { EggFacts } from '../EggFacts';
 import { formatHeight, formatWeight } from '../plan/eggStoreView';
 import { formatEggObtainedAt } from '../plan/eggTime';
+import { setPrice } from './marketActions';
 import { marketErrorText } from './marketServerModel';
+import { isEggOnShelf } from './tradable';
 import {
   BODY_OPTIONS,
   VOICE_OPTIONS,
@@ -37,6 +35,7 @@ import {
   emptyFilters,
   activeOrderForEgg,
   isSold,
+  listingStatusText,
   marketEggOf,
   marketEggs,
   matchesFilters,
@@ -91,13 +90,6 @@ export interface MarketServerNotice {
   onRetry?: () => void;
 }
 
-/** 上架状态文案（2026-12-08 口径：外侧卡与浮窗共用一份）。 */
-const listingStatusText = (data: MarketData, egg: WorkflowEgg): string => {
-  if (activeOrderForEgg(data, egg.id)) return '已被下单';
-  if (isSold(data, egg.id)) return '已成交';
-  return egg.listed === true && priceOf(data, egg.id) != null ? '在售' : '未上架';
-};
-
 export interface MarketPageProps {
   data: MarketData;
   eggs: readonly WorkflowEgg[];
@@ -117,8 +109,6 @@ export interface MarketPageProps {
    */
   eggDetails?: Record<string, MarketEggDetail>;
   onChange: (next: MarketData) => void;
-  /** 从改价弹窗打开蛋详情 / 标注（上层跳蛋仓详情）。 */
-  onOpenEggDetail?: (egg: WorkflowEgg) => void;
   /** 蛋仓「下架」：与 EggStockPanel 的 `{type:'list', id, listed}` 同一个 action。 */
   onToggleListed: (eggId: string, listed: boolean) => Promise<void>;
   /** 服务端动作；不传 = 未登录，只展示商品与蛋，购买 / 签到 / 撤单不可用。 */
@@ -168,7 +158,6 @@ export function MarketPage({
   initialTab,
   eggDetails,
   onChange,
-  onOpenEggDetail,
   onToggleListed,
   actions,
   server,
@@ -180,30 +169,11 @@ export function MarketPage({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [showAllNatures, setShowAllNatures] = useState(false);
+  const [naturesShowAll, setNaturesShowAll] = useState(true);
   const [sortOpen, setSortOpen] = useState(false);
-  // 2026-12-09 标注：筛选 / 排序展开时，点页外（其他按钮、蛋卡、搜索框）自动关闭。
-  useEffect(() => {
-    if (!filtersOpen && !sortOpen) return undefined;
-    if (window.location.search.includes('keepPanel')) return undefined;
-    const closeIfOutside = (event: Event): void => {
-      const target = event.target as Element | null;
-      if (!target) return;
-      const insidePanel = target.closest(
-        '[data-testid="market-filters"], [data-testid="market-sort-popover"], [data-testid^="filter-panel-"]',
-      );
-      if (insidePanel) return;
-      if (filtersOpen && target.closest('[data-testid="market-filters-toggle"]')) return;
-      if (sortOpen && target.closest('[data-testid="market-sort-toggle"]')) return;
-      setFiltersOpen(false);
-      setSortOpen(false);
-    };
-    document.addEventListener('pointerdown', closeIfOutside, true);
-    return () => document.removeEventListener('pointerdown', closeIfOutside, true);
-  }, [filtersOpen, sortOpen]);
   const [uncollectedOnly, setUncollectedOnly] = useState(false);
-  /** 货架筛选：全部 / 在售 / 未上架（2026-12-09 下架即清价） */
-  const [shelfFilter, setShelfFilter] = useState<'all' | 'on' | 'unlisted'>('all');
+  /** 货架筛选：全部 / 预上架 / 在售 / 已下架（2026-12-08） */
+  const [shelfFilter, setShelfFilter] = useState<'all' | 'pre' | 'on' | 'off'>('all');
   /** 货架 / 订单上方的搜索词（2026-12-08） */
   const [shelfQuery, setShelfQuery] = useState('');
   const [ordersQuery, setOrdersQuery] = useState('');
@@ -283,13 +253,15 @@ export function MarketPage({
     );
     if (shelfFilter === 'all') return base;
     return base.filter((row) => {
-      const onShelf = row.egg.listed === true && row.price != null;
-      return shelfFilter === 'on' ? onShelf : !onShelf;
+      if (shelfFilter === 'pre') return row.egg.listed && row.price == null;
+      if (shelfFilter === 'on') return isEggOnShelf(row.egg, row.price);
+      return !row.egg.listed && row.price != null;
     });
   }, [data, eggs, me, shelfFilter, shelfQuery]);
 
   /** 2026-12-09 标注：性格用**完整图鉴列表**（不只是当前在售的），顺序按图鉴。 */
   const natures = allNatureNames;
+
   const selectedFilterCount =
     filters.eggGroups.length +
     filters.natures.length +
@@ -306,7 +278,13 @@ export function MarketPage({
     const counts: Record<string, number> = {};
     const countWith = (patch: Partial<MarketFilters>): number =>
       marketBase.filter((egg) => matchesFilters(egg, data, { ...filters, ...patch })).length;
-    const groupIds = Object.keys(eggGroupNames).map(Number);
+    const groupIds = [
+      ...new Set(
+        marketBase.flatMap(
+          (egg) => species.find((entry) => entry.gameId === egg.eggGameId)?.eggGroups ?? [],
+        ),
+      ),
+    ];
     groupIds.forEach((id) => {
       counts[`eggGroup:${id}`] = countWith({ eggGroups: [String(id)] });
     });
@@ -335,12 +313,14 @@ export function MarketPage({
   const bodyTags = BODY_OPTIONS.map((value) => tag('body', value));
   const voiceTags = VOICE_OPTIONS.map((value) => tag('voice', value));
   const selectedTagIds = new Set([
+    ...filters.species.map((value) => `species:${value}`),
     ...filters.eggGroups.map((value) => `eggGroup:${value}`),
     ...filters.natures.map((value) => `nature:${value}`),
     ...filters.bodies.map((value) => `body:${value}`),
     ...filters.voices.map((value) => `voice:${value}`),
   ]);
   const selectedFilterLabels = [
+    ...filters.species.map((value) => nameOf(Number(value))),
     ...filters.eggGroups.map((value) => eggGroupNames[Number(value)] ?? `蛋组${value}`),
     ...filters.natures,
     ...filters.bodies,
@@ -390,7 +370,7 @@ export function MarketPage({
     }
     setError('');
     setNotice('');
-    // 上架 = 第一次填价（POST）；改价 = 已上架（PATCH）。
+    // 上架 = 第一次填价（POST）；改价 = 已有挂单（PATCH）。
     const existing = data.prices[sheet.egg.id] != null;
     if (actions) {
       perform(
@@ -428,26 +408,20 @@ export function MarketPage({
       setPendingEggId(egg.id);
       perform(
         () => actions.unlist(egg).finally(() => setPendingEggId(null)),
-        '已撤下，集市里不再显示。',
+        '已下架，集市里不再显示。',
       );
       return;
     }
     setPendingEggId(egg.id);
     void onToggleListed(egg.id, false)
-      .then(() => {
-        onChange(clearPrice(data, egg.id));
-        setNotice('已撤下，集市里不再显示。');
-      })
+      .then(() => setNotice('已下架，集市里不再显示。'))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : '下架失败'))
       .finally(() => setPendingEggId(null));
   };
 
-  const toggleFilter = (kind: 'eggGroups' | 'natures' | 'bodies' | 'voices', value: string): void => {
+  const toggleFilter = (kind: 'species' | 'eggGroups' | 'natures' | 'bodies' | 'voices', value: string): void => {
     setFilters((current) => {
       const list = current[kind];
-      if (kind === 'eggGroups' && current.eggGroupMode === 'dual' && !list.includes(value) && list.length >= 2) {
-        return current;
-      }
       // 2026-12-09 标注：体型 / 声音是互斥的（一颗蛋只有一个体型档、一个声音档），
       // 选中一项就替掉同维度其它项，再点同一项则取消。
       const exclusive = kind === 'bodies' || kind === 'voices';
@@ -624,7 +598,7 @@ export function MarketPage({
             className="min-w-0 truncate text-[9px] font-semibold leading-[11px] text-slate-700"
             data-testid="market-listing-price"
           >
-            {row.price != null ? `${row.price} 积分` : ''}
+            {row.price != null ? `${row.price} 积分` : '未定价'}
           </span>
           <span className="max-w-[3.4rem] shrink-0 truncate text-[9px] leading-[13px] text-slate-500">
             {row.egg.nature || '—'}
@@ -699,7 +673,7 @@ export function MarketPage({
       <>
         {/* 2026-12-08 晚标注：筛选 chips 在上、搜索在下（整行互换，间距不变） */}
         <div className="mb-1 flex items-center gap-1" data-testid="shelf-filter">
-          {([['all', '全部'], ['on', '在售'], ['unlisted', '未上架']] as const).map(([value, label]) => (
+          {([['all', '全部'], ['pre', '预上架'], ['on', '在售'], ['off', '已下架']] as const).map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -891,10 +865,10 @@ export function MarketPage({
       </>
     );
 
-  const toggleTag = (kind: 'eggGroups' | 'natures' | 'bodies' | 'voices', tagId: string): void => {
+  const toggleTag = (kind: 'species' | 'eggGroups' | 'natures' | 'bodies' | 'voices', tagId: string): void => {
     toggleFilter(kind, tagId.split(':').slice(1).join(':'));
   };
-  const clearTag = (kind: 'eggGroups' | 'natures' | 'bodies' | 'voices'): void => {
+  const clearTag = (kind: 'species' | 'eggGroups' | 'natures' | 'bodies' | 'voices'): void => {
     setFilters((current) => ({ ...current, [kind]: [] }));
   };
 
@@ -928,8 +902,8 @@ export function MarketPage({
             }));
           }}
           onClear={() => clearTag('natures')}
-          showAll={showAllNatures}
-          onShowAllChange={setShowAllNatures}
+          showAll={naturesShowAll}
+          onShowAllChange={setNaturesShowAll}
           testId="market-nature-groups"
         />
       ),
@@ -955,7 +929,7 @@ export function MarketPage({
       onClear: () => clearTag('eggGroups'),
       actionsRow: (
         <EggGroupModeActions
-          mode={filters.eggGroupMode ?? 'multi'}
+          mode={filters.eggGroupMode}
           onModeChange={(mode) => setFilters((current) => ({ ...current, eggGroupMode: mode }))}
           onClear={() => clearTag('eggGroups')}
           selectedCount={filters.eggGroups.length}
@@ -1184,7 +1158,7 @@ export function MarketPage({
               type="button"
               data-testid="market-filters-reset"
               onClick={() => setFilters(emptyFilters())}
-              className="min-h-[30px] shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 text-[10.5px] text-slate-500"
+              className="min-h-[30px] shrink-0 whitespace-nowrap rounded-md border border-red-200 bg-red-50 px-2 text-[10.5px] font-medium text-red-600 transition hover:bg-red-100"
             >
               重置{selectedFilterCount > 0 ? `（${selectedFilterCount}）` : ''}
             </button>
@@ -1244,9 +1218,18 @@ export function MarketPage({
               )}
             </div>
           </div>
+          {/* 2026-12-09 标注：筛选 / 排序展开时，点页外（其他按钮、蛋卡、搜索框）自动关闭 */}
+          {filtersOpen || sortOpen ? (
+            <div
+              className="fixed inset-0 z-20"
+              data-testid="market-popover-backdrop"
+              onClick={() => { setFiltersOpen(false); setSortOpen(false); }}
+              aria-hidden
+            />
+          ) : null}
           {filtersOpen ? (
             <div
-              className="absolute left-0 right-0 top-full z-30 mt-1 max-h-[60vh] w-auto max-w-none space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
+              className="absolute right-0 top-full z-30 mt-1 w-[min(21rem,92vw)] max-h-[60vh] space-y-1.5 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-lg"
               data-testid="market-filters"
             >
               {filterBody}
@@ -1289,46 +1272,7 @@ export function MarketPage({
             {sheet.kind === 'buy' ? (
               <p className="text-[11px] text-slate-500">{`${sheet.name} · ${sheet.sellerName}`}</p>
             ) : (
-              <>
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-[10px] leading-4" data-testid="market-sheet-detail">
-                  <div className="mb-1 flex items-center justify-between">
-                    <strong className="text-[11px] text-slate-700">蛋信息</strong>
-                  </div>
-                  <dl className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-slate-600">
-                    <div><dt className="text-slate-400">蛋高</dt><dd>{sheet.egg.heightCm ? `${(sheet.egg.heightCm / 100).toFixed(3)} m` : '未采集'}</dd></div>
-                    <div><dt className="text-slate-400">蛋重</dt><dd>{sheet.egg.weightGrams ? `${(sheet.egg.weightGrams / 1000).toFixed(3)} kg` : '未采集'}</dd></div>
-                    <div><dt className="text-slate-400">获得时间</dt><dd className="truncate">{sheet.egg.obtainedAt ? timeTextOf(Date.parse(sheet.egg.obtainedAt)) : '未采集'}</dd></div>
-                    <div><dt className="text-slate-400">标注来源</dt><dd>{sheet.egg.labelSource === 'manual' ? '手动标注' : sheet.egg.labelSource === 'system' ? '系统标注' : '未标注'}</dd></div>
-                    <div className="flex items-center gap-1"><dt className="text-slate-400">体型 / 声音</dt><dd className="flex min-w-0 items-center gap-1 truncate">
-                      {bodyMedalIconByLabel(sheet.egg.body) ? <img src={bodyMedalIconByLabel(sheet.egg.body) as string} alt={sheet.egg.body} className="size-3" /> : null}
-                      <span>{sheet.egg.body || '未标注'}</span>
-                      {voiceMedalIconByLabel(sheet.egg.voice) ? <img src={voiceMedalIconByLabel(sheet.egg.voice) as string} alt={sheet.egg.voice} className="size-3" /> : null}
-                      <span>{sheet.egg.voice === 'unknown' ? '未标注' : sheet.egg.voice}</span>
-                    </dd></div>
-                  </dl>
-                  <p className="mt-1 truncate text-slate-500" data-testid="market-sheet-parents">
-                    父母：{[sheet.egg.parents?.mother, ...(sheet.egg.parents?.fathers ?? [])]
-                      .filter(Boolean)
-                      .map((parent) => parent?.name || '未知名')
-                      .join(' × ') || '未记录'}
-                  </p>
-                  {onOpenEggDetail ? (
-                    <div className="mt-1 flex justify-end">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        data-testid="market-sheet-view-detail"
-                        onClick={() => {
-                          onOpenEggDetail(sheet.egg);
-                          setSheet(null);
-                        }}
-                      >
-                        查看详情
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-                <div className="flex items-start gap-2">
+              <div className="flex items-start gap-2">
                 {/* 2026-12-08 标注：复用外侧蛋卡，价格行放卡片右侧 */}
                 <div className="w-[95px] shrink-0 rounded-xl border border-slate-200 bg-white px-1 pb-1 pt-1 text-center">
                   <header className="flex items-start justify-between gap-1">
@@ -1405,7 +1349,6 @@ export function MarketPage({
                   </div>
                 </div>
               </div>
-              </>
             )}
             {sheet.kind === 'price' ? (
               /* 2026-12-08 标注：按钮单独一行在蛋卡下方，右侧是取消 */
