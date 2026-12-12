@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 v3 · 选择亲本（上卡 + 下方网格 + 浮层多选）</title>
+<style>
+  :root{
+    --bg:#f7f7f8; --line:#ececee; --text:#1f2328; --sub:#8a8f98;
+    --rose:#f43f5e; --rose-bg:#fff1f3; --rose-line:#fecdd3;
+    --blue:#3b82f6; --blue-bg:#eff6ff; --green:#059669; --green-bg:#ecfdf5;
+    --amber:#b45309; --amber-bg:#fffbeb;
+    --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#e9eaec;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);display:flex;justify-content:center;padding:16px}
+  .phone{width:390px;background:var(--bg);border-radius:20px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.18);position:relative;min-height:820px}
+  header{padding:12px 14px 10px;background:#fff;border-bottom:1px solid var(--line)}
+  .brand{font-weight:700;font-size:17px}
+  .tabs{display:grid;grid-template-columns:repeat(5,1fr);margin-top:10px;font-size:13px;color:var(--sub)}
+  .tabs div{padding:6px 0;text-align:center;border-bottom:2px solid transparent}
+  .tabs div.on{color:var(--text);font-weight:600;border-color:var(--rose)}
+  .seg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:10px 12px;background:#fff;border-bottom:1px solid var(--line);font-size:12px}
+  .seg div{padding:7px 0;text-align:center;border:1px solid var(--line);border-radius:9px;color:#4b5563}
+  .seg div.on{border-color:var(--rose-line);background:var(--rose-bg);color:var(--rose);font-weight:600}
+  .counts{display:flex;gap:14px;padding:10px 14px 6px;font-size:12px;color:var(--sub);align-items:center}
+  .counts b{color:var(--text)}
+  .counts .pending{background:var(--rose-bg);border:1px solid var(--rose-line);color:var(--rose);font-weight:600;padding:3px 8px;border-radius:8px}
+  .warn{margin:6px 12px;background:var(--amber-bg);border:1px solid #fde68a;color:var(--amber);font-size:11px;padding:6px 9px;border-radius:8px}
+  .main{display:grid;grid-template-columns:1fr 1.05fr;gap:8px;padding:8px 12px 92px}
+  .col-h{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--sub);margin-bottom:6px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border-radius:9px;border:1px solid var(--line);background:#fff;padding:6px 9px;font-size:12px;cursor:pointer}
+  .btn.primary{background:var(--rose);border-color:var(--rose);color:#fff;font-weight:600}
+  .btn.dashed{border-style:dashed;color:var(--rose);border-color:var(--rose-line);background:var(--rose-bg);width:100%;padding:8px;font-weight:600}
+  .pair{border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px;margin-bottom:8px;box-shadow:var(--shadow);cursor:pointer;position:relative}
+  .pair.sel{border-color:var(--rose);box-shadow:0 0 0 2px var(--rose-bg)}
+  .pair .tag{position:absolute;right:8px;top:8px;font-size:10px;padding:1px 6px;border-radius:6px;background:var(--green-bg);color:var(--green);border:1px solid #a7f3d0}
+  .pair .tag.manual{background:var(--blue-bg);color:var(--blue);border-color:#bfdbfe}
+  .pet{display:flex;gap:6px;align-items:center}
+  .pet .ico{width:30px;height:30px;border-radius:50%;background:#f3f4f6;display:grid;place-items:center;font-size:15px}
+  .pet .nm{font-size:12px;font-weight:600}
+  .pet .meta{font-size:10px;color:var(--sub)}
+  .eggs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .egg{border:1px solid var(--line);border-radius:11px;background:#fff;padding:6px;box-shadow:var(--shadow);position:relative;cursor:pointer}
+  .egg.chk{border-color:var(--rose);box-shadow:0 0 0 2px var(--rose-bg)}
+  .egg .box{position:absolute;right:6px;top:6px;width:14px;height:14px;border:1.5px solid #cbd5e1;border-radius:4px;background:#fff}
+  .egg.chk .box{background:var(--rose);border-color:var(--rose)}
+  .egg .box::after{content:"✓";color:#fff;font-size:10px;position:absolute;left:2px;top:-2px;display:none}
+  .egg.chk .box::after{display:block}
+  .egg .st{font-size:9px;color:var(--blue);background:var(--blue-bg);padding:1px 4px;border-radius:4px;display:inline-block}
+  .egg .im{height:44px;display:grid;place-items:center;font-size:26px}
+  .egg .en{font-size:11px;font-weight:600;text-align:center;margin-top:2px}
+  .egg .es{font-size:9px;color:var(--sub);text-align:center}
+  .bar{position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;display:flex;align-items:center;gap:10px}
+  .bar .info{flex:1;font-size:12px;color:var(--sub)}
+  .bar .info b{color:var(--text)}
+
+  /* sheet */
+  .sheet-mask{position:absolute;inset:0;background:rgba(17,24,39,.45);display:none;align-items:flex-end;z-index:20}
+  .sheet-mask.on{display:flex}
+  .sheet{width:100%;background:#fff;border-radius:16px 16px 0 0;height:92%;display:flex;flex-direction:column}
+  .sheet h3{margin:0;padding:14px 16px 8px;font-size:16px}
+  .picks{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 8px}
+  .pickcard{border:1px solid var(--line);border-radius:12px;padding:8px;background:#fafafa;cursor:pointer;min-height:66px;position:relative}
+  .pickcard.active{border-color:var(--rose);background:var(--rose-bg);box-shadow:0 0 0 2px var(--rose-bg)}
+  .pickcard .role{font-size:10px;color:var(--sub);margin-bottom:3px}
+  .pickcard .none{font-size:12px;color:#9aa0a6}
+  .pickcard .nm{font-size:13px;font-weight:600}
+  .pickcard .meta{font-size:10px;color:var(--sub);margin-top:1px}
+  .pickcard .clear{position:absolute;right:6px;top:6px;font-size:10px;color:var(--rose);border:0;background:none;cursor:pointer;display:none}
+  .pickcard.filled .clear{display:block}
+  .toolbar{display:flex;gap:6px;align-items:center;padding:6px 12px 8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .search{flex:1;min-width:120px;border:1px solid var(--line);border-radius:9px;padding:7px 9px;font-size:12px}
+  .chip{font-size:11px;border:1px solid var(--line);border-radius:9px;padding:6px 9px;background:#fff;color:#4b5563;cursor:pointer;white-space:nowrap}
+  .chip.on{background:var(--rose);border-color:var(--rose);color:#fff;font-weight:600}
+  .grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:10px 12px 12px;align-content:start}
+  .pc{border:1px solid var(--line);border-radius:11px;padding:6px;background:#fff;cursor:pointer;position:relative;box-shadow:var(--shadow)}
+  .pc.m{background:#fff7f8;border-color:#fecdd3}
+  .pc.f{background:#f7fbff;border-color:#bfdbfe}
+  .pc.sel{box-shadow:0 0 0 2px var(--rose);border-color:var(--rose)}
+  .pc .top{display:flex;justify-content:space-between;font-size:9px;color:var(--sub)}
+  .pc .im{height:38px;display:grid;place-items:center;font-size:24px}
+  .pc .nm{font-size:11px;font-weight:600;text-align:center;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pc .nums{font-size:9px;color:var(--sub);text-align:center;line-height:1.35;margin-top:2px}
+  .pc .gb{font-size:8px;color:#1d4ed8;background:#eff6ff;border-radius:4px;padding:0 3px;display:inline-block}
+  .foot{padding:10px 14px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;background:#fff}
+  .empty{grid-column:1/-1;font-size:11px;color:var(--sub);border:1px dashed #e5e7eb;border-radius:10px;padding:22px;text-align:center;line-height:1.7}
+  .toast{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(17,24,39,.9);color:#fff;font-size:12px;padding:8px 12px;border-radius:10px;opacity:0;transition:.25s;z-index:30;max-width:330px;text-align:center}
+  .toast.on{opacity:1}
+
+  /* 浮层多选 */
+  .pop{position:absolute;left:8px;right:8px;bottom:74px;background:#fff;border-radius:14px;box-shadow:0 -8px 30px rgba(0,0,0,.16);padding:12px;display:none;z-index:45;border:1px solid var(--line)}
+  .pop.on{display:block}
+  .pop .pt{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;margin-bottom:8px}
+  .pop .pt span{color:var(--rose);font-weight:400;font-size:12px;cursor:pointer}
+  .pop .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .pop .op{font-size:11px;border:1px solid var(--line);border-radius:8px;padding:7px 0;text-align:center;cursor:pointer;background:#fff}
+  .pop .op.on{background:var(--rose);border-color:var(--rose);color:#fff;font-weight:600}
+  .pop .pf{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="phone">
+  <header>
+    <div class="brand">小布助手</div>
+    <div class="tabs"><div>看板</div><div>家园</div><div>收集</div><div class="on">换蛋</div><div>我的</div></div>
+  </header>
+  <div class="seg"><div>计划收集</div><div>集市</div><div class="on">蛋仓 152</div><div>货架 50</div><div>订单 34</div></div>
+  <div class="counts">
+    <span>蛋仓 <b>3</b></span><span>生蛋记录 <b>0</b></span>
+    <span class="pending">待标注 <b id="pendCount">6</b></span><span style="margin-left:auto">主号</span>
+  </div>
+  <div class="warn">数据可能过期，建议重新采集</div>
+
+  <div class="main">
+    <div>
+      <div class="col-h"><span>候选父母</span><span id="pairCount">1</span></div>
+      <button class="btn dashed" id="openPicker">＋ 手动指定父母</button>
+      <div style="height:8px"></div>
+      <div id="pairs">
+        <div class="pair sel" data-pair="p1">
+          <span class="tag">家园记录</span>
+          <div class="pet"><div class="ico">🐭</div><div><div class="nm">布是石 ♀</div><div class="meta">平和 · 100dB · 高0.60m 100% · 重32.1kg 100%</div></div></div>
+          <div style="height:6px"></div>
+          <div class="pet"><div class="ico">🐱</div><div><div class="nm">小独角兽 ♂</div><div class="meta">平和 · -41dB · 高1.00m 100% · 重42.8kg 100%</div></div></div>
+        </div>
+        <div class="empty" id="homeEmpty">家园记录里没有能生出右侧这些蛋的配对<br/>可用「＋ 手动指定父母」</div>
+      </div>
+    </div>
+    <div>
+      <div class="col-h"><span>待标注蛋</span><span id="eggCount">6</span></div>
+      <div class="eggs" id="eggs"></div>
+    </div>
+  </div>
+
+  <div class="bar">
+    <div class="info">已选 <b id="selCount">0</b> 颗 · <span id="selPair">未选父母</span></div>
+    <button class="btn" id="clearSel">取消选择</button>
+    <button class="btn primary" id="doLabel">完成标注</button>
+  </div>
+
+  <div class="sheet-mask" id="mask">
+    <div class="sheet">
+      <h3>选择亲本</h3>
+
+      <div class="picks">
+        <div class="pickcard" id="cardM">
+          <button class="clear" data-clear="m">清除</button>
+          <div class="role">母本 ♀</div>
+          <div id="mBody"><div class="none">点下方选择母本</div></div>
+        </div>
+        <div class="pickcard" id="cardF">
+          <button class="clear" data-clear="f">清除</button>
+          <div class="role">种公 ♂</div>
+          <div id="fBody"><div class="none">先选母本</div></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input class="search" id="kw" placeholder="搜索精灵名" />
+        <button class="chip" data-f="nature">性格 ▾</button>
+        <button class="chip" data-f="body">体型 ▾</button>
+        <button class="chip" data-f="voice">声音 ▾</button>
+      </div>
+
+      <div class="grid" id="grid"></div>
+
+      <div class="foot">
+        <button class="btn" id="cancelPick">取消</button>
+        <button class="btn primary" id="confirmPick">确认这对父母</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pop" id="pop">
+    <div class="pt"><b id="popTitle">性格</b><span id="popClose">收起</span></div>
+    <div class="ops" id="popOps"></div>
+    <div class="pf"><button class="btn" id="popClear">清除</button><button class="btn primary" id="popOk">确定</button></div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const mothers = [
+  {id:'m1',name:'布是石',nature:'忧郁',body:'大块头',voice:'+100',db:0,h:0.52,hp:62,w:26.1,wp:55,groups:['大地组','巨灵组']},
+  {id:'m2',name:'布是石',nature:'平和',body:'大块头',voice:'+100',db:100,h:0.60,hp:100,w:32.1,wp:100,groups:['大地组','巨灵组']},
+  {id:'m3',name:'布是石',nature:'热情',body:'大块头',voice:'+100',db:100,h:0.60,hp:100,w:32.1,wp:100,groups:['大地组','巨灵组']},
+  {id:'m4',name:'布是石',nature:'沉默',body:'小不点',voice:'婉转声',db:0,h:0.58,hp:80,w:30.3,wp:70,groups:['大地组','巨灵组']},
+  {id:'m5',name:'布是石',nature:'固执',body:'大块头',voice:'粗嗓门',db:-100,h:0.61,hp:100,w:33.0,wp:100,groups:['大地组','巨灵组']},
+];
+const fathers = [
+  {id:'f1',name:'空空颅',nature:'沉默',body:'小不点',voice:'粗嗓门',db:-77,h:0.44,hp:40,w:5.9,wp:20,groups:['魔力组','巨灵组']},
+  {id:'f2',name:'小独角兽',nature:'平和',body:'大块头',voice:'婉转声',db:-41,h:1.00,hp:100,w:42.8,wp:100,groups:['动物组','巨灵组']},
+  {id:'f3',name:'空空颅',nature:'开朗',body:'大块头',voice:'粗嗓门',db:-81,h:0.60,hp:70,w:8.5,wp:35,groups:['魔力组','巨灵组']},
+  {id:'f4',name:'小独角兽',nature:'开朗',body:'大块头',voice:'粗嗓门',db:-22,h:1.37,hp:96,w:54.0,wp:88,groups:['动物组','巨灵组']},
+  {id:'f5',name:'炫光迪迪',nature:'偏执',body:'大块头',voice:'粗嗓门',db:-94,h:0.48,hp:55,w:27.1,wp:60,groups:['动物组','大地组']},
+  {id:'f6',name:'悠悠',nature:'懒惰',body:'小不点',voice:'+100',db:-1,h:0.56,hp:66,w:7.5,wp:44,groups:['海洋组','巨灵组']},
+  {id:'f7',name:'小独角兽',nature:'固执',body:'大块头',voice:'粗嗓门',db:-100,h:1.40,hp:100,w:56.2,wp:100,groups:['动物组','巨灵组']},
+  {id:'f8',name:'空空颅',nature:'平和',body:'小不点',voice:'婉转声',db:-55,h:0.42,hp:100,w:5.5,wp:100,groups:['魔力组','巨灵组']},
+  {id:'f9',name:'炫光迪迪',nature:'冷静',body:'大块头',voice:'婉转声',db:-33,h:0.50,hp:100,w:28.4,wp:100,groups:['动物组','大地组']},
+];
+let eggs = [
+  {id:'e1',name:'白发懒人',h:0.430,w:9.397},
+  {id:'e2',name:'可爱猿',h:0.410,w:12.600},
+  {id:'e3',name:'乌达',h:0.240,w:2.435},
+  {id:'e4',name:'布是石',h:0.250,w:12.935},
+  {id:'e5',name:'布是石',h:0.250,w:12.970},
+  {id:'e6',name:'柴渣虫',h:0.230,w:7.428},
+];
+const state = {
+  kw:'', step:'m',
+  filters:{nature:[],body:[],voice:[]},
+  pickedM:null, pickedF:null, pair:null, sel:new Set(),
+};
+const $=(s)=>document.querySelector(s);
+const toast=(t)=>{const el=$('#toast');el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),1800);};
+
+function renderEggs(){
+  $('#eggs').innerHTML = eggs.map(e=>`
+    <div class="egg ${state.sel.has(e.id)?'chk':''}" data-egg="${e.id}">
+      <div class="box"></div><div class="st">待标注</div><div class="im">🥚</div>
+      <div class="en">${e.name}</div><div class="es">${e.h.toFixed(3)} m · ${e.w.toFixed(3)} kg</div>
+    </div>`).join('');
+  $('#eggCount').textContent = eggs.length;
+  $('#pendCount').textContent = eggs.length;
+  $('#selCount').textContent = state.sel.size;
+  $('#selPair').textContent = state.pair ? (state.pair==='p1'?'配对 A（家园记录）':'配对 B（手动）') : '未选父母';
+}
+const ok=(list)=>list.filter(p=>{
+  if(state.filters.nature.length && !state.filters.nature.includes(p.nature)) return false;
+  if(state.filters.body.length && !state.filters.body.includes(p.body)) return false;
+  if(state.filters.voice.length && !state.filters.voice.includes(p.voice)) return false;
+  if(state.kw && !p.name.includes(state.kw)) return false;
+  return true;
+});
+function cardHTML(p, kind){
+  const sel = kind==='m' ? state.pickedM===p.id : state.pickedF===p.id;
+  return `<div class="pc ${kind} ${sel?'sel':''}" data-k="${kind}" data-id="${p.id}">
+    <div class="top"><span class="gb">${p.groups[0]}</span><span>${kind==='m'?'♀':'♂'}</span></div>
+    <div class="im">${kind==='m'?'🐭':'🐱'}</div>
+    <div class="nm">${p.name}</div>
+    <div class="nums">${p.nature} · ${p.db>0?'+':''}${p.db}dB<br/>高${p.hp}% · 重${p.wp}%</div>
+  </div>`;
+}
+function pickBody(p){
+  if(!p) return '<div class="none">点下方选择母本</div>';
+  return `<div class="nm">${p.name} ${state.pickedM===p.id?'♀':'♂'}</div><div class="meta">${p.nature} · ${p.db}dB · 高${p.h.toFixed(2)}m ${p.hp}% · 重${p.w.toFixed(1)}kg ${p.wp}%</div>`;
+}
+function renderPicker(){
+  const step = state.step;
+  $('#kw').placeholder = step==='m' ? '搜索母本' : '搜索种公';
+  $('#cardM').classList.toggle('active', step==='m');
+  $('#cardF').classList.toggle('active', step==='f');
+  const m = mothers.find(x=>x.id===state.pickedM) || null;
+  const f = fathers.find(x=>x.id===state.pickedF) || null;
+  $('#cardM').classList.toggle('filled', !!m);
+  $('#cardF').classList.toggle('filled', !!f);
+  $('#mBody').innerHTML = pickBody(m);
+  $('#fBody').innerHTML = f ? pickBody(f) : `<div class="none">${m?'点下方选择种公':'先选母本'}</div>`;
+
+  let list = step==='m' ? mothers : (m ? fathers : []);
+  list = ok(list);
+  $('#grid').innerHTML = step==='f' && !m
+    ? '<div class="empty">选择母本后<br/>自动匹配可用种公</div>'
+    : (list.length ? list.map(p=>cardHTML(p, step==='m'?'m':'f')).join('') : '<div class="empty">当前筛选下没有可选项</div>');
+
+  document.querySelectorAll('[data-f]').forEach(b=>{
+    const k=b.dataset.f, n=state.filters[k].length;
+    b.classList.toggle('on', n>0);
+    b.textContent = (k==='nature'?'性格':k==='body'?'体型':'声音') + (n?` ${n}`:' ▾');
+  });
+}
+document.addEventListener('click',(e)=>{
+  const egg=e.target.closest('[data-egg]');
+  if(egg){const id=egg.dataset.egg; state.sel.has(id)?state.sel.delete(id):state.sel.add(id); renderEggs(); return;}
+  const pair=e.target.closest('[data-pair]');
+  if(pair){document.querySelectorAll('[data-pair]').forEach(n=>n.classList.remove('sel'));pair.classList.add('sel');state.pair=pair.dataset.pair;renderEggs();return;}
+  const clr=e.target.closest('[data-clear]');
+  if(clr){
+    e.stopPropagation();
+    if(clr.dataset.clear==='m'){state.pickedM=null;state.pickedF=null;state.step='m';}
+    else {state.pickedF=null;}
+    renderPicker();return;
+  }
+  const card=e.target.closest('.pickcard');
+  if(card){
+    if(card.id==='cardM') state.step='m';
+    else { if(!state.pickedM){toast('先选母本');return;} state.step='f'; }
+    renderPicker();return;
+  }
+  const pc=e.target.closest('[data-k]');
+  if(pc){
+    if(pc.dataset.k==='m'){
+      if(state.pickedM===pc.dataset.id){ state.pickedM=null; state.pickedF=null; state.step='m'; }
+      else { state.pickedM=pc.dataset.id; state.pickedF=null; state.step='f'; state.kw=''; $('#kw').value=''; }
+    } else { state.pickedF=pc.dataset.id; }
+    renderPicker();return;
+  }
+});
+$('#openPicker').onclick=()=>{ state.pickedM=state.pickedF=null; state.step='m'; state.kw=''; $('#kw').value=''; renderPicker(); $('#mask').classList.add('on'); };
+$('#cancelPick').onclick=()=>$('#mask').classList.remove('on');
+$('#kw').oninput=(e)=>{ state.kw=e.target.value.trim(); renderPicker(); };
+
+const OPTIONS={ nature:['平和','忧郁','热情','沉默','固执','开朗','冷静','偏执'],
+  body:['大块头','小不点','满体重','零体重'],
+  voice:['+100','-100','婉转声','粗嗓门'] };
+let popKey=null, popTmp=[];
+document.querySelectorAll('[data-f]').forEach(btn=>{
+  btn.onclick=(ev)=>{
+    ev.stopPropagation();
+    popKey=btn.dataset.f; popTmp=[...state.filters[popKey]];
+    $('#popTitle').textContent = popKey==='nature'?'性格（可多选）':popKey==='body'?'体型（可多选）':'声音（可多选）';
+    $('#popOps').innerHTML = OPTIONS[popKey].map(v=>`<div class="op ${popTmp.includes(v)?'on':''}" data-v="${v}">${v}</div>`).join('');
+    $('#pop').classList.add('on');
+    $('#popOps').querySelectorAll('.op').forEach(op=>{
+      op.onclick=()=>{
+        const v=op.dataset.v;
+        popTmp.includes(v) ? popTmp=popTmp.filter(x=>x!==v) : popTmp.push(v);
+        op.classList.toggle('on', popTmp.includes(v));
+      };
+    });
+  };
+});
+$('#popClear').onclick=()=>{ popTmp=[]; $('#popOps').querySelectorAll('.op').forEach(o=>o.classList.remove('on')); };
+$('#popOk').onclick=()=>{ state.filters[popKey]=popTmp; $('#pop').classList.remove('on'); renderPicker(); };
+$('#popClose').onclick=()=>$('#pop').classList.remove('on');
+
+let armed=false;
+$('#confirmPick').onclick=()=>{
+  if(!state.pickedM){ toast('先选母本'); return; }
+  if(!state.pickedF){ toast('再选种公'); return; }
+  const m=mothers.find(x=>x.id===state.pickedM), f=fathers.find(x=>x.id===state.pickedF);
+  const el=document.createElement('div');
+  el.className='pair'; el.dataset.pair='p2';
+  el.innerHTML=`<span class="tag manual">手动</span>
+    <div class="pet"><div class="ico">🐭</div><div><div class="nm">${m.name} ♀</div><div class="meta">${m.nature} · ${m.db}dB · 高${m.h.toFixed(2)}m ${m.hp}% · 重${m.w.toFixed(1)}kg ${m.wp}%</div></div></div>
+    <div style="height:6px"></div>
+    <div class="pet"><div class="ico">🐱</div><div><div class="nm">${f.name} ♂</div><div class="meta">${f.nature} · ${f.db}dB · 高${f.h.toFixed(2)}m ${f.hp}% · 重${f.w.toFixed(1)}kg ${f.wp}%</div></div></div>`;
+  $('#pairs').prepend(el);
+  $('#pairCount').textContent=Number($('#pairCount').textContent)+1;
+  $('#homeEmpty').style.display='none';
+  $('#mask').classList.remove('on');
+  toast('已追加到可用配对（手动）');
+};
+$('#clearSel').onclick=()=>{state.sel.clear();renderEggs();};
+$('#doLabel').onclick=()=>{
+  if(!state.pair){toast('先选左边一对父母');return;}
+  if(!state.sel.size){toast('先勾右边的蛋');return;}
+  const m=mothers.find(x=>x.id===state.pickedM);
+  const chosen=eggs.filter(e=>state.sel.has(e.id));
+  const bad=m?chosen.filter(e=>e.name!==m.name):[];
+  if(bad.length && !armed){ armed=true; toast(`其中 ${bad.length} 颗与这对父母推算不符，再点一次确认继续`); return; }
+  const n=state.sel.size; eggs=eggs.filter(e=>!state.sel.has(e.id)); state.sel.clear(); armed=false; renderEggs();
+  toast(`已标注 ${n} 颗：写入父母 + 推算性格/体型/声音`);
+};
+renderEggs();
+</script>
+</body>
+</html>
