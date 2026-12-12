@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>待标注 · 批量配对（1:1）</title>
+<!-- 1:1 要求：直接引用线上真实构建产物 -->
+<link rel="stylesheet" href="https://test.roco-toolbox.pages.dev/assets/index-DbxcmoMo.css" />
+<link rel="stylesheet" href="https://xbzs.fun/proto/mobile-annotator.css" />
+<style>
+  /* 只补线上 CSS 没有的布局细节，不改视觉语言 */
+  html,body{height:100%}
+  body{margin:0;background:#eef0f3}
+  .app{max-width:390px;margin:0 auto;min-height:100%;background:var(--surface,#f6f7f9);position:relative}
+  .two{display:grid;grid-template-columns:1fr 1.06fr;gap:8px}
+  .eggs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .pickrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;align-items:start;align-content:start}
+  .sheet{position:fixed;left:0;right:0;bottom:0;max-width:390px;margin:0 auto;height:92%;border-radius:16px 16px 0 0;display:flex;flex-direction:column;z-index:30}
+  .mask{position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:25}
+  .scroll{overflow:auto}
+  .bar{position:sticky;bottom:0;background:#fff;border-top:1px solid #ececee}
+  .chip{white-space:nowrap}
+  .pop{position:fixed;left:8px;right:8px;bottom:76px;max-width:374px;margin:0 auto;z-index:40;border-radius:14px}
+  .switch{position:fixed;top:8px;left:8px;z-index:60}
+  @media (max-width:600px){ .topbar-help{display:none} }
+</style>
+</head>
+<body class="bg-surface">
+<div class="app pb-16">
+
+  <!-- 页头 -->
+  <div class="bg-white border-b border-line px-4 pt-3 pb-2">
+    <div class="flex items-center justify-between">
+      <div class="text-base font-bold text-ink-strong">小布助手</div>
+      <div class="flex gap-2">
+        <button class="rounded-card border border-line px-2 py-1 text-xs">刷新</button>
+        <button class="rounded-card border border-line px-2 py-1 text-xs">教程</button>
+      </div>
+    </div>
+    <div class="mt-2 grid grid-cols-5 text-center text-xs text-slate-500">
+      <div class="pb-1">看板</div><div class="pb-1">家园</div><div class="pb-1">收集</div>
+      <div class="pb-1 font-semibold text-ink-strong border-b-2 border-rose-500">换蛋</div><div class="pb-1">我的</div>
+    </div>
+  </div>
+
+  <!-- 二级入口 -->
+  <div class="bg-white border-b border-line px-3 py-2 grid grid-cols-5 gap-1.5 text-center text-xs">
+    <div class="rounded-card border border-line py-1.5">计划收集</div>
+    <div class="rounded-card border border-line py-1.5">集市</div>
+    <div class="rounded-card border border-rose-200 bg-rose-50 py-1.5 font-semibold text-rose-600">蛋仓 152</div>
+    <div class="rounded-card border border-line py-1.5">货架 50</div>
+    <div class="rounded-card border border-line py-1.5">订单 34</div>
+  </div>
+
+  <!-- 计数 -->
+  <div class="flex items-center gap-3 px-4 py-2 text-xs text-slate-500">
+    <span>蛋仓 <b class="text-ink-strong">3</b></span>
+    <span>生蛋记录 <b class="text-ink-strong">0</b></span>
+    <span class="rounded-card border border-rose-200 bg-rose-50 px-2 py-0.5 font-semibold text-rose-600" data-ann="pending-count">待标注 <b id="pendCount">6</b></span>
+    <span class="ml-auto">主号</span>
+  </div>
+  <div class="mx-3 mb-2 rounded-card border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">数据可能过期，建议重新采集</div>
+
+  <!-- 主体 -->
+  <div class="two px-3 pb-24">
+    <div>
+      <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+        <span>候选父母</span><span data-ann="pair-count" id="pairCount">1</span>
+      </div>
+      <button class="w-full rounded-card border border-dashed border-rose-200 bg-rose-50 py-2 text-xs font-semibold text-rose-600" data-ann="btn-manual-pair" id="openPicker">＋ 手动指定父母</button>
+      <div class="mt-2" id="pairs">
+        <div class="relative rounded-card border border-rose-300 shadow-card bg-white p-2 mb-2" data-pair="p1" data-ann="pair-card-home">
+          <span class="absolute right-2 top-2 rounded bg-emerald-50 px-1.5 text-[10px] text-emerald-700 border border-emerald-200">家园记录</span>
+          <div class="flex items-center gap-1.5">
+            <div class="h-7 w-7 rounded-full bg-slate-100 flex items-center justify-center">🐭</div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-ink-strong">布是石 ♀</div>
+              <div class="text-[10px] text-slate-500">平和 · 100dB · 高0.60m 100% · 重32.1kg 100%</div>
+            </div>
+          </div>
+          <div class="h-1.5"></div>
+          <div class="flex items-center gap-1.5">
+            <div class="h-7 w-7 rounded-full bg-slate-100 flex items-center justify-center">🐱</div>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-ink-strong">小独角兽 ♂</div>
+              <div class="text-[10px] text-slate-500">平和 · -41dB · 高1.00m 100% · 重42.8kg 100%</div>
+            </div>
+          </div>
+        </div>
+        <div class="rounded-card border border-dashed border-line p-3 text-center text-[11px] text-slate-500 leading-relaxed" id="homeEmpty">
+          家园记录里没有能生出右侧这些蛋的配对<br/>可用「＋ 手动指定父母」
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+        <span>待标注蛋</span><span id="eggCount">6</span>
+      </div>
+      <div class="eggs" id="eggs"></div>
+    </div>
+  </div>
+
+  <!-- 底部完成栏 -->
+  <div class="bar fixed left-0 right-0 bottom-0 max-w-[390px] mx-auto px-3 py-2.5 flex items-center gap-2">
+    <div class="flex-1 text-xs text-slate-500">已选 <b class="text-ink-strong" id="selCount">0</b> 颗 · <span id="selPair">未选父母</span></div>
+    <button class="rounded-card border border-line px-2.5 py-1.5 text-xs" id="clearSel">取消选择</button>
+    <button class="rounded-card bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white" data-ann="btn-finish" id="doLabel">完成标注</button>
+  </div>
+
+  <!-- 选择亲本（浮层） -->
+  <div class="mask hidden" id="mask"></div>
+  <div class="sheet bg-white shadow-card hidden" id="sheet">
+    <div class="px-4 pt-3 pb-2 text-base font-semibold text-ink-strong">选择亲本</div>
+
+    <div class="pickrow px-3 pb-2">
+      <div class="rounded-card border border-line bg-white p-2 relative cursor-pointer" id="cardM" data-ann="picked-mother">
+        <button class="absolute right-1.5 top-1.5 text-[10px] text-rose-500 hidden" data-clear="m">清除</button>
+        <div class="text-[10px] text-slate-500">母本 ♀</div>
+        <div id="mBody"><div class="text-xs text-slate-400">点下方选择母本</div></div>
+      </div>
+      <div class="rounded-card border border-line bg-white p-2 relative cursor-pointer" id="cardF" data-ann="picked-father">
+        <button class="absolute right-1.5 top-1.5 text-[10px] text-rose-500 hidden" data-clear="f">清除</button>
+        <div class="text-[10px] text-slate-500">种公 ♂</div>
+        <div id="fBody"><div class="text-xs text-slate-400">先选母本</div></div>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 px-3 pb-2 border-b border-line">
+      <input class="flex-1 min-w-[120px] rounded-card border border-line px-2 py-1.5 text-xs" id="kw" placeholder="搜索精灵名" />
+      <button class="chip rounded-card border border-line px-2 py-1.5 text-xs" data-f="nature" data-ann="filter-nature">性格 ▾</button>
+      <button class="chip rounded-card border border-line px-2 py-1.5 text-xs" data-f="body" data-ann="filter-body">体型 ▾</button>
+      <button class="chip rounded-card border border-line px-2 py-1.5 text-xs" data-f="voice" data-ann="filter-voice">声音 ▾</button>
+    </div>
+
+    <div class="scroll flex-1 grid3 px-3 py-2" id="grid" data-ann="parent-grid"></div>
+
+    <div class="px-3 py-2.5 border-t border-line flex justify-end gap-2 bg-white">
+      <button class="rounded-card border border-line px-3 py-1.5 text-xs" id="cancelPick">取消</button>
+      <button class="rounded-card bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white" data-ann="btn-confirm-pair" id="confirmPick">确认这对父母</button>
+    </div>
+  </div>
+
+  <!-- 筛选浮层（多选） -->
+  <div class="pop bg-white shadow-card border border-line p-3 hidden" id="pop">
+    <div class="flex items-center justify-between text-sm font-semibold text-ink-strong mb-2">
+      <span id="popTitle">性格</span><span class="text-xs font-normal text-rose-500 cursor-pointer" id="popClose">收起</span>
+    </div>
+    <div class="grid grid-cols-4 gap-1.5" id="popOps"></div>
+    <div class="flex justify-end gap-2 mt-2.5">
+      <button class="rounded-card border border-line px-3 py-1.5 text-xs" id="popClear">清除</button>
+      <button class="rounded-card bg-rose-500 px-3 py-1.5 text-xs font-semibold text-white" id="popOk">确定</button>
+    </div>
+  </div>
+
+  <div class="fixed left-1/2 -translate-x-1/2 bottom-24 rounded-card bg-slate-900/90 px-3 py-2 text-xs text-white opacity-0 transition-opacity" id="toast" style="z-index:70"></div>
+</div>
+
+<script src="https://xbzs.fun/proto/mobile-annotator.js"></script>
+<script>
+const mothers = [
+  {id:'m1',name:'布是石',nature:'忧郁',body:'大块头',voice:'+100',db:0,h:0.52,hp:62,w:26.1,wp:55,groups:['大地组','巨灵组']},
+  {id:'m2',name:'布是石',nature:'平和',body:'大块头',voice:'+100',db:100,h:0.60,hp:100,w:32.1,wp:100,groups:['大地组','巨灵组']},
+  {id:'m3',name:'布是石',nature:'热情',body:'大块头',voice:'+100',db:100,h:0.60,hp:100,w:32.1,wp:100,groups:['大地组','巨灵组']},
+  {id:'m4',name:'布是石',nature:'沉默',body:'小不点',voice:'婉转声',db:0,h:0.58,hp:80,w:30.3,wp:70,groups:['大地组','巨灵组']},
+  {id:'m5',name:'布是石',nature:'固执',body:'大块头',voice:'粗嗓门',db:-100,h:0.61,hp:100,w:33.0,wp:100,groups:['大地组','巨灵组']},
+];
+const fathers = [
+  {id:'f1',name:'空空颅',nature:'沉默',body:'小不点',voice:'粗嗓门',db:-77,h:0.44,hp:40,w:5.9,wp:20,groups:['魔力组','巨灵组']},
+  {id:'f2',name:'小独角兽',nature:'平和',body:'大块头',voice:'婉转声',db:-41,h:1.00,hp:100,w:42.8,wp:100,groups:['动物组','巨灵组']},
+  {id:'f3',name:'空空颅',nature:'开朗',body:'大块头',voice:'粗嗓门',db:-81,h:0.60,hp:70,w:8.5,wp:35,groups:['魔力组','巨灵组']},
+  {id:'f4',name:'小独角兽',nature:'开朗',body:'大块头',voice:'粗嗓门',db:-22,h:1.37,hp:96,w:54.0,wp:88,groups:['动物组','巨灵组']},
+  {id:'f5',name:'炫光迪迪',nature:'偏执',body:'大块头',voice:'粗嗓门',db:-94,h:0.48,hp:55,w:27.1,wp:60,groups:['动物组','大地组']},
+  {id:'f6',name:'悠悠',nature:'懒惰',body:'小不点',voice:'+100',db:-1,h:0.56,hp:66,w:7.5,wp:44,groups:['海洋组','巨灵组']},
+  {id:'f7',name:'小独角兽',nature:'固执',body:'大块头',voice:'粗嗓门',db:-100,h:1.40,hp:100,w:56.2,wp:100,groups:['动物组','巨灵组']},
+  {id:'f8',name:'空空颅',nature:'平和',body:'小不点',voice:'婉转声',db:-55,h:0.42,hp:100,w:5.5,wp:100,groups:['魔力组','巨灵组']},
+  {id:'f9',name:'炫光迪迪',nature:'冷静',body:'大块头',voice:'婉转声',db:-33,h:0.50,hp:100,w:28.4,wp:100,groups:['动物组','大地组']},
+];
+let eggs = [
+  {id:'e1',name:'白发懒人',h:0.430,w:9.397},
+  {id:'e2',name:'可爱猿',h:0.410,w:12.600},
+  {id:'e3',name:'乌达',h:0.240,w:2.435},
+  {id:'e4',name:'布是石',h:0.250,w:12.935},
+  {id:'e5',name:'布是石',h:0.250,w:12.970},
+  {id:'e6',name:'柴渣虫',h:0.230,w:7.428},
+];
+const state={kw:'',step:'m',filters:{nature:[],body:[],voice:[]},pickedM:null,pickedF:null,pair:null,sel:new Set()};
+const $=(s)=>document.querySelector(s);
+const toast=(t)=>{const el=$('#toast');el.textContent=t;el.classList.remove('opacity-0');setTimeout(()=>el.classList.add('opacity-0'),1800);};
+
+function renderEggs(){
+  $('#eggs').innerHTML = eggs.map(e=>`
+    <div class="relative rounded-card border ${state.sel.has(e.id)?'border-rose-400 ring-2 ring-rose-100':'border-line'} bg-white shadow-card p-1.5 cursor-pointer" data-egg="${e.id}" data-ann="egg-card">
+      <div class="absolute right-1.5 top-1.5 h-3.5 w-3.5 rounded border ${state.sel.has(e.id)?'bg-rose-500 border-rose-500':'border-slate-300 bg-white'}"></div>
+      <span class="rounded bg-sky-50 px-1 text-[9px] text-sky-700">待标注</span>
+      <div class="h-10 flex items-center justify-center text-2xl">🥚</div>
+      <div class="text-center text-xs font-semibold text-ink-strong">${e.name}</div>
+      <div class="text-center text-[9px] text-slate-500">${e.h.toFixed(3)} m · ${e.w.toFixed(3)} kg</div>
+    </div>`).join('');
+  $('#eggCount').textContent=eggs.length;
+  $('#pendCount').textContent=eggs.length;
+  $('#selCount').textContent=state.sel.size;
+  $('#selPair').textContent=state.pair?(state.pair==='p1'?'配对 A（家园记录）':'配对 B（手动）'):'未选父母';
+}
+const ok=(list)=>list.filter(p=>{
+  if(state.filters.nature.length&&!state.filters.nature.includes(p.nature))return false;
+  if(state.filters.body.length&&!state.filters.body.includes(p.body))return false;
+  if(state.filters.voice.length&&!state.filters.voice.includes(p.voice))return false;
+  if(state.kw&&!p.name.includes(state.kw))return false;
+  return true;
+});
+function cardHTML(p,kind){
+  const sel=kind==='m'?state.pickedM===p.id:state.pickedF===p.id;
+  return `<div class="relative rounded-card border ${sel?'border-rose-400 ring-2 ring-rose-100':'border-line'} bg-white shadow-card p-1.5 cursor-pointer" data-k="${kind}" data-id="${p.id}" data-ann="parent-card">
+    <div class="flex items-center justify-between text-[9px] text-slate-500"><span class="rounded bg-blue-50 px-1 text-blue-700">${p.groups[0]}</span><span>${kind==='m'?'♀':'♂'}</span></div>
+    <div class="h-9 flex items-center justify-center text-2xl">${kind==='m'?'🐭':'🐱'}</div>
+    <div class="text-center text-xs font-semibold text-ink-strong truncate">${p.name}</div>
+    <div class="text-center text-[9px] text-slate-500 leading-snug">${p.nature} · ${p.db>0?'+':''}${p.db}dB<br/>高${p.hp}% · 重${p.wp}%</div>
+  </div>`;
+}
+function pickBody(p,isM){
+  if(!p)return '<div class="text-xs text-slate-400">点下方选择母本</div>';
+  return `<div class="text-xs font-semibold text-ink-strong">${p.name} ${isM?'♀':'♂'}</div>
+    <div class="text-[10px] text-slate-500">${p.nature} · ${p.db}dB · 高${p.h.toFixed(2)}m ${p.hp}% · 重${p.w.toFixed(1)}kg ${p.wp}%</div>`;
+}
+function renderPicker(){
+  const step=state.step;
+  $('#kw').placeholder = step==='m'?'搜索母本':'搜索种公';
+  $('#cardM').classList.toggle('border-rose-400',step==='m');
+  $('#cardF').classList.toggle('border-rose-400',step==='f');
+  const m=mothers.find(x=>x.id===state.pickedM)||null;
+  const f=fathers.find(x=>x.id===state.pickedF)||null;
+  $('#cardM').querySelectorAll('[data-clear]')[0].classList.toggle('hidden',!m);
+  $('#cardF').querySelectorAll('[data-clear]')[0].classList.toggle('hidden',!f);
+  $('#mBody').innerHTML=pickBody(m,true);
+  $('#fBody').innerHTML= f?pickBody(f,false) : `<div class="text-xs text-slate-400">${m?'点下方选择种公':'先选母本'}</div>`;
+  let list = step==='m'?mothers:(m?fathers:[]);
+  list = ok(list);
+  $('#grid').innerHTML = (step==='f'&&!m)
+    ? '<div class="col-span-3 rounded-card border border-dashed border-line p-5 text-center text-[11px] text-slate-500 leading-relaxed">选择母本后<br/>自动匹配可用种公</div>'
+    : (list.length?list.map(p=>cardHTML(p,step==='m'?'m':'f')).join(''):'<div class="col-span-3 rounded-card border border-dashed border-line p-5 text-center text-[11px] text-slate-500">当前筛选下没有可选项</div>');
+  document.querySelectorAll('[data-f]').forEach(b=>{
+    const k=b.dataset.f,n=state.filters[k].length;
+    b.classList.toggle('bg-rose-500',n>0); b.classList.toggle('text-white',n>0);
+    b.textContent=(k==='nature'?'性格':k==='body'?'体型':'声音')+(n?` ${n}`:' ▾');
+  });
+}
+document.addEventListener('click',(e)=>{
+  const egg=e.target.closest('[data-egg]');
+  if(egg){const id=egg.dataset.egg;state.sel.has(id)?state.sel.delete(id):state.sel.add(id);renderEggs();return;}
+  const pair=e.target.closest('[data-pair]');
+  if(pair){document.querySelectorAll('[data-pair]').forEach(n=>n.classList.remove('border-rose-300','ring-2','ring-rose-100'));pair.classList.add('border-rose-300','ring-2','ring-rose-100');state.pair=pair.dataset.pair;renderEggs();return;}
+  const clr=e.target.closest('[data-clear]');
+  if(clr){e.stopPropagation();if(clr.dataset.clear==='m'){state.pickedM=null;state.pickedF=null;state.step='m';}else{state.pickedF=null;}renderPicker();return;}
+  const card=e.target.closest('.pickrow > div');
+  if(card){ if(card.id==='cardM')state.step='m'; else {if(!state.pickedM){toast('先选母本');return;} state.step='f';} renderPicker();return;}
+  const pc=e.target.closest('[data-k]');
+  if(pc){
+    if(pc.dataset.k==='m'){
+      if(state.pickedM===pc.dataset.id){state.pickedM=null;state.pickedF=null;state.step='m';}
+      else{state.pickedM=pc.dataset.id;state.pickedF=null;state.step='f';state.kw='';$('#kw').value='';}
+    }else{state.pickedF=pc.dataset.id;}
+    renderPicker();return;
+  }
+});
+$('#openPicker').onclick=()=>{state.pickedM=state.pickedF=null;state.step='m';state.kw='';$('#kw').value='';renderPicker();$('#mask').classList.remove('hidden');$('#sheet').classList.remove('hidden');};
+$('#cancelPick').onclick=()=>{$('#mask').classList.add('hidden');$('#sheet').classList.add('hidden');};
+$('#kw').oninput=(e)=>{state.kw=e.target.value.trim();renderPicker();};
+const OPTIONS={nature:['平和','忧郁','热情','沉默','固执','开朗','冷静','偏执'],body:['大块头','小不点','满体重','零体重'],voice:['+100','-100','婉转声','粗嗓门']};
+let popKey=null,popTmp=[];
+document.querySelectorAll('[data-f]').forEach(btn=>{
+  btn.onclick=(ev)=>{
+    ev.stopPropagation();popKey=btn.dataset.f;popTmp=[...state.filters[popKey]];
+    $('#popTitle').textContent=(popKey==='nature'?'性格':popKey==='body'?'体型':'声音')+'（可多选）';
+    $('#popOps').innerHTML=OPTIONS[popKey].map(v=>`<div class="rounded-card border ${popTmp.includes(v)?'border-rose-500 bg-rose-500 text-white':''} border-line py-1.5 text-center text-xs cursor-pointer" data-v="${v}">${v}</div>`).join('');
+    $('#pop').classList.remove('hidden');
+    $('#popOps').querySelectorAll('[data-v]').forEach(op=>{
+      op.onclick=()=>{const v=op.dataset.v;popTmp.includes(v)?popTmp=popTmp.filter(x=>x!==v):popTmp.push(v);
+        const on=popTmp.includes(v);op.classList.toggle('bg-rose-500',on);op.classList.toggle('text-white',on);op.classList.toggle('border-rose-500',on);};
+    });
+  };
+});
+$('#popClear').onclick=()=>{popTmp=[];$('#popOps').querySelectorAll('[data-v]').forEach(o=>{o.classList.remove('bg-rose-500','text-white','border-rose-500');});};
+$('#popOk').onclick=()=>{state.filters[popKey]=popTmp;$('#pop').classList.add('hidden');renderPicker();};
+$('#popClose').onclick=()=>$('#pop').classList.add('hidden');
+let armed=false;
+$('#confirmPick').onclick=()=>{
+  if(!state.pickedM){toast('先选母本');return;}
+  if(!state.pickedF){toast('再选种公');return;}
+  const m=mothers.find(x=>x.id===state.pickedM),f=fathers.find(x=>x.id===state.pickedF);
+  const el=document.createElement('div');
+  el.className='relative rounded-card border border-rose-300 shadow-card bg-white p-2 mb-2';el.dataset.pair='p2';el.setAttribute('data-ann','pair-card-manual');
+  el.innerHTML=`<span class="absolute right-2 top-2 rounded bg-blue-50 px-1.5 text-[10px] text-blue-700 border border-blue-200">手动</span>
+    <div class="flex items-center gap-1.5"><div class="h-7 w-7 rounded-full bg-slate-100 flex items-center justify-center">🐭</div>
+      <div class="min-w-0"><div class="text-xs font-semibold text-ink-strong">${m.name} ♀</div>
+      <div class="text-[10px] text-slate-500">${m.nature} · ${m.db}dB · 高${m.h.toFixed(2)}m ${m.hp}% · 重${m.w.toFixed(1)}kg ${m.wp}%</div></div></div>
+    <div class="h-1.5"></div>
+    <div class="flex items-center gap-1.5"><div class="h-7 w-7 rounded-full bg-slate-100 flex items-center justify-center">🐱</div>
+      <div class="min-w-0"><div class="text-xs font-semibold text-ink-strong">${f.name} ♂</div>
+      <div class="text-[10px] text-slate-500">${f.nature} · ${f.db}dB · 高${f.h.toFixed(2)}m ${f.hp}% · 重${f.w.toFixed(1)}kg ${f.wp}%</div></div></div>`;
+  $('#pairs').prepend(el);
+  $('#pairCount').textContent=Number($('#pairCount').textContent)+1;
+  $('#homeEmpty').classList.add('hidden');
+  $('#mask').classList.add('hidden');$('#sheet').classList.add('hidden');
+  toast('已追加到可用配对（手动）');
+};
+$('#clearSel').onclick=()=>{state.sel.clear();renderEggs();};
+$('#doLabel').onclick=()=>{
+  if(!state.pair){toast('先选左边一对父母');return;}
+  if(!state.sel.size){toast('先勾右边的蛋');return;}
+  const m=mothers.find(x=>x.id===state.pickedM);
+  const chosen=eggs.filter(e=>state.sel.has(e.id));
+  const bad=m?chosen.filter(e=>e.name!==m.name):[];
+  if(bad.length&&!armed){armed=true;toast(`其中 ${bad.length} 颗与这对父母推算不符，再点一次确认继续`);return;}
+  const n=state.sel.size;eggs=eggs.filter(e=>!state.sel.has(e.id));state.sel.clear();armed=false;renderEggs();
+  toast(`已标注 ${n} 颗：写入父母 + 推算性格/体型/声音`);
+};
+renderEggs();
+</script>
+</body>
+</html>
