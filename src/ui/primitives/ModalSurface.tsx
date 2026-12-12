@@ -28,6 +28,35 @@ export interface ModalSurfaceProps {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/**
+ * 打开动画（2026-12-10）：遮罩淡入 + 弹窗本体淡入/微缩放/微上移。
+ * 只在打开时播一次（不做退场，卸载即走）；`backwards` 让首帧就落在 from，
+ * 结束不回填结束帧，避免弹窗上长期残留 transform 影响内部 fixed 子元素。
+ * 系统开启「减少动画」时不播。
+ */
+const MODAL_ANIMATION_CSS = `
+@keyframes roco-modal-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes roco-modal-panel-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.roco-modal-scrim {
+  animation: roco-modal-scrim-in 165ms ease-out backwards;
+}
+.roco-modal-panel {
+  animation: roco-modal-panel-in 200ms ease-out backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .roco-modal-scrim,
+  .roco-modal-panel {
+    animation: none;
+  }
+}
+`;
+
 /** 弹层栈：只有最上层响应 Esc */
 const stack: string[] = [];
 
@@ -103,7 +132,7 @@ export function ModalSurface({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-[100] flex justify-center bg-[var(--color-scrim)] ${
+      className={`fixed inset-0 z-[100] flex justify-center ${
         placement === 'sheet' ? 'items-end p-0' : 'items-center p-4'
       }`}
       data-testid={testId}
@@ -113,7 +142,7 @@ export function ModalSurface({
         aria-label="关闭弹层"
         onClick={onClose}
         data-testid={backdropTestId}
-        className="absolute inset-0"
+        className="roco-modal-scrim absolute inset-0 bg-[var(--color-scrim)]"
       />
       <div
         ref={panelRef}
@@ -123,7 +152,7 @@ export function ModalSurface({
         tabIndex={-1}
         onKeyDown={onPanelKeyDown}
         style={{ maxHeight: '85dvh', boxShadow: 'var(--shadow-sheet)' }}
-        className={`relative flex max-h-[85vh] w-full ${
+        className={`roco-modal-panel relative flex max-h-[85vh] w-full ${
           size === 'xl' ? 'max-w-2xl' : size === 'lg' ? 'max-w-lg' : 'max-w-md'
         } flex-col overflow-hidden rounded-2xl border border-[color:var(--color-hero-line)] bg-white focus:outline-none ${
           placement === 'sheet' ? 'rounded-t-2xl' : 'rounded-2xl'
@@ -154,6 +183,7 @@ export function ModalSurface({
           </div>
         ) : null}
       </div>
+      <style>{MODAL_ANIMATION_CSS}</style>
     </div>,
     document.body,
   );

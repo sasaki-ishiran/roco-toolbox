@@ -19,8 +19,6 @@ export interface FilterPanelProps {
   summaryTestId?: string;
   /** 标题右侧、清除按钮左侧的附加控件（如卡片列数切换） */
   headerExtra?: ReactNode;
-  /** 横屏三行头部（提供时替代默认的一行头部） */
-  headerOverride?: ReactNode;
   children: ReactNode;
 }
 
@@ -44,7 +42,6 @@ export function FilterPanel({
   clearTestId,
   summaryTestId,
   headerExtra,
-  headerOverride,
   children,
 }: FilterPanelProps) {
   return (
@@ -52,7 +49,6 @@ export function FilterPanel({
       className={dense ? 'rounded-xl bg-white px-2 pb-2 pt-0.5 shadow-sm' : TOOL_CARD}
       data-testid={testId}
     >
-      {headerOverride ?? (
       <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1">
         {collapsible ? (
           <button
@@ -80,7 +76,6 @@ export function FilterPanel({
           </button>
         ) : null}
       </div>
-      )}
       {summary ? (
         <p className="mt-0.5 text-xs text-slate-500" data-testid={summaryTestId}>
           {summary}

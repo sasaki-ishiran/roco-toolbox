@@ -156,6 +156,30 @@ describe('SegmentedControl', () => {
     fireEvent.click(screen.getByTestId('view-c'));
     expect(onValueChange).toHaveBeenCalledTimes(1);
   });
+
+  test('选中底色由滑块平移承担：第二个 100%，第三个 200%（禁用项照样算位）', () => {
+    const { rerender } = render(
+      <SegmentedControl
+        label="视图"
+        value="b"
+        options={OPTIONS}
+        onValueChange={() => {}}
+        sliderTestId="view-slider"
+      />,
+    );
+    expect(screen.getByTestId('view-slider').style.transform).toBe('translateX(100%)');
+
+    rerender(
+      <SegmentedControl
+        label="视图"
+        value="c"
+        options={OPTIONS}
+        onValueChange={() => {}}
+        sliderTestId="view-slider"
+      />,
+    );
+    expect(screen.getByTestId('view-slider').style.transform).toBe('translateX(200%)');
+  });
 });
 
 describe('FilterPanel', () => {

@@ -106,19 +106,6 @@ export function NatureFilterPanel({
             </button>
             <button
               type="button"
-              aria-pressed={showAll}
-              onClick={() => onShowAllChange(true)}
-              className={`whitespace-nowrap rounded-md border px-1 py-0.5 text-[10px] transition ${
-                showAll
-                  ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
-                  : 'border-slate-200 bg-white font-medium text-emerald-700'
-              }`}
-              data-testid="nature-show-all-toggle"
-            >
-              全部性格
-            </button>
-            <button
-              type="button"
               aria-pressed={groups.target.every((tag) => selected.has(tag.id))}
               onClick={() => onToggleMany(groups.target)}
               className={`whitespace-nowrap rounded-md border px-1 py-0.5 text-[10px] transition ${
@@ -132,16 +119,29 @@ export function NatureFilterPanel({
             </button>
             <button
               type="button"
+              aria-pressed={showAll}
+              onClick={() => onShowAllChange(true)}
+              className={`whitespace-nowrap rounded-md border px-1 py-0.5 text-[10px] transition ${
+                showAll
+                  ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
+                  : 'border-slate-200 bg-white font-medium text-emerald-700'
+              }`}
+              data-testid="nature-show-all-toggle"
+            >
+              全部性格
+            </button>
+            <button
+              type="button"
               onClick={onClear}
-              className="rounded px-0.5 text-[10px] font-medium text-emerald-600"
+              className="absolute right-0 rounded px-0.5 text-[10px] font-medium text-emerald-600"
               data-testid="filter-clear-nature"
             >
               清除
             </button>
           </div>
           {!showAll ? (
-            <div className="grid w-full grid-cols-4 gap-1">
-              {groups.target.map((tag) => renderOption(tag, 'w-full'))}
+            <div className="grid grid-cols-4 justify-items-center gap-1">
+              {groups.target.map((tag) => renderOption(tag))}
             </div>
           ) : null}
         </section>
