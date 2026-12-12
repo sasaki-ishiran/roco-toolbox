@@ -720,12 +720,12 @@ export function MarketPage({
       </div>
     ) : (
       <>
-        {/* 2026-12-08 晚标注：筛选 chips 在上、搜索在下（整行互换，间距不变） */}
-        <div className="relative mb-1 flex items-center gap-1" data-testid="shelf-filter">
+        {/* 2026-12-08 晚标注：筛选 chips 在上、搜索在下（整行互换，间距不变）；2026-12-12 换成蛋仓同款下划线 */}
+        <div className="relative mb-1 flex items-center gap-1 border-b border-slate-200 pb-1" data-testid="shelf-filter">
           <span
             aria-hidden="true"
             data-testid="shelf-filter-highlight"
-            className="pointer-events-none absolute inset-y-0 rounded bg-emerald-50 transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
+            className="pointer-events-none absolute bottom-0 h-[2px] rounded bg-emerald-500 transition-all duration-200 ease-out motion-reduce:transition-none"
             style={{ left: shelfFilterBox.left, width: shelfFilterBox.width }}
           />
           {([['all', '全部'], ['on', '在售'], ['unlisted', '未上架']] as const).map(([value, label]) => (
@@ -762,11 +762,11 @@ export function MarketPage({
       </div>
     ) : (
       <>
-<div className="relative mb-1 flex items-center gap-1" data-testid="order-filter">
+<div className="relative mb-1 flex items-center gap-1 border-b border-slate-200 pb-1" data-testid="order-filter">
           <span
             aria-hidden="true"
             data-testid="order-filter-highlight"
-            className="pointer-events-none absolute inset-y-0 rounded bg-emerald-50 transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
+            className="pointer-events-none absolute bottom-0 h-[2px] rounded bg-emerald-500 transition-all duration-200 ease-out motion-reduce:transition-none"
             style={{ left: orderFilterBox.left, width: orderFilterBox.width }}
           />
           {([['all', '全部'], ['placed', '待确定'], ['delivered', '待交付'], ['done', '已完成'], ['cancelled', '已取消']] as const).map(([value, label]) => (
@@ -1224,7 +1224,7 @@ export function MarketPage({
               type="button"
               data-testid="market-filters-reset"
               onClick={() => setFilters(emptyFilters())}
-              className="min-h-[30px] shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-white px-2 text-[10.5px] text-slate-500"
+              className="min-h-[30px] shrink-0 whitespace-nowrap rounded-md border border-red-200 bg-red-50 px-2 text-[10.5px] font-medium text-red-600 transition hover:bg-red-100"
             >
               重置{selectedFilterCount > 0 ? `（${selectedFilterCount}）` : ''}
             </button>

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { allNatureNames, targetNatureNames } from '../../data/catalog';
 import type { EggDemand } from '../../shared/eggMatching';
 import { DEMAND_BODIES, DEMAND_VOICES, DEMAND_NATURE_MAX, type DemandBody, type DemandVoice } from '../../shared/collectionGroups';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { Button } from '../primitives/Button';
+import { NatureChips } from '../primitives/NatureChips';
 import { BODY_LABELS, VOICE_LABELS } from '../DemandPublishSheet';
-import { GREEN_NEST_ICON, bodyMedalIconByLabel, voiceMedalIconByLabel } from '../../domain/petIcons';
+import { bodyMedalIconByLabel, voiceMedalIconByLabel } from '../../domain/petIcons';
 import { newUuid } from '../../shared/uuid';
 
 export function EggDemandEditor({ demand, busy, onSave, onClose, inline = false, extraActions, leadingActions }: {
@@ -23,7 +23,6 @@ export function EggDemandEditor({ demand, busy, onSave, onClose, inline = false,
   const [body, setBody] = useState<DemandBody>(demand?.body ?? '大块头');
   const [voice, setVoice] = useState<DemandVoice>(demand?.voice ?? '婉转声');
   const [green,setGreen]=useState(demand?.greenNest??false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [error, setError] = useState('');
   const selected=Object.entries(drafts).filter(([id,d])=>d.natures.length>0 || Number(id)===demand?.eggGameId);
   const toggle=(id:number,nature:string)=>setDrafts(current=>{const old=current[id]??{id:newUuid(),natures:[],quantity:1};return {...current,[id]:{...old,natures:old.natures.includes(nature)?old.natures.filter(n=>n!==nature):old.natures.length<DEMAND_NATURE_MAX?[...old.natures,nature]:old.natures}};});
@@ -69,85 +68,13 @@ export function EggDemandEditor({ demand, busy, onSave, onClose, inline = false,
   );
   const contentNode = (
     <div className={inline ? 'flex flex-col gap-2 pt-0 px-3 pb-3' : 'flex flex-col gap-2 p-3'} data-testid="demand-editor-content">
-      {/* 2026-12-08 标注：八大性格常显，其余默认折叠 */}
-      <div className="grid grid-cols-4 gap-1" data-testid="demand-nature-core">
-        {targetNatureNames.map((n) => (
-          <button
-            key={n}
-            type="button"
-            aria-label={n}
-            aria-pressed={!!activeDraft?.natures.includes(n)}
-            onClick={() => demand && toggle(demand.eggGameId, n)}
-            className={
-              activeDraft?.natures.includes(n)
-                ? 'min-h-7 rounded border border-emerald-500 bg-emerald-50 text-[10px] text-emerald-700'
-                : 'min-h-7 rounded border border-slate-200 bg-white text-[10px] text-slate-500'
-            }
-          >
-            {n}
-          </button>
-        ))}
-      </div>
-      <div className="relative flex items-center justify-between gap-2">
-        <button
-          type="button"
-          data-testid="demand-nature-more"
-          aria-expanded={moreOpen}
-          onClick={() => setMoreOpen((v) => !v)}
-          className="text-[10px] leading-6 text-slate-500"
-        >
-          更多性格
-        </button>
-        <label className="flex shrink-0 items-center gap-1 text-[11px] text-slate-500">
-          <input type="checkbox" checked={green} onChange={(e) => setGreen(e.target.checked)} />
-          <img src={GREEN_NEST_ICON} alt="" className="size-4" />绿窝
-        </label>
-        {moreOpen ? (
-          <div
-            className="absolute left-0 right-0 z-20 mt-1 max-h-[45vh] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-lg"
-            data-testid="demand-nature-more-panel"
-          >
-            <div className="sticky top-0 z-10 -mx-1 -mt-1 mb-1 flex items-center justify-between bg-white px-1 py-0.5">
-              <span className="text-[10px] text-slate-400">其他性格</span>
-              <button
-                type="button"
-                aria-label="关闭"
-                data-testid="demand-nature-more-close"
-                onClick={() => setMoreOpen(false)}
-                className="rounded px-1 text-[12px] leading-5 text-slate-500 active:bg-slate-100"
-              >
-                ×
-              </button>
-            </div>
-            <div className="grid grid-cols-4 gap-1">
-            {allNatureNames.filter((n) => !targetNatureNames.includes(n)).map((n) => (
-              <button
-                key={n}
-                type="button"
-                aria-label={n}
-                aria-pressed={!!activeDraft?.natures.includes(n)}
-                onClick={() => demand && toggle(demand.eggGameId, n)}
-                className={
-                  activeDraft?.natures.includes(n)
-                    ? 'min-h-7 rounded border border-emerald-500 bg-emerald-50 text-[10px] text-emerald-700'
-                    : 'min-h-7 rounded border border-slate-200 bg-white text-[10px] text-slate-500'
-                }
-              >
-                {n}
-              </button>
-            ))}
-            </div>
-            <button
-              type="button"
-              data-testid="demand-nature-more-done"
-              onClick={() => setMoreOpen(false)}
-              className="mt-1 w-full rounded border border-slate-200 py-0.5 text-[10px] text-slate-600 active:bg-slate-50"
-            >
-              关闭
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {/* 2026-12-08 标注：八大性格常显，其余默认折叠；2026-12-12 抽成共用 NatureChips */}
+      <NatureChips
+        testIdPrefix="demand-nature"
+        value={activeDraft?.natures ?? []}
+        onToggle={(nature) => demand && toggle(demand.eggGameId, nature)}
+        greenNest={{ value: green, onChange: setGreen }}
+      />
       {/* 2026-12-08 标注：体型 / 声音改成奖牌选择 */}
       <div className="flex flex-wrap items-center gap-1">
         {DEMAND_BODIES.filter((value) => value !== '').map((value) =>

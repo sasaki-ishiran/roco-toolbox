@@ -380,29 +380,15 @@ export function EggMatchingHub({
   ) : (
     <div className={empty}>还没有完成的需求</div>
   );
-  const completedList = completed.length ? (
-    <details className="rounded-xl border border-slate-200 p-2">
-      <summary className="cursor-pointer text-xs text-slate-500">已完成 · {completed.length}</summary>
-      <div className="egg-demand-grid mt-2 grid grid-cols-4 gap-1">
-        {completed.map((d) => (
-          <EggDemandCard
-            key={d.id}
-            demand={d}
-            name={name(d.eggGameId)}
-            statusLabel="已完成"
-            onOpen={(value) => setDetailId(value.id)}
-          />
-        ))}
-      </div>
-    </details>
-  ) : null;
-  /** 2026-12-09：全部 / 计划中 / 已完成 三段筛选。 */
+  /** 2026-12-12 用户标注：去掉可折叠的「已完成 · N」details，已完成卡片直接平铺。 */
+  const completedList = completed.length ? doneCards : null;
+  /** 2026-12-09：全部 / 计划中 / 已完成 三段筛选。2026-12-12：换成蛋仓页签同款下划线。 */
   const planStatusFilter = (
-    <div className="relative flex min-w-0 items-center gap-1" data-testid="egg-hub-status-filter">
+    <div className="relative flex min-w-0 items-center gap-1 border-b border-slate-200 pb-1" data-testid="egg-hub-status-filter">
       <span
         aria-hidden="true"
         data-testid="egg-hub-status-highlight"
-        className="pointer-events-none absolute inset-y-0 rounded bg-emerald-50 transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
+        className="pointer-events-none absolute bottom-0 h-[2px] rounded bg-emerald-500 transition-all duration-200 ease-out motion-reduce:transition-none"
         style={{ left: planStatusBox.left, width: planStatusBox.width }}
       />
       {([
@@ -558,11 +544,12 @@ export function EggMatchingHub({
         </>
       ) : (
         <>
+          {/* 2026-12-12 用户标注：全部 / 计划中 / 已完成 移到搜索框上面 */}
+          {planStatusFilter}
           <div className="flex items-center gap-1.5" data-testid="egg-hub-search-row">
             <div className="min-w-0 flex-1">{searchField}</div>
             <div className="shrink-0">{planAction}</div>
           </div>
-          {planStatusFilter}
           {planLists}
         </>
       )}

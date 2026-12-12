@@ -212,14 +212,23 @@ test('a failed capture sync is attempted once until the user retries',async()=>{
 
 
 
-test('completed collections remain accessible in a collapsed history',()=>{
+test('已完成的需求直接平铺显示（2026-12-12 用户标注：移除折叠块）',()=>{
   state.demands.push({...state.demands[0],id:'done',quantity:1,fulfilled:1,status:'fulfilled'});
   const view=render(<EggMatchingHub {...props}/>);
-  const history=screen.getByText('已完成 · 1').closest('details');
-  expect(history).toBeTruthy();
-  expect(history?.open).toBe(false);
-  expect(history?.querySelector('[data-demand-id="done"]')).toBeTruthy();
+  // 不再有「已完成 · N」折叠块
+  expect(screen.queryByText('已完成 · 1')).toBeNull();
+  expect(view.container.querySelector('details')).toBeNull();
+  // 已完成卡片在「全部」下直接可见
+  expect(view.container.querySelector('[data-demand-id="done"]')).toBeTruthy();
   view.unmount();state.demands.pop();
+});
+
+test('竖屏：全部/计划中/已完成 三段筛选在搜索框上面（2026-12-12 用户标注）',()=>{
+  const view=render(<EggMatchingHub {...props}/>);
+  const filter=screen.getByTestId('egg-hub-status-filter');
+  const row=screen.getByTestId('egg-hub-search-row');
+  expect(filter.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  view.unmount();
 });
 
 
