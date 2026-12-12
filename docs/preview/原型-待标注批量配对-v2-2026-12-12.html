@@ -147,7 +147,9 @@
       </div>
       <div class="cols">
         <div class="pcol">
-          <div class="h">母本 <span style="color:#8a8f98;font-weight:400" id="mCount"></span></div>
+          <div class="h">母本 <span style="color:#8a8f98;font-weight:400" id="mCount"></span>
+            <button id="repickMother" style="float:right;border:0;background:none;color:#f43f5e;font-size:11px;cursor:pointer;display:none">重新选母本</button>
+          </div>
           <div id="mothers"></div>
         </div>
         <div class="pcol">
@@ -246,6 +248,16 @@ function renderPicker(){
     : (fs.length ? fs.map(p=>pcard(p,'f')).join('') : '<div class="empty">当前筛选下没有种公</div>');
   $('#mCount').textContent = ms.length;
   $('#fCount').textContent = st==='father' ? fs.length : '';
+  const rp = $('#repickMother');
+  if(rp){
+    rp.style.display = st==='father' ? 'inline' : 'none';
+    rp.onclick = (ev)=>{
+      ev.stopPropagation();
+      state.pickedM=null; state.pickedF=null; state.kw=''; $('#kw').value='';
+      renderPicker();
+      toast('已取消母本，可重新搜索选择');
+    };
+  }
 }
 
 document.addEventListener('click', (e)=>{
@@ -255,8 +267,14 @@ document.addEventListener('click', (e)=>{
   if(pair){ document.querySelectorAll('[data-pair]').forEach(n=>n.classList.remove('sel')); pair.classList.add('sel'); state.pair=pair.dataset.pair; renderEggs(); return; }
   const card = e.target.closest('[data-k]');
   if(card){
-    if(card.dataset.k==='m'){ state.pickedM=card.dataset.id; state.pickedF=null; state.kw=''; $('#kw').value=''; }
-    else { state.pickedF=card.dataset.id; }
+    if(card.dataset.k==='m'){
+      if(state.pickedM===card.dataset.id){
+        // 再点一次已选母本 = 取消选择，回到第 1 步（防手误点错）
+        state.pickedM=null; state.pickedF=null; state.kw=''; $('#kw').value='';
+      } else {
+        state.pickedM=card.dataset.id; state.pickedF=null; state.kw=''; $('#kw').value='';
+      }
+    } else { state.pickedF=card.dataset.id; }
     renderPicker(); return;
   }
   if(!e.target.closest('.menu')) $('#menu').classList.remove('on');
