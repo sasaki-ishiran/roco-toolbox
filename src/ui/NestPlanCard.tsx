@@ -398,9 +398,13 @@ export function PairingPetCard({
       }`}
       data-testid={testId}
     >
-      <header className={`absolute inset-x-1.5 top-1.5 z-10 grid items-start gap-0.5 overflow-hidden ${
-        statsWide ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
-      }`}>
+      <header
+        data-testid="pair-card-header"
+        data-stats-wide={statsWide ? 'true' : 'false'}
+        className={`absolute inset-x-1.5 top-1.5 z-10 grid items-start gap-0.5 overflow-hidden ${
+          statsWide ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]'
+        }`}
+      >
         <div className="flex min-w-0 flex-col items-start gap-px">
           {groups.map((groupId) => {
             const collected = collectedGroupIds.has(groupId);

@@ -30,6 +30,39 @@ test('选择亲本候选池用蛋集合的 gameAccountKey 收口，不拿 app UU
   expect(characterPool.map((pet) => pet.id)).not.toContain('a2-pet');
 });
 
+test('页面级：待标注选择亲本只出现本号 A 的精灵，不出现 B 号', async () => {
+  const uuid = '1597217b-8757-4577-9a20-31feb4cc5f66';
+  window.localStorage.setItem('roco.accountId', uuid);
+  saveCurrentGroupId(uuid, 'g1');
+  h.eggs = [{
+    ...eggOf('pending', 'uid:1'),
+    accountId: uuid,
+    labelSource: 'system',
+    voice: 'unknown',
+    parents: undefined,
+  }];
+  const pet = (id: string) => ({
+    captureId: id, gameId: 3227, name: id, gender: '母', nature: '平和',
+    voiceDb: 100, medalBody: '大块头', heightPercent: 100, weightPercent: 100,
+  });
+  const snapshots = [
+    { ...snapshotOf(1, '阿甲'), pets: [pet('a1-pet')] },
+    { ...snapshotOf(2, '阿乙'), pets: [pet('b1-pet')] },
+  ] as AccountSnapshot[];
+
+  render(<SlotHarness snapshots={snapshots} />);
+  await screen.findByTestId('egg-store-tab-pending');
+  fireEvent.click(screen.getByTestId('egg-store-tab-pending'));
+  const pending = await screen.findByTestId('pending-egg');
+  fireEvent.click(within(pending).getByTestId('egg-stock-card'));
+  fireEvent.click(screen.getByTestId('egg-detail-pick-parents'));
+
+  const motherIds = screen.getAllByTestId('picker-mother-option').map((item) => item.getAttribute('data-parent-id'));
+  expect(motherIds).toContain('a1-pet');
+  expect(motherIds).not.toContain('b1-pet');
+  expect(screen.queryByTestId('picker-mother-empty')).toBeNull();
+});
+
 /** jsdom 没有 matchMedia：横屏用例给一份方向判定。 */const setLandscape = (landscape: boolean) => {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches: query.includes('landscape') ? landscape : false,
