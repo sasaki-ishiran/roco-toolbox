@@ -512,6 +512,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               }))}
               onValueChange={(next) => setTargetMode(next as TargetMode)}
               optionTestId={(value) => `target-mode-${value}`}
+              sliderTestId="dashboard-target-mode-slider"
               tone="studio"
               className="w-[120px] shrink-0"
             />
@@ -658,6 +659,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               ]}
               onValueChange={(value) => setActionPanel(value as 'mothers' | 'studs')}
               optionTestId={(value) => `dashboard-action-${value}`}
+              sliderTestId="dashboard-action-slider"
               tone="studio"
               className="w-full"
             />

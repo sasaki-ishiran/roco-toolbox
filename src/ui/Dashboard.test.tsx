@@ -219,6 +219,16 @@ describe('Dashboard（看板）', () => {
     expect(screen.getByTestId('breed-empty')).toHaveTextContent('未设置种公目标');
     expect(screen.getByTestId('breed-empty')).not.toHaveTextContent('全部收集');
   });
+  test('2026-12-12：四个分组都带滑块层（只加动画，不改样式）', () => {
+    render(<Dashboard onNavigate={vi.fn()} />);
+    // 追满分 / 追双牌
+    expect(screen.getByTestId('dashboard-target-mode-slider')).toBeInTheDocument();
+    // 四个奖牌组合
+    expect(screen.getByTestId('dashboard-target-slider')).toBeInTheDocument();
+    // 种公推荐 / 母本缺口
+    expect(screen.getByTestId('dashboard-action-slider')).toBeInTheDocument();
+  });
+
   test('结构与顺序：目标摘要 → 并列进度 → 行动切换 → 配窝汇总', () => {
     const { container } = render(<Dashboard onNavigate={vi.fn()} />);
     const order = [

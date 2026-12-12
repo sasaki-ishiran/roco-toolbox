@@ -4,6 +4,7 @@ import { heightMetersOf, weightKgOf } from '../domain/petFilters';
 import { petBodyMedalIcon, petVoiceMedalIcon } from '../domain/petIcons';
 import type { NestPairing, NestPet, NestPlan } from '../domain/nestPlan';
 import { sortIndividualBonuses } from '../domain/individualBonuses';
+import { useSlidingHighlight } from './primitives/useSlidingHighlight';
 import type { IndividualBonus } from '../domain/types';
 import {
   recommendedNatureChance,
@@ -1299,7 +1300,6 @@ export function NestPlanCard({
   motherSuggestions,
   onOpenMother,
   section,
-  tone = 'default',
   targetBodyMedal,
   targetVoiceDb,
   studRecommendationsByAccount,
@@ -1357,6 +1357,9 @@ export function NestPlanCard({
   const [motherTab, setMotherTab] = useState<'high' | 'low'>('high');
   /** 种公推荐分组横条：高概率 / 低概率 / 缺口（2026-11-20 用户口径） */
   const [studTab, setStudTab] = useState<'high' | 'low'>('high');
+  /** 2026-12-12：配窝建议 / 低概率 胶囊下面的滑块位置。 */
+  const [studTabEl, setStudTabEl] = useState<HTMLButtonElement | null>(null);
+  const studSlider = useSlidingHighlight(studTabEl);
   /** 种公推荐「配窝建议」当前展示几条（默认 5，点「显示更多」+20） */
   const [studShown, setStudShown] = useState(SUGGESTION_FIRST_PAGE);
   /** 母本缺口「配窝建议」当前展示几条（默认 5，点「显示更多」+20） */
@@ -1790,9 +1793,16 @@ export function NestPlanCard({
           {showStuds && (active.views.length > 0 || activeGapCount > 0) ? (
             <>
               <div
-                className="-mx-1 mt-1.5 flex gap-1 overflow-x-auto px-1 pb-1"
+                className="relative mt-1.5 grid w-fit grid-cols-2 gap-0.5 overflow-hidden rounded-lg border border-slate-200 bg-white p-0.5"
                 data-testid="stud-tabs"
               >
+                {/* 2026-12-12 用户标注：像标题栏那样只有一块底在滑 */}
+                <span
+                  aria-hidden="true"
+                  data-testid="stud-tabs-slider"
+                  className="pointer-events-none absolute rounded-md bg-emerald-100 ring-1 ring-emerald-300 transition-all duration-200 ease-out motion-reduce:transition-none"
+                  style={{ left: studSlider.left, top: studSlider.top, width: studSlider.width, height: studSlider.height }}
+                />
                 {(
                   [
                     { key: 'high', label: '配窝建议', count: activeHighLayouts.length },
@@ -1809,24 +1819,17 @@ export function NestPlanCard({
                         setStudShown(SUGGESTION_FIRST_PAGE);
                       }}
                       aria-pressed={selected}
+                      ref={selected ? setStudTabEl : undefined}
                       data-testid={`stud-tab-${item.key}`}
-                      className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                        selected
-                          ? tone === 'studio'
-                            ? 'bg-accent text-on-accent'
-                            : 'bg-sky-600 text-white'
-                          : 'bg-slate-100 text-slate-600 active:bg-slate-200'
+                      className={`relative z-10 flex min-h-[26px] items-center justify-center gap-0.5 whitespace-nowrap rounded-md px-2.5 text-[11px] ${
+                        selected ? 'font-semibold text-emerald-700' : 'text-slate-500'
                       }`}
                     >
                       {item.label}
                       {item.count != null ? (
                         <span
                           className={`ml-1 text-[10px] ${
-                            selected
-                              ? tone === 'studio'
-                                ? 'text-slate-300'
-                                : 'text-sky-100'
-                              : 'text-slate-400'
+                            selected ? 'text-emerald-600' : 'text-slate-400'
                           }`}
                         >
                           {item.count}

@@ -3,6 +3,9 @@ import { useLayoutEffect, useState } from 'react';
 export interface SlidingHighlightBox {
   left: number;
   width: number;
+  /** 只在需要换行的布局（如 2×2 网格）用；不读这两个值的地方可忽略。 */
+  top?: number;
+  height?: number;
 }
 
 const ZERO: SlidingHighlightBox = { left: 0, width: 0 };
@@ -32,8 +35,12 @@ export function useSlidingHighlight(activeEl: HTMLElement | null): SlidingHighli
       }
       const left = activeEl.offsetLeft;
       const width = activeEl.offsetWidth;
+      const top = activeEl.offsetTop;
+      const height = activeEl.offsetHeight;
       setBox((prev) =>
-        prev.left === left && prev.width === width ? prev : { left, width },
+        prev.left === left && prev.width === width && prev.top === top && prev.height === height
+          ? prev
+          : { left, width, top, height },
       );
     };
     measure();
