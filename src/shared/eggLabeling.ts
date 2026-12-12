@@ -167,7 +167,9 @@ export interface AutoLabelResult {
  * 命中多条记录时用「最近未匹配」的一条回写；手动标注的蛋永不覆盖。
  */
 export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAccountKey: string): AutoLabelResult {
-  const eggs = eligibleEggs(state, accountId, gameAccountKey);
+  // 2026-12-12：自产且带亲本的蛋已有确定结论，不再被自动标注改写（特殊蛋本来就不上架）。
+  const eggs = eligibleEggs(state, accountId, gameAccountKey)
+    .filter(egg => !(egg.provenance === 'self-bred' && !!egg.parents?.mother));
   if (!eggs.length) return { state, labeled: 0, pending: 0, chuanwo: 0 };
 
   const bySpecies = new Map<number, WorkflowEgg[]>();
@@ -258,12 +260,22 @@ const needsManualLabelForMedal = (egg: WorkflowEgg): boolean =>
   (!isDemandBody(egg.body) || egg.body === '' || !isDemandVoice(egg.voice) || egg.voice === '');
 
 /**
+ * 不需要用户标注的蛋（2026-12-12 用户标注，测试站「换蛋」页）：
+ * - 特殊蛋（`kind === 'special'`）：不可交易，标了也没用，从待标注里拿掉；
+ * - 自产蛋且已带亲本（`provenance === 'self-bred'` 且有 `parents.mother`）：
+ *   亲本是家园采集 / 巡查给的，结论已经确定，不应被再次修改标注。
+ */
+export const needsNoPendingLabel = (egg: WorkflowEgg): boolean =>
+  egg.kind === 'special' || (egg.provenance === 'self-bred' && !!egg.parents?.mother);
+
+/**
  * 待标注清单里的蛋：候选生蛋记录的父母组合不唯一（需要用户精确标注），
  * 或候选唯一但推算不出任何值。已自动标注 / 已手动标注 / 已打串窝标记的不在其中。
  * 2026-12-09：额外纳入「奖牌不齐」的蛋（见 `needsManualLabelForMedal`）。
+ * 2026-12-12：特殊蛋、自产且已带亲本的蛋不进待标注（见 `needsNoPendingLabel`）。
  */
 export function pendingLabelEggIds(state: EggWorkflowState, accountId: string, gameAccountKey: string): string[] {
-  const eggs = eligibleEggs(state, accountId, gameAccountKey);
+  const eggs = eligibleEggs(state, accountId, gameAccountKey).filter(egg => !needsNoPendingLabel(egg));
   const result: string[] = [];
   const bySpecies = new Map<number, WorkflowEgg[]>();
   for (const egg of eggs) bySpecies.set(egg.eggGameId, [...(bySpecies.get(egg.eggGameId) ?? []), egg]);
@@ -290,6 +302,7 @@ export function pendingLabelEggIds(state: EggWorkflowState, accountId: string, g
   for (const egg of state.eggs) {
     if (egg.accountId !== accountId || egg.gameAccountKey !== gameAccountKey) continue;
     if (seen.has(egg.id) || speciesWithCandidates.has(egg.eggGameId)) continue;
+    if (needsNoPendingLabel(egg)) continue;
     if (!needsManualLabelForMedal(egg)) continue;
     seen.add(egg.id);
     result.push(egg.id);
