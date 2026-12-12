@@ -125,6 +125,12 @@ export function parentPoolOf(
     const inAccount = gameAccountKeys.some((key) => sameAccount(snapshot.accountKey, key));
     if (!inAccount) continue;
     if (character && !sameAccount(snapshot.accountKey, character)) continue;
+    /** 2026-12-12：住户里住学院小窝的精灵，采集池里标成「绿窝亲本」。 */
+    const academyNames = new Set(
+      (snapshot.home?.residents ?? [])
+        .filter((resident) => resident.nest?.nestType === 'academy')
+        .map((resident) => resident.name),
+    );
     for (const pet of snapshot.pets ?? []) {
       if (!pet.captureId) continue;
       byId.set(pet.captureId, {
@@ -139,6 +145,8 @@ export function parentPoolOf(
         medalBody: pet.medalBody,
         heightPercent: pet.heightPercent ?? null,
         weightPercent: pet.weightPercent ?? null,
+        ...(pet.individualBonuses?.length ? { individualBonuses: pet.individualBonuses } : {}),
+        ...(academyNames.has(pet.name) ? { academy: true } : {}),
       });
     }
   }
