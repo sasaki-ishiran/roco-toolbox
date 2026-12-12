@@ -1045,6 +1045,11 @@ function EggDetail({
                   .filter(Boolean);
                 const gender = index === 0 ? '母' : '公';
                 const displayName = parent.name || nameOf(species, parent.gameId);
+                const extra = parent as EggParentInfo & Partial<Pick<ParentPoolPet, 'heightPercent' | 'weightPercent' | 'medalBody'>>;
+                const bodyIcon = bodyMedalIconByLabel(extra.medalBody ?? parent.body);
+                const voice = typeof parent.voiceDb === 'number' ? `${parent.voiceDb}dB` : '分贝未知';
+                const height = typeof extra.heightPercent === 'number' ? `高${extra.heightPercent}%` : '高—';
+                const weight = typeof extra.weightPercent === 'number' ? `重${extra.weightPercent}%` : '重—';
                 return (
                   <div
                     key={`${parent.id}-${index}`}
@@ -1052,13 +1057,21 @@ function EggDetail({
                     title={`编号 ${parent.id}`}
                     className="flex min-w-0 flex-col gap-0.5 rounded-lg border border-slate-200 bg-white px-2 py-1.5"
                   >
-                    <div className="flex items-center gap-1 text-[10px] leading-4 text-slate-500">
-                      <span className="font-semibold text-slate-700">{gender === '母' ? '♀' : '♂'}</span>
-                      <span>{parent.nature || '性格未知'}</span>
+                    <div className="flex min-w-0 items-center justify-between gap-1 text-[10px] leading-4 text-slate-500">
+                      <span className="flex items-center gap-1">
+                        <span className="font-semibold text-slate-700">{gender === '母' ? '♀' : '♂'}</span>
+                        <span>{parent.nature || '性格未知'}</span>
+                      </span>
+                      {bodyIcon ? (
+                        <img src={bodyIcon} alt={extra.medalBody ?? parent.body} title={extra.medalBody ?? parent.body} className="h-4 w-4 shrink-0" />
+                      ) : null}
                     </div>
                     <strong className="truncate text-[12px] leading-4 text-slate-800">{displayName}</strong>
-                    <div className="truncate text-[9.5px] leading-3 text-slate-500">
-                      {groups.length ? groups.join(' / ') : '蛋组未知'}
+                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-1 text-[9.5px] leading-3 text-slate-500">
+                      <span className="truncate">{groups.length ? groups.join(' / ') : '蛋组未知'}</span>
+                      <span className="whitespace-nowrap" data-testid="egg-detail-parent-voice">{voice}</span>
+                      <span className="whitespace-nowrap" data-testid="egg-detail-parent-height">{height}</span>
+                      <span className="whitespace-nowrap" data-testid="egg-detail-parent-weight">{weight}</span>
                     </div>
                   </div>
                 );

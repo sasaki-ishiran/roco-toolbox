@@ -46,14 +46,29 @@ try {
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${OUT}/390-pending.png` });
 
+  const pendingId = await page.getByTestId('pending-egg').first().getAttribute('data-egg-id');
   await page.getByTestId('pending-egg').first().click();
   await page.waitForSelector('[data-testid="egg-detail"]');
   const pick = page.getByRole('button', { name: '选择亲本' });
   await pick.click();
   await page.waitForSelector('[data-testid="egg-parent-picker"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/390-parent-picker-filters.png` });
+  await page.getByTestId('parent-perfect-only').uncheck();
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/390-parent-picker-all.png` });
+  await page.getByTestId('parent-perfect-only').check();
   await page.getByTestId('picker-mother-option').first().click();
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: `${OUT}/390-parent-picker.png` });
+  await page.waitForTimeout(200);
+  await page.getByTestId('picker-father-option').first().click();
+  await page.getByTestId('picker-confirm').click();
+  await page.waitForTimeout(400);
+  await page.getByTestId('egg-store-tab-stock').click();
+  await page.waitForSelector(`[data-testid="egg-stock-card"][data-egg-id="${pendingId}"]`);
+  await page.click(`[data-testid="egg-stock-card"][data-egg-id="${pendingId}"]`);
+  await page.waitForSelector('[data-testid="egg-detail-parents"]');
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: `${OUT}/390-parent-card.png` });
   console.log(`screenshots: ${OUT}, pageerrors: ${errors.length}`);
   if (errors.length) console.log(errors.join('\n'));
 } finally {

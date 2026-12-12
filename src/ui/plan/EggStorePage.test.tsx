@@ -167,12 +167,13 @@ const pendingCardOf = (id: string): HTMLElement => {
 
 /** 「选择亲本」候选池：3001 / 3002 / 3004 同蛋组（2），3003 是另一组（4）。 */
 const parentPoolFixture: ParentPoolPet[] = [
-  { id: 'm1', gameId: 3001, name: '母一', gender: '母', nature: '平和', body: '大块头', voice: '婉转声' },
-  { id: 'm2', gameId: 3001, name: '母二', gender: '母', nature: '固执', body: '大块头', voice: '婉转声' },
-  { id: 'm3', gameId: 3002, name: '母三', gender: '母', nature: '平和', body: '大块头', voice: '婉转声' },
+  { id: 'm1', gameId: 3001, name: '母一', gender: '母', nature: '平和', body: '大块头', voice: '婉转声', heightPercent: 100, weightPercent: 100 },
+  { id: 'm2', gameId: 3001, name: '母二', gender: '母', nature: '固执', body: '大块头', voice: '婉转声', heightPercent: 100, weightPercent: 100 },
+  { id: 'm3', gameId: 3002, name: '母三', gender: '母', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100, heightPercent: 100, weightPercent: 100 },
+  { id: 'm4', gameId: 3001, name: '母四', gender: '母', nature: '开朗', body: '小不点', voice: '粗嗓门', heightPercent: 50, weightPercent: 50 },
   { id: 'f1', gameId: 3002, name: '父一', gender: '公', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100, heightPercent: 100, weightPercent: 100 },
-  { id: 'f2', gameId: 3003, name: '父二', gender: '公', nature: '平和', body: '大块头', voice: '婉转声' },
-  { id: 'f3', gameId: 3004, name: '父三', gender: '公', nature: '平和', body: '大块头', voice: '婉转声' },
+  { id: 'f2', gameId: 3003, name: '父二', gender: '公', nature: '平和', body: '大块头', voice: '婉转声', heightPercent: 100, weightPercent: 100 },
+  { id: 'f3', gameId: 3004, name: '父三', gender: '公', nature: '平和', body: '大块头', voice: '婉转声', heightPercent: 100, weightPercent: 100 },
 ];
 
 /* ─────────── S0 ─────────── */
@@ -704,8 +705,56 @@ test('E-亲本空态：只有母本、没有公本时，种公列提示去收集
   fireEvent.click(screen.getByTestId('egg-detail-pick-parents'));
   fireEvent.click(screen.getAllByTestId('picker-mother-option')[0]);
   expect(screen.getByTestId('picker-father-empty')).toHaveTextContent(
-    '这个号里没有同蛋组的公本 · 去「收集」确认公母标注',
+    '当前筛选下没有公本',
   );
+});
+
+test('E-亲本顶部筛选：满分 / 搜索 / 性格 / 声音 / 体型同时作用于母本列', () => {
+  renderPage(stateS1(), parentPoolFixture);
+  fireEvent.click(cardOf('annotated'));
+  fireEvent.click(screen.getByTestId('egg-detail-pick-parents'));
+
+  // 默认只看满分：m4 身高/体重 50% 不出现
+  const motherIds = () => screen.getAllByTestId('picker-mother-option').map((item) => item.getAttribute('data-parent-id'));
+  expect(motherIds()).toEqual(['m1', 'm2']);
+  fireEvent.click(screen.getByTestId('parent-perfect-only'));
+  expect(motherIds()).toContain('m4');
+  fireEvent.click(screen.getByTestId('parent-perfect-only'));
+
+  // 搜索
+  fireEvent.change(screen.getByTestId('parent-search'), { target: { value: '母二' } });
+  expect(motherIds()).toEqual(['m2']);
+  fireEvent.change(screen.getByTestId('parent-search'), { target: { value: '' } });
+
+  // 展开更多筛选
+  fireEvent.click(screen.getByTestId('parent-filters-toggle'));
+  fireEvent.click(screen.getByTestId('filter-opt-nature-nature:平和'));
+  expect(motherIds()).toEqual(['m1']);
+  fireEvent.click(screen.getByTestId('filter-clear-nature'));
+
+  fireEvent.click(screen.getByTestId('parent-voice-婉转声'));
+  expect(motherIds()).toEqual(['m1', 'm2']);
+  fireEvent.click(screen.getByTestId('filter-unlimited-voice'));
+  fireEvent.click(screen.getByTestId('parent-voice-+100'));
+  expect(screen.getByTestId('picker-mother-empty')).toHaveTextContent('当前筛选下没有母本');
+  fireEvent.click(screen.getByTestId('filter-unlimited-voice'));
+  fireEvent.click(screen.getByTestId('parent-voice-+100'));
+  expect(screen.getByTestId('picker-mother-empty')).toHaveTextContent('当前筛选下没有母本');
+});
+
+test('E-亲本顶部体型筛选独立生效', () => {
+  renderPage(stateS1(), parentPoolFixture);
+  fireEvent.click(cardOf('annotated'));
+  fireEvent.click(screen.getByTestId('egg-detail-pick-parents'));
+  fireEvent.click(screen.getByTestId('parent-filters-toggle'));
+  expect(screen.getAllByTestId('picker-mother-option').map((item) => item.getAttribute('data-parent-id')))
+    .toEqual(['m1', 'm2']);
+  fireEvent.click(screen.getByTestId('parent-body-大块头'));
+  expect(screen.getAllByTestId('picker-mother-option').map((item) => item.getAttribute('data-parent-id')))
+    .toEqual(['m1', 'm2']);
+  fireEvent.click(screen.getByTestId('filter-unlimited-body'));
+  fireEvent.click(screen.getByTestId('parent-body-小不点'));
+  expect(screen.getByTestId('picker-mother-empty')).toHaveTextContent('当前筛选下没有母本');
 });
 
 test('P：传 parentPool 时，确认这对父母即落库——蛋离开待标注、notice 已标注 1 颗', () => {
@@ -733,6 +782,10 @@ test('P：传 parentPool 时，确认这对父母即落库——蛋离开待标�
   expect(screen.getByTestId('egg-detail-label-source')).toHaveTextContent('手动标注');
   expect(screen.getByTestId('egg-detail-parents')).toHaveTextContent('母三');
   expect(screen.getByTestId('egg-detail-parents')).toHaveTextContent('父一');
+  const parentCards = screen.getAllByTestId('egg-detail-parent');
+  expect(parentCards[0]).toHaveTextContent('100dB');
+  expect(parentCards[0]).toHaveTextContent('高100%');
+  expect(parentCards[0]).toHaveTextContent('重100%');
 });
 
 test('F：反向——串窝蛋详情没有「本次标注」按钮，标注按钮照旧', () => {
