@@ -76,7 +76,7 @@ export function EggGroupCard({ group, total, name, expanded, onToggle, footerTex
     </div>
     <div className="-mx-1 -mb-1 mt-auto flex w-full flex-col" data-testid="stock-group-status">
       {footerText ? (
-        <span className="w-full rounded-b-[11px] bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums">{footerText}</span>
+        <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums last:rounded-b-[11px]">{footerText}</span>
       ) : (
         <>
           {group.listed > 0
