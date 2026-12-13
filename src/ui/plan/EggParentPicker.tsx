@@ -130,19 +130,21 @@ function PickerPetCard({
         ))}
         {bodyIcon ? <img src={bodyIcon} alt={item.medalBody ?? item.body} title={item.medalBody ?? item.body} className="ml-auto h-3 w-3 shrink-0" /> : null}
       </div>
-      <div className="flex min-w-0 items-center gap-0.5 text-[9px] leading-3 text-slate-500">
-        <GenderMark gender={item.gender ?? '未知'} />
-        <span className="truncate rounded bg-amber-100 px-0.5 font-medium text-amber-900">{knownText(item.nature)}</span>
+      <div className="flex min-w-0 items-center gap-1">
+        <PetAvatar gameId={item.gameId} name={item.name} size={selected ? 40 : 32} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-0.5 text-[9px] leading-3 text-slate-500">
+            <GenderMark gender={item.gender ?? '未知'} />
+            <span className="truncate rounded bg-amber-100 px-0.5 font-medium text-amber-900">{knownText(item.nature)}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-0 text-[9px] leading-3 text-slate-500" data-testid="pair-card-stats">
+            <span className="whitespace-nowrap">{voice}</span>
+            <span className="whitespace-nowrap">{height}</span>
+            <span className="whitespace-nowrap">{weight}</span>
+          </div>
+        </div>
       </div>
-      <div className="flex justify-center py-0.5">
-        <PetAvatar gameId={item.gameId} name={item.name} size={selected ? 40 : 36} />
-      </div>
-      <strong className="truncate text-center text-[10px] leading-3 text-slate-800">{parentNameOf(item)}</strong>
-      <div className="grid grid-cols-1 gap-0 text-[9px] leading-3 text-slate-500" data-testid="pair-card-stats">
-        <span className="whitespace-nowrap">{voice}</span>
-        <span className="whitespace-nowrap">{height}</span>
-        <span className="whitespace-nowrap">{weight}</span>
-      </div>
+      <strong className="w-full truncate text-center text-[10px] leading-3 text-slate-800">{parentNameOf(item)}</strong>
     </div>
   );
 }
