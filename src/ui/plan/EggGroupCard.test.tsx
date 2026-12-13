@@ -39,6 +39,7 @@ test('footerText + 待认领叠放时只有最后一条圆角', () => {
   render(<EggGroupCard group={group} total={2} name={name} expanded={false} onToggle={() => undefined} footerText="2 颗在售" />);
   const rows = screen.getByTestId('stock-group-status').querySelectorAll('span');
   expect(rows).toHaveLength(2);
+  for (const row of rows) expect(row.className.split(/\s+/)).toContain('block');
   expect(rows[0].className.split(/\s+/)).not.toContain('rounded-b-[11px]');
   expect(rows[1].className).toContain('last:rounded-b-[11px]');
 });
@@ -64,7 +65,9 @@ test('主卡只有名字、×N 和两行状态，不展开性格', () => {
   expect(card.className).toContain('overflow-hidden');
   expect(status.className).toContain('-mx-1');
   expect(status.className).toContain('-mb-1');
+  expect(status.className.split(/\s+/)).not.toContain('w-full');
   const statusRows = status.querySelectorAll('span');
+  for (const row of statusRows) expect(row.className.split(/\s+/)).toContain('block');
   expect(statusRows[statusRows.length - 1].className).toContain('rounded-b-[11px]');
   // 拍板：换蛋中不占卡片状态条（展开面板里看）
   expect(screen.queryByText(/换蛋中/)).toBeNull();

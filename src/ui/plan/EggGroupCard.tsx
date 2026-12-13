@@ -74,20 +74,20 @@ export function EggGroupCard({ group, total, name, expanded, onToggle, footerTex
             ? <span className="text-[9px] leading-[11px] tabular-nums text-emerald-700" title="最近确认">{latestConfirmed}</span>
             : null}
     </div>
-    <div className="-mx-1 -mb-1 mt-auto flex w-full flex-col" data-testid="stock-group-status">
+    <div className="-mx-1 -mb-1 mt-auto flex flex-col" data-testid="stock-group-status">
       {footerText ? (
-        <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums last:rounded-b-[11px]">{footerText}</span>
+        <span className="block bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums last:rounded-b-[11px]">{footerText}</span>
       ) : (
         <>
           {group.listed > 0
-            ? <span className="w-full bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums first:rounded-t-none last:rounded-b-[11px]">{`${group.listed}/${group.count} 已挂出`}</span>
+            ? <span className="block bg-emerald-50 text-center text-[9.5px] leading-[15px] text-emerald-700 tabular-nums first:rounded-t-none last:rounded-b-[11px]">{`${group.listed}/${group.count} 已挂出`}</span>
             : group.availableBag > 0
-              ? <span className="w-full bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500 first:rounded-t-none last:rounded-b-[11px]">未挂出</span>
+              ? <span className="block bg-slate-50 text-center text-[9.5px] leading-[15px] text-slate-500 first:rounded-t-none last:rounded-b-[11px]">未挂出</span>
               : null}
         </>
       )}
       {group.claimPending > 0
-        ? <span className="w-full bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700 last:rounded-b-[11px]">{`${group.claimPending} 待认领`}</span>
+        ? <span className="block bg-amber-50 text-center text-[9.5px] leading-[15px] text-amber-700 last:rounded-b-[11px]">{`${group.claimPending} 待认领`}</span>
         : null}
     </div>
   </button>;
