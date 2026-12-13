@@ -3,6 +3,7 @@ import type { SpeciesEntry } from '../../domain/types';
 import type { EggParentInfo, EggParentsInfo } from '../../shared/eggMatching';
 import { LIST_BODY_MEDALS } from '../../shared/eggStore';
 import { bodyMedalIconByLabel, voiceMedalIconByLabel } from '../../domain/petIcons';
+import { sortIndividualBonuses } from '../../domain/individualBonuses';
 import { GenderMark } from '../GenderMark';
 import { groupName } from '../NestPlanCard';
 import { PetAvatar } from '../PetAvatar';
@@ -81,7 +82,7 @@ const voiceLabelOfPicker = (db: number | null | undefined): string =>
 
 const VOICE_CHOICES = ['婉转声', '粗嗓门', '+100', '-100'] as const;
 
-/** 候选池的一只 → 三列紧凑卡；字段全部保留，不再走两列宽卡的分栏 header。 */
+/** 候选池的一只 → 三列横向卡；左蛋组/奖牌/头像，右性别性格/数值，底部保留三个个体槽。 */
 function PickerPetCard({
   item,
   species,
@@ -100,6 +101,8 @@ function PickerPetCard({
   const voice = typeof item.voiceDb === 'number' ? `${item.voiceDb}dB` : '—';
   const height = typeof item.heightPercent === 'number' ? `高${item.heightPercent}%` : '高—';
   const weight = typeof item.weightPercent === 'number' ? `重${item.weightPercent}%` : '重—';
+  const bonuses = sortIndividualBonuses(item.individualBonuses ?? []).slice(0, 3);
+  const slots = [0, 1, 2].map((index) => bonuses[index] ? `${bonuses[index].name}+${bonuses[index].value}` : '—');
   const tint = item.gender === '母'
     ? 'border-pink-200 bg-pink-50'
     : item.gender === '公'
@@ -112,36 +115,41 @@ function PickerPetCard({
       }`}
       data-testid="picker-pet-card"
     >
-      <div
-        className={`flex min-w-0 flex-wrap items-center gap-0.5 ${
-          statsWide ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : ''
-        }`}
-        data-testid="pair-card-header"
-        data-stats-wide={statsWide ? 'true' : 'false'}
-      >
-        {groups.map((groupId) => (
-          <span
-            key={groupId}
-            className="max-w-full truncate rounded bg-sky-100 px-0.5 text-[8px] leading-3 text-sky-800"
-            title={groupName(groupId)}
+      <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 flex-[0.95] flex-col items-center gap-0.5">
+          <div
+            className={`flex min-w-0 flex-wrap items-center gap-0.5 ${statsWide ? 'grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : ''}`}
+            data-testid="pair-card-header"
+            data-stats-wide={statsWide ? 'true' : 'false'}
           >
-            {groupName(groupId)}
-          </span>
-        ))}
-        {bodyIcon ? <img src={bodyIcon} alt={item.medalBody ?? item.body} title={item.medalBody ?? item.body} className="ml-auto h-3 w-3 shrink-0" /> : null}
+            {groups.map((groupId) => (
+              <span
+                key={groupId}
+                className="max-w-full truncate rounded bg-sky-100 px-0.5 text-[8px] leading-3 text-sky-800"
+                title={groupName(groupId)}
+              >
+                {groupName(groupId)}
+              </span>
+            ))}
+            {bodyIcon ? <img src={bodyIcon} alt={item.medalBody ?? item.body} title={item.medalBody ?? item.body} className="ml-auto h-3 w-3 shrink-0" /> : null}
+          </div>
+          <PetAvatar gameId={item.gameId} name={item.name} size={selected ? 40 : 32} />
+          <strong className="w-full truncate text-center text-[10px] leading-3 text-slate-800">{parentNameOf(item)}</strong>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col items-end gap-0.5">
+          <div className="flex min-w-0 items-center gap-0.5 text-[9px] leading-3 text-slate-500">
+            <GenderMark gender={item.gender ?? '未知'} />
+            <span className="truncate rounded bg-amber-100 px-0.5 font-medium text-amber-900">{knownText(item.nature)}</span>
+          </div>
+          <div className="grid grid-cols-1 gap-0 text-[8px] leading-[10px] text-slate-500" data-testid="pair-card-stats">
+            <span className="whitespace-nowrap">{voice}</span>
+            <span className="whitespace-nowrap">{height}</span>
+            <span className="whitespace-nowrap">{weight}</span>
+          </div>
+        </div>
       </div>
-      <div className="flex min-w-0 items-center gap-0.5 text-[9px] leading-3 text-slate-500">
-        <GenderMark gender={item.gender ?? '未知'} />
-        <span className="truncate rounded bg-amber-100 px-0.5 font-medium text-amber-900">{knownText(item.nature)}</span>
-      </div>
-      <div className="flex justify-center py-0.5">
-        <PetAvatar gameId={item.gameId} name={item.name} size={selected ? 40 : 36} />
-      </div>
-      <strong className="truncate text-center text-[10px] leading-3 text-slate-800">{parentNameOf(item)}</strong>
-      <div className="grid grid-cols-1 gap-0 text-[9px] leading-3 text-slate-500" data-testid="pair-card-stats">
-        <span className="whitespace-nowrap">{voice}</span>
-        <span className="whitespace-nowrap">{height}</span>
-        <span className="whitespace-nowrap">{weight}</span>
+      <div className="grid grid-cols-3 gap-0 border-t border-slate-200/70 pt-0.5 text-center text-[8px] leading-3 text-slate-400" data-testid="picker-pet-slots">
+        {slots.map((text, index) => <span key={index} className="truncate">{text}</span>)}
       </div>
     </div>
   );
