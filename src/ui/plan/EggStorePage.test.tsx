@@ -167,7 +167,7 @@ const pendingCardOf = (id: string): HTMLElement => {
 
 /** 「选择亲本」候选池：3001 / 3002 / 3004 同蛋组（2），3003 是另一组（4）。 */
 const parentPoolFixture: ParentPoolPet[] = [
-  { id: 'm1', gameId: 3001, name: '母一', gender: '母', nature: '平和', body: '大块头', voice: '婉转声' },
+  { id: 'm1', gameId: 3001, name: '母一', gender: '母', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100, heightPercent: 100, weightPercent: 100 },
   { id: 'm2', gameId: 3001, name: '母二', gender: '母', nature: '固执', body: '大块头', voice: '婉转声' },
   { id: 'm3', gameId: 3002, name: '母三', gender: '母', nature: '平和', body: '大块头', voice: '婉转声' },
   { id: 'm4', gameId: 3001, name: '公四', gender: '公', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100, heightPercent: 100, weightPercent: 100 },
@@ -812,6 +812,13 @@ test('E-亲本：母本只列同物种母的；种公只列共蛋组公的；无
   expect(stats).toHaveTextContent('高100%');
   expect(stats).toHaveTextContent('重100%');
   expect(stats.querySelectorAll('span.whitespace-nowrap')).toHaveLength(3);
+  for (const selected of [screen.getByTestId('picker-selected-mother'), screen.getByTestId('picker-selected-father')]) {
+    expect(within(selected).getByTestId('pair-card-header')).toHaveAttribute('data-stats-wide', 'true');
+    const selectedStats = within(selected).getByTestId('pair-card-stats');
+    expect(selectedStats).toHaveTextContent('100dB');
+    expect(selectedStats).toHaveTextContent('高100%');
+    expect(selectedStats).toHaveTextContent('重100%');
+  }
 });
 
 test('E-亲本空态：只有母本、没有公本时，种公列提示去收集确认公母', () => {

@@ -31,6 +31,18 @@ const egg = (id: string, patch: Partial<WorkflowEgg> = {}): WorkflowEgg => ({
 const name = (id: number) => (id === 3049 ? '白发懒人' : '菊花梨');
 const groupOf = (eggs: WorkflowEgg[]) => groupEggStock(eggs, facts)[0];
 
+test('footerText + 待认领叠放时只有最后一条圆角', () => {
+  const group = groupOf([
+    egg('a', { listed: true }),
+    egg('d', { location: 'home', claimPending: true }),
+  ]);
+  render(<EggGroupCard group={group} total={2} name={name} expanded={false} onToggle={() => undefined} footerText="2 颗在售" />);
+  const rows = screen.getByTestId('stock-group-status').querySelectorAll('span');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].className.split(/\s+/)).not.toContain('rounded-b-[11px]');
+  expect(rows[1].className).toContain('last:rounded-b-[11px]');
+});
+
 test('主卡只有名字、×N 和两行状态，不展开性格', () => {
   const group = groupOf([
     egg('a', { listed: true }),
