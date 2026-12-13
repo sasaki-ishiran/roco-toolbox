@@ -321,6 +321,7 @@ export function PairingPetCard({
   eggCard = false,
   hideMeasurements = false,
   statsWide = false,
+  compact = false,
   size = 'sm',
   testId = 'breed-pet-card',
 }: {
@@ -339,6 +340,8 @@ export function PairingPetCard({
   hideMeasurements?: boolean;
   /** 窄弹层（选择亲本）给右侧数值更多列宽，避免 100dB / 100% 被截成 10、高1。 */
   statsWide?: boolean;
+  /** 选择亲本三列窄卡：只缩右侧数值字，不换卡结构。 */
+  compact?: boolean;
   /**
    * 卡片尺寸。`sm` = 家园 / 配窝建议那套（高 86，名字和右侧数值挤在一行）；
    * `lg` = 蛋详情与认领页的「实际父母」用（高 108，名字单独一行、字大一号）。
@@ -381,7 +384,7 @@ export function PairingPetCard({
   return (
     <article
       className={`relative min-w-0 overflow-hidden rounded-xl p-1.5 shadow-sm ${
-        large ? 'h-[108px]' : 'h-[86px]'
+        large ? 'h-[108px]' : compact ? 'h-[104px]' : 'h-[86px]'
       } ${
         pet.gender === '母'
           ? 'bg-pink-50'
@@ -445,7 +448,7 @@ export function PairingPetCard({
           ) : null}
         </div>
         {eggCard ? null : (
-          <div data-testid="pair-card-stats" className={`flex min-w-0 flex-col items-end gap-px text-slate-500 ${large ? 'text-[10.5px] leading-[14px]' : home ? 'text-[10px] leading-[13px]' : 'text-[10px] leading-3'}`}>
+          <div data-testid="pair-card-stats" className={`flex min-w-0 flex-col items-end gap-px text-slate-500 ${compact ? 'text-[8px] leading-[10px]' : large ? 'text-[10.5px] leading-[14px]' : home ? 'text-[10px] leading-[13px]' : 'text-[10px] leading-3'}`}>
             <span className="flex min-w-0 items-center justify-end gap-0.5">
               <GenderMark gender={pet.gender} />
               <span

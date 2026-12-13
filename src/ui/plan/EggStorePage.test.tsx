@@ -805,14 +805,13 @@ test('E-亲本：母本只列同物种母的；种公只列共蛋组公的；无
   const stats = within(fatherCard).getByTestId('pair-card-stats');
   expect(within(fatherCard).getByTestId('pair-card-header')).toHaveAttribute('data-stats-wide', 'true');
   expect(within(fatherCard).getByTestId('pair-card-header')).toHaveClass('grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]');
-  expect(fatherCard).toHaveTextContent('巨灵组');
+  expect(fatherCard).toHaveTextContent('魔力组');
   expect(fatherCard).toHaveTextContent('♂');
   expect(fatherCard).toHaveTextContent('平和');
   expect(stats).toHaveTextContent('100dB');
   expect(stats).toHaveTextContent('高100%');
   expect(stats).toHaveTextContent('重100%');
   expect(stats.querySelectorAll('span.whitespace-nowrap')).toHaveLength(3);
-  expect(stats.className).toContain('grid-cols-1');
 });
 
 test('E-亲本空态：只有母本、没有公本时，种公列提示去收集确认公母', () => {
