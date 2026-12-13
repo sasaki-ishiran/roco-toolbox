@@ -689,6 +689,9 @@ test('待标注列表里的蛋可以直接打开标注编辑器', () => {
 test('D1：绿窝蛋选项保持单选行为，并显示图标 + 文字', () => {
   renderPage();
   expect(within(cardOf('annotated')).getByTestId('egg-card-green-nest')).toBeInTheDocument();
+  const green = within(cardOf('annotated')).getByTestId('egg-card-green-nest');
+  const status = within(cardOf('annotated')).getByTestId('egg-card-status');
+  expect(status.compareDocumentPosition(green) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(cardOf('annotated'));
   fireEvent.click(screen.getByTestId('egg-detail-label'));
   const editor = screen.getByTestId('egg-label-editor');

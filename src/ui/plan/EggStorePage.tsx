@@ -692,15 +692,6 @@ function StockCard({
           {egg.chuanwo ? (
             <span data-testid="egg-card-chuanwo" className="shrink-0 rounded bg-amber-50 px-1 text-[8.5px] font-semibold leading-none text-amber-700">串窝</span>
           ) : null}
-          {egg.greenNest ? (
-            <img
-              data-testid="egg-card-green-nest"
-              src={GREEN_NEST_ICON}
-              alt="绿窝"
-              title="绿窝"
-              className="size-3.5 shrink-0 object-contain"
-            />
-          ) : null}
           {egg.listed === true ? (
             <span
               data-testid="egg-card-tradable"
@@ -733,6 +724,15 @@ function StockCard({
               未上架
             </span>
           )}
+          {egg.greenNest ? (
+            <img
+              data-testid="egg-card-green-nest"
+              src={GREEN_NEST_ICON}
+              alt="绿窝"
+              title="绿窝"
+              className="size-2.5 shrink-0 object-contain"
+            />
+          ) : null}
         </span>
         <span
           data-testid="egg-card-nature"
