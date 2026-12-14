@@ -145,12 +145,26 @@ describe('C. 自动标注', () => {
 
 describe('E. 串窝与绿窝', () => {
   test('2026-12-12：特殊蛋与自产带亲本的蛋不进待标注', () => {
+    const records = [
+      recordOf('special-candidate-1', {
+        eggGameId: 9999,
+        parents: parentsOf(parent('sm1', { nature: '平和' }), [parent('sf1', { nature: '平和' })]),
+      }),
+      recordOf('special-candidate-2', {
+        eggGameId: 9999,
+        parents: parentsOf(parent('sm2', { nature: '固执' }), [parent('sf2', { nature: '固执' })]),
+      }),
+    ];
     const state = stateOf([
-      eggOf('special', { kind: 'special' }),
-      eggOf('self-parent', { provenance: 'self-bred', parents: { mother: parent('m'), fathers: [], confirmed: false, stale: false } }),
+      eggOf('special', { kind: 'special', eggGameId: 9999 }),
+      eggOf('self-parent', {
+        provenance: 'self-bred',
+        eggGameId: 9999,
+        parents: { mother: parent('m'), fathers: [], confirmed: false, stale: false },
+      }),
       eggOf('self-noparent', { provenance: 'self-bred' }),
       eggOf('plain', { nature: '平和', body: 'unknown', voice: 'unknown', labelSource: 'system', confidence: 'system' }),
-    ]);
+    ], records);
     expect(pendingLabelEggIds(state, 'a', 'uid:1')).toEqual(['plain']);
   });
   test('AC-E1 性格冲突：平和父 + 冷静父 + 平和母 → 打串窝', () => {
