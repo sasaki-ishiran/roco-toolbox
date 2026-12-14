@@ -168,7 +168,7 @@ function SharedStudLayout({
       <div data-testid="home-pair-shared">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-[10px] font-medium text-slate-500">{topLabel}</span>
-          <span className="text-[10px] text-slate-400">
+          <span className="text-[10px] text-slate-600">
             {top.length} 只 · 配 {bottom.length} 只{bottomLabel}
           </span>
         </div>

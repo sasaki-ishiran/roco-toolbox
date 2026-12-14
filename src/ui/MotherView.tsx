@@ -973,11 +973,11 @@ export function MotherView({
                 );
               })()}
               <ul
-                className="grid grid-cols-4 gap-1"
+                className="grid gap-1"
                 style={
                   chainSort === 'group'
-                    ? { gridTemplateColumns: `repeat(${eggGroupCapacity}, minmax(0, 1fr))` }
-                    : undefined
+                    ? { gridTemplateColumns: 'repeat(auto-fill, minmax(44px, 1fr))' }
+                    : { gridTemplateColumns: 'repeat(auto-fill, minmax(44px, 1fr))' }
                 }
                 data-testid={`mother-chain-group-list-${section.groupId === -1 ? 'all' : section.groupId}`}
                 data-chain-capacity={chainSort === 'group' ? eggGroupCapacity : undefined}

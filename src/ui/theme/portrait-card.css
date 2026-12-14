@@ -45,7 +45,7 @@
   align-items: start;
   max-height: 72px;
   overflow: hidden;
-  font-size: 7.5px;
+  font-size: 10px;
   line-height: 1.15;
 }
 .pet-card-portrait .pc-left {
@@ -82,7 +82,7 @@
   border-radius: 2px;
   background: rgb(var(--p-sky-100));
   color: rgb(var(--p-sky-800));
-  font-size: 7.5px;
+  font-size: 10px;
   line-height: 1.25;
 }
 .pet-card-portrait .pc-voice {
@@ -93,7 +93,7 @@
   border-radius: 3px;
   background: var(--pc-chip-bg, rgb(var(--p-slate-50)));
   color: rgb(var(--p-slate-900));
-  font-size: 8px;
+  font-size: 10px;
   line-height: 1.25;
   font-weight: 700;
   white-space: nowrap;
@@ -109,7 +109,7 @@
 }
 .pet-card-portrait .pc-gender {
   flex: 0 0 auto;
-  font-size: 8.5px;
+  font-size: 10px;
   line-height: 1;
   color: var(--pc-gender-c, rgb(var(--p-slate-500)));
 }
@@ -122,8 +122,8 @@
   border-radius: 3px;
   background: rgb(var(--p-amber-100));
   color: rgb(var(--p-amber-800));
-  font-size: 7.5px;
-  line-height: 1.5;
+  font-size: 10px;
+  line-height: 1.4;
   font-weight: 600;
 }
 .pet-card-portrait .pc-medals {
@@ -230,7 +230,7 @@
   align-items: center;
   justify-content: center;
   gap: 0;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.3;
   color: rgb(var(--p-slate-600));
   z-index: 2;
@@ -264,12 +264,12 @@
 }
 .pet-card-portrait [data-testid="pet-card-position"],
 .pet-card-portrait .pc-footer-inner {
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.3;
 }
 .pet-card-portrait [data-testid="pet-card-voice"],
 .pet-card-portrait .pc-voice {
-  font-size: 8px;
+  font-size: 10px;
   line-height: 1.25;
 }
 .pet-card-portrait [data-testid="pet-card-avatar"],
