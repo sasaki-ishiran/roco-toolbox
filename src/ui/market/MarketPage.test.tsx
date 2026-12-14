@@ -205,6 +205,20 @@ describe('集市页（吃蛋仓真实蛋）', () => {
     expect(within(screen.getByTestId('orders-search')).getByPlaceholderText('搜索蛋名')).toBeInTheDocument();
   });
 
+  test('清除搜索只清词，不碰已选筛选', () => {
+    const { data, eggs } = s1States();
+    render(<Harness initial={data} eggs={eggs} />);
+    fireEvent.click(screen.getByTestId('market-filters-toggle'));
+    fireEvent.click(screen.getByTestId('filter-tile-nature'));
+    fireEvent.click(screen.getByTestId('filter-opt-nature-nature:平和'));
+    expect(screen.getByTestId('market-filters-toggle')).toHaveTextContent('筛选（1）');
+    fireEvent.change(screen.getByTestId('market-search'), { target: { value: '火' } });
+    fireEvent.click(screen.getByRole('button', { name: '清除搜索' }));
+    expect(screen.getByTestId('market-search')).toHaveValue('');
+    expect(screen.getByTestId('market-filters-toggle')).toHaveTextContent('筛选（1）');
+    expect(screen.getByTestId('market-filters-selected')).toHaveTextContent('平和');
+  });
+
   test('蛋仓挂出只是标记；填价上架后才出现在集市', async () => {
     const marked = egg('e6', { listed: true });
     render(<Harness initial={s0()} eggs={[marked]} />);

@@ -46,6 +46,14 @@ try {
     await page.screenshot({ path: `${OUT}/${width}-market-search-value.png` });
     await page.getByTestId('market-search').fill('');
     await page.waitForTimeout(150);
+    await page.getByRole('button', { name: /^货架/ }).click();
+    await page.waitForSelector('[data-testid="shelf-search"]');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${OUT}/${width}-market-shelf-search.png` });
+    await page.getByRole('button', { name: /^订单/ }).click();
+    await page.waitForSelector('[data-testid="orders-search"]');
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${OUT}/${width}-market-orders-search.png` });
     await page.close();
   }
   console.log(`screenshots: ${OUT}, pageerrors: ${errors.length}`);
