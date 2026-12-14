@@ -189,11 +189,21 @@ describe('集市页（吃蛋仓真实蛋）', () => {
     expect(screen.queryByTestId('market-back-browse')).toBeNull();
   });
 
+  test('AC-M8 集市没有「只看满分」开关', () => {
+    const { data, eggs } = s1States();
+    render(<Harness initial={data} eggs={eggs} />);
+    expect(screen.queryByTestId('market-filter-perfect')).toBeNull();
+    expect(screen.queryAllByText(/只看满分/)).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('market-filters-toggle'));
+    expect(screen.queryAllByText(/只看满分/)).toHaveLength(0);
+  });
+
   test('搜索框 placeholder 完整，货架 / 订单也补同样 placeholder', () => {
     const { data, eggs } = s1States();
     render(<Harness initial={data} eggs={eggs} />);
     const market = screen.getByTestId('market-search');
     expect(market).toHaveAttribute('placeholder', '搜索蛋名');
+    expect(screen.getByLabelText('搜索蛋名')).toBe(market);
     // 空值不留 48px 清除位，否则 394 宽下 placeholder 会被挤掉
     expect(market.className).not.toContain('pr-12');
     fireEvent.change(market, { target: { value: '火' } });
@@ -201,8 +211,13 @@ describe('集市页（吃蛋仓真实蛋）', () => {
 
     fireEvent.click(screen.getByTestId('market-tab-mine'));
     expect(within(screen.getByTestId('shelf-search')).getByPlaceholderText('搜索蛋名')).toBeInTheDocument();
+    expect(within(screen.getByTestId('shelf-search')).getByLabelText('搜索蛋名')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('market-tab-orders'));
     expect(within(screen.getByTestId('orders-search')).getByPlaceholderText('搜索蛋名')).toBeInTheDocument();
+    expect(within(screen.getByTestId('orders-search')).getByLabelText('搜索蛋名')).toBeInTheDocument();
+    const labels = [...document.querySelectorAll('label')].filter((label) => label.textContent === '搜索蛋名');
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(label.className).toContain('sr-only');
   });
 
   test('清除搜索只清词，不碰已选筛选', () => {
