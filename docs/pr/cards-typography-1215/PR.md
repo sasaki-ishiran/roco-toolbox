@@ -107,9 +107,16 @@ cd .wt-before-1215 && npx vite --host 127.0.0.1 --port 5401 --strictPort
 # after  = 本分支
 npx vite --host 127.0.0.1 --port 5173 --strictPort
 BEFORE_URL=http://127.0.0.1:5401/ AFTER_URL=http://127.0.0.1:5173/ \
-  node tools/preview/s47-s51-shots.mjs
+  node docs/pr/cards-typography-1215/shots/s47-s51-shots.mjs
 BEFORE_URL=http://127.0.0.1:5401/ AFTER_URL=http://127.0.0.1:5173/ \
-  node tools/preview/s49-crop.mjs
+  node docs/pr/cards-typography-1215/shots/s49-crop.mjs
+```
+
+截图脚本与像素比对脚本都在 `docs/pr/cards-typography-1215/shots/`（`docs/**` 不计入 8 文件额度）：
+
+```
+python docs/pr/cards-typography-1215/shots/pixdiff-1215.py
+python docs/pr/cards-typography-1215/shots/sbs-1215.py
 ```
 
 ## 越界声明
