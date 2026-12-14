@@ -3,6 +3,7 @@ import type { AppPage } from './navigation';
 import { readAccountId, subscribeSession } from '../api/session';
 import { useOrderBadge } from './market/orderBadge';
 import { SegmentedTabs } from './primitives/SegmentedTabs';
+import { useLandscape } from './useWideLandscape';
 
 export type TabId = AppPage;
 
@@ -31,9 +32,12 @@ export function TabNav({ active, onChange }: TabNavProps) {
   const [accountId, setAccountId] = useState<string | null>(() => readAccountId());
   useEffect(() => subscribeSession(() => setAccountId(readAccountId())), []);
   const orderBadge = useOrderBadge(accountId);
+  // 横屏左侧整栏竖排（2026-12-14 回归修复）：页签改纵向，滑块随之走 Y 轴。
+  const landscape = useLandscape();
   return (
     <nav className="border-b border-line-soft bg-surface px-2" data-tour="tab-nav">
       <SegmentedTabs
+        orientation={landscape ? 'vertical' : 'horizontal'}
         items={TABS.map((tab) => {
           const badge = tab.id === 'groups' ? orderBadge.total : 0;
           return {
@@ -56,7 +60,7 @@ export function TabNav({ active, onChange }: TabNavProps) {
         ariaLabel="主导航"
         testId="tab-nav-segments"
         sliderTestId="tab-nav-slider"
-        className="rounded-none border-0 bg-transparent [&>button]:min-h-[40px]"
+        className="rounded-none border-0 bg-transparent [&>button]:min-h-[44px]"
       />
     </nav>
   );

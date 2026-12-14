@@ -6,6 +6,9 @@ import type { ReactNode } from 'react';
  * 容器按 `items.length` 等分列，滑块宽度 = 一格，位置按 `activeId` 的下标平移，
  * 所以切换时只有一块 emerald 底色在动，文字与计数保持在原位。
  * 计数只在 `count` 有值时渲染（`0` 也算有值），与旧的「蛋仓1 / 待标注0」口径一致。
+ *
+ * 2026-12-14：新增可选 `orientation`（默认 `horizontal`，保持既有横排行为）；
+ * 横屏主导航用 `vertical` 走 flex column + 滑块 translateY，修复左侧标题栏被压扁的回归。
  */
 export interface SegmentedTabItem {
   id: string;
@@ -33,6 +36,7 @@ export function SegmentedTabs({
   testId,
   sliderTestId,
   className,
+  orientation = 'horizontal',
 }: {
   items: readonly SegmentedTabItem[];
   activeId: string;
@@ -42,26 +46,44 @@ export function SegmentedTabs({
   sliderTestId?: string;
   /** 追加到容器 className 尾部（调用方控高度 / 背景），不覆盖默认样式。 */
   className?: string;
+  /** 排布方向；默认 `horizontal`（原行为），`vertical` 用于横屏左侧竖栏。 */
+  orientation?: 'horizontal' | 'vertical';
 }) {
   const total = items.length || 1;
   const found = items.findIndex((item) => item.id === activeId);
   const index = found >= 0 ? found : 0;
+  const vertical = orientation === 'vertical';
 
   return (
     <div
       role="tablist"
       aria-label={ariaLabel}
       data-testid={testId}
-      className={`relative grid overflow-hidden rounded-lg border border-slate-200 bg-white text-[11px]${
-        className ? ` ${className}` : ''
-      }`}
-      style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
+      data-orientation={orientation}
+      className={`relative overflow-hidden rounded-lg border border-slate-200 bg-white text-[11px] ${
+        vertical ? 'flex flex-col' : 'grid'
+      }${className ? ` ${className}` : ''}`}
+      style={vertical ? undefined : { gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
     >
       <span
         aria-hidden
         data-testid={sliderTestId ?? (testId ? `${testId}-slider` : undefined)}
-        className="pointer-events-none absolute inset-y-0 left-0 rounded-md bg-emerald-50 transition-transform duration-200 ease-out motion-reduce:transition-none"
-        style={{ width: `${100 / total}%`, transform: `translateX(${index * 100}%)` }}
+        className={`pointer-events-none absolute left-0 rounded-md bg-emerald-50 transition-transform duration-200 ease-out motion-reduce:transition-none ${
+          vertical ? '' : 'inset-y-0'
+        }`}
+        style={
+          vertical
+            ? {
+                width: '100%',
+                height: `${100 / total}%`,
+                top: 0,
+                transform: `translateY(${index * 100}%)`,
+              }
+            : {
+                width: `${100 / total}%`,
+                transform: `translateX(${index * 100}%)`,
+              }
+        }
       />
       {items.map((item, itemIndex) => {
         const active = item.id === activeId;
@@ -75,8 +97,10 @@ export function SegmentedTabs({
             data-tour={item.dataTour}
             data-testid={item.testId}
             onClick={() => onChange(item.id)}
-            className={`relative z-10 flex min-h-[34px] items-center justify-center gap-0.5 whitespace-nowrap px-0.5${
-              last ? '' : ' border-r border-slate-200'
+            className={`relative z-10 flex items-center justify-center gap-0.5 whitespace-nowrap px-0.5 ${
+              vertical
+                ? `w-full min-h-[2.9rem] ${last ? '' : 'border-b border-slate-200'}`
+                : `min-h-[34px] ${last ? '' : ' border-r border-slate-200'}`
             } ${active ? 'font-semibold text-emerald-700' : 'text-slate-500'}`}
           >
             {item.label}
