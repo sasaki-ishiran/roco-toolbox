@@ -223,16 +223,33 @@ test('蛋仓的三个条件分开：全部 / 自产 / 特殊', () => {
 });
 
 test('点「自产」只显示自产蛋，再点「全部」恢复', () => {
-  renderPage();
-  const before = screen.getAllByTestId('egg-stock-card').length;
+  const state = {
+    ...emptyEggWorkflow(),
+    eggs: [
+      egg('self-bred-only', { provenance: 'self-bred' }),
+      egg('external-only', { provenance: 'external' }),
+      egg('special-only', { kind: 'special', specialCategory: 'boss', provenance: 'external' }),
+    ],
+  };
+  renderPage(state);
+  const allIds = screen.getAllByTestId('egg-stock-card').map((card) => card.getAttribute('data-egg-id'));
+  expect(allIds).toHaveLength(3);
+
   fireEvent.click(screen.getByTestId('egg-store-tab-stock-self-bred'));
   expect(screen.getByTestId('egg-store-tab-stock-self-bred')).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByTestId('egg-store-tab-stock-all')).toHaveAttribute('aria-pressed', 'false');
-  const cards = screen.getAllByTestId('egg-stock-card');
-  expect(cards.length).toBeLessThanOrEqual(before);
-  for (const card of cards) expect(card).toBeTruthy();
+  const selfCards = screen.getAllByTestId('egg-stock-card');
+  expect(selfCards.map((card) => card.getAttribute('data-egg-id'))).toEqual(['self-bred-only']);
+  expect(within(selfCards[0]).getByTestId('egg-card-self-bred')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByTestId('egg-store-tab-stock-special'));
+  const specialCards = screen.getAllByTestId('egg-stock-card');
+  expect(specialCards.map((card) => card.getAttribute('data-egg-id'))).toEqual(['special-only']);
+  expect(within(specialCards[0]).getByTestId('egg-card-status')).toHaveTextContent('特殊');
+
   fireEvent.click(screen.getByTestId('egg-store-tab-stock-all'));
-  expect(screen.getAllByTestId('egg-stock-card').length).toBe(before);
+  expect(screen.getAllByTestId('egg-stock-card').map((card) => card.getAttribute('data-egg-id')).sort())
+    .toEqual(allIds.sort());
 });
 
 /* ─────────── 选择亲本：筛选与两栏独立滚动（2026-12-12） ─────────── */
