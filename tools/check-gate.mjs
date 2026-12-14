@@ -34,7 +34,8 @@
  *   - 不覆盖「打包」「删除或覆盖」两类红线动作，也不替代 check-receipt / check-review 的细节校验；
  *   - 防不住存心绕过（比如硬编码跳过），它的作用是让默认路径先撞一下。
  */
-import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -758,18 +759,17 @@ function evaluateDeploy(cwd, flags) {
   }
 
   const distDir = resolve(cwd, 'dist');
-  const built = isDir(distDir)
-    ? readdirSync(distDir).filter((name) => /^index-.+\.js$/.test(name) && isFile(join(distDir, name)))
-    : [];
+  const built = findBuiltIndexes(distDir);
+  const builtRel = built.map((file) => relative(cwd, file).replaceAll(sep, '/'));
   checks.push(
     check(
       'dist',
       built.length === 1,
       built.length === 1
-        ? `dist/index-*.js 唯一：${built[0]}`
+        ? `构建入口唯一：${builtRel[0]}`
         : built.length === 0
-          ? 'dist/index-*.js 不存在：还没构建，先 npm run build'
-          : `dist 里有 ${built.length} 个 index-*.js（${built.join('、')}）：旧产物混杂，先清 dist 再构建（闸门只读，不替你删）`,
+          ? 'dist/index-*.js 与 dist/assets/index-*.js 都不存在：还没构建，先 npm run build'
+          : `实际找到 ${built.length} 个入口：${builtRel.join('、')}；旧产物混杂，先清 dist 再构建（闸门只读，不替你删）`,
     ),
   );
 
@@ -790,6 +790,50 @@ function evaluateDeploy(cwd, flags) {
     }
   }
   return { checks, warnings, hints };
+}
+
+/** Vite 入口可能在 dist/ 或 dist/assets/：两处都收，合计必须恰好 1 个。 */
+export function findBuiltIndexes(distDir) {
+  const found = [];
+  for (const dir of [distDir, join(distDir, 'assets')]) {
+    if (!isDir(dir)) continue;
+    for (const name of readdirSync(dir)) {
+      if (!/^index-.+\.js$/.test(name)) continue;
+      const file = join(dir, name);
+      if (isFile(file)) found.push(file);
+    }
+  }
+  return found;
+}
+
+/** `deploy --self-test`：临时目录里跑三种布局，确认 dist 检查真能拦/放。 */
+export function runDistSelfTest() {
+  const root = mkdtempSync(join(tmpdir(), 'check-gate-dist-'));
+  const dist = join(root, 'dist');
+  const assets = join(dist, 'assets');
+  mkdirSync(assets, { recursive: true });
+  try {
+    writeFileSync(join(assets, 'index-a.js'), 'a');
+    const one = findBuiltIndexes(dist);
+    if (one.length !== 1) throw new Error(`dist/assets 单入口应放行，实际 ${one.length}`);
+
+    writeFileSync(join(dist, 'index-b.js'), 'b');
+    const two = findBuiltIndexes(dist);
+    if (two.length !== 2) throw new Error(`dist + dist/assets 两份应拒绝，实际 ${two.length}`);
+
+    rmSync(join(assets, 'index-a.js'));
+    rmSync(join(dist, 'index-b.js'));
+    const zero = findBuiltIndexes(dist);
+    if (zero.length !== 0) throw new Error(`无入口应拒绝，实际 ${zero.length}`);
+
+    process.stdout.write('dist self-test: dist/assets 1 个 → 放行；dist + dist/assets 2 个 → 拒绝；0 个 → 拒绝\n');
+    return true;
+  } catch (error) {
+    process.stderr.write(`dist self-test 失败：${error instanceof Error ? error.message : String(error)}\n`);
+    return false;
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 /** 跑一次闸门，返回结构化结果（供 CLI 与自测共用）。 */
@@ -858,6 +902,9 @@ export function formatJson(result) {
 export function main(argv = process.argv.slice(2)) {
   const asJson = argv.includes('--json');
   const flags = parseArgs(argv);
+  if (flags._[0] === 'deploy' && flags['self-test'] === true) {
+    return runDistSelfTest() ? 0 : 1;
+  }
   const freshness = reportChecklists(CHECKLISTS, {
     strict: flags.strict === true,
     root: repoRoot(process.cwd()),
