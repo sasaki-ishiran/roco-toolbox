@@ -690,6 +690,8 @@ test('D1：绿窝蛋选项保持单选行为，并显示图标 + 文字', () => 
   renderPage();
   expect(within(cardOf('annotated')).getByTestId('egg-card-green-nest')).toBeInTheDocument();
   const green = within(cardOf('annotated')).getByTestId('egg-card-green-nest');
+  expect(green.className).toContain('absolute');
+  expect(green.parentElement?.className).toContain('relative');
   const status = within(cardOf('annotated')).getByTestId('egg-card-status');
   expect(status.compareDocumentPosition(green) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   fireEvent.click(cardOf('annotated'));

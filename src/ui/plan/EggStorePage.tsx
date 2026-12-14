@@ -643,7 +643,7 @@ function GroupEggCard({
  * - `deriveBody` 只有蛋详情小卡传（2026-12-10 用户口径）：蛋没标体型时按物种蛋重区间推算奖牌；
  *   列表卡默认 false，行为完全不变。
  */
-function StockCard({
+export function StockCard({
   egg,
   species,
   onOpen,
@@ -679,7 +679,7 @@ function StockCard({
     <>
       {/* 头部：左不可交易原因；右上角第一行性格（未知写「未知」）、下面竖排奖牌 */}
       <header className="flex w-full items-start justify-between gap-1 px-1 pt-1">
-        <span className="flex min-w-0 flex-col items-start gap-0.5">
+        <span className="relative flex min-w-0 flex-col items-start gap-0.5">
           {/* 2026-12-08：自产角标放左上角 */}
           {egg.provenance === 'self-bred' ? (
             <span
@@ -730,7 +730,7 @@ function StockCard({
               src={GREEN_NEST_ICON}
               alt="绿窝"
               title="绿窝"
-              className="size-2.5 shrink-0 object-contain"
+              className="pointer-events-none absolute left-0 top-full z-10 size-2.5 object-contain"
             />
           ) : null}
         </span>
@@ -764,7 +764,7 @@ function StockCard({
           ×{count}
         </span>
       ) : null}
-      <div className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 [&>*]:shrink-0">
+      <div data-testid="egg-card-content" className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pb-1 [&>*]:shrink-0">
         <EggArt eggGameId={egg.eggGameId} name={nameOf(species, egg.eggGameId)} kind={egg.kind} itemConfId={egg.itemConfId} />
         <strong className="w-full truncate px-0.5 text-center text-[10.5px] leading-[13px]">{nameOf(species, egg.eggGameId)}</strong>
         <span data-testid="egg-card-measure" className="flex w-full flex-col items-center">
