@@ -48,6 +48,8 @@ span {
 /* 精灵背包卡片：窄卡（手机四列 / 三列放大）里分贝会被精灵图压住，缩到 5px
    并把奖牌列贴到卡片右缘；宽卡（五六列）保持 6px（2026-11-21 用户口径）。 */
 [data-testid="pet-list-items"] > li > article { container-type: inline-size; }
+/* 2026-12-16 RV-106：母本卡也作为窄卡容器，窄宽度规则才能命中 */
+li[data-testid="mother-chain-row"] { container-type: inline-size; }
 
 @container (max-width: 110px) {
   [data-testid="pet-card-voice"] { font-size: 10px; line-height: 11px; }
@@ -55,6 +57,11 @@ span {
 
 /* 更窄的卡（≤80px）：头像收 6px，把右上角让给分贝，避免精灵图压住文字 */
 @container (max-width: 70px) {
+  /* 2026-12-16 RV-106：44–64px 窄卡放不下左右两列 10px 字，隐藏次要字段避免重叠 */
+  [data-testid="pet-card-egg-groups"],
+  [data-testid="pet-card-natures"],
+  [data-testid="mother-card-egg-groups"],
+  [data-testid="mother-card-natures"] { display: none; }
   [data-testid="pet-card-avatar"] { width: 2.375rem; height: 2.375rem; }
   [data-testid="pet-card-avatar"] img { width: 100%; height: 100%; }
 }
