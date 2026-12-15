@@ -478,7 +478,7 @@ describe('NestPlanCard 配窝建议（2026-11-18）', () => {
 
     const cards = screen.getAllByTestId('breed-pet-card');
     expect(cards[0]).toHaveTextContent('蹦蹦种子_海神球形态');
-    expect(cards[0].querySelector('h4')?.className).toContain('text-[9px]');
+    expect(cards[0].querySelector('h4')?.className).toContain('text-[10px]');
     expect(cards[1]).toHaveTextContent('公兽');
     expect(cards[1].querySelector('h4')?.className).toContain('text-[11px]');
   });
