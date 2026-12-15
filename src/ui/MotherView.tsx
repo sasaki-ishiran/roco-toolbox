@@ -14,7 +14,6 @@ import { PetCardLayout, type PetCardStatus } from './PetCardLayout';
 import { shouldUseThreeColumnsEstimated } from './motherColumnLayout';
 import {
   eggGroupRowCapacity,
-  packEggGroupsIntoRows,
 } from './motherEggGroupPacking';
 import { SearchField } from './primitives/SearchField';
 import { InlineMultiSelect } from './primitives/InlineMultiSelect';
@@ -133,7 +132,7 @@ const IDLE_SLICE_MAX_SECTIONS = 2;
  */
 const SECTION_SKELETON_HEIGHT_PX = 180;
 /** 母本卡与组标题共用同一套自适应列模板，避免标题 4 列、卡片 7 列错位（RV-97）。 */
-const MOTHER_CARD_GRID_COLUMNS = 'repeat(auto-fill, minmax(44px, 1fr))';
+const MOTHER_CARD_GRID_COLUMNS = 'repeat(auto-fit, minmax(44px, 1fr))';
 
 /**
  * 空闲调度：有 `requestIdleCallback` 就用（带 300ms 超时兜底），
@@ -220,9 +219,6 @@ export function MotherView({
   const usableForCards = landscape && !filterCollapsed
     ? Math.max(0, viewportWidth - filterRailWidth)
     : viewportWidth;
-  /** 分段用的容量：按整屏宽算，不随筛选展开/收起变化，
-      否则分段重组会让卡片整段重挂，头像闪一下。 */
-  const packCapacity = eggGroupRowCapacity({ landscape, viewportWidth });
   /** 排版用的容量：按左栏实际宽度算，展开筛选时少排几列，卡片不被压扁。 */
   const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth: usableForCards });
   const initialSections = wideLandscape
@@ -544,6 +540,10 @@ export function MotherView({
        * 容量与计数都按「本档命中多少条」算（已收集时命中 = 已收集条数，
        * 一条都没收集的组不占位）。按图鉴号分支在上面保持原样。
        */
+      /**
+       * 2026-12-16 RV-102：每组自己一行（整行标题 + 卡片 auto-fit），
+       * 不再按旧的 packCapacity=4 合并小组；这样 3 卡组能铺满行、右侧不留空列。
+       */
       const byGroup = new Map<number, MotherGroup[]>();
       for (const group of matchedGroups) {
         const primary = group.eggGroups[0];
@@ -553,83 +553,34 @@ export function MotherView({
         byGroup.set(primary, bucket);
       }
       const orderedGroups = [...byGroup.entries()].sort((a, b) => a[0] - b[0]);
-      /** 每个蛋组在本档下要显示的条数：未收集 = 未收集条数，已收集 = 已收集条数 */
-      const matchCounts = new Map(
-        orderedGroups.map(([groupId, all]) => [groupId, rowsOf(all).length] as const),
-      );
-      const packedRows = packEggGroupsIntoRows(
-        orderedGroups.map(([groupId]) => ({ groupId, count: matchCounts.get(groupId) ?? 0 })),
-        packCapacity,
-        // 2026-12-02 用户口径：少数蛋组先凑到一起，不受编号顺序限制，仍守整块规则
-        { preferFewFirst: true },
-      );
-        /**
-         * 构造一个 section：groupIds 为行内出现的蛋组（按首次顺序）。
-         *
-         * 2026-12-02 用户口径（合并行标题）：**不写成「组名 + 组名」**，
-         * 每个蛋组各带自己的计数「组名 x/y」，用「·」连接；
-         * 合并行的计数已经写在标题里，右侧不再重复整行合计。
-         */
-        const sectionOf = (rowGroupIds: number[]) => {
-          const chains: MotherGroup[] = [];
-          const parts = rowGroupIds.map((groupId) => {
-            const all = byGroup.get(groupId) ?? [];
-            const matching = rowsOf(all);
-            const groupCollected = all.filter(isChainCollected).length;
-            // 组内按图鉴号升序；多个蛋组按行内顺序拼接（2026-12-02 口径）
-            chains.push(...[...matching].sort(byNumber));
-            return {
-              groupId,
-              name: eggGroupNames[groupId] ?? `蛋组${groupId}`,
-              collected: groupCollected,
-              total: recommendedOnly ? all.filter(hasNatureTarget).length : all.length,
-            };
-          });
-          return {
-            groupId: rowGroupIds[0],
-            // 2026-12-02 用户口径：合并行**标题**里写每组自己的 x/y；卡片上只留组名
-            label:
-              parts.length > 1
-                ? parts.map((part) => `${part.name} ${part.collected}/${part.total}`).join(' · ')
-                : parts[0].name,
-            merged: parts.length > 1,
-            parts,
-            collected: parts.reduce((sum, part) => sum + part.collected, 0),
-            total: parts.reduce((sum, part) => sum + part.total, 0),
-            groups: chains,
-          };
+      const sectionOf = (groupId: number) => {
+        const all = byGroup.get(groupId) ?? [];
+        const matching = rowsOf(all);
+        const groupCollected = all.filter(isChainCollected).length;
+        const part = {
+          groupId,
+          name: eggGroupNames[groupId] ?? `蛋组${groupId}`,
+          collected: groupCollected,
+          total: recommendedOnly ? all.filter(hasNatureTarget).length : all.length,
         };
-        // 大组 (>容量) 连续多行合并成一个 section（渲染层再按容量切成 4+1 两行），
-        // 小组合并的单行各自成一个 section。
-        let pending: number[] | null = null;
-        let pendingIds: number[] = [];
-        const flushPending = () => {
-          if (pending) sections.push(sectionOf(pendingIds));
-          pending = null;
-          pendingIds = [];
+        return {
+          groupId,
+          label: part.name,
+          merged: false,
+          parts: [part],
+          collected: part.collected,
+          total: part.total,
+          groups: [...matching].sort(byNumber),
         };
-        for (const row of packedRows) {
-          if (row.length === 0) continue;
-          const ids = [...new Set(row.map((item) => item.groupId))];
-          const isLargeChunk = ids.length === 1 && (matchCounts.get(ids[0]) ?? 0) > packCapacity;
-          if (isLargeChunk) {
-            if (pending && pendingIds[0] === ids[0]) {
-              pendingIds.push(...ids.slice(1));
-            } else {
-              flushPending();
-              pending = ids;
-              pendingIds = [...ids];
-            }
-          } else {
-            flushPending();
-            sections.push(sectionOf(ids));
-          }
-        }
-        flushPending();
+      };
+      for (const [groupId] of orderedGroups) {
+        if (rowsOf(byGroup.get(groupId) ?? []).length === 0) continue;
+        sections.push(sectionOf(groupId));
+      }
     }
     return sections;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, plannedSet, natureOverrides, eggGroupNames, packCapacity]);
+  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, plannedSet, natureOverrides, eggGroupNames]);
   /**
    * 目标组数（横屏 10 / 6，竖屏 2）与「已经挂上」的组数分开：
    * 首帧只挂 `FIRST_PAINT_SECTIONS` 组，其余靠下面的空闲任务补齐到目标。
@@ -916,63 +867,33 @@ export function MotherView({
               style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
               data-testid={`mother-chain-group-${section.groupId === -1 ? 'all' : section.groupId}`}
             >
-              {/* 2026-12-02 用户口径：每个蛋组一条独立标题，横跨它自己的卡片；左组名、右 x/y */}
+              {/* 2026-12-16 RV-97/102：每组独立一整行标题 + 卡片 auto-fit，标题不占列、不换行错位 */}
               {(() => {
-                const spans = new Map<number, { start: number; count: number }>();
-                section.groups.forEach((group, index) => {
-                  const primary = group.eggGroups[0];
-                  if (primary === undefined) return;
-                  const entry = spans.get(primary);
-                  if (entry) entry.count += 1;
-                  else spans.set(primary, { start: index, count: 1 });
-                });
-                const blocks = section.parts
-                  .map((part) => ({ part, info: spans.get(part.groupId) }))
-                  .filter((item): item is { part: (typeof section.parts)[number]; info: { start: number; count: number } } => item.info !== undefined);
-                // 按图鉴号模式只有一个「全部」分区，没有按组的块，回退成整条标题
-                const fallback = blocks.length === 0 && section.parts[0];
+                const part = section.parts[0];
                 return (
                   <div
-                    className="grid gap-1 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500"
-                    style={{ gridTemplateColumns: MOTHER_CARD_GRID_COLUMNS }}
+                    className="mx-2 flex items-center justify-between gap-1 bg-slate-50 py-1 text-[11px] font-medium text-slate-500"
                     data-testid="mother-chain-group-title"
                   >
-                    {fallback ? (
-                      <p
-                        className="flex min-w-0 items-center justify-between gap-1"
-                        style={{ gridColumn: '1 / -1' }}
-                        data-testid="mother-group-title-all"
-                      >
-                        <span className="min-w-0 truncate">{fallback.name}</span>
-                        <span className="shrink-0 text-slate-400">
-                          {fallback.collected}/{fallback.total}
-                        </span>
-                      </p>
-                    ) : (
-                      blocks.map(({ part, info }) => (
-                        <p
-                          key={part.groupId}
-                          className="flex min-w-0 items-center justify-between gap-1"
-                          style={{ gridColumn: `span ${Math.max(1, info.count)}` }}
-                          data-testid={`mother-group-title-${part.groupId}`}
-                        >
-                          <span className="min-w-0 truncate">{part.name}</span>
-                          <span className="shrink-0 text-slate-400">
-                            {part.collected}/{part.total}
-                            {part.total === 0 ? (
-                              <span className="ml-1 text-amber-600" data-testid="mother-section-nodata">
-                                本组暂无推荐性格数据
-                              </span>
-                            ) : null}
+                    <p
+                      className="flex min-w-0 flex-1 items-center justify-between gap-1"
+                      data-testid={section.groupId === -1 ? 'mother-group-title-all' : `mother-group-title-${part.groupId}`}
+                    >
+                      <span className="min-w-0 truncate">{part.name}</span>
+                      <span className="shrink-0 text-slate-400">
+                        {part.collected}/{part.total}
+                        {part.total === 0 ? (
+                          <span className="ml-1 text-amber-600" data-testid="mother-section-nodata">
+                            本组暂无推荐性格数据
                           </span>
-                        </p>
-                      ))
-                    )}
+                        ) : null}
+                      </span>
+                    </p>
                   </div>
                 );
               })()}
               <ul
-                className="grid gap-1"
+                className="grid gap-1 px-2"
                 style={{ gridTemplateColumns: MOTHER_CARD_GRID_COLUMNS }}
                 data-testid={`mother-chain-group-list-${section.groupId === -1 ? 'all' : section.groupId}`}
                 data-chain-capacity={chainSort === 'group' ? eggGroupCapacity : undefined}

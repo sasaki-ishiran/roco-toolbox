@@ -59,7 +59,7 @@ describe('MotherView', () => {
     expect(screen.queryByText('影响范围')).toBeNull();
     expect(screen.getByTestId('mother-criteria-combinations')).toHaveClass('grid-cols-4');
     const list = screen.getByTestId('mother-chain-group-list-1');
-    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
+    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
     expect(within(list).getAllByTestId('mother-chain-row')).toHaveLength(4);
     expect(within(list).getAllByTestId('pet-avatar')).toHaveLength(4);
     // 2026-11-22：母本卡与看板四列卡统一（48px 头像、10px 名字、104px 高、白底灰边、满宽融合底条）
@@ -970,26 +970,25 @@ describe('母本列表排序切换', () => {
   const titlesIn = (list: HTMLElement) =>
     Array.from(list.querySelectorAll('[data-testid="mother-chain-row"] article')).map((a) => a.getAttribute('title'));
 
-  test('默认按蛋组：小组合并成行后两组仍独立、组内按图鉴号升序', () => {
+  test('默认按蛋组：每组独立一行、组内按图鉴号升序', () => {
     renderView('missing');
     expect(screen.getByTestId('mother-sort-group').getAttribute('aria-pressed')).toBe('true');
-    // AC-01 的水族3+虫1在 packs 用例里验合并；这里两组各 2 只合计 4，按首个蛋组 id 并成一行
+    // 2026-12-16 RV-102：不再按 packCapacity 合并小组，每组自己一行（标题整行 + 卡片 auto-fit）
     expect(screen.getByTestId('mother-chain-group-1')).toBeTruthy();
-    expect(screen.queryByTestId('mother-chain-group-2')).toBeNull();
-    // 2026-12-02 用户口径：计数写在合并行**标题**，卡片上只留组名
+    expect(screen.getByTestId('mother-chain-group-2')).toBeTruthy();
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('甲组');
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('0/2');
     expect(screen.getByTestId('mother-group-title-2').textContent).toContain('乙组');
     expect(screen.getByTestId('mother-group-title-2').textContent).toContain('0/2');
-    const mergedCards = screen
+    const groupOne = screen
       .getByTestId('mother-chain-group-list-1')
       .querySelectorAll('[data-testid="mother-chain-row"]');
-    expect(within(mergedCards[0] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
-    expect(within(mergedCards[1] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
-    expect(within(mergedCards[2] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
-    expect(within(mergedCards[3] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
-    // 行内顺序：先甲组的链（按图鉴号），再乙组的链（按图鉴号）
-    expect(titlesIn(screen.getByTestId('mother-chain-group-list-1'))).toEqual(['二号', '五号', '一号', '三号']);
+    expect(groupOne).toHaveLength(2);
+    for (const row of groupOne) {
+      expect(within(row as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
+    }
+    expect(titlesIn(screen.getByTestId('mother-chain-group-list-1'))).toEqual(['二号', '五号']);
+    expect(titlesIn(screen.getByTestId('mother-chain-group-list-2'))).toEqual(['一号', '三号']);
   });
 
   test('切到「按图鉴号」：打散成一组、整列按图鉴号升序', () => {
@@ -1050,24 +1049,19 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     Array.from(screen.getByTestId(testId).querySelectorAll('[data-testid="mother-chain-row"] article'))
       .map((article) => article.getAttribute('title'));
 
-  test('AC-01 水族3+虫1（合计4）合并到同一 section，计数落在各组首卡', () => {
+  test('AC-01 水族3+虫1各自独立一行，计数落在各自标题', () => {
     renderPacking([
       makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 1, '003'),
       makeGroup(4, 2, '004'),
     ]);
-    // 2026-12-02 口径：合并行标题带每组 x/y；卡片只写组名
     expect(screen.getByTestId('mother-group-title-2').textContent).toContain('虫');
     expect(screen.getByTestId('mother-group-title-2').textContent).toContain('0/1');
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('水族');
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('0/3');
-    expect(cardsOf('mother-chain-group-list-2')).toHaveLength(4);
-    const cards = screen
-      .getByTestId('mother-chain-group-list-2')
-      .querySelectorAll('[data-testid="mother-chain-row"]');
-    expect(within(cards[0] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('虫');
-    expect(within(cards[1] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('水族');
-    expect(within(cards[3] as HTMLElement).getByTestId('mother-card-egg-groups').textContent).toBe('水族');
-    expect(screen.queryByTestId('mother-chain-group-1')).toBeNull();
+    expect(cardsOf('mother-chain-group-list-1')).toHaveLength(3);
+    expect(cardsOf('mother-chain-group-list-2')).toHaveLength(1);
+    expect(screen.getByTestId('mother-chain-group-1')).toBeTruthy();
+    expect(screen.getByTestId('mother-chain-group-2')).toBeTruthy();
   });
 
   // 2026-12-02 用户口径：x/y 只写在行标题；双组卡的两个组各自带计数
@@ -1104,43 +1098,37 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     expect(cardsOf('mother-chain-group-list-3')).toHaveLength(2);
   });
 
-  test('AC-03 大组5>4 独占 section，切成 4+1 两行，不与前后共享', () => {
-    // 前面只有一个水族(2只)，后面虫(1只)与水族合计 3≤4 共享一个 section；
-    // 中间陆地 5 只 >4 独占，不与前后共享。
+  test('AC-03 大组5>4 独占 section，不按容量切成两行', async () => {
     renderPacking([
       ...Array.from({ length: 2 }, (_, i) => makeGroup(20 + i, 1, String(20 + i))),
       ...Array.from({ length: 5 }, (_, i) => makeGroup(10 + i, 4, String(10 + i))),
       makeGroup(30, 2, '030'),
     ]);
+    await waitFor(() => expect(screen.getByTestId('mother-chain-group-4')).toBeTruthy());
     const section = screen.getByTestId('mother-chain-group-4');
     expect(section.textContent).toContain('陆地');
     const list = screen.getByTestId('mother-chain-group-list-4');
-    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
-    // 2026-12-05：卡片平铺、换行交给 grid，不再按容量切 li 行（避免切换时重挂闪边框）
-    expect(list.querySelectorAll(':scope > li').length).toBeGreaterThanOrEqual(5);
+    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
     expect(cardsOf('mother-chain-group-list-4')).toHaveLength(5);
-    // 大组把前后小组隔开：水族、虫各自成 section，都不与大组共享
-    // 2026-12-02 口径：虫(1)+水族(2) 先聚一行，首组=2
-    expect(screen.queryByTestId('mother-chain-group-1')).toBeNull();
+    // 每组独立一行：前后小组各自成 section，不与大组共享
+    expect(screen.getByTestId('mother-chain-group-1').textContent).toContain('水族');
     expect(screen.getByTestId('mother-chain-group-2').textContent).toContain('虫');
   });
 
   test('AC-04 竖屏 section 内 ul 自适应列，容量仍 4', () => {
     renderPacking([makeGroup(1, 1, '001')]);
-    expect(screen.getByTestId('mother-chain-group-list-1').style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
+    expect(screen.getByTestId('mother-chain-group-list-1').style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
     expect(screen.getByTestId('mother-chain-group-list-1')).toHaveAttribute('data-chain-capacity', '4');
   });
 
-  test('RV-97 竖屏 390 / 宽屏 1180 组标题与卡片列模板相等', () => {
-    for (const width of [390, 1180]) {
-      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
-      const view = renderPacking([makeGroup(1, 1, '001'), makeGroup(2, 1, '002')]);
-      const title = screen.getByTestId('mother-chain-group-title');
-      const list = screen.getByTestId('mother-chain-group-list-1');
-      expect(title.style.gridTemplateColumns).toBe(list.style.gridTemplateColumns);
-      expect(title.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
-      view.unmount();
-    }
+  test('RV-97 标题整行且紧跟本组卡片，卡片 auto-fit', () => {
+    renderPacking([makeGroup(1, 1, '001'), makeGroup(2, 1, '002')]);
+    const title = screen.getByTestId('mother-chain-group-title');
+    const list = screen.getByTestId('mother-chain-group-list-1');
+    expect(title.style.gridTemplateColumns).toBe('');
+    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
+    expect(title.nextElementSibling).toBe(list);
+    expect(screen.getByTestId('mother-group-title-1')).toBeTruthy();
   });
 
   // 2026-12-02 用户口径：移除「显示更多蛋组」，多出来的分区靠空闲时间补齐
@@ -1151,14 +1139,14 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     expect(screen.queryAllByTestId('mother-chain-skeleton')).toHaveLength(0);
   });
 
-  test('AC-05 横屏按宽度增加列数，列宽均分铺满', () => {
+  test('AC-05 横屏卡片 auto-fit 铺满，容量仍随宽度增加', () => {
     renderPacking([
       ...Array.from({ length: 3 }, (_, i) => makeGroup(1 + i, 1, String(1 + i))),
       ...Array.from({ length: 3 }, (_, i) => makeGroup(4 + i, 2, String(4 + i))),
     ], true);
     const list = screen.getByTestId('mother-chain-group-list-1');
     expect(Number(list.getAttribute('data-chain-capacity'))).toBeGreaterThan(4);
-    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
+    expect(list.style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
     expect(screen.getByTestId('mother-sort-bar')).toBeTruthy();
   });
 
@@ -1167,7 +1155,7 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
       makeGroup(1, 1, '001'), makeGroup(2, 1, '002'), makeGroup(3, 2, '003'),
     ]);
     fireEvent.click(screen.getByTestId('mother-sort-number'));
-    expect(screen.getByTestId('mother-chain-group-list-all').style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
+    expect(screen.getByTestId('mother-chain-group-list-all').style.gridTemplateColumns).toBe('repeat(auto-fit, minmax(44px, 1fr))');
     expect(cardsOf('mother-chain-group-list-all')).toEqual(['精灵1', '精灵2', '精灵3']);
   });
 
@@ -1200,7 +1188,7 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
         motherGroups={collectedGroups} mode="perfect" status="collected" />,
     );
 
-    // 甲组只收了 1 条（分母仍是该组 2 条），乙组 1/1；两条合到同一行，计数写在标题里
+    // 每组独立一行，计数写在各自标题里
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('甲组');
     expect(screen.getByTestId('mother-group-title-1').textContent).toContain('1/2');
     expect(screen.getByTestId('mother-group-title-2').textContent).toContain('乙组');
@@ -1209,8 +1197,7 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByTestId('mother-card-egg-groups').textContent).toBe('甲组');
     expect(within(rows[1]).getByTestId('mother-card-egg-groups').textContent).toBe('乙组');
-    // 已收集同样按容量排一行（竖屏 4），不会退回默认 4 列以外的折行
     expect(screen.getByTestId('mother-chain-group-list-1')).toHaveAttribute('data-chain-capacity', '4');
-    expect(screen.queryByTestId('mother-chain-group-2')).toBeNull();
+    expect(screen.getByTestId('mother-chain-group-2')).toBeTruthy();
   });
 });
