@@ -279,5 +279,21 @@ describe('横屏卡标签：身高 / 体重（AC-2/AC-4/AC-5/R-1/R-2）', () => 
     expect(fontOf('egg-groups')).toBeGreaterThanOrEqual(10);
     expect(fontOf('natures')).toBeGreaterThanOrEqual(10);
   });
+
+  test('RV-103 大屏卡面 header/性格/分贝/详情/footer 字号不低于 10px', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const smallCss = [...css.matchAll(/([^{}]+)\{([^{}]*font-size:\s*([\d.]+)px[^{}]*)\}/g)]
+      .filter((match) => /pet-card-(header|egg-groups|natures|voice|details-row|footer|position)/.test(match[1]))
+      .filter((match) => Number(match[3]) < 10)
+      .map((match) => `${match[1].trim()} => ${match[3]}px`);
+    expect(smallCss).toEqual([]);
+    for (const file of ['PetCard.tsx', 'PetCardLayout.tsx']) {
+      const source = readFileSync(resolve(process.cwd(), 'src/ui', file), 'utf8');
+      const smallClass = [...source.matchAll(/text-\[([\d.]+)px\]/g)]
+        .map((match) => Number(match[1]))
+        .filter((value) => value < 10);
+      expect(smallClass, file).toEqual([]);
+    }
+  });
 });
 

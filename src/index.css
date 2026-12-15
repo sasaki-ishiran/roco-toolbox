@@ -50,7 +50,7 @@ span {
 [data-testid="pet-list-items"] > li > article { container-type: inline-size; }
 
 @container (max-width: 110px) {
-  [data-testid="pet-card-voice"] { font-size: 5px; line-height: 6px; }
+  [data-testid="pet-card-voice"] { font-size: 10px; line-height: 11px; }
 }
 
 /* 更窄的卡（≤80px）：头像收 6px，把右上角让给分贝，避免精灵图压住文字 */
@@ -1076,11 +1076,11 @@ main.mx-auto.max-w-md.collection-sim-page {
   /* 卡头：图鉴号 / 蛋组 9，性格 11，奖牌 18，分贝 8 */
   .pet-card-inventory [data-testid="pet-card-header"] {
     max-height: 53px;
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.15;
   }
   .pet-card-inventory [data-testid="pet-card-egg-groups"] > span {
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.25;
     padding: 0 2px;
   }
@@ -1097,7 +1097,7 @@ main.mx-auto.max-w-md.collection-sim-page {
     height: 18px;
   }
   .pet-card-inventory [data-testid="pet-card-voice"] {
-    font-size: 8px;
+    font-size: 10px;
     line-height: 10px;
   }
 
@@ -1200,11 +1200,11 @@ main.mx-auto.max-w-md.collection-sim-page {
   /* 卡头：图鉴号 / 蛋组 9，性格 10.5，奖牌 16，分贝 9.5 */
   .pet-card-inventory [data-testid="pet-card-header"] {
     max-height: 56px;
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.15;
   }
   .pet-card-inventory [data-testid="pet-card-egg-groups"] > span {
-    font-size: 9px;
+    font-size: 10px;
     line-height: 1.25;
     padding: 0 2px;
   }

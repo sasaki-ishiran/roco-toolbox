@@ -167,7 +167,7 @@ export function PetCardLayout({
       onKeyDown={onClick ? handleKeyDown : undefined}
     >
       <header
-        className="absolute inset-x-1 top-1 z-10 grid max-h-[48px] grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)] items-start overflow-hidden text-[7px] leading-[8px]"
+        className="absolute inset-x-1 top-1 z-10 grid max-h-[48px] grid-cols-[minmax(0,1fr)_2.75rem_minmax(0,1fr)] items-start overflow-hidden text-[10px] leading-[11px]"
         data-testid="pet-card-header"
       >
         <div className="flex min-w-0 flex-col items-start gap-px">

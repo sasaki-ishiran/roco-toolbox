@@ -134,7 +134,7 @@ export function PetCard({
             </span>
           ) : null}
           <span
-            className="whitespace-nowrap text-[6px] leading-[7px] text-slate-500"
+            className="whitespace-nowrap text-[10px] leading-[11px] text-slate-500"
             data-testid="pet-card-voice"
             title={`声音 ${pet.voiceDb}dB`}
           >
@@ -164,7 +164,7 @@ export function PetCard({
         </span>
       }
       details={
-        <div className="flex min-w-0 items-center justify-center gap-px whitespace-nowrap text-[8px] leading-[10px] text-slate-600">
+        <div className="flex min-w-0 items-center justify-center gap-px whitespace-nowrap text-[10px] leading-[12px] text-slate-600">
           <span className="min-w-0 truncate" data-testid="pet-card-sizes">
             {detailOnlyMetric ?? <>高{heightText} · 重{weightText}</>}
           </span>
@@ -172,7 +172,7 @@ export function PetCard({
       }
       footer={
         <span
-          className="w-full text-center text-[7px] leading-[9px] text-slate-400"
+          className="w-full text-center text-[10px] leading-[11px] text-slate-400"
           title={position}
           data-testid="pet-card-position"
         >
