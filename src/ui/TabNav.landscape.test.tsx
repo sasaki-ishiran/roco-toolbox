@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TabNav, type TabId } from './TabNav';
@@ -106,5 +108,12 @@ describe('竖屏主导航横排（默认 orientation=horizontal，反向用例�
       expect(button).not.toHaveClass('w-full');
       expect(button).not.toHaveClass('min-h-[2.9rem]');
     }
+  });
+
+  test('RV-104 横屏导航按钮 CSS 最小高度为 44px，不再被 2.9rem 覆盖', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const navButton = css.match(/nav\[data-tour="tab-nav"\]\s*>\s*\[role="tablist"\]\s*>\s*button\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(navButton).toContain('min-height: 44px');
+    expect(navButton).not.toContain('min-height: 2.9rem');
   });
 });

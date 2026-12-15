@@ -93,7 +93,7 @@ span {
     flex: 0 0 auto; width: 100%; border-radius: 0;
   }
   div.sticky.top-0 nav[data-tour="tab-nav"] > [role="tablist"] > button {
-    flex: 0 0 auto; width: 100%; min-height: 2.9rem; font-size: 0.88rem;
+    flex: 0 0 auto; width: 100%; min-height: 44px; font-size: 0.88rem;
     border: 0; border-radius: 0;
   }
   div.sticky.top-0 nav[data-tour="tab-nav"] > [role="tablist"] > button + button {
