@@ -132,6 +132,8 @@ const IDLE_SLICE_MAX_SECTIONS = 2;
  * 骨架也取 180px，那么「骨架 → 真分区」这一步在屏外高度完全不变，滚动条不会跳。
  */
 const SECTION_SKELETON_HEIGHT_PX = 180;
+/** 母本卡与组标题共用同一套自适应列模板，避免标题 4 列、卡片 7 列错位（RV-97）。 */
+const MOTHER_CARD_GRID_COLUMNS = 'repeat(auto-fill, minmax(44px, 1fr))';
 
 /**
  * 空闲调度：有 `requestIdleCallback` 就用（带 300ms 超时兜底），
@@ -916,7 +918,6 @@ export function MotherView({
             >
               {/* 2026-12-02 用户口径：每个蛋组一条独立标题，横跨它自己的卡片；左组名、右 x/y */}
               {(() => {
-                const columns = Math.max(1, packCapacity);
                 const spans = new Map<number, { start: number; count: number }>();
                 section.groups.forEach((group, index) => {
                   const primary = group.eggGroups[0];
@@ -933,13 +934,13 @@ export function MotherView({
                 return (
                   <div
                     className="grid gap-1 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-500"
-                    style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+                    style={{ gridTemplateColumns: MOTHER_CARD_GRID_COLUMNS }}
                     data-testid="mother-chain-group-title"
                   >
                     {fallback ? (
                       <p
                         className="flex min-w-0 items-center justify-between gap-1"
-                        style={{ gridColumn: `1 / span ${columns}` }}
+                        style={{ gridColumn: '1 / -1' }}
                         data-testid="mother-group-title-all"
                       >
                         <span className="min-w-0 truncate">{fallback.name}</span>
@@ -952,9 +953,7 @@ export function MotherView({
                         <p
                           key={part.groupId}
                           className="flex min-w-0 items-center justify-between gap-1"
-                          style={{
-                            gridColumn: `${Math.min(info.start + 1, columns)} / span ${Math.max(1, Math.min(info.count, columns - info.start))}`,
-                          }}
+                          style={{ gridColumn: `span ${Math.max(1, info.count)}` }}
                           data-testid={`mother-group-title-${part.groupId}`}
                         >
                           <span className="min-w-0 truncate">{part.name}</span>
@@ -974,11 +973,7 @@ export function MotherView({
               })()}
               <ul
                 className="grid gap-1"
-                style={
-                  chainSort === 'group'
-                    ? { gridTemplateColumns: 'repeat(auto-fill, minmax(44px, 1fr))' }
-                    : { gridTemplateColumns: 'repeat(auto-fill, minmax(44px, 1fr))' }
-                }
+                style={{ gridTemplateColumns: MOTHER_CARD_GRID_COLUMNS }}
                 data-testid={`mother-chain-group-list-${section.groupId === -1 ? 'all' : section.groupId}`}
                 data-chain-capacity={chainSort === 'group' ? eggGroupCapacity : undefined}
               >

@@ -1131,6 +1131,18 @@ describe('母本未收集 · 蛋组整块打包成行', () => {
     expect(screen.getByTestId('mother-chain-group-list-1')).toHaveAttribute('data-chain-capacity', '4');
   });
 
+  test('RV-97 竖屏 390 / 宽屏 1180 组标题与卡片列模板相等', () => {
+    for (const width of [390, 1180]) {
+      Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+      const view = renderPacking([makeGroup(1, 1, '001'), makeGroup(2, 1, '002')]);
+      const title = screen.getByTestId('mother-chain-group-title');
+      const list = screen.getByTestId('mother-chain-group-list-1');
+      expect(title.style.gridTemplateColumns).toBe(list.style.gridTemplateColumns);
+      expect(title.style.gridTemplateColumns).toBe('repeat(auto-fill, minmax(44px, 1fr))');
+      view.unmount();
+    }
+  });
+
   // 2026-12-02 用户口径：移除「显示更多蛋组」，多出来的分区靠空闲时间补齐
   test('不再提供「显示更多蛋组」：空闲后全部链都渲染出来', async () => {
     renderPacking(Array.from({ length: 10 }, (_, i) => makeGroup(1 + i, 1 + (i % 6), String(1 + i))));
