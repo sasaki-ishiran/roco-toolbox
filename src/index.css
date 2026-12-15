@@ -1300,8 +1300,8 @@ main.mx-auto.max-w-md.collection-sim-page {
   /* 六列 + 16:10 时卡宽只有 115：整体收一档，避免文字压到精灵上 */
   @container (max-width: 128px) {
     .pet-card-inventory [data-testid="pet-card-header"] { font-size: 10px; }
-    .pet-card-inventory [data-testid="pet-card-egg-groups"] > span { font-size: 7.5px; }
-    .pet-card-inventory [data-testid="pet-card-natures"] > span { font-size: 8.5px; }
+    .pet-card-inventory [data-testid="pet-card-egg-groups"] > span { font-size: 10px; }
+    .pet-card-inventory [data-testid="pet-card-natures"] > span { font-size: 10px; }
     .pet-card-inventory [data-testid="pet-card-medals"] img,
     .pet-card-inventory [data-testid="pet-card-rarity"] { width: 13px; height: 13px; }
     .pet-card-inventory [data-testid="pet-card-voice"] { font-size: 10px; line-height: 9px; }

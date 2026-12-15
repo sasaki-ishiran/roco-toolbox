@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
@@ -265,6 +267,17 @@ describe('横屏卡标签：身高 / 体重（AC-2/AC-4/AC-5/R-1/R-2）', () => 
     expect(screen.getByTestId('pet-card-header')).toHaveTextContent('No.002');
     expect(screen.queryByTestId('pet-card-label-metric')).toBeNull();
     expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent('高100% · 重0%');
+  });
+
+  test('RV-98 窄卡（container <=128px）蛋组/性格 chip 字号不低于 10px', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8');
+    const narrow = css.match(/@container \(max-width: 128px\) \{([\s\S]*?)\n  \}/)?.[1] ?? '';
+    const fontOf = (testId: string): number => {
+      const block = narrow.match(new RegExp(`pet-card-${testId}[^{]*\\{([^}]*)\\}`))?.[1] ?? '';
+      return Number(block.match(/font-size:\s*([\d.]+)px/)?.[1] ?? 0);
+    };
+    expect(fontOf('egg-groups')).toBeGreaterThanOrEqual(10);
+    expect(fontOf('natures')).toBeGreaterThanOrEqual(10);
   });
 });
 
