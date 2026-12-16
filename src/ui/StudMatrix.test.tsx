@@ -139,7 +139,12 @@ describe('StudMatrix', () => {
         onNavigate={onNavigate}
       />,
     );
-    expect(screen.getByTestId('stud-matrix-empty')).toBeTruthy();
+    const empty = screen.getByTestId('stud-matrix-empty');
+    expect(empty).toBeTruthy();
+    expect(empty).not.toHaveTextContent('还没有数据');
+    expect(empty).not.toHaveTextContent('到电脑版或安卓版采集一次');
+    expect(empty).not.toHaveTextContent('登录同一账号同步');
+    expect(empty.querySelectorAll('p')).toHaveLength(0);
     expect(screen.queryByText(/覆盖度里还没选目标组合与性格/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '去看板选目标' }));
     expect(onNavigate).toHaveBeenCalledWith({ type: 'tab', page: 'dashboard' });

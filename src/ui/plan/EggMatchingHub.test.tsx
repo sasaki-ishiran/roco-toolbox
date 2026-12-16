@@ -39,6 +39,11 @@ test('EC1d：主列表空态只剩「去计划添加」按钮，点它调用 onG
     (state as { demands: typeof state.demands }).demands = [];
     render(<EggMatchingHub {...props} onGoPlan={onGoPlan} />);
     expect(screen.queryByText('还没有想收的精灵')).toBeNull();
+    const empty = screen.getByTestId('empty-state');
+    expect(empty).not.toHaveTextContent('还没有数据');
+    expect(empty).not.toHaveTextContent('到电脑版或安卓版采集一次');
+    expect(empty).not.toHaveTextContent('登录同一账号同步');
+    expect(empty.querySelectorAll('p')).toHaveLength(0);
     const btn = screen.getByTestId('empty-go-import');
     expect(btn).toHaveTextContent('去计划添加');
     fireEvent.click(btn);
