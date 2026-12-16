@@ -1103,6 +1103,79 @@
           "sha256": ""
         }
       ]
+    },
+    {
+      "id": "pending-pairing-v5-2026-12-17",
+      "title": "待标注 · 批量配对 v5（在 v4 上落地 2026-12-13 四条用户意见）",
+      "status": "评审中",
+      "releaseScope": "仅原型",
+      "scope": "在 docs/preview/pending-pairing-v4.html 上按用户 2026-12-13 00:29 四条原话改 v5（未重画）：① 性格改用线上同款 NatureFilterPanel 结构（第一行固定「八大性格 / 全部性格 / 全选 / 清除」；八大 4 列；全部性格按物攻/物防/魔攻/魔防/速度/生命分 6 组、每组 5 个 chip、每个 chip 带计数，0 命中保留可点）；② 父母卡与左列配对卡统一复用现有竖屏精灵卡 .pet-card-portrait（头像 58 + 蛋组 + 性别/性格 + 奖牌 + 名字 + 底注），声音与体型固定一行「NNdB / 高NN% / 重NN%」（320/390 都不换行不截断）；③ 种公未选母本时写完整空态「先选母本 + 种公按与母本共蛋组匹配、没选母本时没有可配对象所以点不了」，点击给 toast 解释；④ 保留 QQ 口径 1:1 父母卡 + 可标注 + 蛋名不编号、推算不符先提醒再提交（Q-121 弹层含颗数/蛋名，可返回修改或仍然提交）、手动配对卡带「〔手动〕」与「随账号同步 · 换设备也在」说明（Q-122 跨设备同步）。样式直接引用线上构建 CSS index-RRA6Cfa6.css；390 与 320 两档截图在 docs/preview/pending-pairing-v5-2026-12-17/。关键锚点：pending.nature-panel、pending.stat-line、pending.parent-card、pending.stud-empty、pending.mismatch-confirm。",
+      "remaining": "等用户确认 v5 的四条意见落地与截图；确认前不改 src/，不部署、不打包。",
+      "files": [
+        {
+          "path": "docs/preview/pending-pairing-v5.html",
+          "sha256": "9b7a19116b855c9c54f859af0c27f153879d1ecfa57c4c934393cffae37c5cef"
+        }
+      ],
+      "evidence": [
+        {
+          "path": "docs/验收/待标注批量配对-验收用例-2026-12-13.md",
+          "detail": "AC-B0a~B0d 结构用例与锚点列；对照表见 2026-12-17 回执。"
+        },
+        {
+          "path": "docs/方案/待标注-批量配对与手动指定父母-v1-2026-12-12.md",
+          "detail": "§五 已拍板 Q-121 推算不符能勾+提交前提醒、Q-122 手动配对跨设备同步；§八 范围。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-1-主界面.png",
+          "detail": "390 主界面：左列家园配对卡复用现有精灵卡、一行声音/体型、右列多选蛋、底部完成栏。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-2-种公空态.png",
+          "detail": "390 种公空态：未选母本时写清「先选母本」与为什么现在点不了。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-3-性格面板-全部性格.png",
+          "detail": "390 性格面板展开：6 个属性组、每组 5 个带计数 chip、0 命中保留。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-4-手动指定父母.png",
+          "detail": "390 手动指定父母：母本卡 + 共蛋组种公候选 + 筛选面板。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-5-已选父母-确认.png",
+          "detail": "390 已选母本/种公两张现有精灵卡。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/390-6-推算不符提醒.png",
+          "detail": "390 推算不符提醒：列出不符颗数与蛋名，返回修改 / 仍然提交。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-1-主界面.png",
+          "detail": "320 主界面：无横向滚动，一行声音/体型完整。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-2-种公空态.png",
+          "detail": "320 种公空态完整文案。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-3-性格面板-全部性格.png",
+          "detail": "320 性格面板展开：6 组 × 5 chip 一行不溢出。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-4-手动指定父母.png",
+          "detail": "320 手动指定父母。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-5-已选父母-确认.png",
+          "detail": "320 已选父母。"
+        },
+        {
+          "path": "docs/preview/pending-pairing-v5-2026-12-17/320-6-推算不符提醒.png",
+          "detail": "320 推算不符提醒。"
+        }
+      ],
+      "supersededBy": []
     }
   ],
   "attachments": [],
