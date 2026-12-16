@@ -276,6 +276,7 @@ export function StudMatrix({
         <div data-testid="stud-matrix-empty">
           <EmptyState
             actionLabel="去看板选目标"
+            actionOnly
             onGoImport={onNavigate ? () => onNavigate({ type: 'tab', page: 'dashboard' }) : undefined}
           />
         </div>

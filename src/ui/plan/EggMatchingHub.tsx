@@ -364,7 +364,7 @@ export function EggMatchingHub({
       ))}
     </div>
   ) : (
-    <EmptyState actionLabel="去计划添加" onGoImport={onGoPlan} />
+    <EmptyState actionLabel="去计划添加" actionOnly onGoImport={onGoPlan} />
   );
   const doneCards = completed.length ? (
     <div className="egg-demand-grid grid grid-cols-4 gap-1" data-testid="egg-hub-done-grid">

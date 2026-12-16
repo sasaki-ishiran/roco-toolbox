@@ -412,6 +412,10 @@ describe('家园页', () => {
     fireEvent.click(screen.getByTestId('home-view-demands'));
 
     expect(screen.getByTestId('empty-state')).toBeTruthy();
+    // RV-111：家园默认空态保留 #106 之前的标题与采集/登录引导
+    expect(screen.getByTestId('empty-state')).toHaveTextContent('还没有数据');
+    expect(screen.getByTestId('empty-state')).toHaveTextContent('到电脑版或安卓版采集一次');
+    expect(screen.getByTestId('empty-state')).toHaveTextContent('登录同一账号同步');
     expect(screen.queryByTestId('home-demand-placements')).toBeNull();
   });
 
