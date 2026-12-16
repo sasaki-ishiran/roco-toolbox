@@ -69,6 +69,13 @@ li[data-testid="mother-chain-row"] { container-type: inline-size; }
 /* 折叠控件默认只在横屏出现（竖屏仍是原来的单列布局） */
 .collection-rail-toggle { display: none; }
 
+/* EC1：收集页无数据空态整块居中，沿用家园同款口径；不改 .home-empty-center 原值。 */
+.collection-empty-center {
+  display: flex; align-items: center; justify-content: center;
+  min-height: calc(100dvh - 2.5rem);
+}
+.collection-empty-center > * { width: min(26rem, 100%); }
+
 /* ==========================================================================
    横屏 / 平板适配（2026-11-21）
    竖屏完全不受影响：所有规则都包在 (orientation: landscape) 里。

@@ -4,6 +4,7 @@ import type { AccountSnapshot } from '../../domain/parseBackup';
 import { emptyEggWorkflow } from '../../shared/eggWorkflow';
 import { PetAvatar } from '../PetAvatar';
 import { ModalSurface } from '../primitives/ModalSurface';
+import { EmptyState } from '../EmptyState';
 import { Button } from '../primitives/Button';
 import { SearchField } from '../primitives/SearchField';
 import { EggDemandCard } from './EggDemandCard';
@@ -363,7 +364,7 @@ export function EggMatchingHub({
       ))}
     </div>
   ) : (
-    <div className={empty}>还没有想收的精灵</div>
+    <EmptyState actionLabel="去计划添加" onGoImport={onGoPlan} />
   );
   const doneCards = completed.length ? (
     <div className="egg-demand-grid grid grid-cols-4 gap-1" data-testid="egg-hub-done-grid">

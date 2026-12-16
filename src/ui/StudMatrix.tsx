@@ -24,6 +24,7 @@ import { GapFillDialog } from './GapFillDialog';
 import type { NestPlan } from '../domain/nestPlan';
 import { buildStudCandidates } from '../domain/studCandidates';
 import { findStudGapFill } from '../domain/gapFill';
+import { EmptyState } from './EmptyState';
 
 
 const GRADE_LABEL: Record<PetGrade, string> = {
@@ -272,9 +273,12 @@ export function StudMatrix({
 
       {/* 2026-10-28：表格只做横向滚动；不要加 touch-pan-x，否则触摸表格区域时整页上下也滑不动 */}
       {grades.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-400" data-testid="stud-matrix-empty">
-          覆盖度里还没选目标组合与性格：到看板选择体型和声音，再到上面的筛选里选性格。
-        </p>
+        <div data-testid="stud-matrix-empty">
+          <EmptyState
+            actionLabel="去看板选目标"
+            onGoImport={onNavigate ? () => onNavigate({ type: 'tab', page: 'dashboard' }) : undefined}
+          />
+        </div>
       ) : matrix.natures.length === 0 ? (
         <p className="mt-2 text-xs text-slate-400" data-testid="stud-matrix-no-nature">
           当前奖牌组合下没有选中的目标性格。

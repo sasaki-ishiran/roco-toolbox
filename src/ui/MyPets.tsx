@@ -446,7 +446,9 @@ export function MyPets({
     }
     return (
       <main className="mx-auto max-w-md p-4">
-        <EmptyState onGoImport={onGoImport} />
+        <div className="home-empty-center collection-empty-center" data-testid="collection-empty-center">
+          <EmptyState onGoImport={onGoImport} />
+        </div>
       </main>
     );
   }
@@ -852,7 +854,9 @@ export function MyPets({
         <div className="collection-main space-y-1" ref={mainRef}>
       {visiblePets.length === 0 ? (
         libraryPets.length === 0 ? (
-          <EmptyState onGoImport={onGoImport} />
+          <div className="home-empty-center collection-empty-center" data-testid="collection-empty-center">
+            <EmptyState onGoImport={onGoImport} />
+          </div>
         ) : (
           <StateNotice
             kind="empty-query"

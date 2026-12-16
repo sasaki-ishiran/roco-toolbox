@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CoverageSlot } from '../domain/studCoverage';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
 import { StudMatrix, studMatrixCellName } from './StudMatrix';
@@ -126,7 +126,8 @@ describe('StudMatrix', () => {
     expect(screen.getByTestId('stud-matrix')).toHaveAttribute('aria-label', '种公阵列');
   });
 
-  test('没有目标档位 / 性格时给出可读空态，不会白屏', () => {
+  test('EC1d：没有目标档位时空态只剩「去看板选目标」按钮，点它跳看板', () => {
+    const onNavigate = vi.fn();
     render(
       <StudMatrix
         slots={[]}
@@ -135,9 +136,13 @@ describe('StudMatrix', () => {
         speciesByGameId={speciesByGameId}
         eggGroupNames={eggGroupNames}
         mode="perfect"
+        onNavigate={onNavigate}
       />,
     );
     expect(screen.getByTestId('stud-matrix-empty')).toBeTruthy();
+    expect(screen.queryByText(/覆盖度里还没选目标组合与性格/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '去看板选目标' }));
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'tab', page: 'dashboard' });
   });
 
   test('蛋组列收到 35px、性格列 60px，左侧不再占掉大半张卡', () => {

@@ -32,6 +32,22 @@ test('uses approved hub levels and species names, with stock as a utility entry'
   expect(screen.getAllByRole('img',{name:'大块头'}).length).toBeGreaterThan(1);
 });
 
+test('EC1d：主列表空态只剩「去计划添加」按钮，点它调用 onGoPlan', () => {
+  const onGoPlan = vi.fn();
+  const saved = state.demands;
+  try {
+    (state as { demands: typeof state.demands }).demands = [];
+    render(<EggMatchingHub {...props} onGoPlan={onGoPlan} />);
+    expect(screen.queryByText('还没有想收的精灵')).toBeNull();
+    const btn = screen.getByTestId('empty-go-import');
+    expect(btn).toHaveTextContent('去计划添加');
+    fireEvent.click(btn);
+    expect(onGoPlan).toHaveBeenCalledTimes(1);
+  } finally {
+    (state as { demands: typeof state.demands }).demands = saved;
+  }
+});
+
 test('竖屏搜索框与「去计划添加」在同一行', () => {
   render(<EggMatchingHub {...props} onGoPlan={() => {}} />);
   const row = screen.getByTestId('egg-hub-search-row');
