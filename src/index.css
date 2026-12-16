@@ -212,8 +212,8 @@ li[data-testid="mother-chain-row"] { container-type: inline-size; }
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-weight: 600;
   }
-  .dashboard-rail-account-more { font-size: 0.6rem; color: rgb(var(--p-slate-500)); }
-  .dashboard-rail-account-count { font-size: 0.62rem; color: rgb(var(--p-slate-500)); }
+  .dashboard-rail-account-more { font-size: 11px; color: rgb(var(--p-slate-500)); }
+  .dashboard-rail-account-count { font-size: 11px; color: rgb(var(--p-slate-500)); }
   .dashboard-rail-toggle {
     flex: 0 0 auto;
     display: flex; align-items: center; justify-content: center;
@@ -366,7 +366,7 @@ li[data-testid="mother-chain-row"] { container-type: inline-size; }
   .collection-layout {
     display: grid;
     /* 2026-12-09：横屏右栏按朋友实测固定 213px（替换旧的约 20rem） */
-    grid-template-columns: minmax(0, 1fr) 213px;
+    grid-template-columns: minmax(0, 1fr) clamp(213px, 20vw, 320px);
     column-gap: 1rem; row-gap: 0;
     align-items: start;
   }
@@ -1621,7 +1621,7 @@ main.mx-auto.max-w-md.collection-sim-page {
    ========================================================================== */
 @media (orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10) {
   /* 2026-12-09：筛选栏宽度按朋友实测固定 213px（替换旧的 26.4% / 2.2fr） */
-  .collection-layout { grid-template-columns: minmax(0, 1fr) 213px; column-gap: 0; }
+  .collection-layout { grid-template-columns: minmax(0, 1fr) clamp(213px, 20vw, 320px); column-gap: 0; }
   .collection-layout > .inventory-filter-only {
     grid-column: 2; grid-row: 1;
     min-width: 0; height: 100dvh; overflow: hidden;
@@ -1808,7 +1808,7 @@ body:has(main[data-testid='dashboard-page']) {
 /* 2026-12-09：横屏收集页父容器与仿真页同宽（去掉左右内边距），列比例按仿真页 2.79:1 */
 @media (orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10) {
   .collection-layout {
-    grid-template-columns: minmax(0, 1fr) 213px;
+    grid-template-columns: minmax(0, 1fr) clamp(213px, 20vw, 320px);
   }
 }
 
@@ -1823,7 +1823,7 @@ body:has(main[data-testid='dashboard-page']) {
     border-left: 1px solid rgb(var(--p-slate-200));
   }
   .collection-scope .collection-layout {
-    grid-template-columns: minmax(0, 1fr) 213px;
+    grid-template-columns: minmax(0, 1fr) clamp(213px, 20vw, 320px);
   }
 }
 
