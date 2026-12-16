@@ -5,14 +5,13 @@
  *   <script>window.__ANN_KEY='roco.xxx.ann.v1';</script>
  *   <script src="mobile-annotator.js"></script>
  *
- * 桌面（>600px）完全不介入，保留页面原来的顶栏标注工具。
- * 手机（<=600px）隐藏原顶栏/右侧列表，改用右下角悬浮按钮 + 底部抽屉。
+ * 所有宽度（含桌面宽屏）统一使用这套悬浮标注工具：隐藏页面原顶栏/右侧列表，
+ * 改用右下角悬浮按钮 + 底部抽屉，避免两套标注工具同时显示。
  */
 (function () {
   'use strict';
 
   var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
-  var MAX_W = 600;
   var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
   var mobile = mobileViewport();
   var anns = [];
@@ -84,7 +83,7 @@
   }
 
   function mobileViewport() {
-    return embed || window.innerWidth <= MAX_W || (window.innerWidth > window.innerHeight && window.innerWidth <= 900);
+    return true;
   }
 
   function syncDxDy() {
@@ -458,7 +457,6 @@
       '#ma-toast.on{opacity:1}',
       '#ma-pins{position:fixed;inset:0;z-index:2147482999;pointer-events:none}',
       '.ma-pin{position:fixed;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#2563eb;color:#fff;font-size:10.5px;line-height:18px;text-align:center;font-weight:700;box-shadow:0 2px 6px rgba(37,99,235,.35);pointer-events:auto;transform:translate(-50%,-50%)}',
-      '@media (min-width:601px){#ma-fabs,#ma-drawer,#ma-pins,#ma-toast{display:none!important}}',
       '@media (max-width:600px){body.mobile-ann .phone{width:100vw!important;max-width:390px!important;border-radius:0!important;min-height:100vh!important}}',
       '@media (max-width:340px){#ma-fabs{right:8px;bottom:calc(76px + env(safe-area-inset-bottom))}.ma-fab{min-height:36px;padding:0 11px;font-size:11px}}'
     ].join('');
@@ -1562,25 +1560,7 @@
     compose();
   }
 
-  function sync() {
-    var next = mobileViewport();
-    if (next === mobile) return;
-    mobile = next;
-    if (mobile) {
-      document.body.classList.add('mobile-ann');
-      ensureRoot();
-      updateCount();
-      rehydrateBridge();
-      renderPins();
-    } else {
-      document.body.classList.remove('mobile-ann');
-      closeDrawer();
-      if (pins) pins.innerHTML = '';
-    }
-  }
-
   function init() {
-    if (!mobile) return;
     document.body.classList.add('mobile-ann');
     if (embed) document.body.classList.add('ma-embed');
     ensureRoot();
@@ -1598,7 +1578,6 @@
     document.addEventListener('touchend', onTouchEnd, true);
     document.addEventListener('click', onClickMove, true);
     document.addEventListener('scroll', renderPins, true);
-    window.addEventListener('resize', sync);
     window.addEventListener('resize', function () {
       applyAllMoves();
       hideMoveOutline();

@@ -530,12 +530,6 @@ body.ma-hide-hints .ma-hint { display: none !important; }
 }
 #ma-parent[hidden] { display: none !important; }
 #ma-parent { color: #1d4ed8 !important; border-color: #bfdbfe !important; background: #eff6ff !important; }
-@media (min-width: 601px) {
-  body:not(.ma-embed):not(.mobile-ann) #ma-fabs,
-  body:not(.ma-embed):not(.mobile-ann) #ma-drawer,
-  body:not(.ma-embed):not(.mobile-ann) #ma-pins,
-  body:not(.ma-embed):not(.mobile-ann) #ma-toast { display: none !important; }
-}
 @media (max-width: 600px) {
   body:not(.ma-embed) .phone {
     width: 100vw !important;
