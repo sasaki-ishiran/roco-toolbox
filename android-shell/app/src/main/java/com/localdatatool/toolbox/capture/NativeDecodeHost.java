@@ -510,9 +510,14 @@ public final class NativeDecodeHost {
      */
     private WebResourceResponse serveSoakAsset(Uri uri) {
         String host = uri.getHost();
-        String scheme = uri.getScheme();
-        if (host == null || !"https".equals(scheme)
-            || !origin.equals("https://" + host)) return null;
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+        int port = uri.getPort();
+        boolean defaultPort = port == -1
+            || ("https".equals(scheme) && port == 443)
+            || ("http".equals(scheme) && port == 80);
+        String pageOrigin = host == null ? "" : scheme + "://" + host + (defaultPort ? "" : ":" + port);
+        if (host == null || !("https".equals(scheme) || "http".equals(scheme))
+            || !origin.equals(pageOrigin)) return null;
         String path = uri.getPath();
         if (path == null || path.isEmpty() || "/".equals(path)) path = "/index.html";
         if (path.endsWith("/")) path += "index.html";

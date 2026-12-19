@@ -39,9 +39,13 @@ public final class CaptureController {
     public void setPage(String url) {
         Uri uri = url == null ? Uri.EMPTY : Uri.parse(url);
         String host = uri.getHost();
-        String page = host == null ? "" : "https://" + host
-            + (uri.getPort() == -1 || uri.getPort() == 443 ? "" : ":" + uri.getPort());
-        trusted = "https".equals(uri.getScheme()) && siteOrigin.equals(page);
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        boolean defaultPort = port == -1
+            || ("https".equals(scheme) && port == 443)
+            || ("http".equals(scheme) && port == 80);
+        String page = host == null ? "" : scheme + "://" + host + (defaultPort ? "" : ":" + port);
+        trusted = ("https".equals(scheme) || "http".equals(scheme)) && siteOrigin.equals(page);
     }
     public void invalidatePage() { trusted = false; }
     public void destroy() {

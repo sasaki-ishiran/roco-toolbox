@@ -77,8 +77,9 @@ public final class ServerConfig {
         this.prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    /** 当前生效地址（不带末尾斜杠）。 */
+    /** 当前生效地址（不带末尾斜杠）。eavon 自持版固定使用壳内本地页面地址。 */
     public String baseUrl() {
+        if (BuildConfig.EAVON_BUILD) return DEFAULT_BASE_URL;
         String saved = prefs.getString(KEY_BASE_URL, "");
         return saved == null || saved.isEmpty() ? DEFAULT_BASE_URL : saved;
     }
@@ -95,9 +96,9 @@ public final class ServerConfig {
         return DEFAULT_BASE_URL;
     }
 
-    /** 正式站地址：网页侧连点版本号时用来算「切到哪一边」。 */
+    /** 正式站地址：网页侧连点版本号时用来算「切到哪一边」。eavon 自持版没有上游可切。 */
     public String productionUrl() {
-        return PRODUCTION_BASE_URL;
+        return BuildConfig.EAVON_BUILD ? DEFAULT_BASE_URL : PRODUCTION_BASE_URL;
     }
 
     /**
@@ -109,6 +110,11 @@ public final class ServerConfig {
      * 切错也只是页面打不开，连点一次就能切回来。</p>
      */
     public Result toggle() {
+        if (BuildConfig.EAVON_BUILD) {
+            return Result.failure(BuildConfig.EAVON_DEV
+                ? "eavon 局域网开发包固定加载电脑 Vite 地址 " + DEFAULT_BASE_URL + "，不支持切换站点。"
+                : "eavon 自持版固定在壳内本地页面，不支持切换上游站点。");
+        }
         String current = baseUrl();
         if (PRODUCTION_BASE_URL.equals(current)) {
             if (TEST_BASE_URL.isEmpty()) {
@@ -134,6 +140,17 @@ public final class ServerConfig {
      * 探活通过才保存。失败时返回带原因的文案，网页直接显示，不做二次包装。
      */
     public Result apply(String raw) {
+        if (BuildConfig.EAVON_BUILD) {
+            String value = raw == null ? "" : raw.trim();
+            while (value.endsWith("/")) value = value.substring(0, value.length() - 1);
+            if (DEFAULT_BASE_URL.equals(value)) {
+                prefs.edit().remove(KEY_BASE_URL).apply();
+                return Result.success(DEFAULT_BASE_URL);
+            }
+            return Result.failure(BuildConfig.EAVON_DEV
+                ? "eavon 局域网开发包只使用电脑 Vite 地址 " + DEFAULT_BASE_URL + "，不切换到其它站点。"
+                : "eavon 自持版只使用内置页面地址 " + DEFAULT_BASE_URL + "，不切换到其它站点。");
+        }
         String base;
         try {
             base = normalize(raw);

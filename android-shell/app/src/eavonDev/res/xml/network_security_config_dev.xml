@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  仅 eavon 局域网开发包（-PeavonDev=true）使用：Vite dev server 在电脑的局域网地址上是 http://<IP>:5173，
+  安卓 9+ 默认禁止明文，这里对 dev 包整体放行。该目录只在 eavonDev 构建时加入资源集，
+  发布版 / 纯本地版仍用 src/main/res/xml/network_security_config.xml（只放行 localhost / 127.0.0.1）。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -5,19 +5,46 @@ apply plugin: 'com.android.application'
 //   internal  ：网页/包默认站 = 测试站，清单 = 独立内测清单（必须显式传地址）。
 // 一个包只属于一个通道，由 -PtestBuild=true 决定；默认是正式通道。
 def testBuild = project.hasProperty('testBuild') && project.property('testBuild') == 'true'
-def channel = testBuild ? 'internal' : 'production'
+def eavonReleaseRequested = project.hasProperty('eavonBuild') && project.property('eavonBuild').toString() == 'true'
+// eavon 局域网开发包（2026-12-16）：只给开发阶段用，-PeavonDev=true -PeavonDevUrl=http://<电脑局域网IP>:5173。
+// 与 -PeavonBuild=true 互斥；包名带 .dev、明文只对这个 dev 包放行、不内置 LocalAssetServer，
+// 不会改变发布版（xiaobu-eavon-1.6.4.apk）的任何产物。
+def eavonDev = project.hasProperty('eavonDev') && project.property('eavonDev').toString() == 'true'
+def eavonBuild = eavonReleaseRequested || eavonDev
+if (eavonReleaseRequested && eavonDev) {
+    throw new GradleException('eavonBuild 与 eavonDev 互斥：发布包（eavonBuild）与局域网开发包（eavonDev）分开构建。')
+}
+if (eavonBuild && testBuild) {
+    throw new GradleException('eavonBuild 与 testBuild 互斥：eavon 是独立的自有发布通道，不沿用上游通道参数。')
+}
+def channel = eavonDev ? 'eavon-dev' : (eavonBuild ? 'eavon' : (testBuild ? 'internal' : 'production'))
 def prodUrl = 'https://roco-toolbox.pages.dev'
 def testUrl = 'https://test.roco-toolbox.pages.dev'
+def eavonLocalUrl = 'http://localhost:4173'
+def eavonDevUrlRaw = (project.findProperty('eavonDevUrl') ?: '').toString().trim()
+def eavonDevUrl = eavonDevUrlRaw.replaceAll('/+$', '')
+if (eavonDev) {
+    // 只接受 http://主机:端口（不带路径/查询），避免把奇怪的东西编进 WebView 默认站
+    if (!(eavonDevUrl ==~ /^http:\/\/[A-Za-z0-9][A-Za-z0-9.-]*:[0-9]{1,5}$/)) {
+        throw new GradleException("eavonDev 必须同时提供 -PeavonDevUrl=http://<电脑局域网IP>:<端口>（当前值：'${eavonDevUrlRaw}'）。可用 tools\\dev-eavon-live.ps1 自动探测并构建。")
+    }
+}
 def internalManifestUrl = (project.findProperty('internalManifestUrl')
     ?: 'https://roco-toolbox-downloads.pages.dev/internal/version.json').toString().trim()
 if (testBuild && internalManifestUrl.isEmpty()) {
     throw new GradleException('内测通道必须提供内测清单地址：默认 https://roco-toolbox-downloads.pages.dev/internal/version.json，可用 -PinternalManifestUrl 覆盖。')
 }
-def channelDefaultUrl = testBuild ? testUrl : prodUrl
-def manifestUrl = testBuild ? internalManifestUrl : "${prodUrl}/android/version-18.json"
-def legacyManifestUrl = testBuild ? '' : "${prodUrl}/android/version.json"
-def downloadsManifestUrl = testBuild ? '' : 'https://roco-toolbox-downloads.pages.dev/android/version.json'
+def channelDefaultUrl = eavonDev ? eavonDevUrl : (eavonBuild ? eavonLocalUrl : (testBuild ? testUrl : prodUrl))
+// eavon 自持版不读上游更新清单：所有清单地址留空，UpdateController 也不会实例化。
+def manifestUrl = eavonBuild ? '' : (testBuild ? internalManifestUrl : "${prodUrl}/android/version-18.json")
+def legacyManifestUrl = eavonBuild ? '' : (testBuild ? '' : "${prodUrl}/android/version.json")
+def downloadsManifestUrl = eavonBuild ? '' : (testBuild ? '' : 'https://roco-toolbox-downloads.pages.dev/android/version.json')
 def q = { String value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+def eavonSigningFile = rootProject.file('keystore/eavon-signing.properties')
+def eavonGeneratedAssetsDir = layout.buildDirectory.dir('generated/eavonAssets').get().asFile
+def eavonJniLibsDir = layout.buildDirectory.dir('generated/eavonNative/jniLibs').get().asFile
+def repoRootDir = rootProject.projectDir.toPath().toRealPath().toFile().parentFile
+def eavonDistDir = new File(repoRootDir, 'dist-eavon')
 
 android {
     namespace "com.localdatatool.toolbox"
@@ -26,7 +53,7 @@ android {
 
     defaultConfig {
         // 内测通道独立包名：与正式包可共存、互不覆盖（2026-11-12）
-        applicationId testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'
+        applicationId eavonDev ? 'com.localdatatool.toolbox.eavon.dev' : (eavonBuild ? 'com.localdatatool.toolbox.eavon' : (testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'))
         minSdk 23
         // 故意停在 34：安卓 15 只对 targetSdk 35+ 的应用强制全屏铺满（edge-to-edge），
         // 那样网页会被铺到状态栏底下。停在 34 时系统会自动让窗口避开系统栏，不用自己算 insets。
@@ -37,9 +64,12 @@ android {
         versionCode 49
         versionName "1.6.4"
         // 应用名按通道区分，内测包在桌面上能和正式包一眼分开
-        manifestPlaceholders = [appLabel: testBuild ? '小布助手·内测' : '小布助手']
+        // networkSecurityConfig：只有 dev 包换成 src/eavonDev/res 里的全明文配置；发布 / 纯本地版仍只放行 localhost / 127.0.0.1
+        manifestPlaceholders = [appLabel: eavonDev ? '小布助手·eavon dev' : (eavonBuild ? '小布助手·eavon' : (testBuild ? '小布助手·内测' : '小布助手')), usesCleartextTraffic: eavonBuild ? 'true' : 'false', networkSecurityConfig: eavonDev ? 'network_security_config_dev' : 'network_security_config']
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
-        externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
+        if (!eavonBuild) {
+            externalNativeBuild { cmake { arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON' } }
+        }
         // 通道与默认站：包默认站必须等于通道参数，构建期会再校验生成的 BuildConfig
         buildConfigField 'String', 'CHANNEL', q(channel)
         buildConfigField 'String', 'DEFAULT_SERVER_URL', q(channelDefaultUrl)
@@ -47,6 +77,34 @@ android {
         buildConfigField 'String', 'MANIFEST_URL', q(manifestUrl)
         buildConfigField 'String', 'LEGACY_MANIFEST_URL', q(legacyManifestUrl)
         buildConfigField 'String', 'DOWNLOADS_MANIFEST_URL', q(downloadsManifestUrl)
+        buildConfigField 'boolean', 'EAVON_BUILD', eavonBuild ? 'true' : 'false'
+        buildConfigField 'boolean', 'EAVON_DEV', eavonDev ? 'true' : 'false'
+    }
+
+    // eavon 自持版把 dist-eavon 前端构建产物放进 APK 的 assets/www（由壳内 LocalAssetServer 提供）。
+    sourceSets {
+        main {
+            if (eavonBuild) {
+                // dev 包不读 dist-eavon（页面直接走电脑 Vite），也不往 APK 里塞内置前端
+                if (!eavonDev) {
+                    assets.srcDir eavonGeneratedAssetsDir
+                }
+                // eavon 构建的 native 库由 buildEavonNativeLibs 直接用 NDK clang 编译，绕开本机卡死的 Ninja/CMake try-compile。
+                jniLibs.srcDir eavonJniLibsDir
+                if (eavonDev) {
+                    // 仅 dev 构建加入：唯一的资源 network_security_config_dev.xml 只给 dev 包用
+                    res.srcDir 'src/eavonDev/res'
+                }
+            }
+        }
+    }
+
+    // 只给 dev 构建加一个 flavor，让产物落在 outputs/apk/dev/release/，不覆盖发布构建的 app-release.apk
+    if (eavonDev) {
+        flavorDimensions 'eavon'
+        productFlavors {
+            dev { dimension 'eavon' }
+        }
     }
 
     compileOptions {
@@ -54,7 +112,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig true }
-    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+    if (!eavonBuild) {
+        externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.22.1' } }
+    }
 
     // 发行签名（2026-11-11）：必须沿用现网 APK 的证书（SHA-256 753AB95B…CEA4A，
     // 即历史一直使用的 debug 证书），系统才会把 1.5.3 当成同一个应用的升级，
@@ -71,15 +131,46 @@ android {
                 keyPassword (project.findProperty('releaseKeyPassword') ?: 'android')
             }
         }
+        if (eavonBuild) {
+            eavon {
+                if (!eavonSigningFile.exists()) {
+                    throw new GradleException("缺少 eavon 签名配置：${eavonSigningFile}。请先生成 android-shell/keystore 下的 eavon keystore 与 eavon-signing.properties。")
+                }
+                def props = new Properties()
+                eavonSigningFile.withInputStream { props.load(it) }
+                def required = ['storeFile', 'storePassword', 'keyAlias', 'keyPassword']
+                def missing = required.findAll { !props.getProperty(it) }
+                if (!missing.isEmpty()) {
+                    throw new GradleException("eavon 签名配置缺少字段：${missing.join(', ')}（${eavonSigningFile}）")
+                }
+                def ks = new File(eavonSigningFile.parentFile, props.getProperty('storeFile'))
+                if (!ks.exists()) {
+                    throw new GradleException("找不到 eavon keystore：${ks}")
+                }
+                storeFile ks
+                storePassword props.getProperty('storePassword')
+                keyAlias props.getProperty('keyAlias')
+                keyPassword props.getProperty('keyPassword')
+            }
+        }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            signingConfig eavonBuild ? signingConfigs.eavon : signingConfigs.release
             debuggable false
             // 压缩 / 混淆先不开：先保证「能覆盖安装、功能一致」，再谈体积。
             minifyEnabled false
             shrinkResources false
+        }
+    }
+
+    // eavon 离线自有构建不跑 release lint（本机缓存缺少 lint-gradle，且 lint 不参与出包正确性）；
+    // 非 eavon 通道保持原行为。
+    if (eavonBuild) {
+        lint {
+            checkReleaseBuilds false
+            abortOnError false
         }
     }
 }
@@ -115,7 +206,9 @@ tasks.register('verifyShellInvariants') {
             problems << "找不到版本清单 ${manifestFile}"
         } else {
             def manifest = new groovy.json.JsonSlurper().parse(manifestFile, 'UTF-8')
-            if (testOnlyBuild) {
+            if (eavonBuild) {
+                println "eavon 自持版：跳过上游版本清单一致校验（build=${android.defaultConfig.versionName}(${android.defaultConfig.versionCode})，清单=${manifest.versionName}(${manifest.versionCode})）"
+            } else if (testOnlyBuild) {
                 if (android.defaultConfig.versionCode <= (manifest.versionCode as int)) {
                     problems << "测试包 versionCode 必须高于对外清单：build.gradle=${android.defaultConfig.versionCode}，清单=${manifest.versionCode}"
                 }
@@ -195,7 +288,7 @@ tasks.register('verifyShellInvariants') {
         if (!serverConfigSource.contains('BuildConfig.DEFAULT_SERVER_URL')) {
             problems << 'ServerConfig 默认站必须来自 BuildConfig.DEFAULT_SERVER_URL（通道参数决定）'
         }
-        def expectedAppId = testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'
+        def expectedAppId = eavonDev ? 'com.localdatatool.toolbox.eavon.dev' : (eavonBuild ? 'com.localdatatool.toolbox.eavon' : (testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'))
         if (android.defaultConfig.applicationId != expectedAppId) {
             problems << "applicationId 必须按通道固定：期望 ${expectedAppId}，实际 ${android.defaultConfig.applicationId}"
         }
@@ -203,11 +296,17 @@ tasks.register('verifyShellInvariants') {
         if (!manifestSource.contains('authorities="${applicationId}.fileprovider"')) {
             problems << 'FileProvider authority 必须用 ${applicationId}.fileprovider，不能写死包名'
         }
+        if (!manifestSource.contains('android:networkSecurityConfig="@xml/${networkSecurityConfig}"')) {
+            problems << 'Manifest 必须用 ${networkSecurityConfig} 占位符引用网络安全配置（默认只给 localhost/127.0.0.1 放行明文，仅 dev 构建换成全明文配置）'
+        }
+        if (!manifestSource.contains('android:usesCleartextTraffic="${usesCleartextTraffic}"')) {
+            problems << 'Manifest 的 usesCleartextTraffic 必须用通道占位符（eavon=true 兼容 API 23，其余=false）'
+        }
 
         if (!problems.isEmpty()) {
             throw new GradleException('壳不变量校验失败：\n - ' + problems.join('\n - '))
         }
-        println '壳不变量校验通过（版本清单 / 地图 240·120·side_units / 面板 214·贴球 12dp / 长按隐藏 / 采集桥来源 / 通道模型）'
+        println "壳不变量校验通过（channel=${channel} / 版本清单 / 地图 240·120·side_units / 面板 214·贴球 12dp / 长按隐藏 / 采集桥来源 / 通道模型）"
     }
 }
 
@@ -217,7 +316,9 @@ tasks.register('verifyShellInvariants') {
 // 只校验本次生成的那个 variant：构建目录里可能还留着上一次别的通道的 BuildConfig
 // （例如先打了内测 debug，再打正式 release），扫全目录会把旧文件当成新包误报。
 def verifyChannel = { String variant ->
-    def files = fileTree(new File(project.buildDir, "generated/source/buildConfig/${variant.toLowerCase()}")) {
+    // 单 dimension flavor（dev）的 BuildConfig 输出在 buildConfig/dev/release，其余在 buildConfig/<variant小写>
+    def buildConfigRel = (eavonDev && variant == 'DevRelease') ? 'dev/release' : variant.toLowerCase()
+    def files = fileTree(new File(project.buildDir, "generated/source/buildConfig/${buildConfigRel}")) {
         include '**/com/localdatatool/toolbox/BuildConfig.java'
     }.files
     if (files.isEmpty()) {
@@ -231,12 +332,28 @@ def verifyChannel = { String variant ->
             problems << "默认站不是 ${channelDefaultUrl}"
         }
         if (!text.contains('MANIFEST_URL = ' + q(manifestUrl) + ';')) problems << "清单地址不是 ${manifestUrl}"
-        def expectedAppId = testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'
+        def expectedAppId = eavonDev ? 'com.localdatatool.toolbox.eavon.dev' : (eavonBuild ? 'com.localdatatool.toolbox.eavon' : (testBuild ? 'com.localdatatool.toolbox.internal' : 'com.localdatatool.toolbox'))
         if (!text.contains('APPLICATION_ID = ' + q(expectedAppId) + ';')) {
             problems << "applicationId 不是 ${expectedAppId}"
         }
         if (testBuild) {
             if (!text.contains('TEST_SERVER_URL = ' + q(testUrl) + ';')) problems << '内测包缺少测试站地址'
+        } else if (eavonBuild) {
+            if (!text.contains('EAVON_BUILD = true;')) problems << 'eavon 包缺少 EAVON_BUILD=true'
+            if (eavonDev) {
+                if (!text.contains('EAVON_DEV = true;')) problems << 'eavon dev 包缺少 EAVON_DEV=true'
+                if (!text.contains('CHANNEL = ' + q('eavon-dev') + ';')) problems << 'eavon dev 包 CHANNEL 不是 eavon-dev'
+                if (!text.contains('DEFAULT_SERVER_URL = ' + q(eavonDevUrl) + ';')) problems << "eavon dev 包默认站不是 ${eavonDevUrl}"
+            } else if (!text.contains('EAVON_DEV = false;')) {
+                problems << 'eavon 发布包 EAVON_DEV 必须为 false'
+            }
+            if (!text.contains('TEST_SERVER_URL = "";')) problems << 'eavon 包不应内置测试站地址'
+            if (!text.contains('MANIFEST_URL = "";')) problems << 'eavon 包不应内置上游更新清单'
+            if (!text.contains('LEGACY_MANIFEST_URL = "";')) problems << 'eavon 包不应内置上游兜底清单'
+            if (!text.contains('DOWNLOADS_MANIFEST_URL = "";')) problems << 'eavon 包不应内置上游下载清单'
+            if (text.contains('EAVON_API_ORIGIN')) problems << 'eavon 本地独立版不应生成 EAVON_API_ORIGIN'
+            if (text.contains('roco-toolbox.pages.dev') || text.contains('test.roco-toolbox.pages.dev')) problems << 'eavon 包 BuildConfig 里出现上游站点地址'
+            if (text.toLowerCase().contains('internal')) problems << 'eavon 包 BuildConfig 里出现内测清单'
         } else {
             if (text.contains('test.roco-toolbox.pages.dev')) problems << '正式包 BuildConfig 里出现测试站地址'
             if (text.toLowerCase().contains('internal')) problems << '正式包 BuildConfig 里出现内测清单'
@@ -265,8 +382,11 @@ tasks.named('preBuild') { dependsOn 'verifyShellInvariants' }
 // 打包后签名校验（2026-11-11）：证书必须是现网一直用的那张，否则系统会拒绝覆盖安装，
 // 用户只能卸载重装，网页身份与小组数据就全丢了。不一致直接 fail，不允许出包。
 def expectedCertSha256 = '753ab95ba05db1a75d72723dccafa0f040d9de076a4e02519611c9fff7acea4a'
-def verifyReleaseSignature = {
-    def apkDir = new File(project.buildDir, 'outputs/apk/release')
+// eavon 自有证书固定指纹（对应 android-shell/keystore/eavon-release.jks 的 alias=eavon）。
+// 以后更换 eavon keystore 时必须同步更新这个常量，否则 release 打包后校验会 fail。
+def eavonExpectedCertSha256 = '17792ce6e4f01c111910f71cd51c1d743e7241be5b8bc5ac262d72839bd88133'
+def verifyReleaseSignature = { String apkRelDir ->
+    def apkDir = new File(project.buildDir, apkRelDir)
     def apk = (apkDir.listFiles() ?: [] as File[])
         .findAll { it.isFile() && it.name.endsWith('.apk') && !it.name.contains('unsigned') }
         .sort { a, b -> b.lastModified() <=> a.lastModified() }
@@ -293,11 +413,123 @@ def verifyReleaseSignature = {
     def match = text =~ /Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)/
     if (!match.find()) throw new GradleException("签名校验失败：读不到证书 SHA-256\n${text}")
     def actual = match.group(1).toLowerCase()
-    if (actual != expectedCertSha256) {
-        throw new GradleException("签名校验失败：证书 SHA-256 不一致\n  实际 ${actual}\n  期望 ${expectedCertSha256}")
+    if (eavonBuild) {
+        if (actual != eavonExpectedCertSha256) {
+            throw new GradleException("签名校验失败：eavon 证书 SHA-256 不等于固定指纹\n  实际 ${actual}\n  期望 ${eavonExpectedCertSha256}（更换 eavon keystore 时必须同步更新 build.gradle 里的 eavonExpectedCertSha256）")
+        }
+        if (actual == expectedCertSha256) {
+            throw new GradleException("签名校验失败：eavon 包误用了上游证书 ${expectedCertSha256}，必须使用自有 eavon 证书")
+        }
+        println "[签名校验] ${apk.name} eavon 自有证书 SHA-256 = ${actual}（与固定指纹一致，且不同于上游）"
+    } else {
+        if (actual != expectedCertSha256) {
+            throw new GradleException("签名校验失败：证书 SHA-256 不一致\n  实际 ${actual}\n  期望 ${expectedCertSha256}")
+        }
+        println "[签名校验] ${apk.name} 证书 SHA-256 = ${actual}（与现网一致）"
     }
-    println "[签名校验] ${apk.name} 证书 SHA-256 = ${actual}（与现网一致）"
 }
 tasks.matching { it.name == 'packageRelease' }.configureEach { t ->
-    t.doLast { verifyReleaseSignature.call() }
+    t.doLast { verifyReleaseSignature.call('outputs/apk/release') }
+}
+// dev 包走独立 flavor：产物在 outputs/apk/dev/release/，任务名 packageDevRelease；同样校验 eavon 证书指纹
+tasks.matching { it.name == 'packageDevRelease' }.configureEach { t ->
+    t.doLast { verifyReleaseSignature.call('outputs/apk/dev/release') }
+}
+
+// eavon 自持版：把仓库根目录 dist-eavon 同步进 APK 的 assets/www，并去掉 Service Worker 注册与 sw.js。
+// 局域网开发包（eavonDev）不用内置前端，跳过这一步，也就不依赖 dist-eavon 是否已构建。
+if (eavonBuild && !eavonDev) {
+    def syncEavonWebAssets = tasks.register('syncEavonWebAssets', Sync) {
+        group = 'build'
+        description = '同步 dist-eavon 前端产物到 eavon APK 的 assets/www（去除 Service Worker）'
+        from eavonDistDir
+        into new File(eavonGeneratedAssetsDir, 'www')
+        doFirst {
+            if (!new File(eavonDistDir, 'index.html').isFile()) {
+                throw new GradleException("找不到 ${eavonDistDir}\\index.html；请先在仓库根目录构建 dist-eavon（不要传 VITE_API_BASE，前端走同源 /api 本地桩）")
+            }
+        }
+        doLast {
+            def www = new File(eavonGeneratedAssetsDir, 'www')
+            def index = new File(www, 'index.html')
+            if (index.isFile()) {
+                def before = index.getText('UTF-8')
+                def after = before.replaceAll(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/, '')
+                if (after != before) index.setText(after, 'UTF-8')
+            }
+            ['sw.js', 'sw.mjs', 'registerSW.js'].each { name -> new File(www, name).delete() }
+        }
+    }
+    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
+        dependsOn syncEavonWebAssets
+    }
+    // Lint 模型任务也会读取 assets 源目录；显式声明依赖，避免并行调度时读在半成品上。
+    tasks.matching { it.name.toLowerCase().contains('lint') }.configureEach {
+        dependsOn syncEavonWebAssets
+    }
+}
+
+// eavon 构建的 native 库：本机/沙箱里 Ninja 子进程 try-compile 会卡死，因此 eavon 通道不走 CMake，
+// 直接用同一套 NDK clang 按 CMakeLists.txt 的源文件与参数编译 libzdtun.so / libcollector_tunnel.so，
+// 输出到 generated/eavonNative/jniLibs 并作为 jniLibs 源目录打包（非 eavon 构建完全不走这里）。
+if (eavonBuild) {
+    def buildEavonNativeLibs = tasks.register('buildEavonNativeLibs') {
+        group = 'build'
+        description = '用 NDK clang 直接编译 eavon 构建所需的 libzdtun.so / libcollector_tunnel.so'
+        inputs.files(
+            file('src/main/cpp/CMakeLists.txt'),
+            file('src/main/cpp/collector_tunnel.c'),
+            file('src/main/cpp/third_party/zdtun/zdtun.c'),
+            file('src/main/cpp/third_party/zdtun/utils.c')
+        )
+        outputs.dir eavonJniLibsDir
+        doLast {
+            def ndkDir = new File(android.sdkDirectory, "ndk/${android.ndkVersion}")
+            def hostTag = System.getProperty('os.name').toLowerCase().contains('windows')
+                ? 'windows-x86_64' : (System.getProperty('os.name').toLowerCase().contains('mac') ? 'darwin-x86_64' : 'linux-x86_64')
+            def toolchain = new File(ndkDir, "toolchains/llvm/prebuilt/${hostTag}")
+            def clang = new File(toolchain, 'bin/clang' + (hostTag == 'windows-x86_64' ? '.exe' : ''))
+            if (!clang.isFile()) throw new GradleException("找不到 NDK clang：${clang}")
+            def sysroot = new File(toolchain, 'sysroot')
+            def cppDir = file('src/main/cpp')
+            def zdtunDir = new File(cppDir, 'third_party/zdtun')
+            def abis = [
+                ['arm64-v8a', 'aarch64-none-linux-android23', []],
+                ['armeabi-v7a', 'armv7a-linux-androideabi23', ['-march=armv7-a', '-mthumb', '-mfpu=neon', '-mfloat-abi=softfp']],
+                ['x86_64', 'x86_64-none-linux-android23', []],
+            ]
+            eavonJniLibsDir.deleteDir()
+            abis.each { abi, triple, archFlags ->
+                def outDir = new File(eavonJniLibsDir, abi)
+                outDir.mkdirs()
+                def base = ['--target=' + triple, '--sysroot=' + sysroot.absolutePath,
+                    '-fPIC', '-shared', '-O2', '-g', '-DNDEBUG', '-DANDROID',
+                    '-fstack-protector-strong', '-fdata-sections', '-ffunction-sections', '-funwind-tables']
+                base.addAll(archFlags)
+                def linker = ['-Wl,-z,max-page-size=16384', '-Wl,--build-id=sha1', '-Wl,--no-rosegment']
+                def zdtunOut = new File(outDir, 'libzdtun.so')
+                exec {
+                    commandLine([clang.absolutePath] + base + ['-D_LITTLE_ENDIAN',
+                        '-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-unused-function', '-Wno-unused-variable',
+                        '-I' + zdtunDir.absolutePath]
+                        + linker + ['-llog',
+                        new File(zdtunDir, 'zdtun.c').absolutePath,
+                        new File(zdtunDir, 'utils.c').absolutePath,
+                        '-o', zdtunOut.absolutePath])
+                }
+                def tunnelOut = new File(outDir, 'libcollector_tunnel.so')
+                exec {
+                    commandLine([clang.absolutePath] + base + ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter',
+                        '-I' + zdtunDir.absolutePath]
+                        + linker + ['-L' + outDir.absolutePath, '-lzdtun', '-llog',
+                        new File(cppDir, 'collector_tunnel.c').absolutePath,
+                        '-o', tunnelOut.absolutePath])
+                }
+            }
+            println "[eavon-native] 已编译 ${abis.size()} 个 ABI：${eavonJniLibsDir}"
+        }
+    }
+    tasks.matching { it.name.startsWith('merge') && (it.name.endsWith('JniLibFolders') || it.name.endsWith('NativeLibs')) }.configureEach {
+        dependsOn buildEavonNativeLibs
+    }
 }

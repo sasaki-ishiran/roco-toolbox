@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.net.Uri;
@@ -16,6 +17,8 @@ import android.os.Message;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
@@ -37,11 +40,15 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.util.Collections;
@@ -266,8 +273,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         serverConfig = new ServerConfig(this);
-        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
-            // 调试构建允许用电脑的 chrome://inspect 看页面，排查真机问题时用得上
+        if (BuildConfig.EAVON_BUILD && !BuildConfig.EAVON_DEV) {
+            // eavon 自持版：WebView 从壳内本地服务 http://localhost:4173 加载内置前端。
+            // 局域网开发包（EAVON_DEV）不启动本地服务，直接加载编译进包的电脑 Vite 地址（DEFAULT_SERVER_URL）。
+            LocalAssetServer.start(getApplicationContext());
+        }
+        if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 || BuildConfig.EAVON_DEV) {
+            // 调试构建 / eavon 局域网开发包允许用电脑的 chrome://inspect 看页面，排查真机问题时用得上
+            // （dev 包是 release 变体，FLAG_DEBUGGABLE 为 false，所以这里显式放开 EAVON_DEV）
             WebView.setWebContentsDebuggingEnabled(true);
         }
         collector = new CaptureController(this, (name, url) -> {
@@ -287,36 +300,111 @@ public class MainActivity extends Activity {
             // 采集停了：悬浮窗保底刷新也跟着停，不留常驻定时器（2026-11-29 R8）
             stopOverlayTick();
         });
-        updater = new UpdateController(this);
-        // 检查结果推给网页：「我的」页更新入口据此把「检查」切成「更新」并显示新版本号
-        updater.setStatusListener((state, versionName, message) -> {
-            if (webView == null) return;
-            try {
-                JSONObject detail = new JSONObject()
-                    .put("state", state)
-                    .put("versionName", versionName == null ? "" : versionName)
-                    .put("message", message == null ? "" : message)
-                    .put("currentVersion", BuildConfig.VERSION_NAME);
-                webView.evaluateJavascript(
-                    "window.__rocoUpdateStatus&&window.__rocoUpdateStatus(" + detail + ")", null);
-            } catch (Exception ignored) {
-                // 页面收不到状态不影响原生检查 / 更新流程
-            }
-        });
+        if (!BuildConfig.EAVON_BUILD) {
+            updater = new UpdateController(this);
+            // 检查结果推给网页：「我的」页更新入口据此把「检查」切成「更新」并显示新版本号
+            updater.setStatusListener((state, versionName, message) -> {
+                if (webView == null) return;
+                try {
+                    JSONObject detail = new JSONObject()
+                        .put("state", state)
+                        .put("versionName", versionName == null ? "" : versionName)
+                        .put("message", message == null ? "" : message)
+                        .put("currentVersion", BuildConfig.VERSION_NAME);
+                    webView.evaluateJavascript(
+                        "window.__rocoUpdateStatus&&window.__rocoUpdateStatus(" + detail + ")", null);
+                } catch (Exception ignored) {
+                    // 页面收不到状态不影响原生检查 / 更新流程
+                }
+            });
+        }
         configurePageWebView();
         setContentView(webView);
+        applySystemBarsForOrientation();
         handleShareIntent(getIntent());
-        // 1.5.4 身份救援：正式站没有身份时，先尝试把测试站 origin 里仍然有效的登录态搬过来，
-        // 再加载页面；最多等 2.5 秒，失败直接照常加载，不阻塞启动。
-        IdentityRescue.runIfNeeded(this, serverConfig, () -> {
-            if (isFinishing() || isDestroyed() || webView == null) return;
-            webView.loadUrl(serverConfig.baseUrl() + "/");
-        });
+        if (BuildConfig.EAVON_BUILD) {
+            // eavon 自持版：上游身份救援只针对上游 production origin，不执行；直接加载本地内置页。
+            if (!isFinishing() && !isDestroyed() && webView != null) {
+                webView.loadUrl(serverConfig.baseUrl() + "/");
+            }
+        } else {
+            // 1.5.4 身份救援：正式站没有身份时，先尝试把测试站 origin 里仍然有效的登录态搬过来，
+            // 再加载页面；最多等 2.5 秒，失败直接照常加载，不阻塞启动。
+            IdentityRescue.runIfNeeded(this, serverConfig, () -> {
+                if (isFinishing() || isDestroyed() || webView == null) return;
+                webView.loadUrl(serverConfig.baseUrl() + "/");
+            });
+        }
         liveTick.postDelayed(liveTickTask, 1500);
         // 心跳回执基准：首轮之前先当「刚刚有回执」，避免刚启动就被判定成冻结
         lastLiveTickReplyAt = SystemClock.elapsedRealtime();
         // 首屏加载完再看有没有新版，避免更新弹窗和页面加载抢焦点
         liveTick.postDelayed(silentUpdateCheck, 3000);
+    }
+
+    /**
+     * 横屏铺满：
+     * - 隐藏状态栏 / 导航栏；用户从边缘滑动时才临时显示；
+     * - 允许 WebView 画进刘海 / 挖孔区域（横屏时挖孔在屏幕右侧或左侧）；
+     * - 竖屏恢复系统默认 insets，保持原来的白底状态栏页面。
+     */
+    private void applySystemBarsForOrientation() {
+        Window window = getWindow();
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(window, window.getDecorView());
+        boolean landscape = getResources().getConfiguration().orientation
+            == Configuration.ORIENTATION_LANDSCAPE;
+
+        if (landscape) {
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                window.setAttributes(lp);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                window.setAttributes(lp);
+            }
+            controller.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                window.setAttributes(lp);
+            }
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Manifest 已声明 orientation|screenSize，这里不会重建 Activity（WebView 保留），
+        // 但窗口 insets 要随横竖屏切换重新应用，并让 WebView 按新视口重排。
+        applySystemBarsForOrientation();
+        if (webView != null) {
+            webView.requestLayout();
+            webView.postDelayed(() -> {
+                if (webView == null) return;
+                webView.requestLayout();
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new Event('resize'))", null);
+            }, 120);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // 回到前台 / 下拉通知栏收起后，系统栏可能重新露面：重新按方向应用一次。
+        if (hasFocus) applySystemBarsForOrientation();
     }
 
     /**
@@ -335,7 +423,10 @@ public class MainActivity extends Activity {
         // 网页「导出全部数据」改为分享：壳从这里把备份文本拿出去调起系统分享面板
         webView.addJavascriptInterface(shareBridge, "RocoShare");
         // 网页「设置 / 关于」页的「检查更新」入口（网页侧调用 window.RocoUpdate.check()）
-        webView.addJavascriptInterface(updateBridge, "RocoUpdate");
+        // eavon 自持版不暴露该桥：不提示 / 不下载上游 APK（包名与签名都不同，装了也没用）。
+        if (!BuildConfig.EAVON_BUILD) {
+            webView.addJavascriptInterface(updateBridge, "RocoUpdate");
+        }
         // 内测切服：读取 / 一键互切 / 恢复服务器地址（网页侧 window.RocoServer）
         webView.addJavascriptInterface(serverBridge, "RocoServer");
         // 跨环境共享的本地偏好（网页侧 window.RocoPrefs）：切站后教程进度跟着人走
@@ -578,6 +669,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applySystemBarsForOrientation();
         // 回到前台：页面自己的定时器恢复，渲染进程回到默认策略
         pageVisible = true;
         // 前台由主页面解码，服务自持宿主退场（避免两份解码同时跑）——2026-12-02
@@ -707,6 +799,7 @@ public class MainActivity extends Activity {
         // 重建：同一套接线 + 重设渲染优先级（新 WebView 默认是 BOUND）
         configurePageWebView();
         setContentView(webView);
+        applySystemBarsForOrientation();
         rendererBoosted = false;
         if (!pageVisible) applyRendererPriority(true);
         pageReady = false;
@@ -753,8 +846,15 @@ public class MainActivity extends Activity {
         if (uri == null) return false;
         String scheme = uri.getScheme();
         String host = uri.getHost();
+        String siteScheme = "https";
+        try {
+            String currentScheme = new URI(serverConfig.baseUrl()).getScheme();
+            if (currentScheme != null && !currentScheme.isEmpty()) siteScheme = currentScheme;
+        } catch (Exception ignored) {
+            // 地址异常时沿用原先的 https 判定
+        }
         boolean internal =
-            "https".equals(scheme)
+            siteScheme.equalsIgnoreCase(scheme)
                 && host != null
                 && (host.equals(siteHost()) || host.endsWith("." + siteHost()));
         if (internal || "about".equals(scheme)) return false;
@@ -1011,6 +1111,7 @@ public class MainActivity extends Activity {
     private class UpdateBridge {
         @JavascriptInterface
         public void check() {
+            if (BuildConfig.EAVON_BUILD) return;
             runOnUiThread(() -> {
                 if (updater != null) updater.checkManually();
             });

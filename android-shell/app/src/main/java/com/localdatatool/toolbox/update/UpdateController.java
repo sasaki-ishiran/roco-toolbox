@@ -160,7 +160,7 @@ public final class UpdateController {
     }
 
     private void check(boolean silent) {
-        if (destroyed) return;
+        if (destroyed || BuildConfig.EAVON_BUILD) return;
         worker.execute(() -> manager.check(new UpdateManager.Listener() {
             @Override public void onUpToDate() {
                 report("latest", BuildConfig.VERSION_NAME, null);
