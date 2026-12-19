@@ -46,8 +46,13 @@ export function ImportAdditionCard({ tone = 'default' }: { tone?: 'default' | 's
         </button>
       </div>
 
-      {open ? (
-        total === 0 ? (
+      {/* ANIM2 ③：常驻 DOM + data-open 切换 clip-path collapse（看板「本次新增」） */}
+      <div
+        className="roco-collapse-body"
+        data-open={open ? 'true' : 'false'}
+        aria-hidden={!open}
+      >
+        {total === 0 ? (
           <p className="mt-2 text-xs text-slate-400" data-testid="import-result-empty">
             本次没有新增符合看板分类的精灵。
           </p>
@@ -57,8 +62,8 @@ export function ImportAdditionCard({ tone = 'default' }: { tone?: 'default' | 's
               <AccountBlock key={account.accountKey} account={account} />
             ))}
           </div>
-        )
-      ) : null}
+        )}
+      </div>
     </section>
   );
 }

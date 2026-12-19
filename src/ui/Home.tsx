@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AccountSnapshot } from '../domain/parseBackup';
 import type { OwnedPet } from '../domain/types';
 import { EmptyState } from './EmptyState';
@@ -58,7 +58,14 @@ function petsByInstance(snapshot: AccountSnapshot): Map<string, OwnedPet> {
  * 2026-11-23：状态文案挪到页头下方的 `HomeRefreshNotice`。以前它挂在按钮列里，
  * 长句会把页头撑宽（实测 375 屏整页 496px），「刷新家园」被推到屏幕外点不回来。
  */
-function HomeRefreshBar({ refresh }: { refresh: HomeRefreshController }) {
+function HomeRefreshBar({
+  refresh,
+  rail = false,
+}: {
+  refresh: HomeRefreshController;
+  /** 横屏右侧标题栏里的一列（2026-12-19：接单上窝移出后，刷新家园放在这个位置） */
+  rail?: boolean;
+}) {
   const { available, stage, start, finish, cancel } = refresh;
   const [helpOpen, setHelpOpen] = useState(false);
   const busy = stage === 'starting' || stage === 'saving';
@@ -76,12 +83,21 @@ function HomeRefreshBar({ refresh }: { refresh: HomeRefreshController }) {
             ? '重试'
             : '刷新家园';
   return (
-    <div className="relative flex shrink-0 items-center gap-1" data-testid="home-refresh">
+    <div
+      className={
+        rail ? 'relative flex w-full flex-col items-stretch' : 'relative flex shrink-0 items-center gap-1'
+      }
+      data-testid="home-refresh"
+    >
       {available && stage === 'waiting' ? (
         <button
           type="button"
           onClick={finish}
-          className="min-h-[28px] rounded-lg border border-emerald-500 bg-emerald-50 px-2 text-[11px] font-medium text-emerald-700"
+          className={
+            rail
+              ? 'rail-nav-item font-medium text-emerald-700'
+              : 'min-h-[28px] rounded-lg border border-emerald-500 bg-emerald-50 px-2 text-[11px] font-medium text-emerald-700'
+          }
           data-testid="home-refresh-finish"
         >
           完成刷新
@@ -91,7 +107,11 @@ function HomeRefreshBar({ refresh }: { refresh: HomeRefreshController }) {
         type="button"
         onClick={stage === 'waiting' ? cancel : start}
         disabled={!available || busy}
-        className="min-h-[28px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 px-2 text-[11px] font-medium text-slate-600 disabled:text-slate-300"
+        className={
+          rail
+            ? 'rail-nav-item disabled:cursor-not-allowed disabled:text-slate-400'
+            : 'min-h-[28px] shrink-0 whitespace-nowrap rounded-lg border border-slate-200 px-2 text-[11px] font-medium text-slate-600 disabled:text-slate-300'
+        }
         data-testid="home-refresh-start"
       >
         {stage === 'waiting' ? '取消' : label}
@@ -103,20 +123,23 @@ function HomeRefreshBar({ refresh }: { refresh: HomeRefreshController }) {
         aria-expanded={helpOpen}
         aria-controls={helpOpen ? 'home-refresh-hint' : undefined}
         title={hint}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500 hover:border-emerald-400 hover:text-emerald-700"
+        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-300 text-xs font-semibold text-slate-500 hover:border-emerald-400 hover:text-emerald-700${
+          rail ? ' mx-auto my-0.5' : ''
+        }`}
         data-testid="home-refresh-help"
       >
         ?
       </button>
-      {helpOpen ? (
-        <p
-          id="home-refresh-hint"
-          role="note"
-          className="absolute right-0 top-full z-30 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-2 text-[11px] text-slate-600 shadow-lg"
-        >
-          {hint}
-        </p>
-      ) : null}
+      {/* ANIM2 ③：常驻 DOM + data-open 切换 clip-path collapse；收起态 aria-hidden 退出可聚焦树 / 读屏 */}
+      <p
+        id="home-refresh-hint"
+        role="note"
+        className="roco-collapse-body absolute right-0 top-full z-30 mt-1 w-56 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-2 text-[11px] text-slate-600 shadow-lg"
+        data-open={helpOpen ? 'true' : 'false'}
+        aria-hidden={!helpOpen}
+      >
+        {hint}
+      </p>
     </div>
   );
 }
@@ -162,14 +185,11 @@ function AccountHome({
   snapshot,
   label,
   allPets,
-  actions,
 }: {
   snapshot: AccountSnapshot;
   label: string;
   /** 全账号精灵：待补母本取别的号已有的真实母本 */
   allPets: readonly OwnedPet[];
-  /** 横屏把「刷新家园 + ?」放到标题行右侧（页头让给右侧标题栏，2026-11-24 用户口径） */
-  actions?: ReactNode;
 }) {
   const home = snapshot.home;
   // 先建索引再判空：hook 不能写在条件 return 之后
@@ -209,7 +229,6 @@ function AccountHome({
             </span>
           </p>
         </div>
-        {actions}
       </div>
 
       {/* 2026-11-01 用户口径：三个数字方框太大 → 改成一行小标签 */}
@@ -319,14 +338,12 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
   };
 
   /**
-   * 横屏家园屏（2026-11-24 用户口径）：账号 / 接单上窝 / 蛋仓挪进右侧纵向标题栏，
-   * 顶栏整行让给内容；「刷新家园」留在家园页的标题行里。
-   * 蛋仓、接单上窝仍是页内一屏，不改成弹层。
+   * 横屏家园屏：右侧纵向标题栏只留账号切换 + 「刷新家园」，顶栏整行让给内容。
+   * 2026-12-19 用户标注：移除右栏的「接单上窝」，刷新家园放到这个位置；
+   * 竖屏页头仍保留蛋仓、接单上窝入口（页内一屏，不改成弹层）。
    */
   const landscape = useLandscape();
   const rail = landscape && view === 'nests';
-
-  const refreshBar = loaded && snapshots.length > 0 ? <HomeRefreshBar refresh={homeRefresh} /> : null;
 
   const accountOptions = accountPickerOpen ? (
     <div
@@ -377,14 +394,8 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
         </button>
         {accountOptions}
       </div>
-      <button
-        type="button"
-        onClick={() => changeView('demands')}
-        className="rail-nav-item"
-        data-testid="home-rail-demands"
-      >
-        接单上窝
-      </button>
+      {/* 2026-12-19 用户标注：移除右侧栏的「接单上窝」，把「刷新家园」放在这个位置 */}
+      {loaded && snapshots.length > 0 ? <HomeRefreshBar refresh={homeRefresh} rail /> : null}
     </RailAside>
   );
 
@@ -418,16 +429,6 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
         家园数据来自抓包里的家园场景。采集时要进入家园走一圈（最好切一次楼层、打开一次小窝），
         再退出并结束采集；否则抓包里没有家园。
       </p>
-      {/*
-       * 2026-11-26 UI-12：横屏不渲染顶栏，刷新按钮原来只挂在顶栏 / AccountHome 上，
-       * 于是「这份数据里没有家园记录」这个最该重试的状态反而没有入口。
-       * 竖屏顶栏已有刷新，这里只在横屏补一份，避免重复。
-       */}
-      {rail ? (
-        <div className="mt-2 flex items-center gap-2" data-testid="home-no-capture-refresh">
-          {refreshBar}
-        </div>
-      ) : null}
     </section>
   ) : (
     <AccountHome
@@ -435,7 +436,6 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
       snapshot={activeSnapshot}
       label={labelOf(activeSnapshot)}
       allPets={allPets}
-      actions={rail ? refreshBar : undefined}
     />
   );
 
@@ -541,7 +541,7 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
               ‹ 返回
             </button>
             <h1 className={`${TITLE} home-stock-title min-w-0 shrink-0`} data-testid="home-title">
-              生蛋记录
+              我的蛋仓
             </h1>
             {/* 角色筛选挂在标题后面（2026-11-23 用户口径）；选择器本体由蛋仓屏挂进来 */}
             <span
@@ -560,7 +560,7 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
             className="min-h-[28px] shrink-0 rounded-lg border border-slate-200 px-2 text-xs font-medium text-slate-600"
             data-testid="home-egg-stock"
           >
-            生蛋记录
+            蛋仓
           </button>
         ) : null}
         <div className="flex shrink-0 items-center gap-1">

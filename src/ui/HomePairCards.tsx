@@ -11,6 +11,7 @@ import {
 import { pairingColor } from './pairingColors';
 import { useLandscape } from './useWideLandscape';
 import { HomeMotherDetailDialog } from './HomeMotherDetailDialog';
+import { useFirstScreenStagger } from './primitives/useStagger';
 
 /**
  * 家园「配窝卡片」（2026-11-19 用户口径）：复用配窝建议那张紧凑精灵卡（蛋组 / 奖牌 /
@@ -487,6 +488,10 @@ export function HomePairCards({
     ...clusters.filter((cluster) => cluster.nodes.length === 3),
     ...clusters.filter((cluster) => cluster.nodes.length !== 3),
   ];
+  /** 家园配窝卡：只给首屏卡片 stagger */
+  const staggerRef = useFirstScreenStagger<HTMLUListElement>(
+    ordered.map((cluster) => cluster.key).join('|'),
+  );
   /**
    * 两列三只 + 右侧竖排两只（2026-11-22 用户口径）：窄横屏放不下两个三只组，
    * 就把第一组两只改成竖排，放到第二列、跨前两行，填掉三只组右侧的空位。
@@ -502,6 +507,8 @@ export function HomePairCards({
     <>
       <ul
         className="space-y-0.5"
+        data-stagger-grid
+        ref={staggerRef}
         data-testid="home-pair-card-list"
         data-layout={verticalKey ? 'split' : undefined}
       >
