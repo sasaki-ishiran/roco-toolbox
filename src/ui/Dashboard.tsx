@@ -14,7 +14,12 @@ import { rankSwapWishes } from '../domain/swapPlan';
 import { eggGroupNames, maleCapableGameIds, species } from '../data/catalog';
 import { ImportAdditionCard } from './ImportAdditionCard';
 import { ProgressCard } from './ProgressCard';
-import { NestPlanCard, type StudRecommendationGroup } from './NestPlanCard';
+import {
+  NestPlanCard,
+  type MotherTab,
+  type StudRecommendationGroup,
+  type StudTab,
+} from './NestPlanCard';
 import { HomeMotherDetailDialog } from './HomeMotherDetailDialog';
 import { homeNodeOfNestPet } from './HomePairPets';
 import type { HomePairNode } from './HomePairDiagram';
@@ -24,6 +29,9 @@ import { findStudGapFill, type GapFill } from '../domain/gapFill';
 import { mergeMotherPlan } from './motherPlanStore';
 import { useMotherSuggestions } from './useMotherSuggestions';
 import { useLandscape } from './useWideLandscape';
+import { useInertialScroll } from './primitives/useInertialScroll';
+import { useSlidePanel } from './primitives/useSlidePanel';
+import './primitives/slidePanel.css';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { useOwnedPets } from './useOwnedPets';
 import { sortAccountNames } from './accountOrder';
@@ -71,6 +79,8 @@ function saveLeftCollapsed(collapsed: boolean): void {
 export function Dashboard({ onNavigate }: DashboardProps) {
   /** 横屏才允许折叠右侧信息栏；竖屏保持原来的上下堆叠（2026-11-21 用户口径） */
   const landscape = useLandscape();
+  /** 竖屏看板：滚轮 / 触控板限速 + 惯性自动减速（触屏仍用浏览器原生惯性）。 */
+  useInertialScroll(!landscape);
   /** 右栏（账号 / 目标 / 进度）是否展开；旧键记的是「收起」，这里取反兼容老用户 */
   const [accountRailOpen, setAccountRailOpen] = useState(() => !readLeftCollapsed());
   const leftCollapsed = landscape && !accountRailOpen;
@@ -79,9 +89,23 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     setAccountRailOpen(!collapsed);
   };
   const [actionPanel, setActionPanel] = useState<'mothers' | 'studs'>('studs');
+  /**
+   * 母本缺口内层页签（配窝建议 / 一公二母 / 低概率）提到看板持有：
+   * 收起/展开右栏时配窝面板会在右栏与主区之间换位置重挂载（2026-12-19 用户反馈：
+   * 收起右栏后一公二母、低概率会变回配窝建议），状态放在这里重挂载不丢。
+   */
+  const [motherTab, setMotherTab] = useState<MotherTab>('high');
+  /** 种公推荐内层页签（配窝建议 / 一公二母 / 低概率）同样提到看板持有，收起/展开右栏不丢 */
+  const [studTab, setStudTab] = useState<StudTab>('high');
   const [accountSelectorOpen, setAccountSelectorOpen] = useState(false);
   /** 标题栏点账号时把右栏滚回顶部，否则账号选择器可能开在视口外 */
   const accountColumnRef = useRef<HTMLDivElement | null>(null);
+  const railSlide = useSlidePanel(accountColumnRef, {
+    open: landscape && accountRailOpen,
+    enabled: landscape,
+    side: 'right',
+    onOpenChange: (open) => setLeftCollapsed(!open),
+  });
   /** 横屏主区里给「种公配窝建议」列表用的挂载点：标题/筛选在右栏，卡片在主区居中 */
   const [listHost, setListHost] = useState<HTMLElement | null>(null);
   /** 奖牌口径说明默认收起：点「追双牌」右边的问号再展开（2026-11-20 用户口径） */
@@ -332,6 +356,10 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 onOpenMother={openMotherDetail}
                 listHost={landscape && !leftCollapsed ? listHost : null}
                 cardsOnly={landscape && leftCollapsed}
+                motherTab={motherTab}
+                onMotherTabChange={setMotherTab}
+                studTab={studTab}
+                onStudTabChange={setStudTab}
               />
               {transferTasks.length > 0 ? (
                 <div
@@ -374,7 +402,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const railToggle = (
     <button
       type="button"
-      onClick={() => setLeftCollapsed(accountRailOpen)}
+      onClick={(event) => railSlide.requestToggle(event.currentTarget)}
       aria-expanded={accountRailOpen}
       data-testid="dashboard-rail-toggle"
       className="dashboard-rail-toggle"
@@ -438,7 +466,12 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       data-account-open={accountRailOpen ? 'true' : 'false'}
     >
       {/* 右侧信息栏：账号 / 目标奖牌 / 进度 / 本次新增。横屏时这一栏自己滚（2026-11-21 用户口径） */}
-      <div className="dashboard-left space-y-2" ref={accountColumnRef}>
+      <div
+        className="dashboard-left sp-panel space-y-2"
+        ref={accountColumnRef}
+        data-side="right"
+        data-open={landscape && accountRailOpen ? 'true' : 'false'}
+      >
       {noSelectedAccounts ? (
         <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800" data-testid="dashboard-empty-accounts">
           当前未选中任何账号，请在下方「账号」里选择。
@@ -604,11 +637,11 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           <div className="relative">
             <button
               type="button"
-              onClick={() => {
+              onClick={(event) => {
                 const opening = !accountSelectorOpen;
                 setAccountSelectorOpen(opening);
                 if (opening) {
-                  if (!accountRailOpen) setLeftCollapsed(false);
+                  if (!accountRailOpen) railSlide.requestOpen(event.currentTarget);
                   if (accountColumnRef.current) accountColumnRef.current.scrollTop = 0;
                 }
               }}

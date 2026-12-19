@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { eggGroupNames, species, targetNatureNames } from '../data/catalog';
 import { heightMetersOf, weightKgOf } from '../domain/petFilters';
-import { petBodyMedalIcon, petVoiceMedalIcon } from '../domain/petIcons';
+import { petBodyMedalIcon, petVoiceMedalIcon, voiceMedalName } from '../domain/petIcons';
 import type { NestPairing, NestPet, NestPlan } from '../domain/nestPlan';
 import { sortIndividualBonuses } from '../domain/individualBonuses';
 import type { IndividualBonus } from '../domain/types';
@@ -20,24 +20,30 @@ import type { StudRecommendation } from '../domain/suggestions';
 import { PetAvatar } from './PetAvatar';
 import { pairingColor, pairingDashed } from './pairingColors';
 import { formatPercent } from './formatPercent';
-import { getMyPetsSizeUnit } from './myPetsFilterStore';
+import { getMyPetsCardDetail, getMyPetsSizeUnit } from './myPetsFilterStore';
 import { setNestPicked, useNestPicks } from './nestPicksStore';
+import { PetCardPortrait } from './PetCardPortrait';
+import { compactPetName } from './petNameLabel';
+import { useLandscape } from './useWideLandscape';
+import { useStackingCards } from './primitives/useStackingCards';
+import { useFirstScreenStagger } from './primitives/useStagger';
 
 const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
 /** 玩家说的「八大性格」：只有这些性格才配在母本卡头上单独写概率 */
 const EIGHT_NATURES = new Set(targetNatureNames);
 
 /**
- * 配窝建议默认先放 5 条，点「显示更多」每次再放 20 条（2026-11-24 用户口径）。
+ * 配窝建议默认先放 5 条，滚动到底每次再自动放 20 条（2026-11-24 引入渐进展开，
+ * 2026-12-18 改为懒加载、去掉「显示更多」按钮）。
  * 母本跨号传蛋可能上百条，一次性铺开会把看板拉得很长，所以留一个渐进展开。
  */
 const SUGGESTION_FIRST_PAGE = 5;
 const SUGGESTION_PAGE_SIZE = 20;
 
 /**
- * 2026-12-17 用户口径：首屏优先展示满一页配窝卡，再出现「显示更多」按钮。
+ * 2026-12-17 用户口径：首屏优先展示满一页配窝卡，再触发加载更多。
  * 按视口高度估算能放下的行数（每行两列配对卡）；测试环境 / 矮屏保留原来的 5 条，
- * 宽高大屏（如 1528×836）首屏约 8 条，一屏放满后再显示更多。
+ * 宽高大屏（如 1528×836）首屏约 8 条，一屏放满后再加载。
  */
 function initialSuggestionPageSize(): number {
   if (typeof window === 'undefined' || !window.innerHeight) return SUGGESTION_FIRST_PAGE;
@@ -222,6 +228,14 @@ interface SingleStudView {
 }
 type StudCardLayout = SharedStudGroup | SingleStudView;
 
+/** 普通「一公一母」配对里那只公；学院 1:2 或没有唯一公的视图返回 null */
+const studOfView = (view: PairingView): NestPet | null => {
+  const cards = [view.left, ...view.partners];
+  if (cards.length !== 2) return null;
+  const males = cards.filter((pet) => pet.gender === '公');
+  return males.length === 1 ? males[0] : null;
+};
+
 /**
  * 种公建议里**同一只种公**配多只母本时并成一张卡（2026-11-20 用户口径，和家园一样）：
  * 种公只画一次，母本并排画，勾一次就把这几个窝一起占上。
@@ -230,16 +244,10 @@ type StudCardLayout = SharedStudGroup | SingleStudView;
  * 同名但不同个体的公（盒子位置不同）不合并。
  */
 const groupSharedStudViews = (views: readonly PairingView[]): StudCardLayout[] => {
-  const studOf = (view: PairingView): NestPet | null => {
-    const cards = [view.left, ...view.partners];
-    if (cards.length !== 2) return null;
-    const males = cards.filter((pet) => pet.gender === '公');
-    return males.length === 1 ? males[0] : null;
-  };
   const groups = new Map<string, SharedStudGroup>();
   const layouts: StudCardLayout[] = [];
   for (const view of views) {
-    const stud = studOf(view);
+    const stud = studOfView(view);
     if (!stud) {
       layouts.push({ kind: 'single', view });
       continue;
@@ -261,6 +269,49 @@ const groupSharedStudViews = (views: readonly PairingView[]): StudCardLayout[] =
   );
 };
 
+/** 种公推荐的「一公二母」一组：一只种公 + 两只母本（两只母本各是一条普通种公线） */
+interface StudDuoGroup {
+  stud: NestPet;
+  views: [PairingView, PairingView];
+}
+
+/**
+ * 种公推荐侧的「一公二母」分组（2026-12-19 用户口径：种公建议也要有同级的一公二母分组）。
+ * 从高概率「配窝建议」的卡片里按种公归组：同一只种公（同个体 key）每 2 只母本并一组，
+ * 与母本侧 `buildMotherDuos` 同一口径；第 3、4 只母本再成一组，落单的只在配窝建议里出现。
+ * 学院 1:2 的三只卡不算普通「一公一母」线，不并进来（原样留在配窝建议里）。
+ */
+function buildStudDuos(layouts: readonly StudCardLayout[]): StudDuoGroup[] {
+  const flat: Array<{ stud: NestPet; view: PairingView }> = [];
+  for (const layout of layouts) {
+    if (layout.kind === 'shared') {
+      for (const view of layout.views) flat.push({ stud: layout.stud, view });
+      continue;
+    }
+    const stud = studOfView(layout.view);
+    if (stud) flat.push({ stud, view: layout.view });
+  }
+  const open = new Map<string, { stud: NestPet; views: PairingView[] }>();
+  const groups: Array<{ stud: NestPet; views: PairingView[] }> = [];
+  for (const { stud, view } of flat) {
+    const waiting = open.get(stud.key);
+    if (waiting) {
+      waiting.views.push(view);
+      open.delete(stud.key);
+    } else {
+      const group = { stud, views: [view] };
+      open.set(stud.key, group);
+      groups.push(group);
+    }
+  }
+  return groups
+    .filter(
+      (group): group is { stud: NestPet; views: [PairingView, PairingView] } =>
+        group.views.length === 2,
+    )
+    .map((group) => ({ stud: group.stud, views: group.views }));
+}
+
 /**
  * 一行「概率 + 性格 + 性别」：**每个性格一枚「50%固执 ♂」**。
  *
@@ -272,13 +323,29 @@ function PairingHead({
   natures,
   genderShare,
   voiceDb,
-}: Pick<PairingView, 'natures' | 'genderShare'> & { voiceDb: number | null }) {
+  noWrap = false,
+  alignEnd = false,
+}: Pick<PairingView, 'natures' | 'genderShare'> & {
+  voiceDb: number | null;
+  /** 一公二母种公分组：子代性格 / 声音贴合母本、不得换行（2026-12-19 用户口径） */
+  noWrap?: boolean;
+  alignEnd?: boolean;
+}) {
   return (
-    <div className="flex flex-wrap items-center gap-1" data-testid="pairing-head">
+    <div
+      className={`flex items-center gap-1 ${
+        noWrap
+          ? `flex-none flex-nowrap whitespace-nowrap${alignEnd ? ' justify-end' : ''}`
+          : 'flex-wrap'
+      }`}
+      data-testid="pairing-head"
+    >
       {natures.map(({ name, chance }) => (
         <span
           key={name}
-          className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] leading-none font-semibold ${
+          className={`md-nature-chip inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] leading-none font-semibold${
+            noWrap ? ' shrink-0 whitespace-nowrap' : ''
+          } ${
             chance > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
@@ -288,7 +355,10 @@ function PairingHead({
         </span>
       ))}
       {voiceDb !== null ? (
-        <span className="text-[10px] leading-none text-slate-500" data-testid="pairing-voice">
+        <span
+          className={`md-voice-db text-[10px] leading-none text-slate-500${noWrap ? ' shrink-0 whitespace-nowrap' : ''}`}
+          data-testid="pairing-voice"
+        >
           {voiceDb}dB
         </span>
       ) : null}
@@ -336,6 +406,7 @@ export function PairingPetCard({
   statsWide = false,
   size = 'sm',
   testId = 'breed-pet-card',
+  compactName = false,
 }: {
   pet: PairCardPet;
   collectedGroupIds: ReadonlySet<number>;
@@ -360,6 +431,8 @@ export function PairingPetCard({
   size?: 'sm' | 'lg';
   /** 覆盖默认 data-testid（接单上窝复用这张卡时用 `home-demand-parent`） */
   testId?: string;
+  /** 2026-12-19 用户口径：配窝卡片的精灵名字复用精灵背包同款压缩名（compactPetName） */
+  compactName?: boolean;
 }) {
   const entry = pet.gameId != null ? speciesByGameId.get(pet.gameId) : undefined;
   const groups = (entry?.eggGroups ?? []).filter((groupId) => groupId >= 2 && groupId <= 15);
@@ -369,11 +442,12 @@ export function PairingPetCard({
   const meters = heightMetersOf(entry?.heightSize, pet.heightPercent);
   const kilograms = weightKgOf(entry?.bodySize, pet.weightPercent);
   /** 名字完整显示（含形态后缀）；越长字号越小，保证一行放得下（2026-11-19） */
+  const displayName = compactName ? compactPetName(pet.name) : pet.name;
   const nameClass = home
     ? 'text-[11px] leading-4'
-    : pet.name.length > 8
+    : displayName.length > 8
       ? 'text-[10px] leading-3'
-      : pet.name.length > 5
+      : displayName.length > 5
         ? 'text-[10px] leading-3'
         : 'text-[11px] leading-[14px]';
   const heightText =
@@ -489,7 +563,7 @@ export function PairingPetCard({
         } ${large ? '' : nameClass}`}
         title={pet.fullName ?? pet.name}
       >
-        {pet.name}
+        {displayName}
       </h4>
       {home && !eggCard ? (
         <div
@@ -605,6 +679,8 @@ function MotherCardHead({
   naturesTitle,
   effectiveChance,
   hideTotal = false,
+  noWrap = false,
+  alignEnd = false,
   testId,
 }: {
   natures: Array<{ nature: string; chance: number }>;
@@ -622,14 +698,27 @@ function MotherCardHead({
    * 卡头只逐个列性格概率，不再给合计；百分比和性别符号仍然保留。
    */
   hideTotal?: boolean;
+  /** 一公二母卡头：子代性格 + 声音排一行，不得换行（2026-12-19 用户口径） */
+  noWrap?: boolean;
+  /** 配合 noWrap：右列母本的卡头靠右对齐，贴着自己的卡片 */
+  alignEnd?: boolean;
   testId: string;
 }) {
   return (
-    <div className="flex flex-1 flex-wrap items-center gap-1" data-testid={testId}>
+    <div
+      className={`flex items-center gap-1 ${
+        noWrap
+          ? `flex-none flex-nowrap whitespace-nowrap${alignEnd ? ' justify-end' : ''}`
+          : 'flex-1 flex-wrap'
+      }`}
+      data-testid={testId}
+    >
       {natures.map(({ nature, chance }) => (
         <span
           key={nature}
-          className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] leading-none font-semibold ${
+          className={`md-nature-chip inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] leading-none font-semibold${
+            noWrap ? ' shrink-0 whitespace-nowrap' : ''
+          } ${
             chance > 0 ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-500'
           }`}
         >
@@ -639,16 +728,18 @@ function MotherCardHead({
         </span>
       ))}
       {natures.length > 1 && !hideTotal ? (
-        <span className="text-[10px] leading-none text-slate-400">
+        <span className={`md-total text-[10px] leading-none text-slate-400${noWrap ? ' shrink-0 whitespace-nowrap' : ''}`}>
           合计 {percentLabel(natures.reduce((sum, item) => sum + item.chance, 0))}
         </span>
       ) : null}
       {voiceDb !== null ? (
-        <span className="text-[10px] leading-none text-slate-500">{voiceDb}dB</span>
+        <span className={`md-voice-db text-[10px] leading-none text-slate-500${noWrap ? ' shrink-0 whitespace-nowrap' : ''}`}>
+          {voiceDb}dB
+        </span>
       ) : null}
       <FemaleScarceNote femaleChance={femaleChance} effectiveChance={effectiveChance} />
       {moreNatures > 0 ? (
-        <span className="text-[10px] leading-none text-slate-400" title={naturesTitle}>
+        <span className={`text-[10px] leading-none text-slate-400${noWrap ? ' shrink-0' : ''}`} title={naturesTitle}>
           +{moreNatures}
         </span>
       ) : null}
@@ -658,37 +749,68 @@ function MotherCardHead({
 }
 
 /**
- * 配窝建议的「显示更多」（2026-11-24 用户口径）：
- * 默认 5 条，点一次 +20 条；剩下不足 20 条时直接写「显示全部 N 条」。
+ * 配窝建议的懒加载哨兵（2026-12-18 用户口径：去掉「显示更多 +20 条」按钮，改为滚动到底自动加载）。
+ *
+ * 组件把 ref 挂到列表末尾的一个元素上：它进入视口附近（root=null，横屏内部容器滚动也能触发）
+ * 就调 loadMore 多放一页；没有 IntersectionObserver（老 WebView / 单测）时退回看门狗式 window
+ * scroll 判定。until 为 true（全部加载完）时不观察、不渲染哨兵。
  */
-function ShowMoreButton({
-  remaining,
-  onClick,
+const LAZY_ROOT_MARGIN = '400px 0px';
+
+function LazySentinel({
+  until,
+  loadMore,
   testId,
   tone,
+  label,
 }: {
-  remaining: number;
-  onClick: () => void;
+  until: boolean;
+  loadMore: () => void;
   testId: string;
   tone: 'sky' | 'amber';
+  label: string;
 }) {
-  const all = remaining <= SUGGESTION_PAGE_SIZE;
-  const label = all
-    ? `显示全部 ${remaining} 条`
-    : `显示更多 +${SUGGESTION_PAGE_SIZE} 条`;
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const loadRef = useRef(loadMore);
+  loadRef.current = loadMore;
+
+  useEffect(() => {
+    if (until) return;
+    const sentinel = sentinelRef.current;
+    if (!sentinel) return;
+    const fire = () => loadRef.current();
+    if (typeof IntersectionObserver !== 'undefined') {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting)) fire();
+        },
+        { root: null, rootMargin: LAZY_ROOT_MARGIN },
+      );
+      observer.observe(sentinel);
+      return () => observer.disconnect();
+    }
+    // 兜底：无 IntersectionObserver 时退回 window 滚动（竖屏）
+    const onScroll = () => {
+      const doc = document.documentElement;
+      if (window.scrollY + window.innerHeight >= doc.scrollHeight - 400) fire();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [until]);
+
+  if (until) return null;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-testid={testId}
-      className={`col-span-full mt-1.5 w-full rounded-lg border bg-white py-1.5 text-[11px] font-medium active:bg-slate-50 ${
-        tone === 'sky'
-          ? 'border-sky-200 text-sky-700'
-          : 'border-amber-200 text-amber-700'
-      }`}
-    >
-      {label}
-    </button>
+    <>
+      <div ref={sentinelRef} aria-hidden data-testid={testId} data-stagger-skip />
+      <p
+        data-stagger-skip
+        className={`mt-1.5 text-center text-[11px] ${
+          tone === 'sky' ? 'text-sky-600' : 'text-amber-700'
+        }`}
+      >
+        {label}
+      </p>
+    </>
   );
 }
 
@@ -746,6 +868,57 @@ function NestPickButton({
 }
 
 /**
+ * 「一公二母」竖屏三卡行用的精灵背包竖屏同款卡片（2026-12-19 用户口径）：
+ * 复用 `PetCardPortrait`（竖屏四列背包卡，卡宽 ~86.5 设计），把 NestPet 的字段映射到
+ * 它需要的展示项：蛋组（这张卡固定显示蛋组）、声音 dB、奖牌、成长数据（跟背包的
+ * 身高 / 体重与数值 / 百分比偏好）、个体三维 + 盒位（2026-12-19 用户口径：底部
+ * 「账号名换成个体」——不写账号名，换成这只精灵的个体三维；老备份没有三维时写「—」）。
+ */
+function NestPetPortraitCard({ pet }: { pet: NestPet }) {
+  const entry = speciesByGameId.get(pet.gameId);
+  const eggGroups = (entry?.eggGroups ?? [])
+    .filter((groupId) => groupId >= 2 && groupId <= 15)
+    .map((groupId) => groupName(groupId));
+  const bodyIcon = petBodyMedalIcon(pet.medalBody, pet.weightPercent);
+  const voiceIcon = petVoiceMedalIcon(pet.voiceDb);
+  const sizeValue = getMyPetsSizeUnit() === 'value';
+  const detailMetric = getMyPetsCardDetail();
+  const kilograms = weightKgOf(entry?.bodySize, pet.weightPercent);
+  const weightText =
+    sizeValue && kilograms !== null ? `${kilograms.toFixed(1)}kg` : formatPercent(pet.weightPercent);
+  const meters = heightMetersOf(entry?.heightSize, pet.heightPercent);
+  const heightText =
+    sizeValue && meters !== null ? `${meters.toFixed(2)}m` : formatPercent(pet.heightPercent);
+  const detailText = detailMetric === 'height' ? `高${heightText}` : `重${weightText}`;
+  const bonuses = sortIndividualBonuses([...(pet.individualBonuses ?? [])]).slice(0, 3);
+  const individualText =
+    bonuses.length > 0 ? bonuses.map((bonus) => `${bonus.name}+${bonus.value}`).join(' ') : '—';
+  const boxLine = pet.box ?? '';
+  const individualTitle = bonuses.length > 0 ? individualText : '该快照未采集个体三维';
+  const position = boxLine ? `${individualTitle}·${boxLine}` : individualTitle;
+  return (
+    <PetCardPortrait
+      name={pet.name}
+      gender={pet.gender}
+      avatarGameId={pet.gameId}
+      isShiny={false}
+      eggGroups={eggGroups}
+      labelUnit="eggGroup"
+      nature={pet.nature}
+      bodyIcon={bodyIcon}
+      bodyName={pet.medalBody}
+      voiceIcon={voiceIcon}
+      voiceName={voiceMedalName(pet.voiceDb)}
+      voiceDb={pet.voiceDb}
+      detailText={detailText}
+      accountLine={individualText}
+      boxLine={boxLine}
+      position={position}
+    />
+  );
+}
+
+/**
  * 可点的母本卡（2026-12-07 用户口径）：点开复用家园「母本详情」悬浮窗。
  *
  * 只有上层传了 `onOpenMother` 才包可点击外壳——收集页、蛋仓等其他调用方保持原样，
@@ -759,6 +932,8 @@ function ClickablePairCard({
   academy = false,
   onOpenMother,
   testId = 'mother-clickable',
+  portrait = false,
+  compactName = false,
 }: {
   /** 卡片上显示的精灵（种公卡就是种公） */
   node: NestPet;
@@ -769,9 +944,20 @@ function ClickablePairCard({
   academy?: boolean;
   onOpenMother?: (mother: NestPet, partners: readonly NestPet[]) => void;
   testId?: string;
+  /** 竖屏「一公二母」三卡行：画精灵背包竖屏同款卡（PetCardPortrait），不画配窝紧凑卡 */
+  portrait?: boolean;
+  /** 横屏配窝紧凑卡：名字改用精灵背包同款压缩名 */
+  compactName?: boolean;
 }) {
-  const card = (
-    <PairingPetCard pet={node} collectedGroupIds={collectedGroupIds} academy={academy} />
+  const card = portrait ? (
+    <NestPetPortraitCard pet={node} />
+  ) : (
+    <PairingPetCard
+      pet={node}
+      collectedGroupIds={collectedGroupIds}
+      academy={academy}
+      compactName={compactName}
+    />
   );
   if (!onOpenMother) return card;
   const target = anchor ?? node;
@@ -964,6 +1150,254 @@ function MotherTaskCard({
             : `传给 ${targets.slice(0, 2).join('、')}${targets.length > 2 ? ` 等 ${targets.length} 个号` : ''}`}
         </p>
       </div>
+    </li>
+  );
+}
+
+/**
+ * 「一公二母」分组（2026-12-19 用户口径）：
+ * 一只种公能补两个母本缺口，和「配窝建议 / 低概率」同级的第三个分组；
+ * 一组一行三张精灵卡，按 母-公-母 横排，种公只画一次，两只母本各带自己的性格概率卡头。
+ * 整组共用右上角一个占窝圆圈：勾一次把两条线的占窝键一起写上（共 3 个窝位）。
+ * 竖屏三张（每张仅约 90~101px 宽）用精灵背包竖屏同款卡（PetCardPortrait，见 `portrait`）；
+ * 横屏沿用配窝紧凑卡。
+ */
+function MotherDuoCard({
+  items,
+  collectedGroupIds,
+  picked = false,
+  readOnly = false,
+  portrait = false,
+  onTogglePick,
+  onOpenMother,
+}: {
+  items: readonly [MotherHighItem, MotherHighItem];
+  collectedGroupIds: ReadonlySet<number>;
+  picked?: boolean;
+  readOnly?: boolean;
+  /** 竖屏：三张精灵卡改画精灵背包竖屏同款卡（PetCardPortrait） */
+  portrait?: boolean;
+  onTogglePick?: () => void;
+  onOpenMother?: (mother: NestPet, partners: readonly NestPet[]) => void;
+}) {
+  const [first, second] = items;
+  const motherOf = (item: MotherHighItem): NestPet =>
+    item.kind === 'local' ? item.pairing.mother : item.task.mother;
+  const fatherOf = (item: MotherHighItem): NestPet =>
+    item.kind === 'local' ? item.pairing.father : item.task.father;
+  const father = fatherOf(first);
+  const motherA = motherOf(first);
+  const motherB = motherOf(second);
+  const local = first.kind === 'local';
+  const flowOf = (item: MotherHighItem): string => {
+    if (item.kind === 'local') return '本号自己配';
+    if (item.readOnly) return `从 ${item.task.sourceAccount} 传蛋 · 不占本号窝`;
+    return `传给 ${item.targets.slice(0, 2).join('、')}${
+      item.targets.length > 2 ? ` 等 ${item.targets.length} 个号` : ''
+    }`;
+  };
+  const flows = [...new Set(items.map(flowOf))];
+  const renderMotherHead = (item: MotherHighItem, alignEnd: boolean) => {
+    const mother = motherOf(item);
+    const itemFather = fatherOf(item);
+    const recommended = item.kind === 'local' ? item.pairing.recommendedNatures : item.task.recommendedNatures;
+    const femaleChance = item.kind === 'local' ? item.pairing.femaleChance : item.task.femaleChance;
+    const natureChances = motherNatureChances(mother, itemFather, recommended, femaleChance);
+    const voiceDb = averageVoiceOf([mother, itemFather]);
+    return (
+      <MotherCardHead
+        natures={natureChances}
+        voiceDb={voiceDb}
+        fatherNature={itemFather.nature}
+        femaleChance={femaleChance}
+        hideTotal={item.kind === 'transfer'}
+        noWrap
+        alignEnd={alignEnd}
+        testId={item.kind === 'local' ? 'mother-pairing-head' : 'mother-task-head'}
+      />
+    );
+  };
+  return (
+    <li
+      className={`duo-card relative list-none rounded-xl border-l-4 bg-slate-50 ${
+        // 无文案卡头：可勾选的卡顶部给右上角占窝圆圈留出 32px；只读卡没有圆圈，不用留
+        readOnly ? 'px-2 py-2' : 'px-2 pb-2 pt-8'
+      } ${
+        local ? 'border-amber-400' : 'border-sky-400'
+      } ${picked ? 'ring-1 ring-emerald-300' : ''}`}
+      data-testid="mother-duo-card"
+      data-picked={picked ? 'true' : undefined}
+      data-readonly={readOnly ? 'true' : undefined}
+    >
+      {readOnly ? null : (
+        <NestPickButton
+          picked={picked}
+          onToggle={onTogglePick}
+          label={`${picked ? '取消勾选' : '勾选'}：一公二母 ${father.name} × ${motherA.name}、${motherB.name}`}
+        />
+      )}
+      {/*
+       * 2026-12-19 用户口径：配窝卡片里「一公二母…」那一行文案去掉（页签已经写着分组名）。
+       * 子代性格 / 声音不得换行，且要贴合自己的母本：两行卡头同处卡片上方一行，
+       * 左母本卡头左对齐贴左卡、右母本卡头右对齐贴右卡，紧挨着下面的三张精灵卡。
+       */}
+      <div
+        className="duo-heads flex min-w-0 items-center justify-between gap-1.5"
+        data-testid="mother-duo-heads"
+      >
+        <div className="flex min-w-0 items-center" data-testid="mother-duo-mother-a-head">
+          {renderMotherHead(first, false)}
+        </div>
+        <div className="flex min-w-0 items-center" data-testid="mother-duo-mother-b-head">
+          {renderMotherHead(second, true)}
+        </div>
+      </div>
+      {/* 一行三张卡（母-公-母）：种公只画一次 */}
+      <div className="duo-cards mt-1.5 grid grid-cols-3 items-end gap-1" data-testid="mother-duo-cards">
+        <ClickablePairCard
+          node={motherA}
+          partners={[father]}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          portrait={portrait}
+          compactName
+        />
+        <ClickablePairCard
+          node={father}
+          anchor={motherA}
+          partners={[father]}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          testId="stud-clickable"
+          portrait={portrait}
+          compactName
+        />
+        <ClickablePairCard
+          node={motherB}
+          partners={[father]}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          portrait={portrait}
+          compactName
+        />
+      </div>
+      <p
+        className={`mt-1 min-w-0 truncate text-[11px] font-semibold ${
+          local ? 'text-amber-700' : 'text-sky-700'
+        }`}
+        data-testid="mother-duo-action"
+      >
+        {flows.join(' · ')}
+      </p>
+    </li>
+  );
+}
+
+/**
+ * 种公推荐的「一公二母」分组卡（2026-12-19 用户口径：种公建议也缺这个同级分组，
+ * 以及刚才提到的全部要求）：一只种公 + 两只母本一行三张（母-公-母），种公只画一次；
+ * 没有「一公二母」文案行；两只母本的子代性格 / 声音卡头同处卡片上方一行，
+ * 左对齐贴左卡、右对齐贴右卡且不换行；竖屏三张用精灵背包竖屏同款卡；横屏精灵名用压缩名；
+ * 整组一个占窝圆圈，一次写两条 stud pick key（2 母 + 共用 1 公 = 3 窝）。
+ */
+function StudDuoCard({
+  duo,
+  account,
+  receivers,
+  collectedGroupIds,
+  picked = false,
+  portrait = false,
+  onTogglePick,
+  onOpenMother,
+}: {
+  duo: StudDuoGroup;
+  account: string;
+  receivers: string[];
+  collectedGroupIds: ReadonlySet<number>;
+  picked?: boolean;
+  portrait?: boolean;
+  onTogglePick?: () => void;
+  onOpenMother?: (mother: NestPet, partners: readonly NestPet[]) => void;
+}) {
+  const { stud } = duo;
+  const [first, second] = duo.views;
+  const motherA = first.mother;
+  const motherB = second.mother;
+  const headOf = (view: PairingView, alignEnd: boolean) => (
+    <PairingHead
+      natures={view.natures}
+      genderShare={view.genderShare}
+      voiceDb={averageVoiceOf([view.left, ...view.partners])}
+      noWrap
+      alignEnd={alignEnd}
+    />
+  );
+  return (
+    <li
+      className={`duo-card relative list-none rounded-xl border-l-4 bg-slate-50 px-2 pb-2 pt-8 ${
+        picked ? 'ring-1 ring-emerald-300' : ''
+      }`}
+      style={{ borderLeftColor: first.color }}
+      data-testid="stud-duo-card"
+      data-layout="shared-stud-duo"
+      data-picked={picked ? 'true' : undefined}
+    >
+      <NestPickButton
+        picked={picked}
+        onToggle={onTogglePick}
+        label={`${picked ? '取消勾选' : '勾选'}：一公二母 ${stud.name} 的 2 个窝（${motherA.name}、${motherB.name}）`}
+      />
+      <div
+        className="duo-heads flex min-w-0 items-center justify-between gap-1.5"
+        data-testid="stud-duo-heads"
+      >
+        <div className="flex min-w-0 items-center" data-testid="stud-duo-mother-a-head">
+          {headOf(first, false)}
+        </div>
+        <div className="flex min-w-0 items-center" data-testid="stud-duo-mother-b-head">
+          {headOf(second, true)}
+        </div>
+      </div>
+      <div
+        className="duo-cards mt-1.5 grid grid-cols-3 items-end gap-1"
+        data-testid="stud-duo-cards"
+      >
+        <ClickablePairCard
+          node={motherA}
+          partners={first.partners}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          portrait={portrait}
+          compactName
+        />
+        <ClickablePairCard
+          node={stud}
+          anchor={motherA}
+          partners={first.partners}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          testId="stud-clickable"
+          portrait={portrait}
+          compactName
+        />
+        <ClickablePairCard
+          node={motherB}
+          partners={second.partners}
+          collectedGroupIds={collectedGroupIds}
+          onOpenMother={onOpenMother}
+          portrait={portrait}
+          compactName
+        />
+      </div>
+      {receivers.length > 0 ? (
+        <p
+          className="mt-1 text-center text-[11px] font-medium text-sky-700"
+          data-testid="stud-duo-receivers"
+        >
+          {account} → {receivers.slice(0, 3).join('、')}
+          {receivers.length > 3 ? ` 等 ${receivers.length} 个号` : ''}
+        </p>
+      ) : null}
     </li>
   );
 }
@@ -1289,6 +1723,38 @@ const motherPickKeyOf = (pairing: MotherNestPairing, low = false): string =>
   `${low ? 'low' : 'mother'}:${pairing.eggGameId}:${pairing.mother.key}:${pairing.father.key}`;
 const transferPickKeyOf = (task: MotherNestTask): string => `transfer:${transferKeyOf(task)}`;
 
+/** 「一公二母」一组：同一只种公（同个体 key）连着补两个母本缺口 */
+interface MotherDuo {
+  fatherKey: string;
+  items: [MotherHighItem, MotherHighItem];
+}
+
+/**
+ * 把「配窝建议」里的线按种公归组（2026-12-19 用户口径：一个种公能补两个母本缺口）。
+ * 一只种公每 2 个缺口并成一组（按第一次出现的顺序）；第 3、4 个缺口再成一组；
+ * 最后落单的留在「配窝建议」里照旧显示，不硬凑。只在出蛋号自己的建议里配，
+ * 跨号传蛋的 father.key 带账号，不会把不同号的同名公并在一起。
+ */
+function buildMotherDuos(items: readonly MotherHighItem[]): MotherDuo[] {
+  const open = new Map<string, { fatherKey: string; first: MotherHighItem; items: MotherHighItem[] }>();
+  const groups: Array<{ fatherKey: string; first: MotherHighItem; items: MotherHighItem[] }> = [];
+  for (const item of items) {
+    const fatherKey = item.kind === 'local' ? item.pairing.father.key : item.task.father.key;
+    const waiting = open.get(fatherKey);
+    if (waiting) {
+      waiting.items.push(item);
+      open.delete(fatherKey);
+    } else {
+      const group = { fatherKey, first: item, items: [item] };
+      open.set(fatherKey, group);
+      groups.push(group);
+    }
+  }
+  return groups
+    .filter((group): group is { fatherKey: string; first: MotherHighItem; items: [MotherHighItem, MotherHighItem] } => group.items.length === 2)
+    .map((group) => ({ fatherKey: group.fatherKey, items: group.items }));
+}
+
 /** 「缺口」横条里的母本缺口卡（看板构建，配窝卡只负责画） */
 export interface MotherGapCard {
   chainKey: string;
@@ -1300,6 +1766,11 @@ export interface MotherGapCard {
   title: string;
   ariaLabel?: string;
 }
+
+/** 母本缺口的内层页签：配窝建议 / 一公二母 / 低概率 */
+export type MotherTab = 'high' | 'duo' | 'low';
+/** 种公推荐的内层页签：配窝建议 / 一公二母 / 低概率 */
+export type StudTab = 'high' | 'duo' | 'low';
 
 
 /**
@@ -1325,6 +1796,10 @@ export function NestPlanCard({
   accountFilterActive = false,
   listHost = null,
   cardsOnly = false,
+  motherTab: controlledMotherTab,
+  onMotherTabChange,
+  studTab: controlledStudTab,
+  onStudTabChange,
 }: {
   plans: NestPlan[];
   /** 皮肤：'studio' = 极简工作室（选中胶囊纯黑）；默认不变 */
@@ -1370,22 +1845,94 @@ export function NestPlanCard({
   listHost?: HTMLElement | null;
   /** 看板收起右栏：只显示配窝卡片列表，账号页签 / 标题 / 切换控件都隐藏 */
   cardsOnly?: boolean;
+  /**
+   * 母本缺口内层页签（配窝建议 / 一公二母 / 低概率）。传了 = 受控：
+   * 2026-12-19 用户口径：看板收起/展开右栏时 NestPlanCard 会重挂载，页签状态提到看板持有，
+   * 不能再回到默认「配窝建议」。不传 = 组件自己 useState（收集页等独立调用不受影响）。
+   */
+  motherTab?: MotherTab;
+  onMotherTabChange?: (tab: MotherTab) => void;
+  /** 种公推荐内层页签（配窝建议 / 一公二母 / 低概率）；同样由看板持有，收起/展开右栏不丢 */
+  studTab?: StudTab;
+  onStudTabChange?: (tab: StudTab) => void;
 }) {
   /** 只看种公 / 只看母本：不传 = 两段都显示（2026-11-20 用户口径：跟「看板行动」开关联动） */
   const showStuds = section !== 'mothers';
   const showMothers = section !== 'studs';
   /** 当前看哪个号（多账号账号格切换；默认第一个有内容的号） */
   const [activeAccount, setActiveAccount] = useState<string | null>(null);
-  /** 母本区分组横条：高概率 / 低概率（含原来的牢五门）/ 缺口（2026-11-20 用户口径） */
-  const [motherTab, setMotherTab] = useState<'high' | 'low'>('high');
-  /** 种公推荐分组横条：高概率 / 低概率 / 缺口（2026-11-20 用户口径） */
-  const [studTab, setStudTab] = useState<'high' | 'low'>('high');
-  /** 首屏先铺满一页配窝卡（矮屏 / 测试环境 5 条，大屏按视口高度约 8~10 条）；之后再「显示更多」+20 */
+  /**
+   * 母本区分组横条（2026-11-20 用户口径：高概率 / 低概率）：
+   * 2026-12-19 用户口径在「配窝建议」右侧新增同级分组「一公二母」——
+   * 一只种公能补两个母本缺口，一行三张卡（母-公-母）。
+   */
+  const [innerMotherTab, setInnerMotherTab] = useState<MotherTab>('high');
+  const motherTab = controlledMotherTab ?? innerMotherTab;
+  /** 种公推荐分组横条：配窝建议 / 一公二母 / 低概率（2026-12-19 加同级一公二母） */
+  const [innerStudTab, setInnerStudTab] = useState<StudTab>('high');
+  const studTab = controlledStudTab ?? innerStudTab;
+  /** 首屏先铺满一页配窝卡（矮屏 / 测试环境 5 条，大屏按视口高度约 8~10 条）；之后滚动到底懒加载一页 */
   const firstPage = initialSuggestionPageSize();
   /** 种公推荐「配窝建议」当前展示几条 */
   const [studShown, setStudShown] = useState(firstPage);
   /** 母本缺口「配窝建议」当前展示几条 */
   const [motherShown, setMotherShown] = useState(firstPage);
+  /** 切母本内层页签：受控（看板持有）时通知上层，否则改本地；都回到首屏条数 */
+  const selectMotherTab = (tab: MotherTab): void => {
+    if (controlledMotherTab === undefined) setInnerMotherTab(tab);
+    onMotherTabChange?.(tab);
+    setMotherShown(firstPage);
+  };
+  /** 切种公内层页签：受控（看板持有）时通知上层，否则改本地；都回到首屏条数 */
+  const selectStudTab = (tab: StudTab): void => {
+    if (controlledStudTab === undefined) setInnerStudTab(tab);
+    onStudTabChange?.(tab);
+    setStudShown(firstPage);
+  };
+  /**
+   * 卡片滚动堆叠（2026-12-18）：给竖屏的配窝卡列表（种公 breed-list / 母本 mother-high）
+   * 加 sticky 一张盖一张；焦点缩放 focus：离屏幕中线最近的中间卡最大(1)，上下每远一层左右各内缩 3px。
+   * sc-glass 液态玻璃覆盖整张配窝卡及里面的精灵卡。横屏有自己的滚动布局，不参与堆叠。
+   * 控制器带 MutationObserver：懒加载追加 / 切页签换卡时自动重新收集。
+   */
+  const landscape = useLandscape();
+  const studListRef = useStackingCards<HTMLUListElement>({
+    enabled: !landscape,
+    focus: true,
+    listKey: `${activeAccount ?? ''}|${studTab}`,
+  });
+  const motherListRef = useStackingCards<HTMLDivElement>({
+    enabled: !landscape,
+    focus: true,
+    listKey: `${activeAccount ?? ''}|${motherTab}`,
+  });
+  /** 首屏 stagger：切账号 / 页签时重播当前首屏；滚动懒追加的后续配窝卡不重播 */
+  const studStaggerRef = useFirstScreenStagger<HTMLUListElement>(
+    `stud|${section ?? 'all'}|${activeAccount ?? ''}|${studTab}|${landscape ? 'landscape' : 'portrait'}`,
+  );
+  const motherHighStaggerRef = useFirstScreenStagger<HTMLDivElement>(
+    `mother-high|${section ?? 'all'}|${activeAccount ?? ''}|${motherTab}|${landscape ? 'landscape' : 'portrait'}`,
+  );
+  const motherLowStaggerRef = useFirstScreenStagger<HTMLDivElement>(
+    `mother-low|${section ?? 'all'}|${activeAccount ?? ''}|${landscape ? 'landscape' : 'portrait'}`,
+  );
+  const motherDuoStaggerRef = useFirstScreenStagger<HTMLDivElement>(
+    `mother-duo|${section ?? 'all'}|${activeAccount ?? ''}|${landscape ? 'landscape' : 'portrait'}`,
+  );
+  const breedListRef = useCallback(
+    (node: HTMLUListElement | null) => {
+      studListRef(node);
+      studStaggerRef(node);
+    },
+    [studListRef, studStaggerRef],
+  );
+  const motherHighListRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      motherListRef(node);
+      motherHighStaggerRef(node);
+    },
+    [motherListRef, motherHighStaggerRef],
+  );
   /**
    * 占窝勾选（2026-11-20 用户口径）：默认 **零个窝**，不按方案自动算；
    * 用户在对应号的配窝卡右上角自己点圆圈，种公卡和母本卡记在同一份窝数里。
@@ -1677,6 +2224,11 @@ export function NestPlanCard({
   const visibleMotherHigh =
     motherTab === 'high' ? activeMotherHigh.slice(0, motherShown) : activeMotherHigh;
   const motherRemaining = activeMotherHigh.length - visibleMotherHigh.length;
+  /** 「一公二母」分组：从同一份高概率配窝建议里按种公归组，一只种公每 2 个母本缺口一组 */
+  const activeMotherDuos = buildMotherDuos(activeMotherHigh);
+  const visibleMotherDuos =
+    motherTab === 'duo' ? activeMotherDuos.slice(0, motherShown) : activeMotherDuos;
+  const motherDuoRemaining = activeMotherDuos.length - visibleMotherDuos.length;
   const activeHelps = helpsOf(activeName);
   /**
    * 低概率里的求助卡（2026-11-20 用户口径修正）：只放**本号已经有这只母本**的线，
@@ -1710,8 +2262,10 @@ export function NestPlanCard({
   /** 页签数量按合并后的卡片数算 */
   const activeHighLayouts = activeStudCards.filter(isHighStudCard);
   const activeLowLayouts = activeStudCards.filter((layout) => !isHighStudCard(layout));
-  /** 种公区分组横条当前页：高概率 / 低概率（缺口页签已移除，2026-11-22 用户口径） */
-  const activeStudLayouts = studTab === 'high' ? activeHighLayouts : activeLowLayouts;
+  /** 一公二母（种公侧）：来自高概率配窝建议里同一只种公每 2 只母本一组 */
+  const activeStudDuos = buildStudDuos(activeHighLayouts);
+  /** 种公区分组横条：配窝建议（高概率）/ 一公二母 / 低概率（缺口页签已移除，2026-11-22 用户口径） */
+  const activeStudLayouts = studTab === 'low' ? activeLowLayouts : activeHighLayouts;
   /**
    * 「配窝建议」渐进展开（2026-11-24）：只有高概率页分页，低概率页照旧整列铺出；
    * 切账号 / 切页签都会回到前 5 条（在对应 onClick 里 reset）。
@@ -1719,6 +2273,9 @@ export function NestPlanCard({
   const visibleStudLayouts =
     studTab === 'high' ? activeStudLayouts.slice(0, studShown) : activeStudLayouts;
   const studRemaining = activeStudLayouts.length - visibleStudLayouts.length;
+  const visibleStudDuos =
+    studTab === 'duo' ? activeStudDuos.slice(0, studShown) : activeStudDuos;
+  const studDuoRemaining = activeStudDuos.length - visibleStudDuos.length;
   /** 本号的种公推荐（按本号自己的缺口算）；没传时退回计划里没排上的条目当缺口提示 */
   const activeRecommendations = studRecommendationsByAccount?.get(activeName) ?? [];
   const activeGapTargets = gapsByAccount?.get(activeName) ?? activeRecommendations.length;
@@ -1821,6 +2378,7 @@ export function NestPlanCard({
                 {(
                   [
                     { key: 'high', label: '配窝建议', count: activeHighLayouts.length },
+                    { key: 'duo', label: '一公二母', count: activeStudDuos.length },
                     { key: 'low', label: '低概率', count: activeLowLayouts.length },
                   ] as const
                 ).map((item) => {
@@ -1829,10 +2387,7 @@ export function NestPlanCard({
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => {
-                        setStudTab(item.key);
-                        setStudShown(firstPage);
-                      }}
+                      onClick={() => selectStudTab(item.key)}
                       aria-pressed={selected}
                       data-testid={`stud-tab-${item.key}`}
                       className={`flex min-h-[26px] items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11px] transition-colors ${
@@ -1856,11 +2411,73 @@ export function NestPlanCard({
                 })}
               </div>
 
-              {activeStudLayouts.length > 0 ? (
+              {studTab === 'duo' ? (
+                activeStudDuos.length > 0 ? (
+                  <>
+                    {(() => {
+                      const list = (
+                        <ul
+                          className={`mt-1.5 space-y-1.5${landscape ? '' : ' sc-list sc-focus sc-glass'}`}
+                          data-stagger-grid
+                          data-testid="breed-list"
+                          ref={breedListRef}
+                        >
+                          {visibleStudDuos.map((duo) => {
+                            const collectedGroupIds =
+                              collectedGroupIdsByAccount?.get(active.plan.account) ??
+                              NO_COLLECTED_GROUPS;
+                            const pickKeys = duo.views.map((view) => `stud:${view.key}`);
+                            const picked = pickKeys.every((key) =>
+                              isPicked(active.plan.account, key),
+                            );
+                            const receivers = [
+                              ...new Set(duo.views.flatMap((view) => receiversOf(view))),
+                            ].sort(compareAccountNames);
+                            return (
+                              <StudDuoCard
+                                key={`stud-duo:${duo.stud.key}:${duo.views
+                                  .map((view) => view.key)
+                                  .join('|')}`}
+                                duo={duo}
+                                account={active.plan.account}
+                                receivers={receivers}
+                                collectedGroupIds={collectedGroupIds}
+                                picked={picked}
+                                portrait={!landscape}
+                                onTogglePick={() =>
+                                  setPicks(active.plan.account, pickKeys, !picked)
+                                }
+                                onOpenMother={onOpenMother}
+                              />
+                            );
+                          })}
+                        </ul>
+                      );
+                      return listHost ? createPortal(list, listHost) : list;
+                    })()}
+                    <LazySentinel
+                      until={studDuoRemaining <= 0}
+                      loadMore={() => setStudShown((count) => count + SUGGESTION_PAGE_SIZE)}
+                      testId="stud-duo-lazy-sentinel"
+                      tone="sky"
+                      label={`已显示 ${visibleStudDuos.length} / ${activeStudDuos.length} 条，继续下滑加载更多`}
+                    />
+                  </>
+                ) : (
+                  <p className="mt-1.5 text-[11px] text-slate-400" data-testid="stud-empty">
+                    本号没有「一公二母」的种公配窝建议。
+                  </p>
+                )
+              ) : activeStudLayouts.length > 0 ? (
                 <>
                   {(() => {
                     const list = (
-                  <ul className="mt-1.5 space-y-1.5" data-testid="breed-list">
+                  <ul
+                    className={`mt-1.5 space-y-1.5${landscape ? '' : ' sc-list sc-focus sc-glass'}`}
+                    data-stagger-grid
+                    data-testid="breed-list"
+                    ref={breedListRef}
+                  >
                     {visibleStudLayouts.map((layout) => {
                       const collectedGroupIds =
                         collectedGroupIdsByAccount?.get(active.plan.account) ??
@@ -1902,12 +2519,13 @@ export function NestPlanCard({
                     );
                     return listHost ? createPortal(list, listHost) : list;
                   })()}
-                  {studTab === 'high' && studRemaining > 0 ? (
-                    <ShowMoreButton
-                      remaining={studRemaining}
-                      onClick={() => setStudShown((count) => count + SUGGESTION_PAGE_SIZE)}
-                      testId="stud-show-more"
+                  {studTab === 'high' ? (
+                    <LazySentinel
+                      until={studRemaining <= 0}
+                      loadMore={() => setStudShown((count) => count + SUGGESTION_PAGE_SIZE)}
+                      testId="stud-lazy-sentinel"
                       tone="sky"
+                      label={`已显示 ${visibleStudLayouts.length} / ${activeStudLayouts.length} 条，继续下滑加载更多`}
                     />
                   ) : null}
                 </>
@@ -1930,6 +2548,11 @@ export function NestPlanCard({
                       count: activeMotherHigh.length,
                     },
                     {
+                      key: 'duo',
+                      label: '一公二母',
+                      count: activeMotherDuos.length,
+                    },
+                    {
                       key: 'low',
                       label: '低概率',
                       count: activeLocal.low.length + lowHelps.length,
@@ -1941,10 +2564,7 @@ export function NestPlanCard({
                     <button
                       key={item.key}
                       type="button"
-                      onClick={() => {
-                        setMotherTab(item.key);
-                        setMotherShown(firstPage);
-                      }}
+                      onClick={() => selectMotherTab(item.key)}
                       aria-pressed={selected}
                       data-testid={`mother-tab-${item.key}`}
                       className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
@@ -1969,73 +2589,155 @@ export function NestPlanCard({
               </div>
 
               {motherTab === 'high' ? (() => {
+                /** 配窝卡本体：横屏直接挂在 mother-high 网格下当格子，竖屏放进 sc-list 包裹层做滚动堆叠 */
+                const cards = visibleMotherHigh.map((item) =>
+                  item.kind === 'local' ? (
+                    <MotherPairingCard
+                      key={`${item.pairing.eggGameId}-${item.pairing.mother.key}-${item.pairing.father.key}`}
+                      pairing={item.pairing}
+                      collectedGroupIds={
+                        collectedGroupIdsByAccount?.get(active.plan.account) ??
+                        NO_COLLECTED_GROUPS
+                      }
+                      picked={isPicked(active.plan.account, motherPickKeyOf(item.pairing))}
+                      onTogglePick={() =>
+                        togglePick(active.plan.account, motherPickKeyOf(item.pairing))
+                      }
+                      onOpenMother={onOpenMother}
+                    />
+                  ) : (
+                    <MotherTaskCard
+                      key={`${item.readOnly ? 'in' : 'out'}:${transferKeyOf(item.task)}`}
+                      task={item.task}
+                      targets={item.targets}
+                      collectedGroupIds={
+                        collectedGroupIdsByAccount?.get(active.plan.account) ??
+                        NO_COLLECTED_GROUPS
+                      }
+                      readOnly={item.readOnly === true}
+                      picked={
+                        !item.readOnly &&
+                        isPicked(active.plan.account, transferPickKeyOf(item.task))
+                      }
+                      onTogglePick={
+                        item.readOnly
+                          ? undefined
+                          : () => togglePick(active.plan.account, transferPickKeyOf(item.task))
+                      }
+                      onOpenMother={onOpenMother}
+                    />
+                  ),
+                );
                 const block = (
-                <div className="space-y-1.5" data-testid="mother-high">
+                <div
+                  className="space-y-1.5"
+                  data-testid="mother-high"
+                  /* 2026-12-19 回归：横屏的 mother-high 本身是两列网格，卡片必须是它的直接子项；
+                     之前横屏也套一层包裹 div，整个列表只占网格第一列 → 收起右栏时两列变一列。
+                     横屏不跑堆叠，直接把卡片挂在网格下、stagger 挂到网格上；只有竖屏保留 sc-list 包裹层。 */
+                  data-stagger-grid={landscape ? 'true' : undefined}
+                  ref={landscape ? motherHighStaggerRef : undefined}
+                >
                   {activeIncoming.length > 0 ? (
                     <p
                       className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[10px] leading-4 text-sky-700"
                       data-testid="mother-incoming-note"
+                      data-stagger-skip
                     >
                       本号缺口 {activeIncoming.length} 条：带「从 X 传蛋」的卡在出蛋号出窝，不占本号窝；到出蛋号页签勾选占窝。
                     </p>
                   ) : null}
                   {activeMotherHigh.length === 0 ? (
-                    <p className="text-[11px] text-slate-400">本号没有配窝建议。</p>
+                    <p className="text-[11px] text-slate-400" data-stagger-skip>
+                      本号没有配窝建议。
+                    </p>
                   ) : null}
-                  {visibleMotherHigh.map((item) =>
-                    item.kind === 'local' ? (
-                      <MotherPairingCard
-                        key={`${item.pairing.eggGameId}-${item.pairing.mother.key}-${item.pairing.father.key}`}
-                        pairing={item.pairing}
-                        collectedGroupIds={
-                          collectedGroupIdsByAccount?.get(active.plan.account) ??
-                          NO_COLLECTED_GROUPS
-                        }
-                        picked={isPicked(active.plan.account, motherPickKeyOf(item.pairing))}
-                        onTogglePick={() =>
-                          togglePick(active.plan.account, motherPickKeyOf(item.pairing))
-                        }
-                        onOpenMother={onOpenMother}
-                      />
-                    ) : (
-                      <MotherTaskCard
-                        key={`${item.readOnly ? 'in' : 'out'}:${transferKeyOf(item.task)}`}
-                        task={item.task}
-                        targets={item.targets}
-                        collectedGroupIds={
-                          collectedGroupIdsByAccount?.get(active.plan.account) ??
-                          NO_COLLECTED_GROUPS
-                        }
-                        readOnly={item.readOnly === true}
-                        picked={
-                          !item.readOnly &&
-                          isPicked(active.plan.account, transferPickKeyOf(item.task))
-                        }
-                        onTogglePick={
-                          item.readOnly
-                            ? undefined
-                            : () => togglePick(active.plan.account, transferPickKeyOf(item.task))
-                        }
-                        onOpenMother={onOpenMother}
-                      />
-                    ),
+                  {/* 竖屏：只有配窝卡进 sc-list：上面的说明 / 空态和下面的哨兵不参与堆叠 */}
+                  {landscape ? (
+                    cards
+                  ) : (
+                    <div
+                      className="space-y-1.5 sc-list sc-focus sc-glass"
+                      data-stagger-grid
+                      ref={motherHighListRef}
+                    >
+                      {cards}
+                    </div>
                   )}
-                  {motherRemaining > 0 ? (
-                    <ShowMoreButton
-                      remaining={motherRemaining}
-                      onClick={() => setMotherShown((count) => count + SUGGESTION_PAGE_SIZE)}
-                      testId="mother-show-more"
-                      tone="amber"
-                    />
-                  ) : null}
+                  <LazySentinel
+                    until={motherRemaining <= 0}
+                    loadMore={() => setMotherShown((count) => count + SUGGESTION_PAGE_SIZE)}
+                    testId="mother-lazy-sentinel"
+                    tone="amber"
+                    label={`已显示 ${visibleMotherHigh.length} / ${activeMotherHigh.length} 条，继续下滑加载更多`}
+                  />
                 </div>
+                );
+                return listHost ? createPortal(block, listHost) : block;
+              })() : null}
+
+              {motherTab === 'duo' ? (() => {
+                const collectedGroupIds =
+                  collectedGroupIdsByAccount?.get(active.plan.account) ?? NO_COLLECTED_GROUPS;
+                const keyOfItem = (item: MotherHighItem): string =>
+                  item.kind === 'local'
+                    ? `l:${item.pairing.eggGameId}:${item.pairing.mother.key}:${item.pairing.father.key}`
+                    : `${item.readOnly ? 'in' : 'out'}:${transferKeyOf(item.task)}:${item.task.mother.key}`;
+                const cards = visibleMotherDuos.map((duo) => {
+                  const pickKeys = duo.items.flatMap((item) => {
+                    if (item.kind === 'local') return [motherPickKeyOf(item.pairing)];
+                    return item.readOnly ? [] : [transferPickKeyOf(item.task)];
+                  });
+                  const readOnly = pickKeys.length === 0;
+                  const picked =
+                    pickKeys.length > 0 &&
+                    pickKeys.every((key) => isPicked(active.plan.account, key));
+                  return (
+                    <MotherDuoCard
+                      key={`duo:${duo.fatherKey}:${duo.items.map(keyOfItem).join('|')}`}
+                      items={duo.items}
+                      collectedGroupIds={collectedGroupIds}
+                      picked={picked}
+                      readOnly={readOnly}
+                      portrait={!landscape}
+                      onTogglePick={() => setPicks(active.plan.account, pickKeys, !picked)}
+                      onOpenMother={onOpenMother}
+                    />
+                  );
+                });
+                const block = (
+                  <div
+                    className={`space-y-1.5${landscape ? '' : ' sc-glass'}`}
+                    data-testid="mother-duo"
+                    data-stagger-grid
+                    ref={motherDuoStaggerRef}
+                  >
+                    {activeMotherDuos.length === 0 ? (
+                      <p className="text-[11px] text-slate-400" data-stagger-skip>
+                        本号没有「一公二母」的配窝建议。
+                      </p>
+                    ) : null}
+                    {cards}
+                    <LazySentinel
+                      until={motherDuoRemaining <= 0}
+                      loadMore={() => setMotherShown((count) => count + SUGGESTION_PAGE_SIZE)}
+                      testId="mother-duo-lazy-sentinel"
+                      tone="amber"
+                      label={`已显示 ${visibleMotherDuos.length} / ${activeMotherDuos.length} 条，继续下滑加载更多`}
+                    />
+                  </div>
                 );
                 return listHost ? createPortal(block, listHost) : block;
               })() : null}
 
               {motherTab === 'low' ? (() => {
                 const block = (
-                <div className="space-y-1.5" data-testid="mother-low">
+                <div
+                  className={`space-y-1.5${landscape ? '' : ' sc-glass'}`}
+                  data-stagger-grid
+                  ref={motherLowStaggerRef}
+                  data-testid="mother-low"
+                >
                   {activeLocal.low.length === 0 && lowHelps.length === 0 ? (
                     <p className="text-[11px] text-slate-400">没有低概率配窝。</p>
                   ) : null}

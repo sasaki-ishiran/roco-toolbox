@@ -234,6 +234,7 @@ const toNestPet = (
   medalBody: pet.medalBody,
   heightPercent: pet.heightPercent ?? null,
   weightPercent: pet.weightPercent ?? null,
+  ...(pet.individualBonuses?.length ? { individualBonuses: pet.individualBonuses } : {}),
   box: boxLabel(pet),
 });
 

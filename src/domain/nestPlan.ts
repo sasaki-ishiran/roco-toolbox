@@ -19,7 +19,7 @@ import {
 import { buildCanBreedMale } from './breedAbility';
 import { canProduceGender, genderFactorOf } from './genderRatio';
 import { boxLabel } from './coverageDetail';
-import type { OwnedPet, SpeciesEntry } from './types';
+import type { IndividualBonus, OwnedPet, SpeciesEntry } from './types';
 
 /**
  * 家园配窝方案（第一期：**可配建议** / 补齐种公）。
@@ -73,6 +73,11 @@ export interface NestPet {
   /** 身高 / 体重百分位（背包卡同款展示用；缺数据时为 null） */
   heightPercent?: number | null;
   weightPercent?: number | null;
+  /**
+   * 个体三维（2026-12-19：一公二母竖屏卡用背包竖屏同款卡，底部要把账号名换成个体）：
+   * 从 OwnedPet 原样带过来；老备份没有这一项时不写这个键。
+   */
+  individualBonuses?: readonly IndividualBonus[];
   /** 游戏里的位置（如「盒子29 第4位」），方便去背包找 */
   box: string;
 }
@@ -299,6 +304,7 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
       medalBody: pet.medalBody,
       heightPercent: pet.heightPercent,
       weightPercent: pet.weightPercent,
+      ...(pet.individualBonuses?.length ? { individualBonuses: pet.individualBonuses } : {}),
       box: boxLabel(pet),
     });
 
