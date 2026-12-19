@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CaptureAnalysis } from '../../../collector/captureProgress';
 import { useCaptureProgress } from '../../../collector/useCaptureProgress';
 import { observeCollectorState } from '../../../collector/captureOriginStore';
@@ -128,6 +128,8 @@ export interface SingleCapturePanelProps {
   onCollapse?: () => void;
   /** 桌面版不会自动停止：给一个手动「停止并保存」出口 */
   onStop?: () => void;
+  /** 停止按钮文案：默认「停止并保存」（桌面版）；移动 / 安卓壳传「停止采集」 */
+  stopLabel?: string;
 }
 
 /** E3 单次采集进行中：阶段名 + 百分比 + 进度条 + 三项检查 + 四阶段。 */
@@ -139,6 +141,7 @@ export function SingleCapturePanel({
   onReady,
   onCollapse,
   onStop,
+  stopLabel = '停止并保存',
 }: SingleCapturePanelProps) {
   const { progress, error: progressError } = useCaptureProgress(state);
   const fired = useRef<string | null>(null);
@@ -294,9 +297,10 @@ export function SingleCapturePanel({
           <button
             type="button"
             onClick={onStop}
+            data-testid="profile-single-stop"
             className="inline-flex min-h-8 flex-1 items-center justify-center rounded-tile border border-warn-line bg-warn-soft px-2 text-caption font-semibold text-warn"
           >
-            停止并保存
+            {stopLabel}
           </button>
         </div>
       ) : null}

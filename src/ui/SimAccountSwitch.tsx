@@ -18,6 +18,7 @@ export function SimAccountSwitch({
 }) {
   const [open, setOpen] = useState(false);
   if (accounts.length === 0) return null;
+  const currentIndex = accounts.indexOf(value) + 1;
 
   return (
     <section className="relative min-w-0" data-testid="sim-account-switch">
@@ -29,18 +30,23 @@ export function SimAccountSwitch({
         aria-label={`当前账号 ${value}`}
         title={`当前账号 ${value}`}
         data-testid="sim-account-switch-btn"
-        className={`flex min-h-[30px] w-full min-w-0 items-center justify-center gap-0.5 rounded-lg border px-1 text-[10px] text-slate-700 shadow-sm hover:border-emerald-300 ${
-          open ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-white'
-        }`}
+        /* 2026-12-18：与精灵背包/母本/种公的账号摘要同一套槽位样式与高度，
+           切仿真背包时第一格不再重排（沿用 AccountFilterBar compact 的 .dashboard-rail-account） */
+        className="dashboard-rail-account"
       >
-        <span className="min-w-0 flex-1 truncate text-left leading-tight">{value}</span>
-        <span aria-hidden className="shrink-0 text-[10px] text-slate-400">
-          {open ? '⌃' : '⌄'}
+        <span className="dashboard-rail-account-name">{value}</span>
+        {/* 2026-12-18 RFIX2 ②：用户改口「还是跳改成 1/N 吧」，与 AccountFilterBar compact 同款
+            （计数 + 箭头），两态内容一致、同高，不再靠 min-height 硬锁。 */}
+        <span className="dashboard-rail-account-count">
+          <span>({currentIndex}/{accounts.length})</span>
+          <span aria-hidden className="dashboard-rail-account-caret shrink-0">
+            {open ? '⌃' : '⌄'}
+          </span>
         </span>
       </button>
       {open ? (
         <div
-          className="sim-account-switch-options absolute top-full z-30 mt-1 w-52 max-w-[80vw] rounded-xl border border-slate-100 bg-slate-50/95 p-2 shadow-lg"
+          className="rail-account-popover"
           role="listbox"
           aria-label="当前账号"
           data-testid="sim-account-switch-options"
@@ -56,11 +62,7 @@ export function SimAccountSwitch({
                   onChange(account);
                   setOpen(false);
                 }}
-                className={`min-h-[32px] min-w-0 w-full truncate rounded-lg border px-2 text-left text-xs ${
-                  account === value
-                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                    : 'border-slate-200 bg-white text-slate-500'
-                }`}
+                className="rail-account-option"
                 data-testid={`sim-account-option-${account}`}
               >
                 {account}

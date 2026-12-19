@@ -16,10 +16,19 @@ export interface EggGroupTileProps {
 }
 
 /**
+ * 蛋组选项列数（2026-12-19 用户标注：展开的蛋组右侧计数 (N) 被省略号截掉）：
+ * 浮窗宽度 = 筛选栏宽度 clamp(213px, 20vw, 320px)。1000px 视口下浮窗 213px 时三列每列仅 62.83px，
+ * 「巨灵组 (30)」放不下被 truncate 成「巨灵组 (…」；故浮窗 <260px 改两列，宽面板（≥260px）保持三列。
+ */
+export function eggGroupOptionColumns(panelWidth: number): 2 | 3 {
+  return panelWidth >= 260 ? 3 : 2;
+}
+
+/**
  * 蛋组筛选瓦片（2026-12-14）：复用精灵背包「瓦片 + 浮窗」外观。
  * - 触发：bg-slate-50 瓦片，展开时 emerald-50 + 绿边
  * - 浮窗：createPortal 挂 body + fixed 定位，宽度对齐筛选栏、不被父容器 overflow 裁切
- * - 选项：三列网格按钮，选中绿底白字、未选黑字
+ * - 选项：列数随浮窗宽度（≥260px 三列，否则两列，见 eggGroupOptionColumns），选中绿底白字、未选黑字
  */
 export function EggGroupTile({
   label,
@@ -37,6 +46,8 @@ export function EggGroupTile({
   const rootRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const selected = new Set(values);
+  /* 浮窗未定位前按宽面板三列兜底；定位后（pos.width = 筛选栏实际宽度）窄面板改两列 */
+  const optionColumns = pos ? eggGroupOptionColumns(pos.width) : 3;
   const chosen = options.filter((o) => selected.has(o.value));
   const summary =
     chosen.length === 0
@@ -102,7 +113,10 @@ export function EggGroupTile({
           清除
         </button>
       </div>
-      <div className="grid grid-cols-3 gap-1">
+      <div
+        className="grid gap-1"
+        style={{ gridTemplateColumns: `repeat(${optionColumns}, minmax(0, 1fr))` }}
+      >
         <button
           type="button"
           aria-pressed={chosen.length === 0}
@@ -126,6 +140,7 @@ export function EggGroupTile({
               disabled={option.disabled}
               onClick={() => toggle(option.value)}
               data-testid={optionTestId?.(option.value)}
+              title={option.label}
               className={`min-w-0 truncate rounded-md border px-1 py-1 text-meta transition active:scale-95 disabled:cursor-not-allowed ${
                 on
                   ? 'border-emerald-500 bg-emerald-500 font-semibold text-white shadow'

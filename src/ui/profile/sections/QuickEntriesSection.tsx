@@ -12,8 +12,7 @@ import { formatPoints } from '../points/pointsFormat';
  * - 同目录 `pairing-2026-12-06/我的页-对齐表.md`
  *
  * 顺序：我的蛋仓 / 我的积分 / 我的货架 / 我的订单（2×2）。
- * - 蛋仓徽标 = 待标注数（与货架/订单同款数字徽标）；第二行「共有 N · 待标注 M」；
- *   2026-12-18 用户口径：徽标只写数字，不再盖住标题；
+ * - 蛋仓徽标 = 待标注数（琥珀）；副标题「采集覆盖 · 标注」；
  * - 积分卡右上角是签到按钮（不是徽标），卡身是可用积分；点卡身进积分明细，点按钮只签到；
  * - 货架徽标 = 在售数；订单徽标 = 待发货 + 待确认收货。
  * - 「我的小组」入口已删除，不再出现 `profile-section-groups`。
@@ -45,10 +44,6 @@ const BADGE =
 const SUB =
   // 2026-12-14 设计检查：窄屏 10.5px 特例去掉，统一 text-meta
   'mt-1 truncate pl-[44px] text-meta leading-tight text-ink-muted max-[380px]:pl-10 max-[340px]:pl-9';
-
-/** 蛋仓第二行是「共有 N · 待标注 M」，比其它卡副文案长：占满整卡宽度，不截断（390/320 都能完整显示）。 */
-const EGG_SUB =
-  'mt-1 pl-0 text-meta leading-tight text-ink-muted whitespace-nowrap max-[340px]:text-[11px]';
 
 /** 整卡可点时补键盘：Enter / 空格等同点击。 */
 const activateOnKey = (action: () => void) => (event: KeyboardEvent<HTMLElement>) => {
@@ -154,7 +149,6 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
   const points = useProfilePoints(ctx.accountId);
   // 蛋仓数字来自同一次 `egg-matching` 读取（useProfileTodos），取不到就写 0，卡片不藏。
   const pendingLabels = ctx.todos.eggPending ?? 0;
-  const eggTotal = ctx.todos.eggTotal ?? 0;
   const listed = ctx.todos.eggListed ?? 0;
   const orderCount = points.toShip + points.toConfirm;
 
@@ -168,15 +162,13 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
           badge={
             <span
               data-testid="profile-egg-badge"
-              className={`${BADGE} border border-accent-line bg-accent-soft text-accent-strong`}
+              className={`${BADGE} border border-amber-200 bg-amber-50 text-amber-700`}
             >
-              {pendingLabels}
+              待标注 {pendingLabels}
             </span>
           }
         />
-        <p className={EGG_SUB} data-testid="profile-egg-sub">
-          共有 {eggTotal} · 待标注 {pendingLabels}
-        </p>
+        <p className={SUB} data-testid="profile-egg-sub">采集覆盖 · 标注</p>
       </CardShell>
 
       <Card
@@ -200,7 +192,7 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
             <span className={TITLE} data-testid="profile-entry-points-title">
               我的积分
             </span>
-            {/* 2026-12-14 设计检查：触区 44×44；字号 10.5/9.5 → 语义 text-meta */}
+            {/* 2026-12-18 视觉基准 v3：字号 10.5/9.5 → 语义 text-meta（12px），去掉窄屏 <12px 硬编码；触区 min-h-6 保留 */}
             <button
               type="button"
               data-testid="profile-entry-points-signin"
@@ -211,7 +203,7 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
                 event.stopPropagation();
                 points.signIn();
               }}
-              className={`inline-flex min-h-6 shrink-0 items-center justify-center rounded-md px-2 text-[10.5px] font-semibold transition-colors max-[340px]:px-1.5 max-[340px]:text-[9.5px] ${
+              className={`inline-flex min-h-6 shrink-0 items-center justify-center rounded-md px-2 text-meta font-semibold transition-colors max-[340px]:px-1.5 ${
                 points.available == null || points.signedToday
                   ? 'border border-line bg-surface text-ink-muted'
                   : 'border border-accent bg-accent text-on-accent active:opacity-80'

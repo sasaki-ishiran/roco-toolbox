@@ -49,7 +49,7 @@ export function AccountFilterBar({ accounts: rawAccounts, compact = false }: Acc
                 </span>
                 <span className="dashboard-rail-account-count">
                   <span>({selectedCount}/{accounts.length})</span>
-                  <span aria-hidden className="shrink-0 opacity-70">
+                  <span aria-hidden className="dashboard-rail-account-caret shrink-0">
                     {open ? '⌃' : '⌄'}
                   </span>
                 </span>

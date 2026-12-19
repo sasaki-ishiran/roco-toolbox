@@ -61,8 +61,8 @@ const BTN_WIDE =
 const BTN_WARN =
   'inline-flex min-h-8 w-full items-center justify-center rounded-tile border border-warn-line bg-warn-soft px-s2 text-meta font-semibold text-warn transition-colors active:bg-warn-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warn';
 const CARD_PANEL = 'mt-2.5 rounded-card border border-line bg-surface p-s3 shadow-card';
-// 2026-12-16：战斗 / 跑图小分段高度恢复原值（py-1），撤销 12-14 的 44×44 触区增高
-const SEG_BASE = 'flex-1 rounded-sm py-1 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+// 2026-12-18 视觉基准 v3：战斗 / 跑图小分段保持 py-1 与字号，只补 min-h-6 让触区 ≥24px（不回到 44px）
+const SEG_BASE = 'flex-1 min-h-6 rounded-sm py-1 text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
 const SEG_ON = `${SEG_BASE} bg-surface font-semibold text-accent-strong shadow-card`;
 const SEG_OFF = `${SEG_BASE} text-ink-muted`;
 
@@ -409,7 +409,7 @@ export function CollectNearbySection({ ctx }: SectionProps) {
                 event.stopPropagation();
                 toggleRowPanel('history');
               }}
-              className="mt-s1 self-start rounded-sm text-meta text-ink-soft transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="mt-s1 inline-flex min-h-6 items-center self-start rounded-sm text-meta text-ink-soft transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               历史 {history.length} 条 ›
             </button>
@@ -461,7 +461,7 @@ export function CollectNearbySection({ ctx }: SectionProps) {
                   event.stopPropagation();
                   ctx.onGoNearby();
                 }}
-                className="shrink-0 rounded-sm text-caption font-normal text-ink-muted transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex min-h-6 shrink-0 items-center rounded-sm text-caption font-normal text-ink-muted transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 完整列表 ›
               </button>
@@ -573,7 +573,10 @@ export function CollectNearbySection({ ctx }: SectionProps) {
                   requestAutoImport(session);
                 }}
                 onCollapse={closeRowPanel}
-                onStop={isDesktopShell() ? () => void stopSingleManual() : undefined}
+                // 单次采集运行中（手机 / 安卓壳 / 网页 / 桌面）都给手动停止出口；
+                // 桌面壳保留原行为（面板打开时就有停止按钮，文案仍是「停止并保存」）。
+                onStop={single === 'running' || isDesktopShell() ? () => void stopSingleManual() : undefined}
+                stopLabel={isDesktopShell() ? '停止并保存' : '停止采集'}
               />
             </div>
           ) : null}

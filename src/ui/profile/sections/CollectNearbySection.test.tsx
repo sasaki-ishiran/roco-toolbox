@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CollectNearbySection } from './CollectNearbySection';
 import { makeCtx } from '../testContext';
@@ -7,6 +7,7 @@ import { resetNearbyStoreForTest, writeNearbySnapshot } from '../../../collector
 import { resetCaptureFocusForTest } from '../../../collector/captureFocusStore';
 import { resetProfilePanelsForTest } from '../profilePanelStore';
 import type { LiveNearbyPet } from '../../../collector/captureProgress';
+import { resetLiveCaptureForTest } from '../../../collector/liveCaptureStore';
 
 /**
  * 采集 / 附近（2026-11-29，我的页 Phase 1.5，按原型 v2 修订版）：
@@ -44,14 +45,20 @@ beforeEach(() => {
   resetNearbyStoreForTest();
   resetCaptureFocusForTest();
   resetProfilePanelsForTest();
+  resetLiveCaptureForTest();
+  delete (window as unknown as { RocoCapture?: unknown }).RocoCapture;
+  delete (window as unknown as { rocoDesktop?: unknown }).rocoDesktop;
 });
 
 afterEach(() => {
   cleanup();
+  delete (window as unknown as { RocoCapture?: unknown }).RocoCapture;
+  delete (window as unknown as { rocoDesktop?: unknown }).rocoDesktop;
   resetCaptureHistoryForTest();
   resetNearbyStoreForTest();
   resetCaptureFocusForTest();
   resetProfilePanelsForTest();
+  resetLiveCaptureForTest();
 });
 
 describe('采集卡', () => {
@@ -290,5 +297,63 @@ describe('采集历史条目', () => {
     expect(screen.queryByTestId('profile-history-row-1')).toBeNull();
     // 删掉的是最近一条（h2 · 11/27），剩下的 h1（11/28）补到第 0 行
     expect(screen.getByTestId('profile-history-row-0')).toHaveTextContent('11/28 11:28');
+  });
+});
+
+describe('单次采集的手动停止出口（手机 / 安卓壳 / 桌面壳）', () => {
+  /** 造一个安卓壳风格的采集桥（没有 window.rocoDesktop）。 */
+  const installBridge = () => {
+    let phase: 'idle' | 'capturing' = 'idle';
+    const stopCapture = vi.fn(() => '');
+    (window as unknown as { RocoCapture?: unknown }).RocoCapture = {
+      getState: () =>
+        JSON.stringify({
+          version: 1,
+          supported: true,
+          phase,
+          message: '',
+          packets: 0,
+          bytes: 0,
+          files: [],
+        }),
+      startCapture: () => {
+        phase = 'capturing';
+        return '';
+      },
+      stopCapture,
+    };
+    return { stopCapture };
+  };
+
+  test('非桌面（无 rocoDesktop）：运行中出现真实可点的「停止采集」，点击调 stopCapture 并回历史列表', async () => {
+    const { stopCapture } = installBridge();
+    render(<CollectNearbySection ctx={makeCtx()} />);
+
+    fireEvent.click(screen.getByTestId('profile-collect-single'));
+    const stop = await screen.findByRole('button', { name: '停止采集' });
+    expect(stop.tagName).toBe('BUTTON');
+    expect(stop).not.toBeDisabled();
+    expect(screen.getByTestId('profile-entry-collect')).toHaveTextContent('采集中…');
+    expect(screen.getByTestId('profile-collect-status')).toHaveTextContent('采集中');
+
+    fireEvent.click(stop);
+    await waitFor(() => expect(stopCapture).toHaveBeenCalledTimes(1));
+    // 停止走现有 stopSingleManual：关运行态 → 回历史列表 → 按钮恢复「单次采集」
+    await waitFor(() =>
+      expect(screen.getByTestId('profile-collect-inline-panel')).toHaveAttribute('data-panel', 'history'),
+    );
+    expect(screen.getByTestId('profile-entry-collect')).toHaveTextContent('单次采集');
+  });
+
+  test('桌面壳保留原行为与「停止并保存」文案', async () => {
+    const { stopCapture } = installBridge();
+    (window as unknown as { rocoDesktop?: unknown }).rocoDesktop = { platform: 'win32', version: '1' };
+    render(<CollectNearbySection ctx={makeCtx()} />);
+
+    fireEvent.click(screen.getByTestId('profile-collect-single'));
+    const stop = await screen.findByRole('button', { name: '停止并保存' });
+    expect(screen.queryByRole('button', { name: '停止采集' })).toBeNull();
+    fireEvent.click(stop);
+    await waitFor(() => expect(stopCapture).toHaveBeenCalledTimes(1));
   });
 });

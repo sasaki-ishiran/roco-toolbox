@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>账号名裁字头复现 · 2026-12-18</title>
+<style>
+/* 复刻 index.css 里横屏精灵背包卡账号名相关规则 */
+:root { --p-slate-500:#64748b; --p-slate-300:#cbd5e1; --p-emerald-50:#ecfdf5; }
+* { box-sizing:border-box; }
+body { margin:0; padding:8px; background:#eef2f7; font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+h1 { font-size:14px; margin:0 0 8px; color:#334155; }
+.hint { font-size:11px; color:#64748b; margin:0 0 12px; }
+
+/* 模拟 main[data-testid="collection-inventory"] + li */
+main[data-testid="collection-inventory"] { display:block; }
+[data-testid="pet-list-items"] { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+[data-testid="pet-list-items"] > li { height:107.5px; container-type:inline-size; }
+
+/* 卡片本体（横屏 scale 1.25，width 收窄） */
+article.pet-card-inventory {
+  position:relative; width:calc(100%/1.25); height:86px;
+  transform:scale(1.25); transform-origin:top left;
+  border:1px solid #cbd5e1; border-radius:12px; padding:4px;
+  overflow:hidden; background:#fff;
+  container-type:inline-size;
+}
+/* 头像占位 */
+[data-testid="pet-card-avatar"] { position:absolute; left:50%; top:0; width:48px; height:48px; transform:translateX(-50%); border-radius:50%; background:#dbeafe; display:flex; align-items:center; justify-content:center; font-size:10px; color:#60a5fa; }
+/* 名字 */
+.pet-card-inventory h3 { position:absolute; left:4px; right:4px; top:40px; height:13px; margin:0; text-align:center; font-size:11px; line-height:13px; font-weight:bold; color:#0f172a; overflow:hidden; white-space:nowrap; }
+/* 身高体重 */
+[data-testid="pet-card-details-row"] { position:absolute; left:4px; right:4px; top:53px; height:13px; text-align:center; font-size:10px; line-height:12px; color:#475569; overflow:hidden; white-space:nowrap; }
+
+/* footer 容器：PetCardLayout 的 absolute + flex + overflow-hidden，横屏 height 16px */
+[data-testid="pet-card-footer"] {
+  position:absolute; left:0; right:0; bottom:0; height:16px;
+  display:flex; align-items:center; justify-content:center; overflow:hidden;
+}
+/* 真机：footer 内层 span 自带 text-[7px] leading-[9px]（PetCard.tsx:175） */
+[data-testid="pet-card-position"] {
+  display:flex; flex-direction:row; align-items:center; justify-content:center; gap:2px;
+  width:100%; font-size:7px; line-height:9px; color:var(--p-slate-500);
+}
+[data-testid="pet-card-position"] > span:first-child {
+  display:inline-block; flex:0 1 auto; min-width:0; max-width:62%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+[data-testid="pet-card-position"] > span:nth-child(2) {
+  display:inline-block; flex:0 0 auto; min-width:max-content;
+  overflow:visible; text-overflow:clip; white-space:nowrap;
+}
+[data-testid="pet-card-position"] > span + span::before { content:'·'; margin-right:2px; color:var(--p-slate-300); }
+
+/* 横屏 16:9 覆盖（index.css:1316-1349） */
+@media (orientation:landscape) and (min-aspect-ratio:16/10) {
+  [data-testid="pet-card-position"] { font-size:10px; line-height:11px; }
+}
+/* 手机横屏字号回收（max-width:1199px，index.css:2361） */
+@media (orientation:landscape) and (max-width:1199px) {
+  [data-testid="pet-card-position"] { font-size:8px; line-height:10px; }
+}
+/* 极窄卡 ≤92px（index.css:476）：账号名行被覆盖为 10px/12px，塞进 16px footer */
+@container (max-width:92px) {
+  [data-testid="pet-card-position"] { font-size:10px; line-height:12px; }
+}
+
+.debug-box { margin-top:24px; padding:12px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; font-size:11px; color:#475569; }
+.debug-box b { color:#0f172a; }
+</style>
+</head>
+<body>
+<h1>账号名裁字头复现（横屏精灵背包卡）</h1>
+<p class="hint">复刻 index.css 横屏规则 + PetCardLayout footer。用真实字号/行高/overflow。点卡片可高亮 footer。</p>
+
+<main data-testid="collection-inventory">
+  <ul data-testid="pet-list-items">
+    <li>
+      <article class="pet-card-inventory">
+        <div data-testid="pet-card-avatar">头像</div>
+        <h3>雪绒鸟</h3>
+        <div data-testid="pet-card-details-row">高100% · 重100%</div>
+        <div data-testid="pet-card-footer">
+          <span data-testid="pet-card-position">
+            <span>莱茵测试号123</span>
+            <span>盒1-12</span>
+          </span>
+        </div>
+      </article>
+    </li>
+    <li>
+      <article class="pet-card-inventory">
+        <div data-testid="pet-card-avatar">头像</div>
+        <h3>火花</h3>
+        <div data-testid="pet-card-details-row">高50% · 重50%</div>
+        <div data-testid="pet-card-footer">
+          <span data-testid="pet-card-position">
+            <span>甲</span>
+            <span>盒2-3</span>
+          </span>
+        </div>
+      </article>
+    </li>
+    <li>
+      <article class="pet-card-inventory">
+        <div data-testid="pet-card-avatar">头像</div>
+        <h3>水蓝蓝</h3>
+        <div data-testid="pet-card-details-row">高0% · 重0%</div>
+        <div data-testid="pet-card-footer">
+          <span data-testid="pet-card-position">
+            <span>账号乙很长很长很长</span>
+            <span>盒3-30</span>
+          </span>
+        </div>
+      </article>
+    </li>
+    <li>
+      <article class="pet-card-inventory">
+        <div data-testid="pet-card-avatar">头像</div>
+        <h3>喵喵</h3>
+        <div data-testid="pet-card-details-row">高20% · 重80%</div>
+        <div data-testid="pet-card-footer">
+          <span data-testid="pet-card-position">
+            <span>6号</span>
+            <span>盒4-1</span>
+          </span>
+        </div>
+      </article>
+    </li>
+  </ul>
+</main>
+
+<div class="debug-box" id="dbg"></div>
+
+<script>
+  function measure() {
+    var out = [];
+    document.querySelectorAll('article.pet-card-inventory').forEach(function (card, i) {
+      var foot = card.querySelector('[data-testid="pet-card-footer"]');
+      var line = foot.querySelector('[data-testid="pet-card-position"]');
+      var acct = line.querySelector('span:first-child');
+      var cr = card.getBoundingClientRect();
+      var fr = foot.getBoundingClientRect();
+      var ar = acct.getBoundingClientRect();
+      var cs = getComputedStyle(acct);
+      out.push('卡' + (i + 1) + ' 账号「' + acct.textContent + '」: '
+        + 'cardH=' + cr.height.toFixed(1)
+        + ' footH=' + fr.height.toFixed(1)
+        + ' acctH=' + ar.height.toFixed(1)
+        + ' font=' + cs.fontSize + '/' + cs.lineHeight
+        + ' overflow=' + cs.overflow
+        + ' acctTop-cardTop=' + (ar.top - cr.top).toFixed(1)
+        + ' acctBottom-cardBottom=' + (cr.bottom - ar.bottom).toFixed(1));
+    });
+    document.getElementById('dbg').innerHTML = '<b>实测（844×390 横屏）</b><br>' + out.join('<br>');
+  }
+  window.addEventListener('load', function () { setTimeout(measure, 50); });
+</script>
+</body>
+</html>
