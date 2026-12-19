@@ -1,30 +1,27 @@
 /**
- * 手动配对 HTTP 接口（2026-12-13，S31）。
+ * 待标注手动父母 HTTP 接口（2026-12-18，Q-122）。
  *
- * 统一前缀 `/api/manual-pairs`；全部要求登录态，沿用 `authenticate()` 的 Bearer 校验
- * （与 /api/me、/api/market/* 同一套）。
+ * 统一前缀 `/api/manual-pairs/*`，全部要求登录态，沿用 authenticate() 的 Bearer 令牌校验。
+ *   GET  /api/manual-pairs[?uid=uid%3A100001]  查询本账号（可限定角色）的手动配对
+ *   POST /api/manual-pairs[/bind]              批量绑定：一对父母 + N 颗蛋
  *
- * 路由：
- *   GET    /api/manual-pairs[?gameAccountKey=uid:x&eggGameId=3005&includeDeleted=1]
- *   PUT    /api/manual-pairs           { gameAccountKey, eggGameId, motherPetId, fatherPetId }
- *   DELETE /api/manual-pairs/:id
- *
- * 错误形状：`{ ok:false, code, error }`；400 / 401 / 403 / 404 / 500 与集市同风格。
+ * 成功：`{ ok:true, ... }`；失败：`{ ok:false, code, error }`。
+ * 「推算不符」不是错误：绑定照常写库，提醒放在 `mismatches` 里由前端列清单确认（Q-121 / AC-B13）。
+ * `preview:true` 时只返回提醒不写库，供「提交前列出 N 颗不符」那一步使用。
  */
-import { authenticate, json, readJson, type Env } from '../util';
+import { authenticate, type Env, json, readJson } from '../util';
 import {
-  ManualPairError,
-  type ManualPairErrorCode,
-  deleteManualPair,
+  ManualPairsError,
+  type ManualPairsErrorCode,
+  type ManualPairEggInput,
+  type ManualPairParentInput,
+  bindManualPairs,
   listManualPairs,
-  upsertManualPair,
 } from './store';
 
-const STATUS: Record<ManualPairErrorCode, number> = {
+const STATUS: Record<ManualPairsErrorCode, number> = {
   UNAUTHENTICATED: 401,
   INVALID_INPUT: 400,
-  PAIR_NOT_FOUND: 404,
-  NOT_PAIR_OWNER: 403,
   NOT_FOUND: 404,
 };
 
@@ -46,23 +43,82 @@ const fail = (
 };
 
 const toErrorResponse = (error: unknown, origin: string | null): Response => {
-  if (error instanceof ManualPairError) {
+  if (error instanceof ManualPairsError) {
     return fail(origin, STATUS[error.code] ?? 500, error.code, error.message);
   }
   console.error('manual-pairs:', error);
   return fail(origin, 500, 'INTERNAL', '服务器出错了');
 };
 
+const requiredString = (value: unknown, field: string, maxLength = 256): string => {
+  if (typeof value !== 'string' || !value.trim() || value.length > maxLength) {
+    throw new ManualPairsError('INVALID_INPUT', `${field} 无效`);
+  }
+  return value.trim();
+};
+
+const requiredParent = (value: unknown, field: string): ManualPairParentInput => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new ManualPairsError('INVALID_INPUT', `${field} 无效`);
+  }
+  const raw = value as Record<string, unknown>;
+  const parent: ManualPairParentInput = { id: requiredString(raw.id, `${field}.id`, 128) };
+  if (raw.name !== undefined) parent.name = requiredString(raw.name, `${field}.name`, 128);
+  if (raw.gameId !== undefined) {
+    if (!Number.isSafeInteger(raw.gameId) || (raw.gameId as number) <= 0) {
+      throw new ManualPairsError('INVALID_INPUT', `${field}.gameId 无效`);
+    }
+    parent.gameId = raw.gameId as number;
+  }
+  for (const key of ['nature', 'body', 'voice', 'nestName'] as const) {
+    const item = raw[key];
+    if (item !== undefined) parent[key] = requiredString(item, `${field}.${key}`, 64);
+  }
+  if (raw.voiceDb !== undefined && raw.voiceDb !== null) {
+    if (typeof raw.voiceDb !== 'number' || !Number.isFinite(raw.voiceDb)) {
+      throw new ManualPairsError('INVALID_INPUT', `${field}.voiceDb 无效`);
+    }
+    parent.voiceDb = raw.voiceDb;
+  }
+  if (raw.academy !== undefined) {
+    if (typeof raw.academy !== 'boolean') {
+      throw new ManualPairsError('INVALID_INPUT', `${field}.academy 无效`);
+    }
+    parent.academy = raw.academy;
+  }
+  return parent;
+};
+
+const requiredEggs = (value: unknown): ManualPairEggInput[] => {
+  if (!Array.isArray(value)) throw new ManualPairsError('INVALID_INPUT', 'eggs 无效');
+  return value.map((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new ManualPairsError('INVALID_INPUT', 'eggs 里有无效项');
+    }
+    const raw = item as Record<string, unknown>;
+    const egg: ManualPairEggInput = { eggKey: requiredString(raw.eggKey, 'eggKey') };
+    for (const key of ['accountId', 'uid', 'gameAccountKey', 'nature', 'body', 'voice', 'status', 'listingStatus'] as const) {
+      const field = raw[key];
+      if (field !== undefined) egg[key] = requiredString(field, key, 128);
+    }
+    if (raw.eggGameId !== undefined) {
+      if (!Number.isSafeInteger(raw.eggGameId) || (raw.eggGameId as number) <= 0) {
+        throw new ManualPairsError('INVALID_INPUT', 'eggGameId 无效');
+      }
+      egg.eggGameId = raw.eggGameId as number;
+    }
+    if (raw.listed !== undefined) {
+      if (typeof raw.listed !== 'boolean') {
+        throw new ManualPairsError('INVALID_INPUT', 'listed 无效');
+      }
+      egg.listed = raw.listed;
+    }
+    return egg;
+  });
+};
+
 const segmentsOf = (request: Request): string[] =>
   new URL(request.url).pathname.split('/').filter(Boolean).slice(2);
-
-const eggGameIdOfQuery = (raw: string | null): number | undefined => {
-  if (raw === null) return undefined;
-  if (!/^\d+$/.test(raw)) {
-    throw new ManualPairError('INVALID_INPUT', 'eggGameId 必须是正整数');
-  }
-  return Number(raw);
-};
 
 export async function handleManualPairs(
   request: Request,
@@ -71,46 +127,36 @@ export async function handleManualPairs(
 ): Promise<Response> {
   try {
     const accountId = await authenticate(request, env);
-    if (!accountId) throw new ManualPairError('UNAUTHENTICATED', '未登录');
+    if (!accountId) throw new ManualPairsError('UNAUTHENTICATED', '未登录');
 
     const method = request.method.toUpperCase();
     const rest = segmentsOf(request);
 
-    if (rest.length === 0) {
-      if (method === 'GET') {
-        const url = new URL(request.url);
-        const gameAccountKey = url.searchParams.get('gameAccountKey') ?? undefined;
-        const eggGameId = eggGameIdOfQuery(url.searchParams.get('eggGameId'));
-        const includeDeleted = ['1', 'true'].includes(
-          (url.searchParams.get('includeDeleted') ?? '').toLowerCase(),
-        );
-        return ok(origin, {
-          pairs: await listManualPairs(env.DB, accountId, {
-            ...(gameAccountKey === undefined ? {} : { gameAccountKey }),
-            ...(eggGameId === undefined ? {} : { eggGameId }),
-            includeDeleted,
-          }),
-        });
-      }
-      if (method === 'PUT') {
-        const body = (await readJson<Record<string, unknown>>(request)) ?? {};
-        const pair = await upsertManualPair(env.DB, {
-          accountId,
-          gameAccountKey: body.gameAccountKey as string,
-          eggGameId: body.eggGameId as number,
-          motherPetId: body.motherPetId as string,
-          fatherPetId: body.fatherPetId as string,
-        });
-        return ok(origin, { pair });
-      }
-      throw new ManualPairError('NOT_FOUND', '没有这个接口');
+    if (method === 'GET' && rest.length === 0) {
+      const uid = new URL(request.url).searchParams.get('uid') ?? undefined;
+      return ok(origin, { pairs: await listManualPairs(env.DB, accountId, uid ?? undefined) });
     }
 
-    if (rest.length === 1 && method === 'DELETE') {
-      return ok(origin, { pair: await deleteManualPair(env.DB, accountId, rest[0]) });
+    if (method === 'POST' && (rest.length === 0 || (rest.length === 1 && rest[0] === 'bind'))) {
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      const result = await bindManualPairs(env.DB, {
+        accountId,
+        uid: requiredString(body.uid ?? body.gameAccountKey, 'uid', 128),
+        mother: requiredParent(body.mother, 'mother'),
+        father: requiredParent(body.father, 'father'),
+        eggs: requiredEggs(body.eggs),
+        preview: body.preview === true,
+      });
+      return ok(origin, {
+        bound: result.bound,
+        inserted: result.inserted,
+        mismatches: result.mismatches,
+        skipped: result.skipped,
+        pairs: result.pairs,
+      });
     }
 
-    throw new ManualPairError('NOT_FOUND', '没有这个接口');
+    throw new ManualPairsError('NOT_FOUND', '没有这个接口');
   } catch (error) {
     return toErrorResponse(error, origin);
   }

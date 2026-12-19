@@ -22,9 +22,6 @@
  *   PUT  /api/sync                      写云端快照（需登录，带 baseVersion）
  *   GET  /api/mother-groups             我加入的母本共享小组（需登录，只含母本组）
  *   GET  /api/collection-groups         我加入的小组（母本组 / 种公组，需登录）
- *   GET  /api/manual-pairs              我的手动配对（需登录；可带角色 / 物种 / includeDeleted）
- *   PUT  /api/manual-pairs              写入 / 覆盖 / 复活手动配对（需登录）
- *   DELETE /api/manual-pairs/:id        软删手动配对（需登录）
  *   GET  /api/market/listings           在售挂单（需登录）
  *   POST /api/market/tick               定时任务（外部每分钟调用，Bearer MARKET_TICK_TOKEN）
  *   POST /api/market/listings           上架（需登录；资格不合格带 reason）
@@ -38,6 +35,8 @@
  *   GET  /api/points                    可用 / 结算中（需登录）
  *   GET  /api/points/ledger             积分流水（需登录）
  *   POST /api/points/signin             每日签到 +50（需登录，当日幂等）
+ *   GET  /api/manual-pairs[?uid=…]      待标注手动父母配对（需登录，按账号 + 角色收口）
+ *   POST /api/manual-pairs[/bind]       批量绑定一对父母 + N 颗蛋（需登录；推算不符放 mismatches）
  */
 import {
   handleChangePassword,
@@ -100,11 +99,6 @@ export async function route(request: Request, env: Env): Promise<Response> {
     return handleCollectionGroups(request, env, origin);
   }
 
-  // 手动配对（2026-12-13）：待标注「＋ 手动指定父母」跨设备同步，全部需登录
-  if (pathname === '/api/manual-pairs' || pathname.startsWith('/api/manual-pairs/')) {
-    return handleManualPairs(request, env, origin);
-  }
-
   // 集市一期：挂单 / 订单 / 积分（全部需登录，权限在 handler 内判定）
   // tick 走独立密钥，不要求登录态，必须在 handleMarket 之前拦。
   if (pathname === '/api/market/tick') {
@@ -115,6 +109,11 @@ export async function route(request: Request, env: Env): Promise<Response> {
   }
   if (pathname === '/api/points' || pathname.startsWith('/api/points/')) {
     return handlePoints(request, env, origin);
+  }
+
+  // 待标注手动父母（Q-122）：跨设备同步，账号 + 角色收口，推算不符不拒绝只提醒
+  if (pathname === '/api/manual-pairs' || pathname.startsWith('/api/manual-pairs/')) {
+    return handleManualPairs(request, env, origin);
   }
 
   return fail('没有这个接口', 404, origin);

@@ -746,63 +746,30 @@ BEGIN
 END;
 -- <<< market (2026-12-07)
 
--- >>> manual-pairs (2026-12-13)
--- 手动配对：同一登录账号 + 角色 + 蛋物种只有一行；deleted_at 非空 = 已删除（保留给跨设备同步）。
+-- >>> manual-pairs (2026-12-18)
+-- 待标注「手动指定父母」跨设备同步（Q-122）。增量文件
+-- functions/migrations/2026-12-18-manual-pairs.sql 必须与本区块逐列一致。
+-- 一对父母（mother_id / father_id）绑定 N 颗蛋，每颗蛋一行；跨设备同步归属服务端账号。
+-- account_id = 服务端账号（用户身份，跨设备同步的归属键）。
+-- uid        = 游戏账号 / 角色（规范形式 uid:<正整数>）；候选池按「账号 + 角色」收口，
+--              别号精灵不得混入（RV-50 / 验收 AC-B7）。
+-- egg_key    = 蛋的唯一标识（与 market_listings.egg_key 同一口径）。
+-- 幂等：UNIQUE(account_id, egg_key) + 写入侧 INSERT OR IGNORE，同一颗蛋重复绑定不产生重复行。
 CREATE TABLE IF NOT EXISTS manual_pairs (
-  id               TEXT PRIMARY KEY,
-  account_id       TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  game_account_key TEXT NOT NULL,
-  egg_game_id      INTEGER NOT NULL CHECK(egg_game_id > 0),
-  mother_pet_id    TEXT NOT NULL,
-  father_pet_id    TEXT NOT NULL,
-  created_at       INTEGER NOT NULL,
-  updated_at       INTEGER NOT NULL,
-  deleted_at       INTEGER,
-  CHECK(mother_pet_id <> father_pet_id),
-  CHECK(length(game_account_key) BETWEEN 1 AND 64),
-  CHECK(length(mother_pet_id) BETWEEN 1 AND 128),
-  CHECK(length(father_pet_id) BETWEEN 1 AND 128)
+  id            TEXT PRIMARY KEY,
+  account_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  uid           TEXT NOT NULL,
+  egg_key       TEXT NOT NULL,
+  mother_id     TEXT NOT NULL,
+  father_id     TEXT NOT NULL,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  UNIQUE (account_id, egg_key)
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uniq_manual_pairs_scope
-  ON manual_pairs(account_id, game_account_key, egg_game_id);
-CREATE INDEX IF NOT EXISTS idx_manual_pairs_account_updated
-  ON manual_pairs(account_id, updated_at DESC);
--- <<< manual-pairs (2026-12-13)
-
--- >>> egg-state-split (2026-12-18)
--- 每颗蛋一行，按 (group_id, account_id, egg_id) 唯一；ord 保留原 eggs 数组顺序。
--- state_json 只留轻量 meta（demands / trades / lines / birthLog / ...），不再有 eggs。
-CREATE TABLE IF NOT EXISTS egg_matching_group_eggs (
-  group_id   TEXT NOT NULL REFERENCES egg_matching_groups(group_id) ON DELETE CASCADE,
-  account_id TEXT NOT NULL,
-  egg_id     TEXT NOT NULL,
-  ord        INTEGER NOT NULL CHECK(ord >= 0),
-  data_json  TEXT NOT NULL,
-  PRIMARY KEY (group_id, account_id, egg_id)
-);
-CREATE INDEX IF NOT EXISTS idx_egg_matching_group_eggs_order
-  ON egg_matching_group_eggs(group_id, ord);
-CREATE INDEX IF NOT EXISTS idx_egg_matching_group_eggs_account
-  ON egg_matching_group_eggs(group_id, account_id, ord);
-
--- 把既有所有小组的 $.eggs 无损搬进子表；空 / 非法 state 跳过，不炸迁移。
-INSERT OR IGNORE INTO egg_matching_group_eggs (group_id, account_id, egg_id, ord, data_json)
-SELECT g.group_id,
-       COALESCE(json_extract(e.value, '$.accountId'), ''),
-       COALESCE(json_extract(e.value, '$.id'), ''),
-       CAST(e.key AS INTEGER),
-       json(e.value)
-  FROM egg_matching_groups g,
-       json_each(
-         CASE WHEN json_valid(g.state_json) THEN g.state_json ELSE '{}' END,
-         '$.eggs'
-       ) e
- WHERE CASE WHEN json_valid(g.state_json)
-            THEN json_type(g.state_json, '$.eggs')
-            ELSE NULL END = 'array';
-
-UPDATE egg_matching_groups
-   SET state_json = json_remove(state_json, '$.eggs')
- WHERE json_valid(state_json)
-   AND json_type(state_json, '$.eggs') = 'array';
--- <<< egg-state-split (2026-12-18)
+-- 跨设备拉取：按账号 + 角色取本角色的手动配对（别号精灵不进候选）
+CREATE INDEX IF NOT EXISTS idx_manual_pairs_account_uid
+  ON manual_pairs (account_id, uid);
+-- 按父母反查这一对父母标过哪些蛋
+CREATE INDEX IF NOT EXISTS idx_manual_pairs_parents
+  ON manual_pairs (account_id, mother_id, father_id);
+-- <<< manual-pairs (2026-12-18)

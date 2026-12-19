@@ -1,27 +1,26 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
-import { asD1 } from '../testing/sqliteD1';
-import { route } from '../router';
 import { sha256Hex, type Env } from '../util';
+import { asD1, type SqliteDatabase } from '../market/testing/sqliteD1';
 import { handleManualPairs } from './http';
 import { openManualPairsDb } from './testing/sqliteD1';
 
 /**
- * 手动配对 HTTP 层（2026-12-13）：
- * 登录态、路由、状态码与错误码；业务细节在 store.test.ts 覆盖。
+ * 手动父母 HTTP 层（2026-12-18）：登录态、路由、状态码、响应形状。
+ * 业务规则在 store.test.ts 覆盖，这里只证明「接口真的这么回」。
  */
 
-const NOW = Date.UTC(2026, 11, 13, 10, 0, 0);
-const A_TOKEN = 'manual-pairs-a-token-123456';
-const B_TOKEN = 'manual-pairs-b-token-123456';
+const NOW = Date.UTC(2026, 11, 18, 4, 0, 0);
+const TOKEN_A = 'token-acc-a-0123456789';
+const TOKEN_B = 'token-acc-b-0123456789';
 
-async function openHttpDb(): Promise<{ db: ReturnType<typeof openManualPairsDb>; env: Env }> {
+async function openHttpDb(): Promise<{ db: SqliteDatabase; env: Env }> {
   const db = openManualPairsDb();
   const token = db.prepare(
     'INSERT INTO tokens (token_hash, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?)',
   );
-  token.run(await sha256Hex(A_TOKEN), 'acc-a', NOW, NOW);
-  token.run(await sha256Hex(B_TOKEN), 'acc-b', NOW, NOW);
+  token.run(await sha256Hex(TOKEN_A), 'acc-a', NOW, NOW);
+  token.run(await sha256Hex(TOKEN_B), 'acc-b', NOW, NOW);
   return { db, env: { DB: asD1(db) } as unknown as Env };
 }
 
@@ -37,37 +36,43 @@ function request(path: string, token: string | null, method = 'GET', body?: unkn
 }
 
 const get = (path: string, token: string | null) => request(path, token);
-const put = (path: string, token: string | null, body?: unknown) => request(path, token, 'PUT', body);
-const del = (path: string, token: string | null) => request(path, token, 'DELETE');
-
+const post = (path: string, token: string | null, body?: unknown) =>
+  request(path, token, 'POST', body);
 const read = async (response: Response): Promise<Record<string, any>> =>
   (await response.json()) as Record<string, any>;
 
-const pairBody = (overrides: Record<string, unknown> = {}) => ({
-  gameAccountKey: 'uid:100001',
-  eggGameId: 3005,
-  motherPetId: 'capture_100001_11',
-  fatherPetId: 'capture_100001_22',
+const parent = (id: string) => ({
+  id,
+  name: id === 'm1' ? '布是石' : '空空颅',
+  gameId: id === 'm1' ? 3001 : 3002,
+  nature: '平和',
+  body: '大块头',
+  voice: '+100',
+});
+
+const egg = (eggKey: string, overrides: Record<string, unknown> = {}) => ({
+  eggKey,
+  accountId: 'acc-a',
+  uid: 'uid:100001',
+  eggGameId: 3001,
+  status: 'available',
   ...overrides,
 });
 
-const createPair = async (
-  env: Env,
-  token = A_TOKEN,
-  overrides: Record<string, unknown> = {},
-): Promise<Record<string, any>> => {
-  const response = await handleManualPairs(put('/api/manual-pairs', token, pairBody(overrides)), env, null);
-  expect(response.status).toBe(200);
-  return (await read(response)).pair as Record<string, any>;
-};
+const bindBody = (overrides: Record<string, unknown> = {}) => ({
+  uid: 'uid:100001',
+  mother: parent('m1'),
+  father: parent('f1'),
+  eggs: [egg('egg-http-1')],
+  ...overrides,
+});
 
 describe('登录态', () => {
-  test('未登录 GET / PUT / DELETE 都是 401 UNAUTHENTICATED', async () => {
+  test('未登录查询 / 绑定都是 401 UNAUTHENTICATED', async () => {
     const { db, env } = await openHttpDb();
     for (const response of [
       await handleManualPairs(get('/api/manual-pairs', null), env, null),
-      await handleManualPairs(put('/api/manual-pairs', null, pairBody()), env, null),
-      await handleManualPairs(del('/api/manual-pairs/some-id', null), env, null),
+      await handleManualPairs(post('/api/manual-pairs/bind', null, bindBody()), env, null),
     ]) {
       expect(response.status).toBe(401);
       expect(await read(response)).toMatchObject({ ok: false, code: 'UNAUTHENTICATED' });
@@ -76,153 +81,103 @@ describe('登录态', () => {
   });
 });
 
-describe('PUT / GET', () => {
-  test('PUT 新建后 GET 能按角色 / 物种查到同一条', async () => {
+describe('批量绑定与查询', () => {
+  test('POST 绑定后 GET 能取回；推算不符放 mismatches，不影响写库', async () => {
     const { db, env } = await openHttpDb();
-    const pair = await createPair(env);
-    expect(pair).toMatchObject({
-      gameAccountKey: 'uid:100001',
-      eggGameId: 3005,
-      motherPetId: 'capture_100001_11',
-      fatherPetId: 'capture_100001_22',
-      deletedAt: null,
-    });
+    const bound = await handleManualPairs(
+      post('/api/manual-pairs/bind', TOKEN_A, bindBody({
+        eggs: [egg('egg-good'), egg('egg-bad', { eggGameId: 9999 })],
+      })),
+      env,
+      null,
+    );
+    expect(bound.status).toBe(200);
+    const body = await read(bound);
+    expect(body).toMatchObject({ ok: true, bound: 2, inserted: 2 });
+    expect(body.mismatches).toEqual([{ eggKey: 'egg-bad', reasons: ['species'] }]);
+    expect(body.pairs).toHaveLength(2);
 
-    const all = await handleManualPairs(get('/api/manual-pairs', A_TOKEN), env, null);
-    expect(all.status).toBe(200);
-    expect((await read(all)).pairs).toEqual([pair]);
+    const listed = await handleManualPairs(get('/api/manual-pairs', TOKEN_A), env, null);
+    expect(listed.status).toBe(200);
+    expect((await read(listed)).pairs).toHaveLength(2);
 
+    // 另一个账号看不到账号甲的数据
+    const other = await handleManualPairs(get('/api/manual-pairs', TOKEN_B), env, null);
+    expect((await read(other)).pairs).toEqual([]);
+    db.close();
+  });
+
+  test('GET ?uid= 只返回本角色；别号角色不混入', async () => {
+    const { db, env } = await openHttpDb();
+    await handleManualPairs(
+      post('/api/manual-pairs', TOKEN_A, bindBody({
+        eggs: [egg('role-1')],
+      })),
+      env,
+      null,
+    );
+    await handleManualPairs(
+      post('/api/manual-pairs', TOKEN_A, bindBody({
+        uid: 'uid:200002',
+        eggs: [egg('role-2', { uid: 'uid:200002' })],
+      })),
+      env,
+      null,
+    );
     const scoped = await handleManualPairs(
-      get('/api/manual-pairs?gameAccountKey=uid:100001&eggGameId=3005', A_TOKEN),
+      get('/api/manual-pairs?uid=uid%3A200002', TOKEN_A),
       env,
       null,
     );
-    expect((await read(scoped)).pairs).toEqual([pair]);
+    expect((await read(scoped)).pairs.map((pair: Record<string, unknown>) => pair.eggKey)).toEqual([
+      'role-2',
+    ]);
+    db.close();
+  });
 
-    const otherRole = await handleManualPairs(
-      get('/api/manual-pairs?gameAccountKey=uid:200002', A_TOKEN),
+  test('preview=true 只返回提醒不写库', async () => {
+    const { db, env } = await openHttpDb();
+    const preview = await handleManualPairs(
+      post('/api/manual-pairs', TOKEN_A, bindBody({
+        preview: true,
+        eggs: [egg('preview-bad', { eggGameId: 9999 })],
+      })),
       env,
       null,
     );
-    expect((await read(otherRole)).pairs).toEqual([]);
+    expect(preview.status).toBe(200);
+    const body = await read(preview);
+    expect(body.inserted).toBe(0);
+    expect(body.mismatches).toEqual([{ eggKey: 'preview-bad', reasons: ['species'] }]);
+    expect((await read(await handleManualPairs(get('/api/manual-pairs', TOKEN_A), env, null))).pairs).toEqual([]);
     db.close();
   });
 
-  test('重复 PUT 内容相同：同一 id，updatedAt 不变', async () => {
+  test('重复绑定幂等：第二次 inserted=0，pair 仍只有一条', async () => {
     const { db, env } = await openHttpDb();
-    const first = await createPair(env);
-    const again = await createPair(env);
-    expect(again.id).toBe(first.id);
-    expect(again.updatedAt).toBe(first.updatedAt);
-    expect((await read(await handleManualPairs(get('/api/manual-pairs', A_TOKEN), env, null))).pairs)
-      .toHaveLength(1);
-    db.close();
-  });
-
-  test('不同账号互相看不到', async () => {
-    const { db, env } = await openHttpDb();
-    await createPair(env, A_TOKEN);
-    const bList = await handleManualPairs(get('/api/manual-pairs', B_TOKEN), env, null);
-    expect((await read(bList)).pairs).toEqual([]);
+    await handleManualPairs(post('/api/manual-pairs', TOKEN_A, bindBody()), env, null);
+    const again = await handleManualPairs(post('/api/manual-pairs', TOKEN_A, bindBody()), env, null);
+    expect(await read(again)).toMatchObject({ ok: true, bound: 1, inserted: 0 });
+    expect((await read(again)).skipped.duplicate).toEqual(['egg-http-1']);
+    expect((await read(await handleManualPairs(get('/api/manual-pairs', TOKEN_A), env, null))).pairs).toHaveLength(1);
     db.close();
   });
 });
 
-describe('DELETE / includeDeleted', () => {
-  test('DELETE 后默认列表隐藏，includeDeleted=1 能看到 tombstone', async () => {
+describe('路由与入参', () => {
+  test('未知子路径 404；eggs 为空 400 INVALID_INPUT', async () => {
     const { db, env } = await openHttpDb();
-    const pair = await createPair(env);
-    const removed = await handleManualPairs(del(`/api/manual-pairs/${pair.id}`, A_TOKEN), env, null);
-    expect(removed.status).toBe(200);
-    const tombstone = (await read(removed)).pair as Record<string, any>;
-    expect(tombstone.deletedAt).toEqual(expect.any(Number));
-
-    expect((await read(await handleManualPairs(get('/api/manual-pairs', A_TOKEN), env, null))).pairs)
-      .toEqual([]);
-    const withDeleted = await handleManualPairs(
-      get('/api/manual-pairs?includeDeleted=1', A_TOKEN),
-      env,
-      null,
-    );
-    expect((await read(withDeleted)).pairs).toEqual([tombstone]);
-    db.close();
-  });
-
-  test('重复 DELETE 幂等：deletedAt 不变', async () => {
-    const { db, env } = await openHttpDb();
-    const pair = await createPair(env);
-    const first = (await read(await handleManualPairs(del(`/api/manual-pairs/${pair.id}`, A_TOKEN), env, null)))
-      .pair as Record<string, any>;
-    const again = (await read(await handleManualPairs(del(`/api/manual-pairs/${pair.id}`, A_TOKEN), env, null)))
-      .pair as Record<string, any>;
-    expect(again).toEqual(first);
-    db.close();
-  });
-
-  test('删别人的行 403 NOT_PAIR_OWNER；不存在的 id 404 PAIR_NOT_FOUND', async () => {
-    const { db, env } = await openHttpDb();
-    const pair = await createPair(env, A_TOKEN);
-
-    const foreign = await handleManualPairs(del(`/api/manual-pairs/${pair.id}`, B_TOKEN), env, null);
-    expect(foreign.status).toBe(403);
-    expect(await read(foreign)).toMatchObject({ code: 'NOT_PAIR_OWNER' });
-
-    const missing = await handleManualPairs(del('/api/manual-pairs/missing-id', A_TOKEN), env, null);
+    const missing = await handleManualPairs(get('/api/manual-pairs/nope', TOKEN_A), env, null);
     expect(missing.status).toBe(404);
-    expect(await read(missing)).toMatchObject({ code: 'PAIR_NOT_FOUND' });
-    db.close();
-  });
-});
+    expect(await read(missing)).toMatchObject({ code: 'NOT_FOUND' });
 
-describe('非法输入与路由', () => {
-  test('非法 body 返回 400 INVALID_INPUT', async () => {
-    const { db, env } = await openHttpDb();
-    const cases: Array<Record<string, unknown>> = [
-      {},
-      pairBody({ gameAccountKey: '2987777' }),
-      pairBody({ eggGameId: 0 }),
-      pairBody({ eggGameId: '3005' }),
-      pairBody({ motherPetId: '' }),
-      pairBody({ fatherPetId: 'capture_100001_11' }),
-    ];
-    for (const body of cases) {
-      const response = await handleManualPairs(put('/api/manual-pairs', A_TOKEN, body), env, null);
-      expect(response.status).toBe(400);
-      expect(await read(response)).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
-    }
-    expect((await read(await handleManualPairs(get('/api/manual-pairs', A_TOKEN), env, null))).pairs)
-      .toEqual([]);
-    db.close();
-  });
-
-  test('非法查询参数返回 400 INVALID_INPUT', async () => {
-    const { db, env } = await openHttpDb();
-    for (const query of ['?eggGameId=abc', '?eggGameId=0', '?gameAccountKey=2987777']) {
-      const response = await handleManualPairs(get(`/api/manual-pairs${query}`, A_TOKEN), env, null);
-      expect(response.status, query).toBe(400);
-      expect(await read(response)).toMatchObject({ code: 'INVALID_INPUT' });
-    }
-    db.close();
-  });
-
-  test('不支持的方法 / 路径返回 404 NOT_FOUND', async () => {
-    const { db, env } = await openHttpDb();
-    for (const response of [
-      await handleManualPairs(request('/api/manual-pairs', A_TOKEN, 'POST', pairBody()), env, null),
-      await handleManualPairs(get('/api/manual-pairs/a/b', A_TOKEN), env, null),
-      await handleManualPairs(put('/api/manual-pairs/a/b', A_TOKEN, pairBody()), env, null),
-    ]) {
-      expect(response.status).toBe(404);
-      expect(await read(response)).toMatchObject({ code: 'NOT_FOUND' });
-    }
-    db.close();
-  });
-
-  test('router 把 /api/manual-pairs 交给手动配对 handler', async () => {
-    const { db, env } = await openHttpDb();
-    const response = await route(put('/api/manual-pairs', A_TOKEN, pairBody()), env);
-    expect(response.status).toBe(200);
-    expect((await read(response)).pair).toMatchObject({ eggGameId: 3005 });
+    const invalid = await handleManualPairs(
+      post('/api/manual-pairs/bind', TOKEN_A, bindBody({ eggs: [] })),
+      env,
+      null,
+    );
+    expect(invalid.status).toBe(400);
+    expect(await read(invalid)).toMatchObject({ code: 'INVALID_INPUT' });
     db.close();
   });
 });
