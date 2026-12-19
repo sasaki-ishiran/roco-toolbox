@@ -37,7 +37,7 @@ export function Button({
       {...rest}
       disabled={disabled || busy}
       aria-busy={busy || undefined}
-      className={`${SIZE[size]} disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+      className={`roco-press ${SIZE[size]} disabled:cursor-not-allowed disabled:opacity-50 ${VARIANT[variant]} ${className}`}
     >
       {busy ? '处理中…' : children}
     </button>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import type { CoverageState, StudCoverageResult } from '../domain/studCoverage';
 import type { CoverageCellDetail, PetRef } from '../domain/coverageDetail';
 import { groupRecommendedNatures } from '../domain/coverageTargets';
@@ -7,6 +7,10 @@ import { targetNatures } from '../data/catalog';
 import { GenderMark } from './GenderMark';
 import { PetAvatar } from './PetAvatar';
 import { useTargetMode } from './targetModeStore';
+import {
+  STAGGER_DELAY_CAP_STEPS,
+  useFirstScreenStagger,
+} from './primitives/useStagger';
 
 /** 推荐性格（数据推导）：只在组内筛选里做标注，不决定矩阵规模 */
 const RECOMMENDED = groupRecommendedNatures(targetNatures);
@@ -204,8 +208,18 @@ export function CoverageMatrix({
     return orderGroupRows([...byGroup.values()], iterableGroups);
   }, [stud, iterableGroups]);
 
+  /** 收集页保底 stagger：覆盖度矩阵首屏的行卡也走首屏 stagger，不随筛选 / 滚动重播 */
+  const staggerRef = useFirstScreenStagger<HTMLUListElement>(
+    groups.map((group) => group.groupId).join(','),
+  );
+
   return (
-    <ul className="space-y-2" data-testid="coverage-matrix">
+    <ul
+      className="space-y-2"
+      data-testid="coverage-matrix"
+      data-stagger-grid
+      ref={staggerRef}
+    >
       {groups.map((group) => {
         const name = eggGroupNames[group.groupId] ?? `蛋组${group.groupId}`;
         const open = expanded === group.groupId;
@@ -244,8 +258,13 @@ export function CoverageMatrix({
               </span>
             </button>
 
-            {open ? (
-              <ul className="space-y-1 border-t border-slate-100 p-3">
+            {/* 2026-12-18 ANIM1 ②：常驻 DOM + data-open 切换 clip-path collapse，
+                收起态靠 visibility:hidden 退出可聚焦树，保留完整明细结构。 */}
+            <ul
+              className="roco-collapse-body space-y-1 border-t border-slate-100 p-3"
+              data-open={open ? 'true' : 'false'}
+              aria-hidden={!open}
+            >
                 {/* 只有推荐模式才显示组内性格开关；八大 / 自选模式由顶部的全局筛选统管 */}
                 {naturePool && onToggleGroupNature && natureMode === 'recommended' ? (
                   <li className="pb-1">
@@ -283,11 +302,12 @@ export function CoverageMatrix({
                     </div>
                   </li>
                 ) : null}
-                {cells.map((cell) => (
+                {cells.map((cell, index) => (
                   <li
                     key={`${cell.groupId}-${cell.natureName}-${cell.grade}`}
                     data-testid="coverage-nature-cell"
-                    className="space-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm"
+                    className={`space-y-1 rounded-lg bg-slate-50 px-3 py-2 text-sm${open ? ' roco-stagger-enter' : ''}`}
+                    style={{ '--i': Math.min(index, STAGGER_DELAY_CAP_STEPS) } as CSSProperties}
                   >
                     <div className="flex min-h-[44px] items-center justify-between gap-3">
                       <span className="flex items-center gap-2 text-slate-700">
@@ -319,8 +339,7 @@ export function CoverageMatrix({
                     ) : null}
                   </li>
                 ))}
-              </ul>
-            ) : null}
+            </ul>
           </li>
         );
       })}

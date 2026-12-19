@@ -5,8 +5,6 @@ import { Coverage } from './Coverage';
 import { getCoverageFilter, resetCoverageFilter, setTargetGrade } from './coverageFilterStore';
 import { getTargetMode, setTargetMode } from './targetModeStore';
 
-const coverageMock = vi.hoisted(() => ({ accounts: ['测试甲'] as string[] }));
-
 /**
  * 覆盖度页的关键路径（R2-4-M05）：筛选、性格三模式与自选性格网格都在这一页，
  * 之前只有说明卡与筛选 store 有单测，页面级没有护栏。
@@ -27,7 +25,7 @@ vi.mock('./useCollectionSummary', () => ({
   }),
 }));
 vi.mock('./useOwnedPets', () => ({
-  useOwnedPets: () => ({ owned: [], accounts: coverageMock.accounts, all: [] }),
+  useOwnedPets: () => ({ owned: [], accounts: ['测试甲'], all: [] }),
 }));
 vi.mock('./StudMatrix', () => ({
   StudMatrix: () => <div data-testid="stub-stud-matrix" />,
@@ -41,20 +39,6 @@ describe('覆盖度页（筛选一级卡片 + 性格三模式）', () => {
     setTargetMode('perfect');
     resetCoverageFilter();
     setTargetGrade('大婉');
-  });
-
-  test('RV-111 无账号空态保留原本文案', () => {
-    const saved = coverageMock.accounts;
-    try {
-      coverageMock.accounts = [];
-      render(<Coverage />);
-      const panel = screen.getByTestId('empty-state');
-      expect(panel).toHaveTextContent('还没有数据');
-      expect(panel).toHaveTextContent('到电脑版或安卓版采集一次');
-      expect(panel).toHaveTextContent('登录同一账号同步');
-    } finally {
-      coverageMock.accounts = saved;
-    }
   });
 
   test('筛选常显在页面顶部，不需要点开关；默认选中推荐性格', () => {

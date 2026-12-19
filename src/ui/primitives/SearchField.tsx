@@ -1,5 +1,6 @@
 import { useId } from 'react';
 import { FIELD } from './styles';
+import { useSearchBarExpand } from './useSearchBarExpand';
 
 export interface SearchFieldProps {
   label: string;
@@ -27,18 +28,20 @@ export function SearchField({
   className = '',
 }: SearchFieldProps) {
   const id = useId();
+  const { barRef, expand } = useSearchBarExpand<HTMLDivElement>();
   return (
     <div className={className}>
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
       {description ? <p className="mb-1 text-xs text-slate-400">{description}</p> : null}
-      <div className="relative">
+      <div ref={barRef} className="relative sbe-bar">
         <input
           id={id}
           type="search"
           value={value}
           onChange={(event) => onValueChange(event.target.value)}
+          onFocus={expand}
           placeholder={placeholder}
           data-testid={testId}
           className={`${FIELD} ${value ? 'pr-12' : 'pr-3'}`}

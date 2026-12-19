@@ -76,22 +76,25 @@ export function CoverageFilterBar({ filter, onToggleGroup }: CoverageFilterBarPr
           <span>蛋组（{groupCount}/14）</span>
           <span aria-hidden>{groupsOpen ? '▲' : '▼'}</span>
         </button>
-        {groupsOpen ? (
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            {ALL_EGG_GROUP_IDS.map((groupId) => (
-              <button
-                key={groupId}
-                type="button"
-                aria-pressed={filter.groupIds.includes(groupId)}
-                onClick={() => onToggleGroup(groupId)}
-                className={chipClass(filter.groupIds.includes(groupId))}
-                data-testid={`coverage-group-${groupId}`}
-              >
-                {eggGroupNames[groupId] ?? `蛋组${groupId}`}
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {/* ANIM2 ③：常驻 DOM + data-open 切换 clip-path collapse（蛋组明细） */}
+        <div
+          className="roco-collapse-body mt-1 flex flex-wrap gap-1.5"
+          data-open={groupsOpen ? 'true' : 'false'}
+          aria-hidden={!groupsOpen}
+        >
+          {ALL_EGG_GROUP_IDS.map((groupId) => (
+            <button
+              key={groupId}
+              type="button"
+              aria-pressed={filter.groupIds.includes(groupId)}
+              onClick={() => onToggleGroup(groupId)}
+              className={chipClass(filter.groupIds.includes(groupId))}
+              data-testid={`coverage-group-${groupId}`}
+            >
+              {eggGroupNames[groupId] ?? `蛋组${groupId}`}
+            </button>
+          ))}
+        </div>
       </div>
 
 

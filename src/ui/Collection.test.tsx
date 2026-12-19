@@ -189,13 +189,17 @@ describe('Collection（收集）', () => {
 
     fireEvent.click(screen.getByTestId('collection-rail-toggle'));
     expect(screen.getByTestId('sim-backpack')).toBeInTheDocument();
-    expect(screen.queryByTestId('sim-filter-rail')).toBeNull();
+    // 收起后筛选页常驻 DOM 做滑出动画并加 inert，不再卸载
+    expect(screen.getByTestId('sim-filter-rail')).toHaveAttribute('data-open', 'false');
+    expect(screen.getByTestId('sim-filter-rail')).toHaveAttribute('inert');
     expect(screen.getByTestId('sim-shell')).toHaveClass('is-expanded');
     expect(screen.queryByTestId('stub-mypets')).toBeNull();
-    expect(screen.queryByTestId('stub-mypets-filters')).toBeNull();
+    expect(screen.getByTestId('stub-mypets-filters')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('collection-rail-toggle'));
     expect(screen.getByTestId('sim-backpack')).toBeInTheDocument();
+    expect(screen.getByTestId('sim-filter-rail')).toHaveAttribute('data-open', 'true');
+    expect(screen.getByTestId('sim-filter-rail')).not.toHaveAttribute('inert');
     expect(screen.getByTestId('stub-mypets-filters')).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { buildEggSearchIndex } from '../domain/petFilters';
 import type { OwnedPet } from '../domain/types';
 import { eggGroupNames, species } from '../data/catalog';
@@ -20,6 +20,12 @@ import {
 } from './myPetsFilterStore';
 import { setPersonalQuery } from './listViewStore';
 import { useLandscape } from './useWideLandscape';
+import {
+  CollapsibleRailContext,
+  useCollapsibleRailPanel,
+  type CollapsibleRailContextValue,
+} from './primitives/collapsibleRail';
+import './primitives/slidePanel.css';
 
 export interface CollectionProps {
   location: CollectionLocation;
@@ -54,6 +60,23 @@ function saveRailCollapsed(collapsed: boolean): void {
 function CollectionAccountSlot() {
   const { accounts } = useOwnedPets();
   return <AccountFilterBar accounts={accounts} compact />;
+}
+
+/** 仿真背包里的右侧筛选页：单独包一层，便于在挂载 / 卸载时重新接上滑入滑出控制器。 */
+function SimFilterRail({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useCollapsibleRailPanel(ref);
+  return (
+    <div
+      ref={ref}
+      className="sp-panel sim-shell-filters"
+      data-side="right"
+      data-open={collapsed ? 'false' : 'true'}
+      data-testid="sim-filter-rail"
+    >
+      {children}
+    </div>
+  );
 }
 
 /** 收集页的三类视图入口，仅显示居中的名称。 */
@@ -223,6 +246,33 @@ export function Collection({
       return !collapsed;
     });
   }, []);
+  const lastRailTriggerRef = useRef<HTMLElement | null>(null);
+  const setRailOpen = useCallback((open: boolean) => {
+    const nextCollapsed = !open;
+    setRailCollapsed((current) => {
+      if (current === nextCollapsed) return current;
+      saveRailCollapsed(nextCollapsed);
+      return nextCollapsed;
+    });
+  }, []);
+  const requestRailToggle = useCallback(
+    (trigger?: HTMLElement | null) => {
+      if (trigger) lastRailTriggerRef.current = trigger;
+      toggleRail();
+    },
+    [toggleRail],
+  );
+  const railOpen = landscape && !railCollapsed;
+  const railSlideContext = useMemo<CollapsibleRailContextValue>(
+    () => ({
+      open: railOpen,
+      enabled: landscape,
+      onOpenChange: setRailOpen,
+      requestToggle: requestRailToggle,
+      getReturnTo: () => lastRailTriggerRef.current,
+    }),
+    [railOpen, landscape, setRailOpen, requestRailToggle],
+  );
   const reportInventoryCount = useCallback((count: number) => setInventoryCount(count), []);
 
   const kind: Kind = location.kind;
@@ -238,6 +288,7 @@ export function Collection({
   };
 
   return (
+    <CollapsibleRailContext.Provider value={railSlideContext}>
     <div
       className="collection-scope"
       data-rail-collapsed={railCollapsed ? 'true' : 'false'}
@@ -304,7 +355,7 @@ export function Collection({
           ) : null}
           <button
             type="button"
-            onClick={toggleRail}
+            onClick={(event) => requestRailToggle(event.currentTarget)}
             aria-expanded={!railCollapsed}
             aria-label={railCollapsed ? '展开筛选' : '收起筛选'}
             title={railCollapsed ? '展开筛选' : '收起筛选'}
@@ -327,11 +378,9 @@ export function Collection({
             standardCards={railCollapsed}
             activeAccount={activeSimAccount}
           />
-          {!railCollapsed ? (
-            <div className="sim-shell-filters" data-testid="sim-filter-rail">
-              <MyPets filtersOnly onFilteredPetsChange={setSimFilteredPets} />
-            </div>
-          ) : null}
+          <SimFilterRail collapsed={railCollapsed}>
+            <MyPets filtersOnly onFilteredPetsChange={setSimFilteredPets} />
+          </SimFilterRail>
         </div>
       ) : location.kind === 'mothers' ? (
         <MothersBranch
@@ -363,5 +412,6 @@ export function Collection({
         </p>
       ) : null}
     </div>
+    </CollapsibleRailContext.Provider>
   );
 }

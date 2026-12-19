@@ -1,5 +1,5 @@
 import type { NavigationIntent } from './navigation';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { describeCoverageCells } from '../domain/coverageDetail';
 import { TARGET_MODE_LABELS } from '../domain/petFilters';
 import {
@@ -36,6 +36,10 @@ import { NATURE_STAT_ORDER } from './NatureSelectionContent';
 import { StudMatrix } from './StudMatrix';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { useCoverageSlots } from './useCoverageSlots';
+import {
+  useCollapsibleRailContext,
+  useCollapsibleRailPanel,
+} from './primitives/collapsibleRail';
 
 export interface CoverageProps {
   /** 去集市筛选等跳转（2026-12-08） */
@@ -58,6 +62,9 @@ const CUSTOM_NATURE_ROWS = NATURE_STAT_ORDER.map((stat) => ({
 })).filter((row) => row.names.length > 0);
 
 export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigate }: CoverageProps = {}) {
+  const railPanelRef = useRef<HTMLDivElement>(null);
+  const railSlide = useCollapsibleRailContext();
+  useCollapsibleRailPanel(railPanelRef);
   // 与看板同一份摘要（2026-10-24）：覆盖矩阵不再自己算一遍
   const { loaded, owned, mode, stud, recommendations, plans } = useCollectionSummary();
   const { accounts } = useOwnedPets();
@@ -97,7 +104,12 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
       ) : (
         <>
           <div className="collection-layout">
-          <div className="collection-rail space-y-3">
+          <div
+            ref={railPanelRef}
+            className="sp-panel collection-rail space-y-3"
+            data-side="right"
+            data-open={railSlide?.open === false ? 'false' : 'true'}
+          >
           {/* 筛选提成一级卡片（2026-11-19 用户口径）：一进种公页就能改蛋组 / 档位 / 性格，
               不再收在阵列右上角；性格三种模式，默认「八大性格」。
               2026-11-21 用户口径：去掉「筛选」标题行，直接从追满分 / 追双牌开始。 */}

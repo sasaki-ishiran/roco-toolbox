@@ -6,6 +6,10 @@
     grid-template-columns: minmax(0, 1fr) 13rem 3.4rem;
     gap: 0.5rem;
     align-items: start;
+    /* 2026-12-18 ANIM1：收起态筛选列绝对定位到本容器内，主区铺满 */
+    position: relative;
+    /* 筛选列滑出时往右移出视口，裁掉多余部分，页面不出现横向滚动 */
+    overflow-x: clip;
   }
   .rail-main {
     grid-column: 1; grid-row: 1; display: flex; min-width: 0; flex-direction: column; gap: 0.5rem;
@@ -17,6 +21,7 @@
     display: flex; min-width: 0; flex-direction: column; gap: 0.5rem;
     position: sticky; top: 0.4rem; align-self: start;
     max-height: calc(100dvh - 1rem); overflow-y: auto;
+    /* 位移过渡由 slidePanel.css 的 translate 接管（320ms 指定缓动） */
   }
   /* 纵向标题栏：除筛选开关外一律纯文本，不画按钮外框 / 底色；
      每个组件之间用 1px 分隔线隔开（2026-11-22 用户口径）。 */
@@ -64,7 +69,17 @@
   }
   .rail-layout[data-has-filters="false"],
   .rail-layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr) 3.4rem; }
-  .rail-layout[data-collapsed="true"] .rail-filters { display: none; }
+  /* 收起态：DOM 常驻以便滑出，改用绝对定位脱离网格 + translate 推到屏幕外；
+     位置对齐原第 2 列（右缘距标题栏 = 0.5rem gap + 3.4rem 栏宽 = 3.9rem）。 */
+  .rail-layout[data-collapsed="true"] .rail-filters {
+    position: absolute;
+    grid-column: auto; grid-row: auto;
+    right: 3.9rem; top: 0;
+    width: 13rem;
+    z-index: 1;
+    --sp-exit-offset: 7rem;
+    pointer-events: none;
+  }
   .rail-layout[data-has-filters="false"] .rail-aside,
   .rail-layout[data-collapsed="true"] .rail-aside { grid-column: 2; }
 
@@ -76,6 +91,8 @@
   .rail-layout { grid-template-columns: minmax(0, 1fr) 14rem 3.4rem; }
   .rail-layout[data-has-filters="false"],
   .rail-layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr) 3.4rem; }
+  /* 大横屏第 2 列本来就是 14rem，收起滑出时宽度跟着对齐，避免位移跳一下 */
+  .rail-layout[data-collapsed="true"] .rail-filters { width: 14rem; }
 }
 @media (orientation: landscape) {
   /* 换蛋页的需求卡：竖屏三列 ≈ 7.6rem，横屏保持这个宽度、多出来的宽度换列数 */

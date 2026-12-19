@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全局动效原型 · 2026-12-18</title>
+<style>
+  :root {
+    --ease: cubic-bezier(.2,.7,.3,1);
+    --dur: 260ms;
+    --stagger-step: 50ms;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px 16px 60px;
+    font: 14px/1.5 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+    background: #eef2f7; color: #1e293b;
+  }
+  .demo-head { max-width: 720px; margin: 0 auto 16px; }
+  .demo-head h1 { font-size: 18px; margin: 0 0 6px; }
+  .demo-head p { font-size: 12px; color: #64748b; margin: 0 0 12px; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .toolbar button {
+    padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 8px;
+    background: #fff; color: #334155; font-size: 13px; cursor: pointer;
+    transition: transform 120ms var(--ease), opacity 120ms var(--ease);
+  }
+  .toolbar button:active { transform: scale(.94); opacity: .8; }
+  .toolbar button.on { background: #059669; color: #fff; border-color: #059669; }
+  .wrap { max-width: 720px; margin: 0 auto; display: grid; gap: 16px; }
+
+  .panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; }
+  .panel h2 { font-size: 14px; margin: 0 0 4px; }
+  .panel .hint { font-size: 11px; color: #94a3b8; margin: 0 0 12px; }
+
+  /* ① 滑入滑出：从右滑入，只动 transform + opacity */
+  .rail-demo { display: flex; gap: 12px; align-items: stretch; min-height: 120px; }
+  .rail-main {
+    flex: 1; border: 1px dashed #cbd5e1; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 12px;
+  }
+  .rail-filters {
+    width: 180px; flex: none; border-radius: 8px; padding: 12px;
+    background: #f0fdf4; border: 1px solid #a7f3d0;
+    transform-origin: right center;
+    transition: transform var(--dur) var(--ease), opacity var(--dur) var(--ease);
+  }
+  .rail-filters h3 { margin: 0 0 8px; font-size: 13px; }
+  .rail-filters label { display: block; font-size: 12px; margin: 4px 0; }
+  .rail-filters.closed {
+    transform: translateX(24px); opacity: 0; pointer-events: none;
+    position: absolute; right: 16px; width: 180px;
+  }
+  .rail-demo-stage { position: relative; }
+
+  /* ② 二级卡片 collapse：clip-path 裁切 + transform，GPU 合成 */
+  .collapse-card { border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; margin-top: 8px; }
+  .collapse-head {
+    padding: 10px 12px; cursor: pointer; display: flex; justify-content: space-between;
+    font-size: 13px; background: #f8fafc; user-select: none;
+  }
+  .collapse-head b { font-weight: 600; }
+  .collapse-body {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-6px);
+    opacity: 0;
+    max-height: 0;
+    transition: clip-path var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease), max-height 0ms linear var(--dur);
+  }
+  .collapse-card.open .collapse-body {
+    clip-path: inset(0 0 0 0);
+    transform: translateY(0);
+    opacity: 1;
+    max-height: 400px;
+    transition: clip-path var(--dur) var(--ease), transform var(--dur) var(--ease), opacity var(--dur) var(--ease), max-height 0ms linear 0ms;
+  }
+  .collapse-body-inner { padding: 12px; font-size: 12px; color: #475569; }
+
+  /* ③ 全局卡片 stagger：前 12 张，0.05s 间隔，封顶 600ms */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+  .card {
+    border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; background: #fff;
+    font-size: 12px;
+  }
+  body.anim .card {
+    animation: card-in 260ms var(--ease) backwards;
+    animation-delay: calc(var(--i) * var(--stagger-step));
+  }
+  @keyframes card-in {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  /* 第 13 张起 delay 封顶在 600ms（12*50ms） */
+  body.anim .card:nth-child(n+13) { animation-delay: 600ms; }
+
+  /* ④ 按钮点按：transform scale + opacity */
+  .btn {
+    padding: 8px 14px; border: 1px solid #059669; border-radius: 8px;
+    background: #059669; color: #fff; font-size: 13px; cursor: pointer;
+    transition: transform 100ms var(--ease), opacity 100ms var(--ease);
+  }
+  .btn:active { transform: scale(.93); opacity: .85; }
+
+  .note { font-size: 11px; color: #94a3b8; margin-top: 8px; }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="demo-head">
+  <h1>全局动效原型（2026-12-18）</h1>
+  <p>四个动效：①滑入滑出 ②collapse ③卡片 stagger ④按钮点按。点下面开关重播 / 对比。只动 transform / opacity，collapse 破例动 clip-path。</p>
+  <div class="toolbar">
+    <button id="btn-rail" class="on">① 收起 / 展开右栏</button>
+    <button id="btn-collapse" class="on">② 展开 / 收起二级卡片</button>
+    <button id="btn-stagger" class="on">③ 重播卡片 stagger</button>
+    <button id="btn-motion">动效总开关：开</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <section class="panel">
+    <h2>① 筛选 / 右栏从右滑入滑出</h2>
+    <p class="hint">transform: translateX(24px) + opacity，260ms；收起时 DOM 保留、不 display:none。</p>
+    <div class="rail-demo-stage">
+      <div class="rail-demo">
+        <div class="rail-main">主区</div>
+        <div class="rail-filters" id="railFilters">
+          <h3>筛选列</h3>
+          <label><input type="checkbox" checked> 选项 A</label>
+          <label><input type="checkbox"> 选项 B</label>
+          <label><input type="checkbox" checked> 选项 C</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>② 二级卡片 collapse（clip-path 裁切）</h2>
+    <p class="hint">点标题展开：clip-path inset(0 0 100%→0) + translateY + opacity，视觉是高度慢慢展开。</p>
+    <div class="collapse-card open" id="collapseCard">
+      <div class="collapse-head" id="collapseHead"><b>二级卡片（点我展开 / 收起）</b><span id="collapseArrow">▾</span></div>
+      <div class="collapse-body">
+        <div class="collapse-body-inner">
+          这里是二级卡片的详细内容。展开时从顶部裁切区域逐渐打开，配合轻微上移与淡入；收起时反向。全程 GPU 合成，不触发布局重排。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>③ 全局卡片 stagger（前 12 张，间隔 0.05s）</h2>
+    <p class="hint">每张间隔 50ms、封顶 600ms；第 13 张起不再递增。点上面「重播」按钮看效果。</p>
+    <div class="card-grid" id="cardGrid"></div>
+  </section>
+
+  <section class="panel">
+    <h2>④ 按钮点按动画</h2>
+    <p class="hint">:active 时 scale(.93) + opacity .85，100ms；点按看回弹。</p>
+    <button class="btn" id="pressBtn">点我试试</button>
+  </section>
+</div>
+
+<script>
+  // 生成 20 张卡，验证 stagger 封顶
+  var grid = document.getElementById('cardGrid');
+  for (var i = 0; i < 20; i++) {
+    var d = document.createElement('div');
+    d.className = 'card';
+    d.style.setProperty('--i', i);
+    d.textContent = '卡片 ' + (i + 1) + (i >= 12 ? '（delay 封顶）' : '');
+    grid.appendChild(d);
+  }
+
+  // 动效总开关：关时给 body 加 no-motion
+  var motionOn = true;
+  var btnMotion = document.getElementById('btn-motion');
+  btnMotion.addEventListener('click', function () {
+    motionOn = !motionOn;
+    document.body.classList.toggle('no-motion', !motionOn);
+    btnMotion.textContent = '动效总开关：' + (motionOn ? '开' : '关');
+    btnMotion.classList.toggle('on', motionOn);
+  });
+  // no-motion 覆盖
+  var style = document.createElement('style');
+  style.textContent = 'body.no-motion *{animation:none!important;transition:none!important}';
+  document.head.appendChild(style);
+
+  // ① 右栏滑入滑出
+  var railFilters = document.getElementById('railFilters');
+  var btnRail = document.getElementById('btn-rail');
+  var railOpen = true;
+  btnRail.addEventListener('click', function () {
+    railOpen = !railOpen;
+    railFilters.classList.toggle('closed', !railOpen);
+    btnRail.textContent = railOpen ? '① 收起右栏' : '① 展开右栏';
+  });
+
+  // ② collapse
+  var collapseCard = document.getElementById('collapseCard');
+  var collapseArrow = document.getElementById('collapseArrow');
+  document.getElementById('collapseHead').addEventListener('click', function () {
+    var open = collapseCard.classList.toggle('open');
+    collapseArrow.textContent = open ? '▾' : '▸';
+  });
+
+  // ③ 重播 stagger
+  var btnStagger = document.getElementById('btn-stagger');
+  btnStagger.addEventListener('click', function () {
+    document.body.classList.remove('anim');
+    void document.body.offsetWidth; // 强制回流重播
+    document.body.classList.add('anim');
+  });
+  document.body.classList.add('anim');
+
+  // ④ 按钮点按（纯 CSS :active，无需 JS）
+</script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>搜索栏平滑展开 · 导航原型（2026-12-18）</title>
+<style>
+  :root{
+    --page:#f6f7f9; --surface:#ffffff; --line:#e8eaee;
+    --ink:#191919; --muted:#8a9099; --accent:#2563eb;
+    --sbe-surface:rgba(25,25,25,0.07);
+    --dur:560ms; --ease:cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#eef0f3;color:var(--ink)}
+  .stage{display:flex;gap:28px;flex-wrap:wrap;padding:24px;align-items:flex-start;justify-content:center}
+
+  /* ---- 手机外壳 390×844 ---- */
+  .phone{width:390px;height:844px;background:var(--page);border:10px solid #1f2430;border-radius:44px;overflow:hidden;position:relative;box-shadow:0 18px 50px rgba(20,25,40,.25)}
+
+  /* ---- 还原现有导航：header（App.tsx:271-300）---- */
+  .app-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;background:var(--surface);border-bottom:1px solid #f1f2f4}
+  .app-header h1{font-size:16px;font-weight:600;margin:0}
+  .header-actions{display:flex;gap:6px}
+  .header-actions button{font-size:12px;color:#647075;background:#fff;border:1px solid #e2e6ea;border-radius:8px;padding:6px 10px}
+
+  /* ---- 本次新增：搜索行（sbe-wrap / sbe-bar）---- */
+  .sbe-wrap{width:100%;display:grid;gap:8px;padding:10px 16px;background:var(--surface);border-bottom:1px solid #f1f2f4}
+  /* 基线：默认就是最终态（展开、可见）。脚本不执行也不隐藏内容。 */
+  .sbe-bar{
+    display:flex;align-items:center;gap:8px;width:100%;
+    padding:9px 12px;border-radius:999px;background:var(--sbe-surface);color:var(--ink);
+    font-size:12px;font-weight:600;border:1px solid transparent;cursor:pointer;
+    transform-origin:left center;            /* 用户要求：左中锚点 */
+    will-change:transform,opacity;            /* 提到合成层：展开时不重排 */
+  }
+  .sbe-bar .sbe-icon{font-size:14px;line-height:1;flex:none}
+  .sbe-bar .sbe-text{color:#333}
+  /* 左右固定图标：演示动画期间它们不位移（transform 不改 width，故不重排） */
+  .sbe-anchors{display:flex;justify-content:space-between;padding:0 16px 8px;background:var(--surface);font-size:11px;color:var(--muted)}
+
+  /* ---- 还原现有导航：TabNav（TabNav.tsx:41-68）---- */
+  .tab-nav{background:var(--surface);border-bottom:1px solid var(--line);padding:6px 8px}
+  .tabs{display:grid;grid-template-columns:repeat(5,1fr);background:#f0f2f5;border-radius:10px;padding:3px}
+  .tabs button{font-size:13px;padding:9px 0;border:0;background:transparent;color:#5c636d;border-radius:8px}
+  .tabs button[aria-selected="true"]{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+  main{padding:16px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;font-size:13px;color:#4b5563}
+  .card h2{font-size:14px;margin:0 0 6px;color:var(--ink)}
+
+  /* ---- 原型演示面板（非产品 UI）---- */
+  .demo{width:340px;background:#fff;border:1px solid #dfe3e8;border-radius:16px;padding:18px;font-size:13px}
+  .demo h2{margin:0 0 12px;font-size:15px}
+  .demo .param{width:100%;border-collapse:collapse;margin-bottom:14px}
+  .demo .param td{border-bottom:1px dashed #e6e9ed;padding:5px 0;vertical-align:top}
+  .demo .param td:first-child{color:var(--muted);width:96px;white-space:nowrap}
+  .demo code{background:#f3f5f8;border-radius:4px;padding:1px 4px;font-size:12px}
+  .demo button{font:inherit;border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;margin:0 8px 8px 0}
+  .demo label{display:block;margin:8px 0;font-size:13px}
+  .demo .status{margin-top:10px;min-height:40px;padding:10px;border-radius:8px;background:#f7f9fc;color:#334155;line-height:1.5}
+  .demo .note{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- ============ 手机：还原导航 + 新增搜索行 ============ -->
+  <div class="phone">
+    <header class="app-header">
+      <h1>小布助手</h1>
+      <div class="header-actions">
+        <button type="button">刷新</button>
+        <button type="button">教程</button>
+      </div>
+    </header>
+
+    <!-- 本次效果落点：导航区新增的搜索胶囊 -->
+    <div class="sbe-wrap" id="sbeRoot">
+      <button class="sbe-bar" id="sbeBar" type="button" data-ann="导航搜索胶囊" aria-label="搜索">
+        <span class="sbe-icon" aria-hidden="true">🔍</span>
+        <span class="sbe-text" data-ann="搜索占位文案">搜索城市、景点或酒店</span>
+      </button>
+    </div>
+    <!-- 锚点：动画期间这两个位置不移动 = 无重排 -->
+    <div class="sbe-anchors"><span data-ann="左侧固定图标">☰ 左侧固定</span><span data-ann="右侧固定图标">筛选 ⇅ 右侧固定</span></div>
+
+    <nav class="tab-nav" aria-label="主导航">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true">看板</button>
+        <button role="tab" aria-selected="false">家园</button>
+        <button role="tab" aria-selected="false">收集</button>
+        <button role="tab" aria-selected="false">换蛋</button>
+        <button role="tab" aria-selected="false">我的</button>
+      </div>
+    </nav>
+
+    <main>
+      <div class="card"><h2>页面内容占位</h2>原有页签、标题、按钮与内容均保留；本原型只是在导航区多了一行可展开的搜索胶囊。</div>
+      <div class="card"><h2>展开效果</h2>点上方搜索胶囊（或右侧"重播展开动画"）即可看到从左中锚点平滑展开。</div>
+    </main>
+  </div>
+
+  <!-- ============ 演示面板（非产品 UI）============ -->
+  <aside class="demo">
+    <h2>搜索栏平滑展开 · 验收面板</h2>
+    <table class="param">
+      <tr><td>transform-origin</td><td><code>left center</code></td></tr>
+      <tr><td>起始帧</td><td><code>scaleX(0.76) / opacity 0.65</code></td></tr>
+      <tr><td>结束帧</td><td><code>scaleX(1) / opacity 1</code></td></tr>
+      <tr><td>时长</td><td><code>560ms</code></td></tr>
+      <tr><td>缓动</td><td><code>cubic-bezier(0.22, 1, 0.36, 1)</code></td></tr>
+      <tr><td>动画方式</td><td><code>Web Animations API</code>（不改 width）</td></tr>
+    </table>
+
+    <button id="playBtn" type="button">▶ 重播展开动画</button>
+    <button id="breakBtn" type="button">模拟脚本失效</button>
+    <label><input type="checkbox" id="reduceChk"> 模拟"减少动态"(prefers-reduced-motion)</label>
+
+    <div class="status" id="status">点击搜索胶囊开始演示。</div>
+    <p class="note">
+      核验要点：<br>
+      ① 动画期间左右"固定"锚点不移动（transform 合成层，不触发重排）；<br>
+      ② 勾选"减少动态"后不再横向拉伸，直接显示最终态；<br>
+      ③ 点"模拟脚本失效"后再点胶囊，文字依然可见（基线样式不隐藏内容）。
+    </p>
+  </aside>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var root  = document.getElementById('sbeRoot');
+  var bar   = document.getElementById('sbeBar');
+  var play  = document.getElementById('playBtn');
+  var brk   = document.getElementById('breakBtn');
+  var reduce= document.getElementById('reduceChk');
+  var status= document.getElementById('status');
+  var DURATION = 560;
+  var EASING   = 'cubic-bezier(0.22, 1, 0.36, 1)';
+  var FRAMES   = [
+    { transform: 'scaleX(0.76)', opacity: 0.65 },
+    { transform: 'scaleX(1)',    opacity: 1 }
+  ];
+  var activeAnim = null;
+  var broken = false;
+
+  function say(msg) { status.textContent = msg; }
+  function prefersReduced() {
+    return reduce.checked || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  function finalState() {
+    // 回到基线：默认 CSS 即最终态，无需内联样式也能可见。
+    if (activeAnim) { activeAnim.cancel(); activeAnim = null; }
+    bar.style.transform = '';
+    bar.style.opacity = '';
+  }
+
+  function expand() {
+    // 脚本失效模拟：即便 animate 不可用／抛错，基线样式保证内容可见。
+    if (broken) { finalState(); say('脚本失效模拟：未播放动画，但胶囊与文字仍可见（基线不隐藏内容）。'); return; }
+    // 减少动态：直接显示最终态，不做横向拉伸过渡。
+    if (prefersReduced()) { finalState(); say('减少动态：直接显示最终状态，无横向拉伸。'); return; }
+
+    if (activeAnim) activeAnim.cancel();
+    activeAnim = bar.animate(FRAMES, { duration: DURATION, easing: EASING, fill: 'forwards' });
+    say('播放中：560ms · cubic-bezier(0.22,1,0.36,1) · 左侧锚点展开');
+    activeAnim.onfinish = function () { say('展开完成：scaleX(1) / opacity(1)，内容完全可见。'); };
+  }
+
+  bar.addEventListener('click', expand);
+  play.addEventListener('click', expand);
+  brk.addEventListener('click', function () {
+    broken = !broken;
+    brk.textContent = broken ? '恢复脚本' : '模拟脚本失效';
+    say(broken ? '已进入"脚本失效"模式：再点胶囊验证内容仍可见。' : '脚本已恢复。');
+  });
+  reduce.addEventListener('change', function () {
+    say(reduce.checked ? '已开启"减少动态"：现在点胶囊应直接到最终态。' : '已关闭"减少动态"模拟。');
+  });
+})();
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
  *
  * 2026-12-14：新增可选 `orientation`（默认 `horizontal`，保持既有横排行为）；
  * 横屏主导航用 `vertical` 走 flex column + 滑块 translateY，修复左侧标题栏被压扁的回归。
+ * 2026-12-18 视觉基准 v3：页签硬编码 11px → 语义 text-meta（12px），只改字号不动布局。
  */
 export interface SegmentedTabItem {
   id: string;
@@ -60,7 +61,7 @@ export function SegmentedTabs({
       aria-label={ariaLabel}
       data-testid={testId}
       data-orientation={orientation}
-      className={`relative overflow-hidden rounded-lg border border-slate-200 bg-white text-[11px] ${
+      className={`relative overflow-hidden rounded-lg border border-slate-200 bg-white text-meta ${
         vertical ? 'flex flex-col' : 'grid'
       }${className ? ` ${className}` : ''}`}
       style={vertical ? undefined : { gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
