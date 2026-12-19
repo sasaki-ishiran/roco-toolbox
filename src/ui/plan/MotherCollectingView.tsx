@@ -104,7 +104,7 @@ function CollectingCards({
     );
   }
   return (
-    <ul className="grid grid-cols-4 gap-1" data-testid="mother-collecting-cards">
+    <ul className="grid grid-cols-4 gap-1" data-stagger-grid data-testid="mother-collecting-cards">
       {cards.map((card) => (
         <li key={card.eggGameId} className="min-w-0">
           <PetCardLayout
