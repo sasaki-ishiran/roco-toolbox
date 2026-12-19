@@ -117,15 +117,20 @@ test('顶部「教程」直接重播当前页那一段', async ({ page }) => {
   );
 });
 
-test('引导进行中点「教程」：结束当前段并重播当前页，不叠出两层', async ({ page }) => {
+test('引导进行中点弹窗外：点击被遮罩吃掉并关闭引导，不穿透到下面的页签', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tour-root')).toBeVisible();
   await expect(page.getByTestId('tour-title')).toHaveText('先让数据进来');
+  const activeBefore = await page.locator('[aria-current="page"]').first().textContent();
 
-  await page.getByTestId('guide-open').click();
-  await expect(page.getByTestId('tour-root')).toHaveCount(1);
-  // 落在「我的」页 → 重播「我的」那一段（CLEAN2：改成采集 / 登录同步）
-  await expect(page.getByTestId('tour-title')).toHaveText('采集与登录同步');
+  // 点在说明卡外的下层页签上：原生坐标点击用于验证遮罩是否真的挡住穿透
+  // （locator.click 会先等可点，抓不到「点了外面却跳到收集页」这种回归）。
+  const box = await page.getByRole('button', { name: '收集', exact: true }).boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+
+  await expect(page.getByTestId('tour-root')).toHaveCount(0);
+  await expect(page.locator('[aria-current="page"]').first()).toHaveText(activeBefore ?? '');
 });
 
 test('家园段讲「三块」并框住家园页头（蛋仓入口在页头右侧）', async ({ page }) => {

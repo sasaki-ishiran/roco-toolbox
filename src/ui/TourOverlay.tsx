@@ -4,8 +4,8 @@ import { TOUR_ANCHOR_ATTR, type TourStep } from './tour';
 /**
  * 新手引导浮层：深色遮罩 + 目标位置的聚光方框 + 气泡说明。
  *
- * 只在视觉上压暗页面（`pointer-events-none`），不拦截真实点击：
- * 「下一步」由用户点气泡推进，页面本身仍可滚动。
+ * 遮罩接管弹窗外的点击（点外部关闭引导），不让点击穿透到底下的页面/控件：
+ * 说明卡在遮罩之后渲染且 `pointer-events-auto`，卡内按钮照常可用，页面也仍可滚动。
  *
  * 定位支持两种：`anchor`（data-tour 值）或 `selector`（任意 `[data-testid="..."]` 这类选择器，
  * 2026-11-25 加：页面里已有稳定 testid 时不用为了教程去改别人组件）。
@@ -254,6 +254,16 @@ export function TourOverlay({ steps, onClose, onEnter, importReady = false }: To
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[80]" data-testid="tour-root">
+      {/* 全屏点击遮罩：没有它时根节点 pointer-events-none，点外面会点到页面上的
+          页签 / 卡片，教程还开着但底下又跳/叠出别的页面（2026-12-18 用户反馈）。 */}
+      <button
+        type="button"
+        aria-label="关闭引导"
+        tabIndex={-1}
+        data-testid="tour-backdrop"
+        onClick={() => onCloseRef.current()}
+        className="pointer-events-auto absolute inset-0 h-full w-full cursor-default focus:outline-none"
+      />
       {spot ? (
         <div
           data-testid="tour-spotlight"

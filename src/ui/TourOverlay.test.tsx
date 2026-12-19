@@ -273,6 +273,49 @@ describe('新手引导', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  test('点击弹窗外遮罩：关闭引导，不让点击穿透到下面的页面', () => {
+    const onClose = vi.fn();
+    const underClick = vi.fn();
+    const under = document.createElement('button');
+    under.addEventListener('click', underClick);
+    document.body.appendChild(under);
+
+    render(<TourOverlay steps={TOUR_SEGMENTS.dashboard} onClose={onClose} />);
+
+    const backdrop = screen.getByTestId('tour-backdrop');
+    expect(backdrop.className).toContain('pointer-events-auto');
+    expect(backdrop.className).toContain('absolute inset-0');
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(underClick).not.toHaveBeenCalled();
+  });
+
+  test('点击说明卡内部不会触发外部遮罩关闭', () => {
+    const onClose = vi.fn();
+    render(<TourOverlay steps={TOUR_SEGMENTS.dashboard} onClose={onClose} />);
+
+    fireEvent.click(screen.getByTestId('tour-card'));
+    fireEvent.click(screen.getByTestId('tour-title'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  test('有聚光高亮时，弹窗外仍由遮罩接管点击', async () => {
+    const anchor = document.createElement('div');
+    anchor.setAttribute('data-tour', 'spot-anchor');
+    document.body.appendChild(anchor);
+    const onClose = vi.fn();
+    render(
+      <TourOverlay
+        steps={[{ id: 'a', title: '有锚点', body: '高亮真实控件', anchor: 'spot-anchor' }]}
+        onClose={onClose}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('tour-spotlight')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('tour-backdrop'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   test('进入每一步都会通知 App 切页面', () => {
     const onEnter = vi.fn();
     const steps = TOUR_SEGMENTS.dashboard;
