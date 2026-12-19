@@ -261,3 +261,48 @@ describe('App 页面级错误边界', () => {
   });
 });
 
+describe('离线自持包（VITE_EAVON_OFFLINE=1）', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('旧书签落在换蛋页：离线改落看板，页签没有「换蛋」，顶栏没有「教程」，没有引导浮层', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    window.localStorage.setItem('roco.lastTab', 'swap');
+    render(<App />);
+
+    expect(screen.getByTestId('dashboard-page')).toBeTruthy();
+    expect(screen.queryByTestId('collection-groups')).toBeNull();
+    expect(screen.getByRole('button', { name: '看板' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByRole('button', { name: '换蛋' })).toBeNull();
+    expect(screen.getByRole('button', { name: '我的' })).toBeTruthy();
+    expect(screen.queryByTestId('guide-open')).toBeNull();
+    expect(screen.queryByTestId('tour-root')).toBeNull();
+  });
+
+  test('「我的」页：隐藏四入口与新手引导行，身份卡纯本机模式（无注册/登录/同步/切换），点名字与头像不弹登录相关入口', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    presetFirstRunSeen();
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: '我的' }));
+
+    expect(screen.getByTestId('profile-home')).toBeTruthy();
+    expect(screen.queryByTestId('profile-quick-entries')).toBeNull();
+    expect(screen.queryByTestId('profile-guide')).toBeNull();
+    expect(screen.queryByTestId('profile-header-register')).toBeNull();
+    expect(screen.queryByTestId('profile-header-action')).toBeNull();
+    expect(screen.queryByTestId('profile-header-sync')).toBeNull();
+    expect(screen.queryByTestId('profile-header-switch')).toBeNull();
+    const name = screen.getByTestId('profile-header-name');
+    expect(name).toHaveTextContent('本机模式');
+    expect(name.textContent ?? '').not.toContain('未登录');
+    expect(screen.getByTestId('profile-header-avatar').tagName).toBe('SPAN');
+
+    fireEvent.click(screen.getByTestId('profile-header-avatar'));
+    expect(screen.queryByText('登录后才能设置头像')).toBeNull();
+    expect(screen.queryByTestId('profile-identity-panel')).toBeNull();
+    expect(screen.queryByTestId('avatar-options')).toBeNull();
+    // 采集卡仍在
+    expect(screen.getByTestId('profile-collect-card')).toBeTruthy();
+  });
+});

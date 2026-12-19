@@ -4,6 +4,7 @@ import { readAccountId, subscribeSession } from '../api/session';
 import { useOrderBadge } from './market/orderBadge';
 import { SegmentedTabs } from './primitives/SegmentedTabs';
 import { useLandscape } from './useWideLandscape';
+import { isEavonOffline } from '../shared/eavonOffline';
 
 export type TabId = AppPage;
 
@@ -32,13 +33,15 @@ export function TabNav({ active, onChange }: TabNavProps) {
   const [accountId, setAccountId] = useState<string | null>(() => readAccountId());
   useEffect(() => subscribeSession(() => setAccountId(readAccountId())), []);
   const orderBadge = useOrderBadge(accountId);
+  // 离线自持包没有换蛋页（集市 / 蛋仓都不在）：页签去掉 groups，剩 看板 / 家园 / 收集 / 我的。
+  const tabs = isEavonOffline() ? TABS.filter((tab) => tab.id !== 'groups') : TABS;
   // 横屏左侧整栏竖排（2026-12-14 回归修复）：页签改纵向，滑块随之走 Y 轴。
   const landscape = useLandscape();
   return (
     <nav className="border-b border-line-soft bg-surface px-2" data-tour="tab-nav">
       <SegmentedTabs
         orientation={landscape ? 'vertical' : 'horizontal'}
-        items={TABS.map((tab) => {
+        items={tabs.map((tab) => {
           const badge = tab.id === 'groups' ? orderBadge.total : 0;
           return {
             id: tab.id,

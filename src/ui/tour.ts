@@ -22,6 +22,7 @@
  * 已读按**分段 + 版本号**记：改文案或步骤时把 `TOUR_VERSION` +1，让老用户再看一次。
  */
 import { readShared, syncShared, writeShared } from '../api/sharedPrefs';
+import { isEavonOffline } from '../shared/eavonOffline';
 
 /** 旧版（固定 15 步）的已读键，只用于老用户迁移，不再写入 */
 const LEGACY_TOUR_SEEN_KEY = 'roco.tourSeen';
@@ -451,6 +452,8 @@ export function startTourPending(): boolean {
  * 只关自动弹，顶部「教程」入口保留，仍可手动重播。正式域名与本地开发不受影响。
  */
 export function tourSuppressed(hostname?: string): boolean {
+  // 离线自持包没有新手引导：首启自动弹、切页自动弹一律关（顶栏「教程」按钮也不渲染）。
+  if (isEavonOffline()) return true;
   const host = hostname ?? (typeof window === 'undefined' ? '' : window.location.hostname);
   return host.startsWith('test.') || host.startsWith('internal.');
 }

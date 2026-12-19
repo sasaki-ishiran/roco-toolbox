@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { MarketOrderView } from '../api/market';
 import { TabNav, type TabId } from './TabNav';
 import { resetServerMarketForTest, seedServerMarketForTest } from './market/serverMarketStore';
@@ -33,6 +33,7 @@ afterEach(() => {
   cleanup();
   window.localStorage.clear();
   resetServerMarketForTest();
+  vi.unstubAllEnvs();
 });
 
 test('底部恢复 5 个页签：看板 / 家园 / 收集 / 换蛋 / 我的', () => {
@@ -81,6 +82,20 @@ test('换蛋的红点 = 待发货 + 待确认收货；与标签同一行、徽�
 test('没有登录 / 没有订单：不显示红点', () => {
   render(<TabNav active="groups" onChange={() => undefined} />);
   expect(screen.queryByTestId('tab-badge-groups')).toBeNull();
+});
+
+test('离线自持包（VITE_EAVON_OFFLINE=1）隐藏「换蛋」页签，剩 看板 / 家园 / 收集 / 我的 4 项', () => {
+  vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+  render(<TabNav active="dashboard" onChange={() => undefined} />);
+  const nav = screen.getByRole('navigation');
+  expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '看板',
+    '家园',
+    '收集',
+    '我的',
+  ]);
+  expect(within(nav).queryByRole('button', { name: /换蛋/ })).toBeNull();
+  expect(nav.querySelector('[data-tour="tab-groups"]')).toBeNull();
 });
 
 function TabNavHarness() {

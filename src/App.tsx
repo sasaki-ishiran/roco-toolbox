@@ -28,6 +28,8 @@ import { PageErrorBoundary } from './ui/PageErrorBoundary';
 import { useNearbyOverlayPush } from './nearby/useNearbyOverlayPush';
 import { Profile } from './ui/Profile';
 import { TabNav } from './ui/TabNav';
+import { useHideOnScrollHeader } from './ui/useHideOnScrollHeader';
+import { useLandscape } from './ui/useWideLandscape';
 import {
   eggStockPending,
   focusPending,
@@ -47,6 +49,7 @@ import { useSnapshots } from './ui/useSnapshots';
 import { useTabViewTracking } from './ui/useTabViewTracking';
 import { SnapshotRefreshNotice } from './ui/SnapshotRefreshNotice';
 import { cleanupLegacyGroupStorage } from './ui/groupsLegacyCleanup';
+import { isEavonOffline } from './shared/eavonOffline';
 
 /**
  * 页面级错误边界的兜底文案用页面名（2026-11-29 摘取 friend PR #24）。
@@ -61,9 +64,19 @@ const PAGE_NAMES: Record<AppPage, string> = {
   nearby: '我的页',
 };
 
+/**
+ * 离线自持包（VITE_EAVON_OFFLINE=1）没有换蛋页：任何要落到 `groups` 的导航
+ * （旧书签恢复、open-market / open-egg-stock、tab groups）一律改落看板。
+ * 其它构建原样返回。
+ */
+function withoutOfflineGroups(next: AppNavigation): AppNavigation {
+  if (!isEavonOffline() || next.page !== 'groups') return next;
+  return { ...next, page: 'dashboard', eggStockFromProfile: false, marketView: null };
+}
+
 export default function App() {
   const [navigation, setNavigation] = useState<AppNavigation>(() =>
-    initialNavigation(readLastTab(), readSwapMainView()),
+    withoutOfflineGroups(initialNavigation(readLastTab(), readSwapMainView())),
   );
   const navigationRef = useRef(navigation);
   navigationRef.current = navigation;
@@ -78,21 +91,33 @@ export default function App() {
     // 普通私有同步不锁导航（2026-10-24）。
     if (getImportOutcome().local === 'importing' && intent.type !== 'consume-focus') return;
     const current = navigationRef.current;
-    const next = resolveNavigation(current, intent);
+    const next = withoutOfflineGroups(resolveNavigation(current, intent));
     // 进二级分区前记住当前滚动位置；返回首页时由下面的 useLayoutEffect 消费（2026-11-28 FX1）
     const remembered = rememberProfileScroll(current, next, window.scrollY ?? 0);
     if (remembered != null) profileScrollY.current = remembered;
     // 记下的位置只在「回到我的首页」那次跳转里有效；去了别处就作废
     else if (!(next.page === 'profile' && next.profileSection === 'data')) profileScrollY.current = null;
-    setNavigation((latest) => resolveNavigation(latest, intent));
+    setNavigation((latest) => withoutOfflineGroups(resolveNavigation(latest, intent)));
   }, []);
   const importOutcome = useImportOutcome();
   // 安卓壳悬浮面板推送：应用级，跟随采集状态而不是跟随「附近」页
   useNearbyOverlayPush();
+  // 离线自持包：没有换蛋页 / 新手引导 / 登录
+  const offline = isEavonOffline();
+  // 渲染用的页面：即便 navigation 里残留 groups，离线也落到看板，绝不渲染 CollectionGroups
+  const page: AppPage = offline && navigation.page === 'groups' ? 'dashboard' : navigation.page;
   // 「附近」不再是独立页签：它挂在「我的 · 游戏数据」下，顶栏高亮算作「我的」。
-  const activeTab = navigation.page === 'nearby' ? 'profile' : navigation.page;
+  const activeTab = page === 'nearby' ? 'profile' : page;
   /** 手动刷新按钮的忙碌态（真正刷新会让页面重载，这里只防连点） */
   const [refreshing, setRefreshing] = useState(false);
+  /**
+   * 下滑隐藏顶栏（2026-12-18）：竖屏时顶栏随滚动方向收起/拉回，横屏时顶部节点
+   * 实际是左侧固定导航栏（见 index.css 横屏规则），隐藏会带走全部导航，故横屏不启用。
+   * 时长 300ms / 缓动 cubic-bezier(0.2,0.7,0.3,1) 由 hook 写成 CSS 变量，滑动只动 translate。
+   */
+  const headerRef = useRef<HTMLDivElement>(null);
+  const landscape = useLandscape();
+  useHideOnScrollHeader(headerRef, { enabled: !landscape });
   const { snapshots, loaded, refreshError, refreshedAt } = useSnapshots();
   usePlanBadge();
   // 壳（APK）把采集内容注入**当前页面**，而消费分享的监听挂在「我的 · 游戏数据」首页里（只挂载当前页）：
@@ -146,11 +171,13 @@ export default function App() {
     setTour(null);
   };
   const replayTour = () => {
+    if (isEavonOffline()) return;
     // 引导进行中点赞「教程」：先按已看结束当前这段，再重播当前页，避免两层浮层
     if (tour) markSegmentSeen(tour);
     setTour(segmentOfPage(navigation.page));
   };
   const startTour = () => {
+    if (isEavonOffline()) return;
     if (tour) markSegmentSeen(tour);
     setTour('start');
   };
@@ -238,8 +265,9 @@ export default function App() {
   const collection = navigation.collection;
   return (
     <>
-      {/* 顶部标签常显：滚动页面时 header + 页签固定在视口顶部（2026-10-04 优化） */}
-      <div className="sticky top-0 z-50 bg-white">
+      {/* 顶部标签：滚动页面时 header + 页签固定在视口顶部（2026-10-04 优化）。
+          竖屏下滑时整条顶栏收起、上滑拉回（下滑隐藏顶栏，2026-12-18）。 */}
+      <div ref={headerRef} className="sticky top-0 z-50 bg-white">
         <header className="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
           <h1 className="text-base font-semibold text-slate-900">小布助手</h1>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -257,15 +285,17 @@ export default function App() {
             >
               {refreshing ? '刷新中…' : '刷新'}
             </button>
-            <button
-              type="button"
-              onClick={replayTour}
-              data-testid="guide-open"
-              data-tour="guide-open"
-              className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500"
-            >
-              教程
-            </button>
+            {offline ? null : (
+              <button
+                type="button"
+                onClick={replayTour}
+                data-testid="guide-open"
+                data-tour="guide-open"
+                className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500"
+              >
+                教程
+              </button>
+            )}
           </div>
         </header>
         <TabNav active={activeTab} onChange={(page) => navigate({ type: 'tab', page })} />
@@ -278,25 +308,25 @@ export default function App() {
       {/* 页面级错误边界（2026-11-29 摘取 friend PR #24）：只包主内容区，
           顶部标题 / 页签 / 悬浮球等全局导航留在外面，某页崩溃不会整页白屏。
           key 用当前页：切页签时边界重新挂载，上一页的错误态不会带到下一页。 */}
-      <PageErrorBoundary key={navigation.page} pageName={PAGE_NAMES[navigation.page]}>
+      <PageErrorBoundary key={page} pageName={PAGE_NAMES[page]}>
         {/* 页面切换动画（2026-12-10 用户确认）：淡入 + 上浮只包路由内容。
             key 用 navigation.page，切页才会重播；顶部标题 / 页签 / 悬浮球 / 导入提示都在这层外面。 */}
-        <div key={navigation.page} className="roco-page-in">
-          {navigation.page === 'dashboard' ? (
+        <div key={page} className="roco-page-in">
+          {page === 'dashboard' ? (
             <Dashboard onNavigate={navigate} />
-          ) : navigation.page === 'home' ? (
+          ) : page === 'home' ? (
             <HomeLand
               onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
-              onGoAccount={() => navigate({ type: 'open-profile', section: 'identity' })}
+              onGoAccount={offline ? undefined : () => navigate({ type: 'open-profile', section: 'identity' })}
             />
-          ) : navigation.page === 'profile' || navigation.page === 'nearby' ? (
+          ) : page === 'profile' || page === 'nearby' ? (
             <Profile
-              section={navigation.page === 'nearby' ? 'data' : navigation.profileSection}
-              dataView={navigation.page === 'nearby' ? 'nearby' : 'import'}
+              section={page === 'nearby' ? 'data' : navigation.profileSection}
+              dataView={page === 'nearby' ? 'nearby' : 'import'}
               onNavigate={navigate}
               onStartTour={startTour}
             />
-          ) : navigation.page === 'groups' ? (
+          ) : page === 'groups' && !offline ? (
             <CollectionGroups
               onNavigate={navigate}
               marketView={navigation.marketView}
@@ -324,7 +354,7 @@ export default function App() {
       </PageErrorBoundary>
       {changelog.length > 0 ? <ChangelogModal entries={changelog} onClose={closeChangelog} /> : null}
       {/* 首启自动走「先导入一次」主线；其余分段在第一次进入对应页时弹，顶部「教程」重播当前页 */}
-      {tour ? (
+      {tour && !offline ? (
         <TourOverlay
           key={tour}
           steps={TOUR_SEGMENTS[tour]}

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   TOUR_HINT_STEP_ID,
   TOUR_SEGMENT_ORDER,
@@ -16,6 +16,22 @@ describe('测试版不自动弹新手引导', () => {
   });
 
   test('正式域名与本地开发照常弹', () => {
+    expect(tourSuppressed('roco-toolbox.pages.dev')).toBe(false);
+    expect(tourSuppressed('localhost')).toBe(false);
+  });
+});
+
+describe('离线自持包不自动弹新手引导', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  test('VITE_EAVON_OFFLINE=1：tourSuppressed 恒为 true（正式域名 / localhost / 未传 hostname 都不弹）', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    expect(tourSuppressed('roco-toolbox.pages.dev')).toBe(true);
+    expect(tourSuppressed('localhost')).toBe(true);
+    expect(tourSuppressed()).toBe(true);
+  });
+
+  test('未设 flag：与原来一致（正式域名与 localhost 不抑制）', () => {
     expect(tourSuppressed('roco-toolbox.pages.dev')).toBe(false);
     expect(tourSuppressed('localhost')).toBe(false);
   });

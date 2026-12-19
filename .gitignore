@@ -20,6 +20,8 @@ node_modules/
 
 # 构建产物
 dist/
+# eavon 自持版前端构建产物（打进 APK assets，生成物不进版本库）
+dist-eavon/
 .vite/
 # 桌面版（Electron）资源与安装包
 desktop/app-dist/
