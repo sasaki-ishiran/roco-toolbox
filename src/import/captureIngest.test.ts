@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getImportOutcome, resetImportOutcomeForTest } from '../ui/importOutcomeStore';
 import { resetLastImportForTest } from '../storage/lastImportStore';
 import { clearAllSnapshots, listSnapshots } from '../storage/snapshots';
@@ -34,6 +34,11 @@ beforeEach(async () => {
   resetLastImportForTest();
   vi.mocked(takeNativeShare).mockReturnValue(null);
   vi.mocked(decodeUrlInWorker).mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  window.__rocoPendingShare = undefined;
 });
 
 describe('采集入库（壳内采集与文件导入共用）', () => {
@@ -71,5 +76,49 @@ describe('采集入库（壳内采集与文件导入共用）', () => {
     expect(imported?.[0].accountName).toBeTruthy();
     expect(await listSnapshots()).toHaveLength(1);
     expect(getImportOutcome().local).toBe('saved');
+  });
+
+  test('离线自持包：文本分享（备份 JSON / 抓包 JSON）包成 application/json 的 File 交给回调，带来源文案', async () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    const text = JSON.stringify({ type: 'roco-toolbox-backup', accounts: [] });
+    vi.mocked(takeNativeShare).mockReturnValue({ kind: 'text', name: 'backup.json', text });
+    const received: Array<{ file: File; label: string; readFile?: unknown }> = [];
+
+    await consumePendingShares(async (file, label, readFile) => {
+      received.push({ file, label, readFile });
+      return [];
+    });
+
+    expect(received).toHaveLength(1);
+    expect(received[0].file).toBeInstanceOf(File);
+    expect(received[0].file.name).toBe('backup.json');
+    expect(received[0].file.type).toBe('application/json');
+    expect(await received[0].file.text()).toBe(text);
+    expect(received[0].label).toBe('已导入分享进来的数据（backup.json）');
+    // 文本分享没有壳内 collector URL 的 Worker readFile
+    expect(received[0].readFile).toBeUndefined();
+  });
+
+  test('离线自持包：文本分享没给文件名时兜底 shared.json', async () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    vi.mocked(takeNativeShare).mockReturnValue({ kind: 'text', name: '', text: '{"x":1}' });
+    const names: string[] = [];
+    const labels: string[] = [];
+
+    await consumePendingShares(async (file, label) => {
+      names.push(file.name);
+      labels.push(label);
+      return [];
+    });
+
+    expect(names).toEqual(['shared.json']);
+    expect(labels).toEqual(['已导入分享进来的数据（shared.json）']);
+  });
+
+  test('非离线：takeNativeShare 对文本返回 null → 不调用回调（旧行为）', async () => {
+    vi.mocked(takeNativeShare).mockReturnValue(null);
+    const ingest = vi.fn(async () => null);
+    await consumePendingShares(ingest);
+    expect(ingest).not.toHaveBeenCalled();
   });
 });

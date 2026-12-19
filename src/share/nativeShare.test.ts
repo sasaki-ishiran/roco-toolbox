@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { SHELL_CAPTURE_URL, fetchShellCapture, takeNativeShare } from './nativeShare';
 
 afterEach(() => {
   window.__rocoPendingShare = undefined;
+  vi.unstubAllEnvs();
 });
 
 describe('原生壳分享进来的内容', () => {
@@ -38,6 +39,45 @@ describe('原生壳分享进来的内容', () => {
   test('注入的内容既不是抓包也不是文本时当作没有', () => {
     window.__rocoPendingShare = { name: 'bad.json' };
     expect(takeNativeShare()).toBeNull();
+  });
+});
+
+describe('离线自持包（VITE_EAVON_OFFLINE=1）恢复文本分享（备份 JSON / 抓包 JSON）', () => {
+  test('旧壳文本分享（无 kind 字段）：离线返回 text，只消费一次，取走后清空', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    window.__rocoPendingShare = { name: 'hatch-backup.json', text: '{"accounts":[]}' };
+    expect(takeNativeShare()).toEqual({
+      kind: 'text',
+      name: 'hatch-backup.json',
+      text: '{"accounts":[]}',
+    });
+    expect(window.__rocoPendingShare).toBeUndefined();
+    expect(takeNativeShare()).toBeNull();
+  });
+
+  test('新壳 kind=text：离线返回 text；没给 name 时 name 为空串', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    window.__rocoPendingShare = { kind: 'text', name: 'capture.json', text: '{}' };
+    expect(takeNativeShare()).toEqual({ kind: 'text', name: 'capture.json', text: '{}' });
+    expect(window.__rocoPendingShare).toBeUndefined();
+    expect(takeNativeShare()).toBeNull();
+
+    window.__rocoPendingShare = { kind: 'text', text: '[]' };
+    expect(takeNativeShare()).toEqual({ kind: 'text', name: '', text: '[]' });
+  });
+
+  test('离线也只认文本与抓包：没有 text、或 kind 既不是 text 也不是 capture 的注入当作没有', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    window.__rocoPendingShare = { name: 'bad.json' };
+    expect(takeNativeShare()).toBeNull();
+    window.__rocoPendingShare = { kind: 'other', name: 'x.json', text: '{}' };
+    expect(takeNativeShare()).toBeNull();
+  });
+
+  test('非离线（未设 flag）：kind=text 也保持旧行为丢弃（取走后清空）', () => {
+    window.__rocoPendingShare = { kind: 'text', name: 'x.json', text: '{}' };
+    expect(takeNativeShare()).toBeNull();
+    expect(window.__rocoPendingShare).toBeUndefined();
   });
 });
 

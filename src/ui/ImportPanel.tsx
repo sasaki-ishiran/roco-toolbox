@@ -3,35 +3,34 @@ import { CATALOG_VERSION } from '../data/catalog';
 import {
   backupFileName,
   buildBackup,
-  isToolboxBackup,
-  mergeSnapshots,
-  parseToolboxBackup,
 } from '../domain/backup';
 import { shareToNative } from '../share/nativeShare';
 import { useSnapshots } from './useSnapshots';
-import { adoptBackupTargetMode, getTargetMode } from './targetModeStore';
-import { getMotherPlan, mergeMotherPlan } from './motherPlanStore';
+import { getTargetMode } from './targetModeStore';
+import { getMotherPlan } from './motherPlanStore';
 import { setImportMessage, useImportMessage } from './importMessageStore';
 import { SourceNotice } from './SourceNotice';
-import { writeSnapshots } from '../storage/snapshots';
-import { refreshSnapshots } from '../storage/snapshotStore';
-import { ingestCaptureFiles } from '../import/captureIngest';
-import { getImportOutcome } from './importOutcomeStore';
-import { detectCaptureFormat } from '../pcap/readCaptureFile';
+import { isEavonOffline } from '../shared/eavonOffline';
+import { importFileForOffline } from '../import/offlineFileImport';
 
 /**
  * 「设置」里的数据与来源（2026-11-28 CLEAN2）。
  *
  * 数据入口收敛为「壳内采集 + 同账号登录同步」后，这里只保留：
- * - 导出（只做备份 / 排障，收在「更多」里；本应用不再提供文件导入）
+ * - 导出（只做备份 / 排障，收在「更多」里）
  * - 数据来源署名（CC BY-SA 4.0 的合规要求）
  *
+ * 文件导入入口（JSON / pcap）只在开发版（`import.meta.env.DEV`）与 eavon 离线自持包
+ * （`VITE_EAVON_OFFLINE=1`）渲染；其它生产构建看不到入口。
  * 匿名统计开关已移到设置分组的「使用统计」一行（见 SettingsSection）。
- * 文件导入 / 合并导入 / 导入历史 / 重置入口已删除，入库链路见 `src/import/captureIngest.ts`。
+ * 入库链路见 `src/import/captureIngest.ts`。
  */
 export function ImportPanel() {
   const { snapshots } = useSnapshots();
   const dataMessage = useImportMessage();
+  // 离线自持包没有登录 / 同步：导入入口必须开放，导出提示也不再说「换设备请登录同步」。
+  const devImport = import.meta.env.DEV || isEavonOffline();
+  const offlineOnly = !import.meta.env.DEV && isEavonOffline();
   // 导出是低频操作：默认收起，避免设置里一进来就是一排按钮
   const [moreOpen, setMoreOpen] = useState(false);
   const devInputRef = useRef<HTMLInputElement>(null);
@@ -39,57 +38,16 @@ export function ImportPanel() {
   const [devError, setDevError] = useState<string | null>(null);
 
   /**
-   * dev 版专用的文件导入（2026-12-16 用户要求）：生产构建里入口不渲染，本函数也不会被调用。
-   * 自动区分两类 JSON：
-   * - 小布助手备份（type=roco-toolbox-backup）：合并导入，本地独有账号保留，并采用备份里的目标模式 / 收集计划；
-   * - 抓包文件（.pcap 或抓包 JSON）：走 `ingestCaptureFiles`，按账号身份替换该账号快照。
+   * 开发版 / 离线自持包的文件导入（2026-12-16 用户要求；离线包见 VITE_EAVON_OFFLINE）。
+   * 其它生产构建里入口不渲染，本函数也不会被调用。
+   * 解析 / 入库逻辑统一在 `importFileForOffline`（与「分享到小布助手」外部分享共用）。
    */
   const handleDevImport = async (file: File) => {
     setDevMessage(`正在导入 ${file.name}…`);
     setDevError(null);
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const format = detectCaptureFormat(bytes);
-      if (format === 'pcapng') {
-        throw new Error('这是 PCAPNG 格式的抓包，暂时只支持 .pcap：请在采集器里选择 .pcap 文件');
-      }
-      // .pcap 是二进制抓包：不经过 JSON 解析，直接交给采集链路按魔数解码（Worker 内解析）
-      if (format === 'pcap') {
-        const imported = await ingestCaptureFiles({ files: [file], snapshots });
-        if (!imported) {
-          throw new Error(getImportOutcome().message ?? '抓包数据解析失败');
-        }
-        setDevMessage(`已导入 ${file.name}：${imported.length} 个账号`);
-        return;
-      }
-      let raw: unknown;
-      try {
-        raw = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
-      } catch {
-        throw new SyntaxError('invalid json');
-      }
-      if (isToolboxBackup(raw)) {
-        const backup = parseToolboxBackup(raw);
-        const merged = mergeSnapshots(snapshots, backup.accounts);
-        await writeSnapshots(merged.snapshots);
-        await refreshSnapshots();
-        adoptBackupTargetMode(backup.targetMode);
-        const addedPlan = mergeMotherPlan(backup.motherPlan ?? []);
-        setDevMessage(
-          `已合并 ${file.name}：新增 ${merged.added.length} · 更新 ${merged.updated.length} · 保留本地 ${merged.kept.length}` +
-            (addedPlan > 0 ? ` · 新增计划 ${addedPlan}` : ''),
-        );
-        return;
-      }
-      const imported = await ingestCaptureFiles({
-        files: [file],
-        snapshots,
-        readFile: async () => raw,
-      });
-      if (!imported) {
-        throw new Error(getImportOutcome().message ?? '抓包数据解析失败');
-      }
-      setDevMessage(`已导入 ${file.name}：${imported.length} 个账号`);
+      const result = await importFileForOffline(file, snapshots);
+      setDevMessage(result.message);
     } catch (error) {
       setDevMessage(null);
       setDevError(
@@ -148,19 +106,23 @@ export function ImportPanel() {
 
   return (
     <div className="space-y-3" data-testid="import-settings">
-      {import.meta.env.DEV ? (
+      {devImport ? (
         <section className="rounded-2xl bg-white shadow-sm" data-testid="import-dev-json">
           <div className="space-y-2 px-3 py-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-slate-600">导入 JSON / pcap</p>
-                <p className="text-xs text-ink-muted">仅开发版 · 支持备份 JSON、抓包 JSON 与 .pcap</p>
+                <p className="text-xs text-ink-muted">
+                  {offlineOnly
+                    ? '离线版 · 支持备份 JSON、抓包 JSON 与 .pcap'
+                    : '仅开发版 · 支持备份 JSON、抓包 JSON 与 .pcap'}
+                </p>
               </div>
               <button
                 type="button"
                 data-testid="import-dev-json-button"
                 onClick={() => devInputRef.current?.click()}
-                className="min-h-8 shrink-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700"
+                className="min-h-[44px] shrink-0 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700"
               >
                 选择文件
               </button>
@@ -209,8 +171,13 @@ export function ImportPanel() {
             {moreOpen ? '▲' : '▼'}
           </span>
         </button>
-        {moreOpen ? (
-          <div className="px-3 pb-3" data-testid="import-more-body">
+        {/* ANIM2 ③：常驻 DOM + data-open 切换 clip-path collapse（收起态 visibility:hidden 退出可聚焦树） */}
+        <div
+          className="roco-collapse-body px-3 pb-3"
+          data-open={moreOpen ? 'true' : 'false'}
+          aria-hidden={!moreOpen}
+          data-testid="import-more-body"
+        >
             <button
               type="button"
               data-testid="export-button"
@@ -221,15 +188,16 @@ export function ImportPanel() {
               导出全部数据
             </button>
             <p className="mt-1 text-xs text-ink-muted">
-              导出只用于离线备份 / 排障；本应用不能再导入，换设备请用同账号登录同步。
+              {offlineOnly
+                ? '导出只用于离线备份 / 排障；导入请在上方选文件（支持备份 JSON、抓包 JSON 与 .pcap）。'
+                : '导出只用于离线备份 / 排障；本应用不能再导入，换设备请用同账号登录同步。'}
             </p>
             {dataMessage ? (
               <p className="mt-1 text-xs text-emerald-700" data-testid="data-message">
                 {dataMessage}
               </p>
             ) : null}
-          </div>
-        ) : null}
+        </div>
       </section>
 
       <SourceNotice />

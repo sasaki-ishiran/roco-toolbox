@@ -12,9 +12,9 @@ import { getMotherPlan, resetMotherPlanForTest } from './motherPlanStore';
 import { resetTargetModeForTest } from './targetModeStore';
 
 /**
- * dev 版「导入 JSON」回归（2026-12-16 用户要求：给 dev 版加上导入 json 的）。
+ * 「导入 JSON」回归（2026-12-16 用户要求：给 dev 版加上导入 json 的；2026-12-17 起 eavon 离线包也要能导入）。
  *
- * - 只在 `import.meta.env.DEV` 时出现；生产构建不渲染入口；
+ * - DEV 或离线构建（VITE_EAVON_OFFLINE=1）显示；其它生产构建（无 flag）不渲染入口；
  * - 支持两种 JSON：小布助手备份（accounts）与抓包 JSON；
  * - 备份走合并导入（本地独有账号保留），并采用备份里的目标模式 / 收集计划。
  */
@@ -92,6 +92,49 @@ describe('dev 版导入 JSON', () => {
     render(<ImportPanel />);
     expect(screen.queryByTestId('import-dev-json')).toBeNull();
     expect(screen.queryByTestId('import-dev-json-input')).toBeNull();
+  });
+
+  test('离线构建（DEV=false + VITE_EAVON_OFFLINE=1）出现导入入口，走离线文案，且能导入备份 JSON', async () => {
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    await writeSnapshots([localSnapshot]);
+    await refreshSnapshots();
+    render(<ImportPanel />);
+
+    const section = screen.getByTestId('import-dev-json');
+    expect(section).toHaveTextContent('离线版 · 支持备份 JSON、抓包 JSON 与 .pcap');
+    expect(section).not.toHaveTextContent('仅开发版');
+    expect(screen.getByTestId('import-dev-json-button')).toHaveTextContent('选择文件');
+
+    // 复用备份夹具：合并导入（本地独有账号保留），采用备份里的目标模式与收集计划
+    await pickFile(
+      backupJson({ targetMode: 'medal', motherPlan: ['egg:3005'] }),
+      '小布助手备份-2026-12-16.json',
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('import-dev-json-message')).toHaveTextContent('新增 1'),
+    );
+    const snapshots = await listSnapshots();
+    expect(snapshots.map((s) => s.accountName).sort()).toEqual(['备份号', '本机号']);
+    expect(window.localStorage.getItem('roco.targetMode')).toBe('medal');
+    expect(getMotherPlan()).toEqual(['egg:3005']);
+
+    // 底部导出提示改为离线口径：不再说「不能再导入 / 换设备请用同账号登录同步」
+    fireEvent.click(screen.getByTestId('import-more-toggle'));
+    const moreBody = screen.getByTestId('import-more-body');
+    expect(moreBody).toHaveTextContent('导入请在上方选文件（支持备份 JSON、抓包 JSON 与 .pcap）');
+    expect(moreBody).not.toHaveTextContent('本应用不能再导入');
+    expect(moreBody).not.toHaveTextContent('换设备请用同账号登录同步');
+  });
+
+  test('普通生产构建（DEV=false，flag 未设）导出提示保持原文（反向用例）', () => {
+    vi.stubEnv('DEV', false);
+    render(<ImportPanel />);
+    expect(screen.queryByTestId('import-dev-json')).toBeNull();
+    fireEvent.click(screen.getByTestId('import-more-toggle'));
+    expect(screen.getByTestId('import-more-body')).toHaveTextContent(
+      '本应用不能再导入，换设备请用同账号登录同步',
+    );
   });
 
   test('导入备份 JSON：合并进本地（本地独有账号保留），采用备份里的目标模式与收集计划', async () => {

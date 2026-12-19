@@ -189,15 +189,26 @@ export type PendingShareIngest = (
 ) => Promise<AccountSnapshot[] | null>;
 
 /**
- * 消费壳内采集分享进来的抓包（`roco-share` → 壳拦下的文件字节）。
+ * 消费壳内采集 / 系统分享进来的内容（`roco-share` → 壳拦下的文件字节或文本）。
  *
- * 2026-11-28 CLEAN2：网页 Share Target 与文本分享（备份 JSON）已删除，
- * 这里只剩壳内采集这一条来源。由调用方保证「本机数据已读完」再调；
- * 解码失败会抛错，让调用方展示可读提示。
+ * - 抓包（capture）：壳内采集 URL 走 Worker 解码，其它地址 fetch 字节后入库；
+ * - 文本（text，备份 JSON / 抓包 JSON）：仅 eavon 离线自持包会拿到（`takeNativeShare` 其它构建丢弃），
+ *   包成 application/json 的 File 交给调用方的入库回调，由离线文件导入区分备份合并 / 抓包替换。
+ * 由调用方保证「本机数据已读完」再调；解码失败会抛错，让调用方展示可读提示。
  */
 export async function consumePendingShares(ingest: PendingShareIngest): Promise<void> {
   const fromShell = takeNativeShare();
   if (!fromShell) return;
+
+  if (fromShell.kind === 'text') {
+    // 离线自持包恢复的文本分享（备份 JSON / 抓包 JSON）：包成 File 交给离线文件导入回调
+    const name = fromShell.name || 'shared.json';
+    await ingest(
+      new File([fromShell.text], name, { type: 'application/json' }),
+      `已导入分享进来的数据（${name}）`,
+    );
+    return;
+  }
 
   const name = fromShell.name || 'capture.pcap';
   if (isCollectorCaptureUrl(fromShell.url)) {

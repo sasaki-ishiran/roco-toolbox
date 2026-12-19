@@ -3,6 +3,8 @@ import { useSnapshots } from '../ui/useSnapshots';
 import { useTargetMode } from '../ui/targetModeStore';
 import { beginImport, updateImportOutcome } from '../ui/importOutcomeStore';
 import { consumePendingShares, ingestCaptureFiles } from './captureIngest';
+import { importFileForOffline } from './offlineFileImport';
+import { isEavonOffline } from '../shared/eavonOffline';
 
 /**
  * 挂在「我的 · 游戏数据」首页上的分享消费监听（2026-11-28 CLEAN2）。
@@ -22,15 +24,30 @@ export function useCaptureShareIngest(): void {
     if (!loaded) return;
 
     const runConsume = () => {
-      void consumePendingShares((file, sourceLabel, readFile) =>
-        ingestCaptureFiles({
+      void consumePendingShares(async (file, sourceLabel, readFile) => {
+        // 壳内采集 collector URL：Worker 流式解码路径（readFile 由 consumePendingShares 提供）
+        if (readFile) {
+          return ingestCaptureFiles({
+            files: [file],
+            snapshots: latest.current.snapshots,
+            mode: latest.current.mode,
+            sourceLabel,
+            readFile,
+          });
+        }
+        // 离线自持包：分享 / 用其他应用打开进来的备份 JSON、抓包 JSON / .pcap 走离线文件导入
+        // （备份要合并导入，与设置里「选择文件」共用 `importFileForOffline`）
+        if (isEavonOffline()) {
+          const result = await importFileForOffline(file, latest.current.snapshots, sourceLabel);
+          return result.imported;
+        }
+        return ingestCaptureFiles({
           files: [file],
           snapshots: latest.current.snapshots,
           mode: latest.current.mode,
           sourceLabel,
-          readFile,
-        }),
-      ).catch((error) => {
+        });
+      }).catch((error) => {
         // 解码 / 取字节失败发生在写库之前：直接落到「入库失败」，让三阶段反馈能看到
         updateImportOutcome(beginImport(), {
           local: 'failed',
