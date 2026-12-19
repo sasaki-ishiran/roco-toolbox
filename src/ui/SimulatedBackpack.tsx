@@ -13,6 +13,7 @@ import { formatPercent } from './formatPercent';
 import { useMyPetsFilters, type CardDetailMetric } from './myPetsFilterStore';
 import { buildSimBackpack, type SimBackpackPage } from './simBackpackLayout';
 import { useOwnedPets } from './useOwnedPets';
+import { useFirstScreenStagger } from './primitives/useStagger';
 
 /** 底部页号最多显示 10 个（2026-11-23 用户口径）。 */
 const PAGE_CHIP_LIMIT = 10;
@@ -107,6 +108,10 @@ export function SimulatedBackpackView({
   // 切账号时页数会变；用安全的页号渲染，不让越界页把画面清空
   const safePageIndex = pages.length === 0 ? 0 : Math.min(pageIndex, pages.length - 1);
   const activePage = pages[safePageIndex];
+  /** 收集页仿真背包：每页满屏 30 格，切账号 / 翻页 / 切卡片样式时按首屏 stagger 播一次 */
+  const gridStaggerRef = useFirstScreenStagger<HTMLElement>(
+    `${activeAccount}|${activePage?.key ?? ''}|${standardCards ? 'standard' : 'card'}`,
+  );
   // 底部最多只显示 10 个页号：窗口由 chipStart 控制，只在当前页越出窗口时才滑动；
   // 点窗口内的页码不挪窗，周围页码保持不动（2026-11-30 用户口径）
   const maxChipStart = Math.max(0, pages.length - PAGE_CHIP_LIMIT);
@@ -172,6 +177,8 @@ export function SimulatedBackpackView({
         ) : standardCards ? (
           <ul
             className="sim-standard-grid"
+            data-stagger-grid
+            ref={gridStaggerRef}
             data-testid="sim-standard-cards"
             data-page={activePage.key}
             aria-label={`${activeAccount} ${activePage.label} 精灵卡片`}
@@ -201,6 +208,8 @@ export function SimulatedBackpackView({
         ) : (
           <div
             className="sim-page-grid"
+            data-stagger-grid
+            ref={gridStaggerRef}
             data-testid="sim-backpack-grid"
             data-page={activePage.key}
             aria-label={`${activeAccount} ${activePage.label} 背包格子`}
