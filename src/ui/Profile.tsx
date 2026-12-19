@@ -21,6 +21,7 @@ import { serverEnvOf } from './serverEnv';
 import { StateNotice } from './primitives/StateNotice';
 import { setSyncConflict, useSyncFeedback } from './syncNoticeStore';
 import { useSnapshots } from './useSnapshots';
+import { isEavonOffline } from '../shared/eavonOffline';
 
 export type ProfileDataView = 'import' | 'nearby';
 
@@ -55,6 +56,10 @@ export function Profile({
   onStartTour,
   dataView = 'import',
 }: ProfileProps) {
+  // 离线自持包没有登录 / 身份 / 积分：任何非 data 分区都按「我的 · 数据」渲染（ProfileHome / Nearby），
+  // 不渲染身份卡 / AccountPanel / 积分明细，也不打开「我的身份」「我的积分」弹窗。
+  const localOnly = isEavonOffline();
+  const activeSection: ProfileSection = localOnly ? 'data' : section;
   // 导入后的自动上传冲突仍以 syncNoticeStore 为准，交给 AccountPanel 二选一
   const { conflict: autoConflict } = useSyncFeedback();
   // 入门卡只在「本机还没有任何导入数据」时出现：导入过一次就不再打扰（2026-11-01）
@@ -96,6 +101,8 @@ export function Profile({
   const openCollector = () => setCollectorRequest((count) => count + 1);
   /** 换头像：未登录只提示，不给弹层入口（2026-11-28） */
   const openAvatarPicker = () => {
+    // 离线自持包没有头像云端 / 登录，头像点击本就已禁用：这里直接不开弹层、也不提示登录
+    if (localOnly) return;
     if (!accountId) {
       avatarState.showNotice('登录后才能设置头像');
       return;
@@ -157,7 +164,7 @@ export function Profile({
     onGoPoints: () => setPointsOpen(true),
     onGoShelf: () => onNavigate({ type: 'open-market', view: 'mine' }),
     onGoOrders: () => onNavigate({ type: 'open-market', view: 'orders' }),
-    onGoIdentity: () => setIdentityOpen(true),
+    onGoIdentity: localOnly ? () => undefined : () => setIdentityOpen(true),
     onGoNearby: () => onNavigate({ type: 'tab', page: 'nearby' }),
     // 采集历史（2026-11-29 我的页 Phase 1）：看看板真跳；「重新导入」在本页就地打开采集面板
     onGoDashboard: () => onNavigate({ type: 'tab', page: 'dashboard' }),
@@ -186,8 +193,8 @@ export function Profile({
     >
       {/* 切 section 的淡入（2026-11-28 FX1 ④）：120ms 只做透明度，不做位移——位移会和滚动打架。
           key 跟着 section 换，等于换一个容器让动画重播；容器本身沿用原来的 space-y-3，不改版式。 */}
-      <div key={section} data-testid="profile-section-fade" className="profile-section-fade space-y-2.5">
-      {section === 'data' && dataView === 'nearby' ? (
+      <div key={activeSection} data-testid="profile-section-fade" className="profile-section-fade space-y-2.5">
+      {activeSection === 'data' && dataView === 'nearby' ? (
         <>
           {backRow}
           <NearbyErrorBoundary>
@@ -196,11 +203,11 @@ export function Profile({
         </>
       ) : null}
 
-      {section === 'data' && dataView === 'import' ? <ProfileHome ctx={pageCtx} /> : null}
+      {activeSection === 'data' && dataView === 'import' ? <ProfileHome ctx={pageCtx} /> : null}
 
-      {section === 'points' ? <PointsDetail accountId={accountId} onBack={backToProfile} /> : null}
+      {activeSection === 'points' ? <PointsDetail accountId={accountId} onBack={backToProfile} /> : null}
 
-      {section === 'identity' ? (
+      {activeSection === 'identity' ? (
         <>
           {backRow}
           <StateNotice
@@ -219,7 +226,7 @@ export function Profile({
       </div>
 
       {/* 更新入口只属于「我的」主页（data / import）；积分明细等二级页不渲染（2026-12-07 标注 1）。 */}
-      {updateSupported && section === 'data' && dataView === 'import' ? (
+      {updateSupported && activeSection === 'data' && dataView === 'import' ? (
         <section className="flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm" data-testid="app-update-card">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
@@ -266,7 +273,7 @@ export function Profile({
         )}
       </div>
 
-      {section === 'data' && dataView === 'import' ? (
+      {activeSection === 'data' && dataView === 'import' && !localOnly ? (
         <ProfileAvatarPicker
           open={avatarPickerOpen}
           current={avatarState.avatar}
@@ -287,7 +294,7 @@ export function Profile({
         <ServerAddressPanel onClose={() => setServerPanelOpen(false)} />
       ) : null}
 
-      {identityOpen ? (
+      {identityOpen && !localOnly ? (
         <ModalSurface open title="我的身份" onClose={() => setIdentityOpen(false)} size="md">
           <div className="p-3">
             <AccountPanel
@@ -299,7 +306,7 @@ export function Profile({
         </ModalSurface>
       ) : null}
 
-      {pointsOpen ? (
+      {pointsOpen && !localOnly ? (
         <ModalSurface open title="我的积分" onClose={() => setPointsOpen(false)} size="lg">
           <div className="p-3">
             <PointsDetail accountId={accountId} />

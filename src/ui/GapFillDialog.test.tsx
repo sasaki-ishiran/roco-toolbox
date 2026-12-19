@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { GapFillDialog, type GapTargetView } from './GapFillDialog';
 import type { GapFill, GapRoute } from '../domain/gapFill';
 import type { NestPet } from '../domain/nestPlan';
+import type { StudCandidate } from '../domain/studCandidates';
 
 const pet = (key: string, name: string, gender: '公' | '母', account = '昭昭'): NestPet => ({
   key,
@@ -46,6 +47,24 @@ const target: GapTargetView = {
 };
 
 const emptyFill: GapFill = { self: null, transfer: null, helpChance: null };
+
+const studCandidate: StudCandidate = {
+  gameId: 3003,
+  name: '果冻',
+  groupIds: [1],
+  males: 1,
+  route: 'self',
+  chance: 0.3,
+  petKey: null,
+  voiceDb: 100,
+  medalBody: '大块头',
+  weightPercent: 100,
+  weight: 311,
+};
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('GapFillDialog', () => {
   test('没选中目标时不渲染', () => {
@@ -294,5 +313,91 @@ describe('GapFillDialog', () => {
     expect(screen.getByTestId('gap-add-to-plan-card')).toBeTruthy();
     fireEvent.click(screen.getByTestId('gap-go-market'));
     expect(onGoMarket).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('离线自持包（VITE_EAVON_OFFLINE=1）怎么补卡片', () => {
+  test('传了 onAddToPlan / onGoMarket 也不渲染 HelpCard 与两个按钮；顶行改单卡居中且保持原卡宽', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    render(
+      <GapFillDialog
+        target={target}
+        fill={{ ...emptyFill, self: route() }}
+        onClose={() => {}}
+        onAddToPlan={vi.fn()}
+        onGoMarket={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('gap-help-card')).toBeNull();
+    expect(screen.queryByTestId('gap-add-to-plan-card')).toBeNull();
+    expect(screen.queryByTestId('gap-go-market')).toBeNull();
+
+    const row = screen.getByTestId('gap-top-row');
+    expect(row).toHaveClass('grid-cols-[calc(50%_-_10px)]');
+    expect(row).toHaveClass('justify-center');
+    expect(row).not.toHaveClass('grid-cols-[calc(50%_-_10px)_112px]');
+    // 只剩目标卡一张（不再留空的 112px 列 / 空绿框），卡片仍是 w-full 不拉伸不偏左
+    expect(row.children).toHaveLength(1);
+    expect(screen.getByTestId('gap-target-card')).toHaveClass('w-full');
+
+    const dialogText = screen.getByTestId('gap-fill-dialog').textContent ?? '';
+    expect(dialogText).not.toContain('去集市筛选');
+    expect(dialogText).not.toContain('加入计划 ›');
+    // 下方路线区的「加入配窝建议」本轮不动
+    expect(screen.getByTestId('gap-add-to-plan')).toBeTruthy();
+  });
+
+  test('种公缺口带 studCandidates：aside 不传、stud-stack 顶层网格单列，主卡仍在', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    render(
+      <GapFillDialog
+        target={{ ...target, kind: 'stud', tag: '缺口' }}
+        fill={emptyFill}
+        onClose={() => {}}
+        onAddToPlan={vi.fn()}
+        onGoMarket={vi.fn()}
+        studCandidates={[studCandidate]}
+      />,
+    );
+
+    expect(screen.queryByTestId('gap-help-card')).toBeNull();
+    expect(screen.queryByTestId('gap-add-to-plan-card')).toBeNull();
+    expect(screen.queryByTestId('gap-go-market')).toBeNull();
+
+    const stack = screen.getByTestId('stud-stack');
+    expect(stack.children[0]).toHaveClass('grid-cols-1');
+    expect(stack.children[0]).not.toHaveClass('grid-cols-[minmax(0,1fr)_112px]');
+    expect(screen.getByTestId('stud-stack-card')).toBeTruthy();
+  });
+
+  test('非离线对照：同样入参仍渲染 HelpCard 与两个按钮、stud-stack 仍是原双列', () => {
+    const view = render(
+      <GapFillDialog
+        target={target}
+        fill={{ ...emptyFill, self: route() }}
+        onClose={() => {}}
+        onAddToPlan={vi.fn()}
+        onGoMarket={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('gap-help-card')).toBeTruthy();
+    expect(screen.getByTestId('gap-add-to-plan-card')).toBeTruthy();
+    expect(screen.getByTestId('gap-go-market')).toBeTruthy();
+    expect(screen.getByTestId('gap-top-row')).toHaveClass('grid-cols-[calc(50%_-_10px)_112px]');
+    view.unmount();
+
+    render(
+      <GapFillDialog
+        target={{ ...target, kind: 'stud', tag: '缺口' }}
+        fill={emptyFill}
+        onClose={() => {}}
+        onAddToPlan={vi.fn()}
+        onGoMarket={vi.fn()}
+        studCandidates={[studCandidate]}
+      />,
+    );
+    expect(screen.getByTestId('gap-help-card')).toBeTruthy();
+    expect(screen.getByTestId('stud-stack').children[0]).toHaveClass('grid-cols-[minmax(0,1fr)_112px]');
   });
 });

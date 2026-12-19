@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ProfileHome } from './ProfileHome';
 import { PROFILE_ACTIVE, PROFILE_CARDS_V3 } from './recipes';
 import { makeCtx } from './testContext';
@@ -10,7 +10,10 @@ import type { SectionDef } from './types';
  * 页面 = 区块数组。这里验证三件事：默认配方顺序（身份 → 四入口 → 采集/附近 → 设置）、
  * 无数据时四块照常渲染（卡片不再被 when 藏起来）、删块/换配方不炸。
  */
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 describe('「我的」页配方', () => {
   test('有数据：顺序是 身份 → 四入口 → 采集/附近 → 设置', () => {
@@ -45,7 +48,7 @@ describe('「我的」页配方', () => {
     expect(screen.getByTestId('profile-home').getAttribute('data-sections')).toBe(
       'identity,quick-entries,collect-nearby,settings',
     );
-    expect(screen.getByTestId('profile-egg-card')).toHaveTextContent('共有 0 · 待标注 0');
+    expect(screen.getByTestId('profile-egg-card')).toHaveTextContent('待标注 0');
     expect(screen.queryByText('我的小组')).toBeNull();
     expect(screen.getByTestId('profile-collect-card')).toHaveTextContent('暂无采集记录');
     expect(screen.getByTestId('profile-nearby-count')).toHaveTextContent('0');
@@ -98,5 +101,33 @@ describe('「我的」页配方', () => {
       expect(screen.getByTestId('profile-home')).toBeTruthy();
       unmount();
     }
+  });
+
+  test('离线自持包（VITE_EAVON_OFFLINE=1）：隐藏四入口，剩 身份 → 采集/附近 → 设置；身份卡与设置走离线口径', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    render(<ProfileHome ctx={makeCtx()} />);
+
+    const home = screen.getByTestId('profile-home');
+    expect(home.getAttribute('data-sections')).toBe('identity,collect-nearby,settings');
+    expect(screen.queryByTestId('profile-quick-entries')).toBeNull();
+    for (const id of ['profile-egg-card', 'profile-entry-points', 'profile-shelf-card', 'profile-order-card']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(home).not.toHaveTextContent('我的蛋仓');
+    expect(home).not.toHaveTextContent('我的货架');
+    expect(home).not.toHaveTextContent('登录后查看');
+
+    // 身份卡：纯本机模式，没有登录 / 注册 / 同步 / 切换账号
+    expect(screen.getByTestId('profile-header-name')).toHaveTextContent('本机模式');
+    expect(screen.queryByTestId('profile-header-register')).toBeNull();
+    expect(screen.queryByTestId('profile-header-action')).toBeNull();
+    expect(screen.queryByTestId('profile-header-sync')).toBeNull();
+    expect(screen.queryByTestId('profile-header-switch')).toBeNull();
+    // 设置：没有新手引导行
+    expect(screen.queryByTestId('profile-guide')).toBeNull();
+    // 采集 / 附近与设置照常在
+    expect(screen.getByTestId('profile-collect-card')).toBeTruthy();
+    expect(screen.getByTestId('profile-nearby-card')).toBeTruthy();
+    expect(screen.getByTestId('profile-settings-list')).toBeTruthy();
   });
 });

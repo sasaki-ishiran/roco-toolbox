@@ -123,3 +123,61 @@ describe('身份卡（原型 identity-card）', () => {
     expect(screen.getByTestId('profile-header-roles')).toHaveTextContent('暂无角色');
   });
 });
+
+describe('离线自持包（localOnly）身份卡', () => {
+  test('localOnly：名字写「本机模式」（不含「未登录」），注册/登录/同步/切换账号都不渲染，名字与头像不可点', () => {
+    const onAvatarClick = vi.fn();
+    const onGoIdentity = vi.fn();
+    renderHeader({ localOnly: true, onAvatarClick, onGoIdentity });
+
+    const name = screen.getByTestId('profile-header-name');
+    expect(name).toHaveTextContent('本机模式');
+    expect(name.textContent ?? '').not.toContain('未登录');
+    expect(screen.getByTestId('profile-header')).toHaveAttribute('data-logged-in', 'false');
+
+    for (const id of [
+      'profile-header-register',
+      'profile-header-action',
+      'profile-header-sync',
+      'profile-header-switch',
+    ]) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: /注册|登录|同步|切换账号/ })).toBeNull();
+
+    // 名字不是按钮（点不了，不会打开「我的身份」）；头像退化为不可点的 span
+    expect(screen.queryByTestId('profile-header-identity')).toBeNull();
+    expect(screen.getByTestId('profile-header-avatar').tagName).toBe('SPAN');
+    fireEvent.click(screen.getByTestId('profile-header-avatar'));
+    fireEvent.click(name);
+    expect(onAvatarClick).not.toHaveBeenCalled();
+    expect(onGoIdentity).not.toHaveBeenCalled();
+  });
+
+  test('localOnly：即便残留已登录账号 id / 名字，也只写「本机模式」；角色 chips 与展开角色面板保留', () => {
+    const onOpenRoles = vi.fn();
+    renderHeader({
+      localOnly: true,
+      accountId: 'acc-1',
+      accountName: '训练家小明',
+      snapshots: [
+        snapshot({ accountName: '测试甲', gameId: 1000001 }),
+        snapshot({ accountName: '阿布', gameId: 1000002 }),
+        snapshot({ accountName: '小号一', gameId: 1000003 }),
+      ],
+      onOpenRoles,
+    });
+
+    expect(screen.getByTestId('profile-header-name')).toHaveTextContent('本机模式');
+    expect(screen.getByTestId('profile-header-name')).not.toHaveTextContent('训练家小明');
+    expect(screen.queryByTestId('profile-header-sync')).toBeNull();
+    expect(screen.queryByTestId('profile-header-switch')).toBeNull();
+
+    const roles = screen.getByTestId('profile-header-roles');
+    expect(roles).toHaveTextContent('测试甲');
+    expect(roles).toHaveTextContent('阿布');
+    fireEvent.click(screen.getAllByTestId('profile-role-chip')[0]!);
+    fireEvent.click(screen.getByTestId('profile-header-more-roles'));
+    expect(onOpenRoles).toHaveBeenCalledTimes(2);
+  });
+});

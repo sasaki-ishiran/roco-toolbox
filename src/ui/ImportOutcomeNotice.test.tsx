@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ImportOutcomeNotice } from './ImportOutcomeNotice';
 import { beginImport, resetImportOutcomeForTest, updateImportOutcome } from './importOutcomeStore';
 
@@ -46,5 +46,33 @@ describe('ImportOutcomeNotice（小组下线后只剩本机 / 私有云两行）
     screen.getByTestId('import-outcome-sync').click();
     expect(opened).toBe(1);
     expect(screen.getByTestId('import-outcome-sync')).toHaveTextContent('去处理');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  test('离线自持包（VITE_EAVON_OFFLINE=1）：只显示本机那一行，不渲染「未开启私有同步」同步行', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    withOutcome({ cloud: 'not-enabled' });
+    render(<ImportOutcomeNotice onOpenSync={() => undefined} />);
+
+    expect(screen.getByTestId('import-outcome-local')).toHaveTextContent('已保存到本机');
+    expect(screen.queryByTestId('import-outcome-sync')).toBeNull();
+    expect(screen.getByTestId('import-outcome')).not.toHaveTextContent('未开启私有同步');
+    expect(screen.getByTestId('import-outcome').children).toHaveLength(1);
+  });
+
+  test('离线自持包：导入失败只显示本机失败原因，不附带私有云 / 云端文案', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    act(() => {
+      const operationId = beginImport();
+      updateImportOutcome(operationId, { local: 'failed', message: '解析失败' });
+    });
+    render(<ImportOutcomeNotice />);
+    expect(screen.getByTestId('import-outcome-local')).toHaveTextContent('导入失败 · 解析失败');
+    const text = screen.getByTestId('import-outcome').textContent ?? '';
+    expect(text).not.toContain('未开启私有同步');
+    expect(text).not.toContain('私有云');
   });
 });

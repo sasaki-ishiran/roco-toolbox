@@ -40,6 +40,12 @@ export interface ProfileHeaderProps {
    * 2026-11-29 Phase 1.5：导入结果提示收进身份卡内部，不再夹在两组卡片之间。
    */
   notice?: ReactNode;
+  /**
+   * 离线自持包（VITE_EAVON_OFFLINE=1）：纯本机模式，没有登录 / 注册 / 同步 / 切换账号。
+   * 为 true 时名字只写「本机模式」，右侧动作按钮组整体不渲染，名字与头像都不可点；
+   * 角色 chips 与展开的角色面板（RolesPanel）照旧保留。默认 false，现有行为不变。
+   */
+  localOnly?: boolean;
 }
 
 // 2026-12-16：按钮尺寸恢复设计原值（min-h-touch = 32px）；竖屏、横屏一致，撤销 12-14 的 44px 触区增高
@@ -69,9 +75,11 @@ export function ProfileHeader({
   onOpenRoles,
   activeAction = null,
   notice = null,
+  localOnly = false,
 }: ProfileHeaderProps) {
-  const loggedIn = accountId != null && accountId !== '';
-  const nameText = loggedIn ? accountName || '已登录' : '本机模式 · 未登录';
+  // 离线包没有登录态：即便本机残留旧账号 id，也按纯本机模式展示（不露「已登录」也不露登录动作）
+  const loggedIn = !localOnly && accountId != null && accountId !== '';
+  const nameText = localOnly ? '本机模式' : loggedIn ? accountName || '已登录' : '本机模式 · 未登录';
   // 默认头像的底色：用户名优先，老账号（没有用户名）用账号 id，未登录用中性色
   const colorSeed = loggedIn ? accountName || accountId : null;
   const visibleRoles = snapshots.slice(0, 2);
@@ -94,68 +102,82 @@ export function ProfileHeader({
           name={nameText}
           colorSeed={colorSeed}
           size={48}
-          onClick={onAvatarClick}
+          onClick={localOnly ? undefined : onAvatarClick}
         />
-        <button
-          type="button"
-          onClick={onGoIdentity}
-          data-testid="profile-header-identity"
-          aria-label="我的身份"
-          // 2026-12-16：账号名按钮恢复原始内联尺寸（撤销 12-14 的 44×44 触区增高）
-          className="min-w-0 flex-1 text-left"
-        >
-          <span
-            className="block truncate text-body font-semibold leading-tight text-ink-strong"
-            data-testid="profile-header-name"
-          >
-            {nameText}
+        {localOnly ? (
+          // 离线包名字不可点：不打开「我的身份」，保留 testid 与文字样式
+          <span className="min-w-0 flex-1 text-left">
+            <span
+              className="block truncate text-body font-semibold leading-tight text-ink-strong"
+              data-testid="profile-header-name"
+            >
+              {nameText}
+            </span>
           </span>
-        </button>
-        <div className="flex shrink-0 gap-s1">
-          {loggedIn ? (
-            <>
-              <button
-                type="button"
-                onClick={onSync}
-                aria-expanded={activeAction === 'sync'}
-                data-testid="profile-header-sync"
-                className={btn(BTN_SOFT, 'sync')}
-              >
-                同步
-              </button>
-              <button
-                type="button"
-                onClick={onSwitchAccount}
-                aria-expanded={activeAction === 'switch'}
-                data-testid="profile-header-switch"
-                className={btn(BTN_PRIMARY, 'switch')}
-              >
-                切换账号
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={onRegister}
-                aria-expanded={activeAction === 'register'}
-                data-testid="profile-header-register"
-                className={btn(BTN_SOFT, 'register')}
-              >
-                注册
-              </button>
-              <button
-                type="button"
-                onClick={onLogin}
-                aria-expanded={activeAction === 'login'}
-                data-testid="profile-header-action"
-                className={btn(BTN_PRIMARY, 'login')}
-              >
-                登录
-              </button>
-            </>
-          )}
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onGoIdentity}
+            data-testid="profile-header-identity"
+            aria-label="我的身份"
+            // 2026-12-18 视觉基准 v3：账号名按钮补 min-h-6（24px 触区），字号与布局不变，不回到 44px
+            className="inline-flex min-h-6 min-w-0 flex-1 items-center text-left"
+          >
+            <span
+              className="block truncate text-body font-semibold leading-tight text-ink-strong"
+              data-testid="profile-header-name"
+            >
+              {nameText}
+            </span>
+          </button>
+        )}
+        {localOnly ? null : (
+          <div className="flex shrink-0 gap-s1">
+            {loggedIn ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onSync}
+                  aria-expanded={activeAction === 'sync'}
+                  data-testid="profile-header-sync"
+                  className={btn(BTN_SOFT, 'sync')}
+                >
+                  同步
+                </button>
+                <button
+                  type="button"
+                  onClick={onSwitchAccount}
+                  aria-expanded={activeAction === 'switch'}
+                  data-testid="profile-header-switch"
+                  className={btn(BTN_PRIMARY, 'switch')}
+                >
+                  切换账号
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onRegister}
+                  aria-expanded={activeAction === 'register'}
+                  data-testid="profile-header-register"
+                  className={btn(BTN_SOFT, 'register')}
+                >
+                  注册
+                </button>
+                <button
+                  type="button"
+                  onClick={onLogin}
+                  aria-expanded={activeAction === 'login'}
+                  data-testid="profile-header-action"
+                  className={btn(BTN_PRIMARY, 'login')}
+                >
+                  登录
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 角色：卡内直接列出前两个，超过 2 个给「+N 账号 ▾」（点开看完整列表） */}

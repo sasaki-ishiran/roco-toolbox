@@ -12,6 +12,7 @@ import { PairingPetCard } from './NestPlanCard';
 import { PetAvatar } from './PetAvatar';
 import { StudStack } from './StudStack';
 import type { StudCandidate } from '../domain/studCandidates';
+import { isEavonOffline } from '../shared/eavonOffline';
 
 /**
  * 「这个缺口怎么补」悬浮窗（2026-11-19 用户口径）。
@@ -175,6 +176,8 @@ function HelpCard({
   onAddToPlan?: () => void;
   onGoMarket?: () => void;
 }) {
+  // 离线自持包没有换蛋页 / 集市 / 在线计划：右侧整张 HelpCard 不渲染（不留空绿框）
+  if (isEavonOffline()) return null;
   if (!onAddToPlan && !onGoMarket) return null;
   return (
     <div
@@ -340,6 +343,8 @@ export function GapFillDialog({
 
   if (!target) return null;
 
+  // 离线自持包：隐藏右侧 HelpCard（加入计划 › / 去集市筛选），顶行改单卡居中并保持原卡宽
+  const offline = isEavonOffline();
   const mother = target.kind === 'mother';
   const routes: GapRoute[] = [fill?.self, fill?.transfer].filter(
     (route): route is GapRoute => route != null,
@@ -398,14 +403,14 @@ export function GapFillDialog({
               <StudStack
                 candidates={studCandidates}
                 onSelect={onSelectStud}
-                aside={
-                  <HelpCard onAddToPlan={onAddToPlan} onGoMarket={onGoMarket} />
-                }
+                aside={offline ? undefined : <HelpCard onAddToPlan={onAddToPlan} onGoMarket={onGoMarket} />}
               />
             </div>
           ) : (
           <div
-            className="mt-2 grid grid-cols-[calc(50%_-_10px)_112px] justify-center gap-2"
+            className={`mt-2 grid justify-center gap-2 ${
+              offline ? 'grid-cols-[calc(50%_-_10px)]' : 'grid-cols-[calc(50%_-_10px)_112px]'
+            }`}
             data-testid="gap-top-row"
           >
             <TargetCard target={target} />

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useCaptureShareIngest } from '../../import/useCaptureIngest';
-import { PROFILE_ACTIVE } from './recipes';
+import { PROFILE_ACTIVE, profileRecipeFor } from './recipes';
 import { resetProfilePanels } from './profilePanelStore';
 import type { ProfilePageContext, SectionDef } from './types';
 
@@ -24,7 +24,8 @@ export function ProfileHome({ ctx, recipe = PROFILE_ACTIVE }: ProfileHomeProps) 
   useCaptureShareIngest();
   // 离开「我的」首页时收起两块展开区（采集 / 实时会话本身不受影响）
   useEffect(() => resetProfilePanels, []);
-  const visible = recipe.filter((section) => (section.when ? section.when(ctx) : true));
+  // 离线自持包先滤掉常用入口四卡，再按各区块自己的 when 门控（非离线两者都不变）
+  const visible = profileRecipeFor(recipe).filter((section) => (section.when ? section.when(ctx) : true));
   return (
     <div
       data-testid="profile-home"

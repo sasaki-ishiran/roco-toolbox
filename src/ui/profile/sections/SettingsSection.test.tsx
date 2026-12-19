@@ -155,4 +155,25 @@ describe('更多与设置区块', () => {
       window.matchMedia = backup;
     }
   });
+
+  test('离线自持包（VITE_EAVON_OFFLINE=1）：不渲染「新手引导」行；清空弹层只说本机，不提云端 / 重新登录同步', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    render(<SettingsSection ctx={makeCtx()} />);
+
+    expect(screen.queryByTestId('profile-guide')).toBeNull();
+    expect(screen.queryByText('新手引导')).toBeNull();
+    // 其余行照常：外观画风 / 导出 / 使用统计 / 清空本机数据
+    expect(screen.getByTestId('profile-settings-theme')).toBeTruthy();
+    expect(screen.getByTestId('profile-settings-more')).toBeTruthy();
+    expect(screen.getByTestId('settings-analytics')).toBeTruthy();
+    expect(screen.getByTestId('profile-settings-clear')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('profile-settings-clear'));
+    const body = screen.getByTestId('clear-local-body');
+    expect(body).toHaveTextContent('此操作不可撤销');
+    expect(body).toHaveTextContent('导出备份');
+    expect(body).not.toHaveTextContent('云端');
+    expect(body).not.toHaveTextContent('重新登录');
+    expect(body).not.toHaveTextContent('同步一次');
+  });
 });

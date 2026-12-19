@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IdentitySection } from './IdentitySection';
 import { makeCtx } from '../testContext';
 import { resetMeCacheForTest } from '../../accountMe';
-import { resetProfilePanelsForTest } from '../profilePanelStore';
+import { resetProfilePanelsForTest, showIdentityPanel } from '../profilePanelStore';
 import { resetRoleNotesForTest } from '../roleNotesStore';
 import { listSnapshots } from '../../../storage/snapshots';
 
@@ -37,6 +37,7 @@ afterEach(() => {
   resetProfilePanelsForTest();
   resetMeCacheForTest();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 const roles = () => [
@@ -182,5 +183,49 @@ describe('身份区块', () => {
       />,
     );
     expect(screen.getByTestId('profile-avatar-notice')).toHaveTextContent('已恢复原样');
+  });
+
+  test('离线自持包（VITE_EAVON_OFFLINE=1）：不渲染任何登录 / 同步身份动作面板（含残留 action），名字「本机模式」，角色面板保留', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    // profilePanelStore 里残留一个登录动作：离线也必须忽略，不渲染 CredentialPanel
+    showIdentityPanel('login');
+    render(<IdentitySection ctx={makeCtx()} />);
+
+    expect(screen.queryByTestId('profile-identity-panel')).toBeNull();
+    expect(screen.queryByPlaceholderText('用户名')).toBeNull();
+    expect(screen.queryByTestId('account-login')).toBeNull();
+    expect(screen.queryByTestId('profile-header-register')).toBeNull();
+    expect(screen.queryByTestId('profile-header-action')).toBeNull();
+    expect(screen.queryByTestId('profile-header-sync')).toBeNull();
+    expect(screen.queryByTestId('profile-header-switch')).toBeNull();
+    expect(screen.queryByTestId('profile-header-identity')).toBeNull();
+
+    const name = screen.getByTestId('profile-header-name');
+    expect(name).toHaveTextContent('本机模式');
+    expect(name.textContent ?? '').not.toContain('未登录');
+    // 头像不可点（不再是按钮），点它不会触发换头像
+    const onOpenAvatar = vi.fn();
+    cleanup();
+    render(<IdentitySection ctx={makeCtx({ onOpenAvatar })} />);
+    expect(screen.getByTestId('profile-header-avatar').tagName).toBe('SPAN');
+    fireEvent.click(screen.getByTestId('profile-header-avatar'));
+    expect(onOpenAvatar).not.toHaveBeenCalled();
+
+    // 角色 chips 与展开的「我的角色」面板保留
+    fireEvent.click(screen.getAllByTestId('profile-role-chip')[0]!);
+    const panel = screen.getByTestId('profile-identity-panel');
+    expect(panel).toHaveAttribute('data-panel', 'roles');
+    expect(panel).toHaveTextContent('我的角色');
+    expect(screen.queryByPlaceholderText('8–32 位')).toBeNull();
+  });
+
+  test('离线自持包：残留 sync / switch / guide 动作同样不渲染对应面板', () => {
+    vi.stubEnv('VITE_EAVON_OFFLINE', '1');
+    for (const kind of ['sync', 'switch', 'guide'] as const) {
+      showIdentityPanel(kind);
+      const view = render(<IdentitySection ctx={makeCtx()} />);
+      expect(screen.queryByTestId('profile-identity-panel'), kind).toBeNull();
+      view.unmount();
+    }
   });
 });
