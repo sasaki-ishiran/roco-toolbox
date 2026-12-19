@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>朋友 PR #125 · 一公二母分组与看板状态保持 — 改前/改后对比（2026-12-20）</title>
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;background:#f3f5f8;color:#1f2937;font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 64px}
+  h1{font-size:22px;line-height:1.35;margin:0 0 8px}
+  h2{font-size:18px;line-height:1.4;margin:0 0 8px}
+  h3{font-size:13px;color:#64748b;margin:16px 0 6px;font-weight:600}
+  p{margin:6px 0}
+  a{color:#0f766e}
+  code{background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:12px}
+  .sub{color:#5b6b7f;margin:0 0 10px}
+  .nav{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;margin:14px 0 16px;font-size:13px}
+  .nav a{text-decoration:none;margin-right:10px;white-space:nowrap;display:inline-block}
+  .nav a:hover{text-decoration:underline}
+  section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px 16px 12px;margin:0 0 18px}
+  .desc{margin:0 0 6px;color:#334155}
+  .pair{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:14px;align-items:start;margin:8px 0 8px}
+  .pair.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
+  figure{margin:0;background:#f8fafc;border:1px solid #e5e9f0;border-radius:10px;overflow:hidden}
+  figcaption{font-size:12px;color:#475569;padding:6px 10px;background:#eef2f7;border-bottom:1px solid #e5e9f0;line-height:1.45}
+  figure img{display:block;width:100%;height:auto}
+  .note{background:#fffbe6;border:1px solid #f1e2a8;border-radius:10px;padding:11px 14px;margin:12px 0 0;font-size:13px}
+  .note.red{background:#fff1f2;border-color:#fecdd3}
+  .note.green{background:#f0fdf4;border-color:#bbf7d0}
+  .note.blue{background:#eff6ff;border-color:#bfdbfe}
+  .badge{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:700;line-height:1.6}
+  .badge.warn{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+  .badge.ok{background:#dcfce7;color:#166534;border:1px solid #86efac}
+  .badge.info{background:#e0f2fe;color:#075985;border:1px solid #7dd3fc}
+  ul{margin:6px 0 4px;padding-left:20px}
+  li{margin:3px 0}
+  table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}
+  th,td{text-align:left;vertical-align:top;border:1px solid #e5e9f0;padding:8px 9px}
+  th{background:#f1f5f9;font-weight:600}
+  .small{font-size:12px;color:#64748b}
+  .yes{color:#15803d;font-weight:700}
+  .no{color:#be123c;font-weight:700}
+  @media(max-width:760px){
+    .wrap{padding:14px 10px 48px}
+    .pair,.pair.wide{grid-template-columns:1fr}
+    h1{font-size:19px}
+    table{display:block;overflow-x:auto;white-space:normal}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>朋友 PR #125 · 一公二母分组与看板状态保持 — 改前/改后对比</h1>
+<p class="sub">评审日期 2026-12-20 · 仅展示，不代用户决定是否采用/合并。截图取自本地开发服务，未部署应用。</p>
+
+<div class="note green">
+<b>版本来源（实际可复现）：</b><br/>
+<b>改前</b> = 当前 <code>origin/test</code> @ <code>f22e0a1</code>（worktree <code>wt-pr125-preview</code>，dev 5301）。<br/>
+<b>改后</b> = 同一 <code>f22e0a1</code> 上精确叠加四个 PR：<br/>
+① #115 滚动侧栏等原语 <code>30831f8</code> → 本地重放 <code>9bf491b</code>；② #118 首屏 stagger <code>cf7569b</code> → <code>1facd95</code>；③ #119 stack cards <code>a03455c</code> → <code>b5342e5</code>；④ #125 一公二母与看板状态保持 <code>7d7596f</code> → <code>79450b3</code>。<br/>
+四个 PR 在 <code>f22e0a1</code> 上均干净 cherry-pick / 冲突 0，<b>没有使用整合分支 friend/eavon-ui-polish</b>；改后只在临时 worktree（dev 5302），未合入 test/release。</div>
+
+<div class="note blue">
+<b>数据与截图口径：</b>两个版本使用同一份演示快照，入口都是真实开发模式 <code>?mock=group</code>，并通过应用自己的 <code>writeSnapshots()</code> 写入 IndexedDB（2 个账号、主号 27 只 / 小号 9 只，物种、蛋组、性格、奖牌字段取自真实图鉴）；不是线上真实用户账号，也没有手改页面 DOM/CSS 或 P 图。模拟「主号」有 6 个目标档位缺口（大耳帽兜、小夜、甜田螺、一窝蜂、乖乖鹄、水蓝蓝）并带小号可传蛋来源；种公侧有 3 个高概率配窝 + 1 个一公二母分组。截图 390×844 / 1180×820；首次引导已点「跳过」，开发标注工具浮层已隐藏，这两种浮层均不属于被评审业务界面。下文的「配窝建议 10 / 一公二母 4」等是这份演示数据算出的真实页面数字，不是线上用户数据。</div>
+
+<div class="nav">
+<a href="#showmore">⚠️ 显示更多 → 滚动懒加载</a>
+<a href="#mother">母本缺口 · 一公二母</a>
+<a href="#stud">种公推荐 · 一公二母</a>
+<a href="#card">竖屏卡/底注/横屏名</a>
+<a href="#rail">收起展开右栏保持页签</a>
+<a href="#motion">动效依赖</a>
+<a href="#diff">改动表</a>
+<a href="#risks">口径冲突与风险</a>
+</div>
+
+<section id="showmore">
+<h2><span class="badge warn">待用户确认</span> 「显示更多」改成滚动懒加载（单独标出）</h2>
+<p class="desc">这是本 PR 里<b>尚未确认</b>的口径变化：改前保留「显示更多 +20 / 显示全部 N 条」按钮；改后移除按钮，列表末尾挂懒加载哨兵，滚到接近底部自动再取 20 条。</p>
+<div class="pair">
+  <figure><figcaption>改前（test f22e0a1）：8 / 10 条可见，底部是「显示全部 2 条」按钮</figcaption><img src="390-mother-showmore-before.png" loading="lazy" alt="改前：母本缺口配窝建议底部显示全部按钮"/></figure>
+  <figure><figcaption>改后（test + #115/#118/#119/#125）：无按钮，末尾为懒加载哨兵（截取此图时仅暂停该哨兵的 IO，便于看清文案；真实页面进入视口前即自动加载）</figcaption><img src="390-mother-lazy-after.png" loading="lazy" alt="改后：母本缺口底部懒加载提示 已显示 8 / 10 条，继续下滑加载更多"/></figure>
+</div>
+<ul>
+<li><b>改前实测</b>：初始 <code>mother-high</code> 渲染 8 条，按钮文案「显示全部 2 条」；点击按钮后变 10 条，按钮消失（保留分页展开按钮）。</li>
+<li><b>改后实测</b>：初始 8 条，<b>没有</b> <code>mother-show-more</code> 按钮；存在 <code>mother-lazy-sentinel</code> 与说明「已显示 8 / 10 条，继续下滑加载更多」；滚到底部后自动变 10 条，哨兵消失、仍无按钮。</li>
+<li><b>改前/改后首屏条数不变</b>：仍由 <code>initialSuggestionPageSize()</code> 计算（视口 ≤800 取 5，>800 按高度算行数×2；390×844 首屏 8 条）。</li>
+<li><b>代码范围</b>：种公推荐高概率页与母本缺口「配窝建议 / 一公二母」都换成同一 <code>LazySentinel</code>（<code>IntersectionObserver</code>，<code>rootMargin: 400px 0px</code>；无 IO 时退回 window scroll 判定）。种公侧当前演示数据只 3 条高概率，不足一页，所以看不到哨兵；代码相同。</li>
+<li><b>风险</b>：2026-11-24 既有口径是「显示更多 +20」按钮，本改动改变了用户可见操作方式；用户尚未确认是否接受，<b>本轮不替用户决定</b>。</li>
+</ul>
+</section>
+
+<section id="mother">
+<h2>母本缺口 · 新增同级「一公二母」页签（390×844）</h2>
+<p class="desc">改前：母本缺口只有「配窝建议 / 低概率」两个页签；改后：在「配窝建议」右侧新增同级「一公二母」，按种公个体每 2 个母本缺口并一组，落单不凑，仍留在「配窝建议」。</p>
+<div class="pair">
+  <figure><figcaption>改前（test f22e0a1）：配窝建议 10 · 低概率 0；无「一公二母」</figcaption><img src="390-mother-high-before.png" loading="lazy" alt="改前母本缺口页签"/></figure>
+  <figure><figcaption>改后（test + #125 等）：配窝建议 10 · <b>一公二母 4</b> · 低概率 0</figcaption><img src="390-mother-high-after.png" loading="lazy" alt="改后母本缺口页签"/></figure>
+</div>
+<h3>改后「一公二母」分组实拍（点击页签后）</h3>
+<figure style="max-width:390px"><figcaption>改后（390×844）：一组一行三张卡（母-公-母，种公只画一次）；卡内不再重复「一公二母」文案；顶部有整组占窝圆圈</figcaption><img src="390-mother-duo-after.png" loading="lazy" alt="改后一公二母三卡行"/></figure>
+<ul>
+<li><b>分组口径（代码 + #126 测试 67/67 通过）</b>：同一只种公（同个体 key）每 2 个母本缺口并成一组的 3 卡行；第 3 只母本不硬凑进第二组，仍以普通卡留在「配窝建议」。演示数据中恶魔叮有 3 条缺口 → 「大耳帽兜 + 小剪影」成 1 组，另一条「甜田螺 × 恶魔叮」留在配窝建议；演示共 4 个一公二母组。</li>
+<li><b>整组勾选与逐条同步</b>：页面实测点击一组右上角圆圈后该组 <code>data-picked=true</code>，切回「配窝建议」对应配对同步为已勾；在配窝建议里取消其中一条后，该组回到未整组勾选。PR #126 自带用例覆盖组选与逐条互相同步。</li>
+<li><b>学院 1:2 三卡不并组</b>：规则在 PR #125 的 `NestPlanCard` 分组逻辑中（三卡不算普通一公一母，不进一公二母，原样留配窝建议）；PR #126 测试有专例通过。看板当前未打开学院小窝口径（<code>useMotherSuggestions</code> 在 Dashboard 不传 <code>academyNest: true</code>），因此本页实拍无法摆出该状态，不伪造截图。</li>
+</ul>
+</section>
+
+<section id="stud">
+<h2>种公推荐 · 新增同级「一公二母」页签（390×844）</h2>
+<p class="desc">改前：「种公推荐」内层仅「配窝建议 / 低概率」；改后：插入同级「一公二母」，按种公归组，落单不凑；学院 1:2 三卡同样不并组（见上）。</p>
+<div class="pair">
+  <figure><figcaption>改前（test f22e0a1）：配窝建议 3 · 低概率 2；无「一公二母」</figcaption><img src="390-stud-high-before.png" loading="lazy" alt="改前种公推荐页签"/></figure>
+  <figure><figcaption>改后（test + #125 等）：配窝建议 3 · <b>一公二母 1</b> · 低概率 2</figcaption><img src="390-stud-high-after.png" loading="lazy" alt="改后种公推荐页签"/></figure>
+</div>
+<div class="pair">
+  <figure><figcaption>改后种公侧「一公二母」实拍：火花一只种公 + 阿米亚特、小剪影两只母本一行三卡；卡底一行「主号 → 小号」</figcaption><img src="390-stud-duo-after.png" loading="lazy" alt="改后种公侧一公二母三卡行"/></figure>
+  <figure><figcaption>改后横屏 1180×820（母本缺口一公二母 4 组）：竖屏三卡在横屏切回紧凑卡并压缩长名（如「小狮鹫·崖间地…」「丢丢·草地附近的样子」）</figcaption><img src="1180-duo-after.png" loading="lazy" alt="改后横屏一公二母"/></figure>
+</div>
+<ul>
+<li><b>改前</b>：种公推荐只有高/低两页；无按种公归组的 2 母组合。</li>
+<li><b>改后</b>：增加「一公二母」页签（同级第 2 项）；演示数据中「火花」同时补阿米亚特 + 小剪影两个母本缺口，并成 1 组；其余单条仍留在配窝建议。</li>
+<li>切「一公二母」整组勾选一次写入 2 条种公占窝键（整组 3 卡）；与逐条占窝状态同步。</li>
+</ul>
+</section>
+
+<section id="card">
+<h2>竖屏卡复用、底注换个体三维、横屏压缩名</h2>
+<p class="desc">PR #125 只改一公二母的 3 卡行展示：竖屏复用精灵背包竖屏同款卡（<code>PetCardPortrait</code>），底注从账号名改成个体三维，卡头子代性格/声音一行不换行；横屏使用紧凑卡 + 压缩名。</p>
+<ul>
+<li><b>竖屏卡</b>：一公二母每组按「母-公-母」横排 3 张；种公只画一次，不再有旧版单独画出的公卡重复。</li>
+<li><b>底注（本页实测）</b>：改后一公二母竖屏卡底注是「<code>生命+9 物攻+10 速度+8 盒子01 第1位</code>」这样的个体三维 + 盒位，<b>不再写账号名</b>；没有三维数据的旧快照显示「—」；完整名仍可点开母本详情。改前无此三卡行，普通配窝建议卡底仍是「本号自己配 / 传给小号」来源行，保持不变。</li>
+<li><b>横屏</b>：1180×820 一公二母用紧凑卡，名字用与精灵背包同款的压缩名（截图见上一条右侧）。</li>
+<li><b>卡头不换行</b>：子代性格 + 声音 dB 同一行（<code>pairing-head</code> / <code>pairing-voice</code> + nowrap）；避免窄卡折行。</li>
+<li><b>说明</b>：改前已存在的普通配窝建议卡、种公卡、母本详情弹窗的版式/字段没有因为「账号名换个体」而改名或伪造数据；该规则只作用于新的一公二母竖屏三卡行（<code>NestPetPortraitCard</code>）。</li>
+</ul>
+</section>
+
+<section id="rail">
+<h2>收起 / 展开右栏，页签状态保持（1180×820）</h2>
+<p class="desc">同一动作顺序：进入看板 → 母本缺口 → 选「低概率」→ 点「收起右栏」→ 点「展开右栏」。改前页签回退到「配窝建议」，改后仍停在「低概率」。</p>
+<div class="pair wide">
+  <figure><figcaption>改前（test f22e0a1）：选低概率后收起再展开 → 选中页签被重置回「配窝建议」</figcaption><img src="1180-tab-expanded-before.png" loading="lazy" alt="改前收起展开右栏后回到配窝建议"/></figure>
+  <figure><figcaption>改后（test + #125 等）：选低概率后收起再展开 → 仍为「低概率」；页签状态由 Dashboard 持有，重挂载不丢</figcaption><img src="1180-tab-expanded-after.png" loading="lazy" alt="改后收起展开右栏后仍为低概率"/></figure>
+</div>
+<ul>
+<li><b>实测状态</b>：改前 <code>selectedBefore=true → 收起 data-left-collapsed=true → 展开 false → selectedAfter=[mother-tab-high]</code>；改后同样动作 <code>selectedBefore=true → 收起 → 展开 → selectedAfter=[mother-tab-low]</code>。</li>
+<li><b>一公二母也保持</b>：改后选中「一公二母」再收起/展开，<code>mother-tab-duo aria-pressed</code> 仍为 <code>true</code>；种公侧 <code>studTab</code> 同样由 Dashboard 持有（同一机制）。</li>
+<li>配套行为：横屏右栏接 <code>useSlidePanel</code> 滑出、竖屏看板接 <code>useInertialScroll</code> 惯性滚动；属于依赖原语接入，详见下节。</li>
+</ul>
+</section>
+
+<section id="motion">
+<h2>随 PR 接入的动效/交互底座（来自 #115/#118/#119）</h2>
+<p class="desc">#125 的代码实际 import 并启用了三组未合并底座，评估是否接受 #125 时需要连同这三项一起判断；静态截图无法展示动画本身。</p>
+<table>
+<tr><th>来源 PR</th><th>本页实际接入</th><th>影响/备注</th></tr>
+<tr><td>#115 滚动侧栏等原语</td><td><code>useInertialScroll</code>（竖屏看板）、<code>useSlidePanel</code> + <code>slidePanel.css</code>（横屏右栏滑出/收起）</td><td>同一 PR 还把 <code>usePhoneLandscape</code> 查询从「横屏+≤1119px+16:10」放宽为「任意横屏」；这是既有底座的独立影响面，合并前需确认平板/桌面横屏是否接受。</td></tr>
+<tr><td>#118 首屏 stagger</td><td><code>useFirstScreenStagger</code>（看板配窝卡/一公二母卡首屏入场）</td><td>切账号/切页签重播当前首屏；滚动懒加载的后续卡不重播。</td></tr>
+<tr><td>#119 stack cards</td><td><code>useStackingCards</code>（竖屏配窝卡滚动堆叠）</td><td>横屏不堆叠；带 MutationObserver 在懒加载/切页签后重收集。</td></tr>
+</table>
+<p class="note">本轮实际页面验证了右栏收起/展开的最终状态与页签保持，没有对动画过程做视频/逐帧验证；动效观感需用户真机确认。</p>
+</section>
+
+<section id="diff">
+<h2>具体改了什么（文件 / 行为，改前 → 改后）</h2>
+<table>
+<tr><th>文件</th><th>改前</th><th>改后</th></tr>
+<tr><td><code>src/ui/NestPlanCard.tsx</code>（PR #125 主要文件，约 +867/−125）</td><td>母本缺口与种公推荐内层只有「配窝建议 / 低概率」；配窝卡逐条渲染；配窝建议底部「显示更多 +20 / 显示全部 N 条」按钮；无竖屏三卡行、无整组勾选。</td><td>新增母本侧/种公侧「一公二母」同级页签（<code>mother-tab-duo</code> / <code>stud-tab-duo</code>）；同一父本每 2 个母本缺口并成一行三卡（<code>MotherDuoCard</code>/<code>StudDuoCard</code>），落单不进组，学院 1:2 不并组；整组占窝键一次写两条且与逐条同步；竖屏复用 <code>PetCardPortrait</code>（底注个体三维）、横屏紧凑卡用 <code>compactPetName</code>；卡头性格/声音 nowrap；删 <code>ShowMoreButton</code>，改 <code>LazySentinel</code>（IO rootMargin 400px + scroll 兜底）；接入 stack cards 与首屏 stagger。</td></tr>
+<tr><td><code>src/ui/Dashboard.tsx</code></td><td>内层 <code>studTab</code>/<code>motherTab</code> 各自在 NestPlanCard 内部 useState；收起/展开右栏重挂载后回默认「配窝建议」；无右栏滑出、竖屏惯性滚动。</td><td>把 <code>motherTab</code>、<code>studTab</code> 提到 Dashboard：收起/展开右栏后不丢页签；接 <code>useSlidePanel</code>（右栏滑出/收起）、<code>useInertialScroll(!landscape)</code>（竖屏看板惯性滚动）；右栏切换按钮改走 <code>railSlide.requestToggle</code>，打开账号选择时按需 <code>requestOpen</code>。</td></tr>
+<tr><td><code>src/domain/nestPlan.ts</code><br/><code>src/domain/motherNest.ts</code></td><td><code>NestPet</code> 无个体三维字段；配窝/母本配对的 NestPet 只带物种、性别、性格、声音、身高体重百分位、盒位。</td><td><code>NestPet</code> 增加可选 <code>individualBonuses</code>；两处由 <code>OwnedPet</code> 原样透传（无数据不写 key）。只做展示字段透传，不改配窝概率、分组或排序算法。</td></tr>
+<tr><td>依赖 PR #115/#118/#119</td><td>test 基线没有这些原语。</td><td>新增 <code>src/ui/primitives</code> 下 slidePanel/collapsibleRail/frostedStickyHeader/useInertialScroll/useSearchBarExpand、momentumStagger/useStagger、stackCards/useStackingCards 及 <code>useHideOnScrollHeader.ts</code>、<code>useWideLandscape.ts</code> 查询放宽；#125 实际使用其中 slidePanel、useInertialScroll、useStagger、useStackingCards 等。</td></tr>
+<tr><td>测试（PR #126，已关闭，不在本预览分支合入）</td><td>无本 PR 专属测试在 test。</td><td>临时把 PR #126 的 <code>NestPlanCard.test.tsx</code> 放入改后 worktree 实跑：<b>67 / 67 通过</b>（含一公二母分组、近 60/100% 用例、落单不凑、学院 1:2 0 组、整组/逐条同步、懒加载哨兵、收起展开页签保持、两列不丢列、账号名换个体）。</td></tr>
+</table>
+</section>
+
+<section id="risks">
+<h2>与现行口径冲突 / 风险（不替用户决定）</h2>
+<ul>
+<li><span class="badge warn">待确认</span> <b>滚动懒加载 vs 11-24 显示更多</b>：这是用户可见操作变化；改前是按钮，改后是滚动自动加载，页面已单独标出。用户尚未确认是否接受，未替用户拍板。</li>
+<li><b>依赖动效底座未合入</b>：#125 依赖 #115/#118/#119；其中 #115 放宽 <code>usePhoneLandscape</code> 到所有横屏，可能改变平板/桌面横屏布局判定；合并 #125 需一并决定这些底座的去留，或拆掉其动效依赖后重做。</li>
+<li><b>学院 1:2 三卡不并组</b>：规则存在于 PR 代码，PR #126 测试通过；但看板当前不会产生学院 1:2 的三卡形态（<code>academyNest</code> 未在看板启用），因此改前/改后实拍页面都不会出现该形态——不伪造截图，此条只能以测试与代码评审为准。</li>
+<li><b>只改展示，不改配窝算法</b>：PR #125 不改概率/排序/母本达标判定，只把已有高概率配窝按种公分组并改卡片表现；不要误以为「一公二母」会提升概率或改变占窝数（整组勾选一次仍写 2 条线、按界面标示 3 个窝位）。</li>
+<li><b>数据为演示快照</b>：截图中的账号名、数量、分组数来自本页说明的 2 账号演示快照（图鉴真实字段），不是线上真实用户数据；真实用户的条数/分组需上线前用其数据复核。本次未提交、未推送、未合入 test/release。</li>
+<li><b>测试 PR #126 已关闭</b>：其测试用例需按此前 PR 梳理要求并回 #125（或重放后的实现 PR），不要单独合测试-only PR；本预览仅临时本地运行验证。</li>
+</ul>
+<div class="note">
+<b>可复验命令（本地，非交付给用户执行）：</b><br/>
+<code>git show origin/test:... </code> 基线 <code>f22e0a1</code>；改后 worktree 四个提交：<code>9bf491b</code>、<code>1facd95</code>、<code>b5342e5</code>、<code>79450b3</code>；临时放入 PR #126 测试后 <code>npx vitest run src/ui/NestPlanCard.test.tsx</code> → 67 passed；本页全部图片在 <code>docs/preview/pr125-before-after-2026-12-20/</code>。公开地址：<code>https://xbzs.fun/proto/pr125-before-after-2026-12-20/index.html</code>。
+</div>
+</section>
+
+<p class="small">截图文件：390-mother-high-{before,after}.png · 390-mother-showmore-before.png · 390-mother-lazy-after.png · 390-mother-duo-after.png · 390-stud-high-{before,after}.png · 390-stud-duo-after.png · 1180-duo-after.png · 1180-mother-before.png · 1180-tab-expanded-{before,after}.png · 1180-duo-collapsed-after.png。实际改前/改后均由本机 dev server 同一份演示快照运行导出；本页只供评审，不部署应用。</p>
+</div>
+</body>
+</html>
