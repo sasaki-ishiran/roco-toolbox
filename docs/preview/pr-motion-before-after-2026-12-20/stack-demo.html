@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>#119 卡片滚动堆叠 · 原语演示 harness</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eef2f7; color: #0f172a; font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  .bar { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid #e2e8f0; padding: 10px 14px; }
+  .bar b { font-size: 15px; }
+  .bar p { margin: 4px 0 0; font-size: 12px; color: #64748b; }
+  .wrap { max-width: 390px; margin: 0 auto; padding: 12px 12px 80px; }
+  .sc-list { margin: 0; padding: 0; list-style: none; }
+  /* 以下 sc-* 规则取自 #120 的 src/index.css（只保留本演示用到的部分）；
+     原语要求：卡 position:sticky、transform-origin 在上边，JS 写 top 与 transform: scale()。 */
+  :where(.sc-list) { --sc-top: 24px; }
+  .sc-list > * { position: sticky; top: var(--sc-top); transform-origin: 50% 0; }
+  .sc-list > [data-sc-role="below"], .sc-list > [data-sc-role="hidden"] { position: relative; top: auto; }
+  .sc-list > [data-sc-role="hidden"] { visibility: hidden; opacity: 0; pointer-events: none; }
+  .sc-list.sc-focus > * { transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); z-index: 0; }
+  .sc-list.sc-focus > [data-sc-role="stack"] { z-index: 1; }
+  .sc-list.sc-focus > [data-sc-role="stack"][data-sc-active="true"] { z-index: 2; }
+  .sc-list.sc-focus > [data-sc-fresh="true"] { transition: none !important; }
+  @media (prefers-reduced-motion: reduce) { .sc-list.sc-focus > * { transition: none; } }
+  .card { height: 460px; border-radius: 18px; padding: 20px; margin: 0 0 14px; background: #fff; border: 1px solid #dbe3ee; box-shadow: 0 8px 24px rgba(15, 23, 42, .08); display: flex; flex-direction: column; justify-content: space-between; }
+  .card h2 { margin: 0; font-size: 20px; }
+  .card p { margin: 8px 0 0; color: #475569; }
+  .card .tag { align-self: flex-start; background: #ecfdf5; color: #047857; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+  .card:nth-child(2) { background: #f0fdf4; }
+  .card:nth-child(3) { background: #eff6ff; }
+  .card:nth-child(4) { background: #fefce8; }
+  .card:nth-child(5) { background: #fdf2f8; }
+  .card:nth-child(6) { background: #f5f3ff; }
+  .card:nth-child(7) { background: #ecfeff; }
+  .card:nth-child(8) { background: #fff7ed; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <b id="mode-title">#119 卡片滚动堆叠 · 原语演示 harness</b>
+  <p id="mode-desc"></p>
+</div>
+<div class="wrap">
+  <ul class="sc-list" id="list">
+    <li class="card"><span class="tag">第 1 张</span><h2>第一张配窝卡</h2><p>向上滚动时，旧卡会按前一张堆叠槽位缩到 0.72–1.0 并一张盖一张。</p></li>
+    <li class="card"><span class="tag">第 2 张</span><h2>第二张配窝卡</h2><p>焦点模式：离屏幕中线最近的卡为「中间卡」，上下每远一层左右内缩 10px。</p></li>
+    <li class="card"><span class="tag">第 3 张</span><h2>第三张配窝卡</h2><p>堆叠上限默认 5 张，更旧的卡隐藏但保留文档流高度。</p></li>
+    <li class="card"><span class="tag">第 4 张</span><h2>第四张配窝卡</h2><p>滚动里按帧更新；卡没变时零 DOM 写入。</p></li>
+    <li class="card"><span class="tag">第 5 张</span><h2>第五张配窝卡</h2><p>只有当前中间卡带柔和阴影（sc-glass 的规则本演示未使用）。</p></li>
+    <li class="card"><span class="tag">第 6 张</span><h2>第六张配窝卡</h2><p>继续下滑：中间卡下移，旧卡进入堆叠区。</p></li>
+    <li class="card"><span class="tag">第 7 张</span><h2>第七张配窝卡</h2><p>上滑回来时中间卡重新变化。</p></li>
+    <li class="card"><span class="tag">第 8 张</span><h2>第八张配窝卡</h2><p>最后一张不缩放。</p></li>
+  </ul>
+  <p style="color:#64748b;font-size:12px;margin-top:24px">这是独立原语演示，不是产品页面。改前 = 不启用原语（普通纵向列表）；改后 = 启用 #119 的 <code>stackCards.ts</code>（<code>focus: true</code>，与 #125 竖屏配窝卡接入参数一致）。</p>
+</div>
+<script type="module">
+  import { stackCards } from './stack-cards.bundle.js';
+  const on = new URLSearchParams(location.search).get('on') === '1';
+  document.getElementById('mode-title').textContent = on
+    ? '#119 卡片滚动堆叠 · 启用原语（改后）'
+    : '#119 卡片滚动堆叠 · 未启用（改前）';
+  document.getElementById('mode-desc').textContent = on
+    ? 'stackCards(list, { focus: true, ignoreReducedMotion: true }) — 用真实 #119 编译产物驱动。'
+    : '同一列表、同一滚动，不调用 stackCards；只是普通文档流。';
+  if (on) {
+    const list = document.getElementById('list');
+    list.classList.add('sc-focus');
+    stackCards(list, { focus: true, ignoreReducedMotion: true });
+  }
+</script>
+</body>
+</html>

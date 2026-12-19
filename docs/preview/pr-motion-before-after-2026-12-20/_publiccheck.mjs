@@ -1,0 +1,14 @@
+﻿import { chromium } from 'playwright';
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+const errors=[]; const bad=[];
+page.on('pageerror', e=>errors.push(String(e)));
+page.on('console', m=>{ if(m.type()==='error') errors.push(m.text()); });
+page.on('response', r=>{ if(r.status()>=400) bad.push(r.status()+' '+r.url()); });
+await page.goto('https://xbzs.fun/proto/pr-motion-before-after-2026-12-20/index.html', {waitUntil:'networkidle'});
+await page.waitForTimeout(800);
+console.log('title=', await page.title());
+console.log('videos=', await page.locator('video').count(), 'imgs=', await page.locator('img').count());
+console.log('errors=', JSON.stringify(errors));
+console.log('bad=', JSON.stringify(bad));
+await browser.close();

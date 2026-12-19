@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>朋友 PR 动效底座 #115–#120 + #138 · 改前/改后对比（2026-12-20）</title>
+<style>
+  :root{color-scheme:light} *{box-sizing:border-box}
+  body{margin:0;background:#f3f5f8;color:#1f2937;font:14px/1.6 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 18px 60px}
+  h1{font-size:22px;margin:0 0 6px} h2{font-size:18px;margin:0 0 6px} h3{font-size:13px;color:#64748b;margin:16px 0 6px;font-weight:600}
+  .sub{color:#5b6b7f;margin:0 0 10px}
+  .nav{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px 14px;margin:14px 0 22px;font-size:13px}
+  .nav a{color:#0f766e;text-decoration:none;margin-right:4px}.nav a:hover{text-decoration:underline}
+  section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px 16px 10px;margin:0 0 18px}
+  .desc{margin:0 0 4px;color:#334155}
+  .pair{display:grid;grid-template-columns:minmax(0,390px) minmax(0,390px);gap:14px;align-items:start;margin:0 0 8px}
+  .pair.wide{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  figure{margin:0;background:#f8fafc;border:1px solid #e5e9f0;border-radius:10px;overflow:hidden}
+  figcaption{font-size:12px;color:#475569;padding:6px 10px;background:#eef2f7;border-bottom:1px solid #e5e9f0}
+  figure img,figure video{display:block;width:100%;height:auto;background:#fff}
+  .note{background:#fffbe6;border:1px solid #f1e2a8;border-radius:10px;padding:10px 14px;margin:14px 0 0;font-size:13px}
+  .warn{background:#fff1f2;border:1px solid #fecdd3;border-radius:10px;padding:10px 14px;margin:10px 0 0;font-size:13px}
+  .ok{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:10px 14px;margin:10px 0 0;font-size:13px}
+  code{background:#eef2f7;border-radius:4px;padding:1px 5px;font-size:12px}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+  th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
+  th{background:#f8fafc}
+  details{margin:6px 0 0}
+  summary{cursor:pointer;color:#0f766e;font-size:13px}
+  .meta{font-size:12px;color:#64748b}
+  .pill{display:inline-block;background:#eef2f7;border-radius:999px;padding:1px 8px;font-size:12px;color:#334155;margin:0 4px 4px 0}
+  ul{margin:6px 0 0;padding-left:1.2em}
+  @media(max-width:860px){.pair,.pair.wide{grid-template-columns:1fr}}
+</style>
+</head>
+<body><div class="wrap">
+
+<h1>朋友 PR 动效底座 #115–#120 + #138 · 改前 / 改后对比</h1>
+<p class="sub">2026-12-20 · 只做对比展示：<b>不改业务代码、不合并/关闭 PR、不部署应用</b>。采用还是关闭由你看完后决定，本页只呈现事实与风险。</p>
+
+<div class="note">
+<b>改前 / 改后分别是什么</b>
+<ul>
+<li><b>改前</b> = 当前 <code>origin/test</code>（演示基 <code>f22e0a1</code>）实际页面。核对：当前 <code>origin/test</code> 已到 <code>a40b5aa</code>，但 <code>f22e0a1..a40b5aa</code> 只有 docs 提交，<code>src/ scripts/ functions/ tools/</code> 无差异（命令：<code>git diff --stat f22e0a1..origin/test -- src scripts functions tools</code>，空）。</li>
+<li><b>改后</b> = 本次重建的适配分支 <code>tmp/pr-motion-after@7208477</code>：从 <code>f22e0a1</code> 依次 cherry-pick 7 个 PR 提交（<code>#115→#116→#117→#118→#119→#120→#138</code>，7 个提交无冲突）。<b>它只含这 7 个 PR，不含其它业务 PR；因此改后是这组 PR 的组合效果，不能当成某一个单 PR 的独立效果。</b></li>
+<li><b>朋友整合分支说明</b>：PR 文档引用 <code>friend/eavon-ui-polish-20261217@90cd5034e</code>，但本仓从 <code>eavon</code> 远端 fetch 到的该分支 tip 是 <code>29e3b6c</code>（#114 旧提交），<code>90cd5034e</code> 在本地与远端 refs 都找不到；7 个 PR 分支各自都是基于 <code>324b4893</code> 的单提交。所以改后用「7 个 PR 提交重放到 f22e0a1」的适配分支实测，不是朋友原分支的逐字节复现。</li>
+<li><b>演示方式</b>：本地 Vite dev + Chromium，<code>?mock=group</code>（空态用 <code>?mock=0</code>），视口 390×844 / 844×390 / 1180×820，截图 DPR=2。页面右下绿色悬浮笔是开发标注入口，两版都有，不是本轮改动。</li>
+</ul>
+</div>
+
+<div class="nav">
+<a href="#dep">依赖</a> · <a href="#p115">#115</a> · <a href="#p116">#116/#117</a> · <a href="#p118">#118</a> · <a href="#p119">#119</a> · <a href="#p120">#120</a> · <a href="#p138">#138</a> · <a href="#conflicts">冲突清单</a> · <a href="#validation">验证记录</a>
+</div>
+
+<section id="dep"><h2>依赖关系与「改后」包含内容</h2>
+<p class="desc">按 PR 文档 / 梳理表：<code>#116→#117</code>；<code>#120</code> 依赖 <code>#115/#118</code>；<code>#138</code> 依赖 <code>#115/#117/#118/#120</code>；<code>#119</code> 在本范围内没有页面接入（接入例子在范围外的 #125）。</p>
+<pre style="overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px;font-size:12px">#115 侧栏滑出 / 搜索展开 / 隐藏顶栏 / 滚动原语 ─┐
+#116 FLIP 核心 ─→ #117 useLayoutFlip ──────────┼→ #120 全局样式与交互底座 ─→ #138 集市
+#118 stagger / 动量入场原语 ───────────────────┘
+#119 卡片滚动堆叠原语（独立；本范围未接入页面，仅 #125 接入）</pre>
+<table>
+<tr><th>PR</th><th>提交</th><th>代码文件 / 行数（PR 提交）</th><th>在改后里的可见位置</th></tr>
+<tr><td>#115</td><td><code>30831f85</code></td><td>13 文件，+1374 / −1（含单测；另有 2 个原型 HTML 在 #120 提交里）</td><td>侧栏滑出（#120/#138 接入）；搜索展开（SearchField）；隐藏顶栏/惯性滚动/毛玻璃顶栏只有原语，本分支无页面调用</td></tr>
+<tr><td>#116</td><td><code>a63d33b2</code></td><td><code>layoutFlip.ts</code> 555 行 + 测试 352 行</td><td>仅通过 #117 → #138 集市接入</td></tr>
+<tr><td>#117</td><td><code>f6c3dea4</code></td><td><code>useLayoutFlip.ts</code> 151 行 + 测试 507 行</td><td>#138 集市三个网格</td></tr>
+<tr><td>#118</td><td><code>cf7569b5</code></td><td><code>momentumStagger.ts</code> 267 行 + <code>useStagger.ts</code> 220 行 + 测试</td><td>#138 集市首屏；#120 CoverageMatrix 覆盖矩阵</td></tr>
+<tr><td>#119</td><td><code>a03455cb</code></td><td><code>stackCards.ts</code> 448 行 + <code>useStackingCards.ts</code> 72 行 + 测试</td><td>本范围无页面接入；见下方独立原语演示</td></tr>
+<tr><td>#120</td><td><code>d9a160ae</code></td><td>18 文件，+1567 / −206（含 3 个 docs 文件；15 个代码/测试文件）</td><td>全局 <code>index.css</code>、RailLayout / Collection / Coverage / MyPets 侧栏、SearchField、Button、CoverageMatrix</td></tr>
+<tr><td>#138</td><td><code>8dd2b0f2</code></td><td><code>MarketPage.tsx</code> +74/−10 + 测试 8 行 + docs 参考图</td><td>集市浏览/货架/订单 stagger、FLIP、筛选侧栏滑出</td></tr>
+</table>
+</section>
+
+<section id="p115">
+<h2>#115 · 侧栏滑出 / 搜索展开 / 隐藏顶栏 / 滚动原语</h2>
+<p class="desc"><b>改前</b>：没有这些原语。收集/集市侧栏收起时面板瞬间消失（条件渲染 / display:none）；搜索框聚焦没有展开动画。<br/>
+<b>改后</b>：侧栏面板常驻 DOM，收起时从右侧 translate 滑出，时长 320ms、缓动 <code>cubic-bezier(0.32,0.72,0,1)</code>（<code>slidePanel.ts</code>）；搜索框聚焦以左侧为锚点 <code>scaleX(0.76)→1</code>、opacity 0.65→1，560ms（<code>useSearchBarExpand.ts</code>）。</p>
+<h3>收集页横屏侧栏收起 / 展开（844×390）</h3>
+<div class="pair wide">
+  <figure><figcaption>改前（test）· 瞬间消失/出现</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-844-collection-rail.png"><source src="media/before-844-collection-rail.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）· 320ms 滑出/滑入</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-844-collection-rail.png"><source src="media/after-844-collection-rail.webm" type="video/webm"></video></figure>
+</div>
+<p class="meta">触发：进「收集」→「精灵背包」（844×390 横屏）→ 点「收起筛选」/「展开筛选」。收集页的 <code>collection-rail-toggle</code>，测试数据 <code>?mock=group</code>。</p>
+<details><summary>改后关键帧（等间隔抽帧）</summary><figure><img src="media/sheet-after-844-collection-rail.png" loading="lazy" alt="收集页侧栏滑出关键帧"></figure></details>
+
+<h3>换蛋 · 集市横屏筛选侧栏收起 / 展开（844×390）</h3>
+<div class="pair wide">
+  <figure><figcaption>改前（test）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-844-market-rail.png"><source src="media/before-844-market-rail.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-844-market-rail.png"><source src="media/after-844-market-rail.webm" type="video/webm"></video></figure>
+</div>
+<p class="meta">触发：换蛋 → 集市（844×390 横屏，右侧有筛选列）→ 点「收起筛选」/「展开筛选」（<code>egg-hub-rail-toggle</code>）。</p>
+
+<h3>搜索框聚焦展开（390×844）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）· 聚焦无动画</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-390-market-browse.png"><source src="media/before-390-search-expand.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）· 560ms scaleX 展开</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-390-market-browse.png"><source src="media/after-390-search-expand.webm" type="video/webm"></video></figure>
+</div>
+<p class="meta">触发：换蛋 → 集市 → 点搜索框，移开焦点后再点一次。搜索条本身始终可见，动画只是聚焦增强。</p>
+<details><summary>改后关键帧</summary><figure><img src="media/sheet-after-390-search-expand.png" loading="lazy" alt="搜索展开关键帧"></figure></details>
+
+<div class="warn">
+<b>同一 PR 里的口径变化（#115）：</b><code>src/ui/useWideLandscape.ts:103</code> 的 <code>PHONE_LANDSCAPE_QUERY</code> 从
+<code>(orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10)</code> 放宽为 <code>(orientation: landscape)</code>。
+也就是说所有横屏（含平板/桌面，如 1180×820）都会走「手机横屏」分支。下面 1180×820 的精灵背包就是可见差异：筛选控件排布从桌面横屏样式变成手机横屏样式（画面可见；具体哪些页面受影响需评审）。
+<div class="pair wide" style="margin-top:8px">
+  <figure><figcaption>改前（test）· 1180×820 精灵背包</figcaption><img src="media/before-1180-inventory.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后（适配分支）· 1180×820 精灵背包</figcaption><img src="media/after-1180-inventory.png" loading="lazy" alt=""></figure>
+</div>
+</div>
+
+<div class="warn">
+<b>没有页面接入、因此没有改前/改后画面可录的 #115 原语：</b>
+<ul>
+<li><b>隐藏顶栏</b> <code>useHideOnScrollHeader.ts</code>：本适配分支 grep 只命中它自己和单测，无页面 import；<code>index.css</code> 的 <code>.autohide</code> 也没有节点挂载。</li>
+<li><b>惯性滚动</b> <code>useInertialScroll.ts</code>：只有定义，无页面调用。</li>
+<li><b>毛玻璃吸顶</b> <code>frostedStickyHeader.ts</code>：只有定义，无页面调用。</li>
+</ul>
+这三项在本分支只有原语代码，不伪造页面效果；接入落在范围外的 PR（例如 #137 等）里。
+</div>
+</section>
+
+<section id="p116">
+<h2>#116 / #117 · FLIP 核心与 useLayoutFlip（列表/卡片重排）</h2>
+<p class="desc"><b>改前</b>：筛选/搜索/排序改变卡片时，卡片瞬间换位。<br/>
+<b>改后</b>：<code>useLayoutFlip</code> 监听布局 key 变化，先量 First / Last，再让留下的卡片从旧位置滑到新位置，新卡淡入、被筛掉的卡淡出；<code>FLIP_DURATION = 100ms</code>、<code>FLIP_EASING = cubic-bezier(0.2, 0.7, 0.3, 1)</code>（<code>layoutFlip.ts</code>）。本分支里只有在 #138「集市」接入了它，因此下面用集市实测。</p>
+<h3>集市搜索过滤 / 清空（390×844）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）· 卡片瞬间重排</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-390-market-browse.png"><source src="media/before-390-market-flip.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）· 100ms FLIP</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-390-market-browse.png"><source src="media/after-390-market-flip.webm" type="video/webm"></video></figure>
+</div>
+<p class="meta">触发：换蛋 → 集市 → 搜索框输入「火」（卡片从多张筛到 2 张）→ 清空。改后同时会触发搜索框聚焦展开（#118/#120 的 SearchField 动画），两个效果叠加出现。</p>
+<details><summary>改后关键帧</summary><figure><img src="media/sheet-after-390-market-flip.png" loading="lazy" alt="FLIP 关键帧"></figure></details>
+<div class="pair">
+  <figure><figcaption>改前 · 搜索「火」后的结果</figcaption><img src="media/before-390-market-filtered.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后 · 搜索「火」后的结果</figcaption><img src="media/after-390-market-filtered.png" loading="lazy" alt=""></figure>
+</div>
+</section>
+
+<section id="p118">
+<h2>#118 · 首屏 stagger / 动量入场原语</h2>
+<p class="desc"><b>改前</b>：进入页面时卡片直接出现。<br/>
+<b>改后</b>：只对首屏卡片播一次入场：起点 <code>opacity: 0; translate: 0 10px</code>，终点 <code>1 / 0 0</code>；基础时长 220ms、逐张间隔 35ms、最多 12 步（约 420ms 的延迟封顶）、缓动 <code>cubic-bezier(0.2, 0.7, 0.3, 1)</code>（<code>momentumStagger.ts</code> / <code>useStagger.ts</code>）。滚动出来的、懒加载追加的卡不重播。</p>
+<h3>换蛋 → 集市 首屏入场（390×844）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-390-market-browse.png"><source src="media/before-390-market-stagger.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-390-market-browse.png"><source src="media/after-390-market-stagger.webm" type="video/webm"></video></figure>
+</div>
+<details><summary>改后关键帧</summary><figure><img src="media/sheet-after-390-market-stagger.png" loading="lazy" alt="集市 stagger 关键帧"></figure></details>
+
+<h3>收集 → 种公 覆盖矩阵首屏入场（390×844）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-390-coverage.png"><source src="media/before-390-coverage-stagger.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后（适配分支）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-390-coverage.png"><source src="media/after-390-coverage-stagger.webm" type="video/webm"></video></figure>
+</div>
+<details><summary>改后关键帧</summary><figure><img src="media/sheet-after-390-coverage-stagger.png" loading="lazy" alt="覆盖矩阵 stagger 关键帧"></figure></details>
+</section>
+
+<section id="p119">
+<h2>#119 · 卡片滚动堆叠原语</h2>
+<p class="desc"><b>改前</b>：普通纵向滚动列表，卡片一张张滚过去，没有堆叠。<br/>
+<b>改后</b>：<code>stackCards(list, { focus: true })</code> 让离屏幕中线最近的卡为「中间卡」，向上滚时旧卡按槽位 sticky 一张盖一张，并逐层内缩；堆叠上限 5 张，中间卡放大 1.12、每远一层递减 0.03，最外层不低于 0.72，过渡 420ms（<code>stackCards.ts</code>）。</p>
+<div class="warn">
+<b>重要边界：</b>本适配分支（#115–#120 + #138）里 <b>没有任何页面调用 #119</b>（grep 只命中原语文件本身）；接入 #119 的竖屏配窝卡在范围外的 <b>#125</b>。所以下面的改前/改后是<b>独立原语演示 harness，不是产品页面</b>：同一张 8 卡列表，改前不调用原语，改后调用 #119 的 <code>stackCards.ts</code> 编译产物（<code>focus:true</code>，与 #125 接入参数一致），样式按原语要求从 <code>index.css</code> 的 <code>sc-*</code> 规则抽取。演示文件：<a href="stack-demo.html"><code>stack-demo.html</code></a>。
+</div>
+<h3>原语演示（390×844，非产品页面）</h3>
+<div class="pair">
+  <figure><figcaption>改前 · 不启用原语（普通列表）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/before-stack-primitive-top-390.png"><source src="media/before-stack-primitive-390.webm" type="video/webm"></video></figure>
+  <figure><figcaption>改后 · 启用 #119 原语（focus 模式）</figcaption><video controls muted loop playsinline preload="metadata" poster="media/after-stack-primitive-top-390.png"><source src="media/after-stack-primitive-390.webm" type="video/webm"></video></figure>
+</div>
+<p class="meta">触发：打开演示页后向下滚动（26 次滚轮 × 180px），观察中间卡放大、旧卡逐层缩进并被盖住。下方「改后」中间段截图是滚动后状态。</p>
+<div class="pair">
+  <figure><figcaption>改前 · 滚动后</figcaption><img src="media/before-stack-primitive-mid-390.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后 · 滚动后（可见旧卡露边）</figcaption><img src="media/after-stack-primitive-mid-390.png" loading="lazy" alt=""></figure>
+</div>
+<details><summary>改后关键帧</summary><figure><img src="media/sheet-after-stack-primitive-390.png" loading="lazy" alt="堆叠卡关键帧"></figure></details>
+</section>
+
+<section id="p120">
+<h2>#120 · 全局样式与交互底座</h2>
+<p class="desc"><b>改前</b>：无侧栏滑出/搜索展开/按压/入场动效；收集/集市侧栏收起是瞬间消失。<br/>
+<b>改后</b>：<code>src/index.css</code> 接入本轮全局样式（+841 行左右的改动量）、<code>RailLayout</code> / <code>Collection</code> / <code>MyPets</code> / <code>Coverage</code> 接入 <code>useSlidePanel</code> / <code>CollapsibleRailContext</code>，搜索框展开、按钮按压、覆盖度矩阵首屏入场、账号胶囊/一公二母等样式一并进来。<b>注意：它同时会把已确认口径 RV-106、RV-111/113 的回退带进来（见下方冲突清单），所以不能把「改后页面」当作全部可接受。</b></p>
+<h3>全局样式（390×844：家园 / 我的页）</h3>
+<div class="pair">
+  <figure><figcaption>改前 · 家园</figcaption><img src="media/before-390-home.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后 · 家园</figcaption><img src="media/after-390-home.png" loading="lazy" alt=""></figure>
+</div>
+<div class="pair">
+  <figure><figcaption>改前 · 我的页</figcaption><img src="media/before-390-profile.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后 · 我的页</figcaption><img src="media/after-390-profile.png" loading="lazy" alt=""></figure>
+</div>
+<p class="meta">同一视口、同一 <code>?mock=group</code> 数据；全局样式的其它页面差异未逐一穷举，以实际画面为准。</p>
+
+<h3>回退点 1：RV-106 母本窄卡隐藏蛋组/性格（390×844，收集 → 母本）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）：窄卡隐藏蛋组/性格，无重叠</figcaption><img src="media/before-390-mothers.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后（适配分支）：窄卡重新显示蛋组/性格，出现文字重叠</figcaption><img src="media/after-390-mothers.png" loading="lazy" alt=""></figure>
+</div>
+<p class="meta">代码核对：改前 <code>src/index.css:52,59-66</code> 有 <code>li[data-testid="mother-chain-row"] { container-type: inline-size; }</code> 与 <code>@container (max-width:70px)</code> 下隐藏 <code>pet-card-egg-groups / pet-card-natures / mother-card-egg-groups / mother-card-natures</code>；改后 <code>src/index.css:295-303</code> 的 <code>@container (max-width:70px)</code> 只剩头像缩放，四条隐藏规则均不在（改后画面可直接看到「巨灵组/性格」与编号挤在一起的文字重叠）。</p>
+
+<h3>回退点 2：RV-111/113 MyPets 两处 actionOnly（390×844，无数据空态）</h3>
+<div class="pair">
+  <figure><figcaption>改前（test）：空态只留居中按钮（actionOnly）</figcaption><img src="media/before-390-mypets-empty.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后（适配分支）：恢复标题+引导文案+按钮</figcaption><img src="media/after-390-mypets-empty.png" loading="lazy" alt=""></figure>
+</div>
+<p class="meta">代码核对：改前 <code>src/ui/MyPets.tsx:456,865</code> 两处 <code>&lt;EmptyState onGoImport={onGoImport} actionOnly /&gt;</code>；改后 <code>src/ui/MyPets.tsx:463,878</code> 去掉了 <code>actionOnly</code>。这就是梳理表所说的 RV-111/113 回退。</p>
+
+<h3>其它代码核对发现（不在梳理表已列口径内，需评审）</h3>
+<table>
+<tr><th>位置</th><th>改前</th><th>改后</th><th>说明</th></tr>
+<tr><td><code>src/ui/MyPets.tsx:710</code> → <code>:717</code></td><td>横屏第一行是 <code>{metricToggle}</code></td><td>同一行是 <code>{eggGroupsToggle}</code></td><td>手机横屏筛选行从「身高/体重」入口换成「蛋组」入口；是否回退已确认口径需评审（与 #104 标签相关）</td></tr>
+<tr><td><code>src/index.css:55</code> → <code>:295</code></td><td><code>[data-testid="pet-card-voice"] { font-size: 10px; line-height: 11px; }</code></td><td><code>font-size: 5px; line-height: 6px;</code></td><td>基础字号从 10px 降到 5px；另外改后 <code>index.css:2737-2739</code> 在横屏 ≤1199 把精灵背包蛋组/性格/分贝收到 7.2/8.8/8px（配合 <code>scale(1.25)</code>），与「≥10px 字号」口径是否冲突需评审</td></tr>
+</table>
+<p class="meta">以上两条是我在改后分支上直接比对代码得到的事实，未在梳理表里列出，也没有替用户做取舍。</p>
+</section>
+
+<section id="p138">
+<h2>#138 · 集市卡片 FLIP / stagger 与筛选侧栏滑出</h2>
+<p class="desc"><b>改前</b>：集市卡片直接出现/重排，筛选侧栏瞬间收起。<br/>
+<b>改后</b>：<code>MarketPage.tsx</code> 接入首屏 stagger（浏览/货架/订单/展开组卡弹窗）、三个卡片网格的 <code>useLayoutFlip</code>、筛选侧栏 <code>useCollapsibleRailPanel</code>。梳理表记录：本 PR 无当前文件回退，依赖 <code>#115/#117/#118/#120</code>。</p>
+<h3>集市浏览首屏 stagger（390×844）</h3>
+<p class="desc">同 #118 的「换蛋 → 集市」视频；改前无入场动画，改后首屏卡逐张淡入上移。</p>
+<div class="pair">
+  <figure><figcaption>改前 · 集市浏览</figcaption><img src="media/before-390-market-browse.png" loading="lazy" alt=""></figure>
+  <figure><figcaption>改后 · 集市浏览</figcaption><img src="media/after-390-market-browse.png" loading="lazy" alt=""></figure>
+</div>
+<h3>集市筛选侧栏滑出（844×390）</h3>
+<p class="desc">同 #115 的「换蛋 · 集市横屏筛选侧栏」视频；改前瞬间消失，改后 320ms 滑出。</p>
+<h3>集市筛选后的 FLIP（390×844）</h3>
+<p class="desc">同 #116/#117 的搜索过滤视频；改后剩余卡片从旧位置滑到新位置、被筛掉的卡淡出。</p>
+</section>
+
+<section id="conflicts">
+<h2>与现行已确认口径的冲突清单（只列事实）</h2>
+<table>
+<tr><th>#</th><th>来源</th><th>已确认口径</th><th>改后行为 / 证据</th><th>是否阻断直接合入</th></tr>
+<tr><td>1</td><td>#120 <code>index.css</code></td><td>RV-106：窄卡（≤70px）隐藏蛋组/性格，避免文字重叠（2026-12-16 确认）</td><td>改后 <code>@container (max-width:70px)</code> 不再隐藏这四项；390×844 母本画面对比见上，窄卡文字重叠</td><td>是（需保留该规则或改方案后再合）</td></tr>
+<tr><td>2</td><td>#120 <code>MyPets.tsx</code></td><td>RV-111/113：MyPets 两处空态 <code>actionOnly</code>，默认只留按钮</td><td>改后两处 <code>actionOnly</code> 被去掉；空态恢复标题+引导文案+按钮（见上）</td><td>是（需恢复或用户改口径）</td></tr>
+<tr><td>3</td><td>#115 <code>useWideLandscape.ts:103</code></td><td>此前手机横屏判定限定 ≤1119px 且宽高比 ≥16/10</td><td>放宽为全部 <code>(orientation: landscape)</code>；1180×820 等平板/桌面横屏也走手机横屏筛选布局（见上）</td><td>需评审；会影响平板/桌面横屏布局</td></tr>
+<tr><td>4</td><td>#120 <code>MyPets.tsx:717</code></td><td>梳理表未列</td><td>横屏第一行由 <code>metricToggle</code> 变为 <code>eggGroupsToggle</code>（代码核对；是否与 #104 冲突需评审）</td><td>需评审</td></tr>
+<tr><td>5</td><td>#120 <code>index.css:295,2737-2739</code></td><td>RV-103/104：卡面信息字 ≥10px</td><td>基础分贝 10px→5px；横屏精灵背包蛋组/性格/分贝收到 7.2/8.8/8px（配合 scale(1.25)）</td><td>需评审（按可见字号口径确认）</td></tr>
+<tr><td>6</td><td>#115</td><td>#115–#120 是依赖底座</td><td>#119 在本范围内无页面接入；#115 隐藏顶栏/惯性滚动/毛玻璃顶栏无页面调用。若只合这 7 个 PR，这三项只是代码、看不到效果</td><td>不是回退，是「未接入」事实</td></tr>
+</table>
+<p class="meta">说明：第 1/2 条来自梳理表并已在改后画面复现；第 3 条来自 #115 代码；第 4/5 条是本页额外核对发现，未在梳理表结论中，建议一并评审。</p>
+</section>
+
+<section id="validation">
+<h2>验证记录（本次实测）</h2>
+<ul>
+<li><b>改后适配分支类型检查</b>：<code>cd wt-pr-motion-after &amp;&amp; npx tsc -b</code> → 无输出，<code>EXIT=0</code>（2026-12-20）。</li>
+<li><b>截图/录制</b>：before / after 各 11 张截图 + 6 段 WebM；另 #119 原语演示 2 段 WebM + 4 张截图。Playwright 采集脚本输出 <code>errors=[]</code>（before）、<code>errors=[]</code>（after）、<code>errors=[]</code>（stack demo）。</li>
+<li><b>公网回读</b>：<code>curl -sS -o NUL -w '%{http_code} %{size_download}' https://xbzs.fun/proto/pr-motion-before-after-2026-12-20/index.html</code> → <code>200</code>；抽查 <code>stack-demo.html</code>、<code>media/after-390-market-stagger.webm</code>、<code>media/after-390-mothers.png</code> 均 HTTP 200（2026-12-20 02:47）。</li>
+<li><b>没做</b>：没有改业务代码、没有合并/关闭任何 PR、没有发版/部署应用、没有跑全量测试；只推了预览分支 <code>preview/pr-motion-before-after-2026-12-20</code>。</li>
+</ul>
+<div class="ok">视频格式为 WebM（Chromium 录制）；现代 Chrome / Edge / Android / iOS Safari 16+ 可播放，若当前浏览器不支持，可点开视频链接或用上方关键帧 PNG 查看。上传后的公网链接：<a href="https://xbzs.fun/proto/pr-motion-before-after-2026-12-20/index.html">https://xbzs.fun/proto/pr-motion-before-after-2026-12-20/index.html</a></div>
+</section>
+
+</div></body></html>
