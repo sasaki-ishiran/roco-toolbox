@@ -12,6 +12,7 @@
   'use strict';
 
   var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
+  var SEND_URL = window.__ANN_SEND_URL || 'http://192.168.31.190:8788/annot';
   var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
   var mobile = mobileViewport();
   var anns = [];
@@ -1246,7 +1247,7 @@
       '<div id="ma-export">' +
         '<div id="ma-page-hint" style="margin:0 0 6px;font-size:12px;color:#475569;line-height:1.4">当前页面：' + esc(currentLabel) + '</div>' +
         '<textarea id="ma-export-text" readonly></textarea>' +
-        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
+        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" id="ma-send">发送到本机</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
       '</div>';
     var ta = document.getElementById('ma-export-text');
     ta.value = text + '\n\n----- JSON -----\n' + json;
@@ -1254,6 +1255,52 @@
     var copyBtn = document.getElementById('ma-copy');
     copyBtn.addEventListener('click', function () {
       copyWithFeedback(ta.value, copyBtn, ta);
+    });
+    var sendBtn = document.getElementById('ma-send');
+    sendBtn.addEventListener('click', function () {
+      var ctx = pageContext();
+      var raw = '';
+      try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
+      var payloadAnns;
+      try { payloadAnns = JSON.parse(raw || '[]'); } catch (e) { payloadAnns = raw; }
+      var scr = window.screen || {};
+      var payload = {
+        page: currentLabel,
+        url: ctx.url,
+        path: ctx.path,
+        nav: ctx.nav,
+        scrollY: ctx.scrollY,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        orient: orient,
+        ua: navigator.userAgent,
+        screen: {
+          width: scr.width,
+          height: scr.height,
+          availWidth: scr.availWidth,
+          availHeight: scr.availHeight,
+          colorDepth: scr.colorDepth,
+          pixelRatio: window.devicePixelRatio || 1
+        },
+        anns: payloadAnns
+      };
+      function failed() {
+        buttonFeedback(sendBtn, '失败', 'ma-failed');
+        toast('发送失败，请重试');
+      }
+      try {
+        fetch(SEND_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          buttonFeedback(sendBtn, '已发送 ✓', 'ma-sent');
+          toast('已发送到本机');
+        }).catch(failed);
+      } catch (e) {
+        failed();
+      }
     });
   }
 

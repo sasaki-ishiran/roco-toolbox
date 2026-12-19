@@ -5,14 +5,14 @@
  *   <script>window.__ANN_KEY='roco.xxx.ann.v1';</script>
  *   <script src="mobile-annotator.js"></script>
  *
- * 桌面（>600px）完全不介入，保留页面原来的顶栏标注工具。
- * 手机（<=600px）隐藏原顶栏/右侧列表，改用右下角悬浮按钮 + 底部抽屉。
+ * 所有宽度（含桌面宽屏）统一使用这套悬浮标注工具：隐藏页面原顶栏/右侧列表，
+ * 改用右下角悬浮按钮 + 底部抽屉，避免两套标注工具同时显示。
  */
 (function () {
   'use strict';
 
   var KEY = window.__ANN_KEY || 'roco.ann.mobile.default';
-  var MAX_W = 600;
+  var SEND_URL = window.__ANN_SEND_URL || 'http://192.168.31.190:8788/annot';
   var embed = /(?:^|[?&])embed=1(?:&|$)/.test(location.search);
   var mobile = mobileViewport();
   var anns = [];
@@ -84,7 +84,7 @@
   }
 
   function mobileViewport() {
-    return embed || window.innerWidth <= MAX_W || (window.innerWidth > window.innerHeight && window.innerWidth <= 900);
+    return true;
   }
 
   function syncDxDy() {
@@ -458,7 +458,6 @@
       '#ma-toast.on{opacity:1}',
       '#ma-pins{position:fixed;inset:0;z-index:2147482999;pointer-events:none}',
       '.ma-pin{position:fixed;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#2563eb;color:#fff;font-size:10.5px;line-height:18px;text-align:center;font-weight:700;box-shadow:0 2px 6px rgba(37,99,235,.35);pointer-events:auto;transform:translate(-50%,-50%)}',
-      '@media (min-width:601px){#ma-fabs,#ma-drawer,#ma-pins,#ma-toast{display:none!important}}',
       '@media (max-width:600px){body.mobile-ann .phone{width:100vw!important;max-width:390px!important;border-radius:0!important;min-height:100vh!important}}',
       '@media (max-width:340px){#ma-fabs{right:8px;bottom:calc(76px + env(safe-area-inset-bottom))}.ma-fab{min-height:36px;padding:0 11px;font-size:11px}}'
     ].join('');
@@ -1248,7 +1247,7 @@
       '<div id="ma-export">' +
         '<div id="ma-page-hint" style="margin:0 0 6px;font-size:12px;color:#475569;line-height:1.4">当前页面：' + esc(currentLabel) + '</div>' +
         '<textarea id="ma-export-text" readonly></textarea>' +
-        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
+        '<div class="ma-actions"><button type="button" id="ma-copy">复制</button><button type="button" id="ma-send">发送到本机</button><button type="button" class="primary" id="ma-export-close">关闭</button></div>' +
       '</div>';
     var ta = document.getElementById('ma-export-text');
     ta.value = text + '\n\n----- JSON -----\n' + json;
@@ -1256,6 +1255,52 @@
     var copyBtn = document.getElementById('ma-copy');
     copyBtn.addEventListener('click', function () {
       copyWithFeedback(ta.value, copyBtn, ta);
+    });
+    var sendBtn = document.getElementById('ma-send');
+    sendBtn.addEventListener('click', function () {
+      var ctx = pageContext();
+      var raw = '';
+      try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
+      var payloadAnns;
+      try { payloadAnns = JSON.parse(raw || '[]'); } catch (e) { payloadAnns = raw; }
+      var scr = window.screen || {};
+      var payload = {
+        page: currentLabel,
+        url: ctx.url,
+        path: ctx.path,
+        nav: ctx.nav,
+        scrollY: ctx.scrollY,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        orient: orient,
+        ua: navigator.userAgent,
+        screen: {
+          width: scr.width,
+          height: scr.height,
+          availWidth: scr.availWidth,
+          availHeight: scr.availHeight,
+          colorDepth: scr.colorDepth,
+          pixelRatio: window.devicePixelRatio || 1
+        },
+        anns: payloadAnns
+      };
+      function failed() {
+        buttonFeedback(sendBtn, '失败', 'ma-failed');
+        toast('发送失败，请重试');
+      }
+      try {
+        fetch(SEND_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          buttonFeedback(sendBtn, '已发送 ✓', 'ma-sent');
+          toast('已发送到本机');
+        }).catch(failed);
+      } catch (e) {
+        failed();
+      }
     });
   }
 
@@ -1562,25 +1607,7 @@
     compose();
   }
 
-  function sync() {
-    var next = mobileViewport();
-    if (next === mobile) return;
-    mobile = next;
-    if (mobile) {
-      document.body.classList.add('mobile-ann');
-      ensureRoot();
-      updateCount();
-      rehydrateBridge();
-      renderPins();
-    } else {
-      document.body.classList.remove('mobile-ann');
-      closeDrawer();
-      if (pins) pins.innerHTML = '';
-    }
-  }
-
   function init() {
-    if (!mobile) return;
     document.body.classList.add('mobile-ann');
     if (embed) document.body.classList.add('ma-embed');
     ensureRoot();
@@ -1598,7 +1625,6 @@
     document.addEventListener('touchend', onTouchEnd, true);
     document.addEventListener('click', onClickMove, true);
     document.addEventListener('scroll', renderPins, true);
-    window.addEventListener('resize', sync);
     window.addEventListener('resize', function () {
       applyAllMoves();
       hideMoveOutline();
