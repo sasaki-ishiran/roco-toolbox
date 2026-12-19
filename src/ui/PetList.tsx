@@ -1,13 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from 'react';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
 import { heightMetersOf, weightKgOf } from '../domain/petFilters';
 import { petBodyMedalIcon, petVoiceMedalIcon, rarityIcon, voiceMedalName } from '../domain/petIcons';
 import { speciesDisplayName } from '../domain/speciesName';
 import { formatPercent } from './formatPercent';
-import { getMyPetsCardDetail, getMyPetsShowEggGroups, getMyPetsCardLabel, getMyPetsCardLabelMetric, getMyPetsSizeUnit } from './myPetsFilterStore';
+import { getMyPetsCardDetail, getMyPetsShowEggGroups, getMyPetsCardLabel, getMyPetsSizeUnit } from './myPetsFilterStore';
 import { PetCard } from './PetCard';
 import { PetCardPortrait } from './PetCardPortrait';
 import { useLandscape } from './useWideLandscape';
+import { useLayoutFlip } from './primitives/useLayoutFlip';
 
 export interface PetListProps {
   pets: OwnedPet[];
@@ -28,37 +38,166 @@ export interface PetListProps {
  */
 const THREE_COLUMN_ZOOM = 1.35;
 
-/**
- * 首屏先渲染这么多张卡，滚动靠近底部再续一屏。
- *
- * 口径仍是「全部展示、不分页」（2026-11-18 用户要求），但 500 只的账号一进页面
- * 就建 500 张卡会把安卓 WebView 卡住；按可视区逐步追加，滚动体验和全量渲染一致。
- *
- * P5（2026-11-27）：滚动追加不再一次性同步插入 RENDER_CHUNK 张卡，
- * 改用 requestIdleCallback 空闲分片（每批 IDLE_BATCH 张），批之间让出主线程。
- *
- * 滚动检测用 IntersectionObserver 监听底部哨兵（2026-11-27 修复横屏无法加载）：
- * 横屏时 window 不滚动（内部容器 overflow-y:auto 自己滚），window scroll 事件
- * 收不到；IntersectionObserver 以视口为 root，无论哪个祖先容器在滚动都能触发。
- */
-const RENDER_CHUNK = 20;
-/** 每次空闲回调最多追加的卡片数 */
-const IDLE_BATCH = 20;
+/** 虚拟滚动：可见行上下各多渲染 4 行 overscan（5 列横屏约 60 张，4 列竖屏约 60 张） */
+export const VIRTUAL_OVERSCAN_ROWS = 4;
+/** 可见范围距离窗口边缘不足 1 行时才平移窗口，避免每滚一像素就 setState */
+export const VIRTUAL_EDGE_BUFFER_ROWS = 1;
+
+export interface VirtualRowMetrics {
+  height: number;
+  gap: number;
+  stride: number;
+}
 
 /**
- * 2026-12-17 用户口径：精灵背包首屏优先铺满一页，再出现 / 触发加载更多。
- * 按当前列数与视口高度估算一屏可放的行数：桌面大横屏（5 列）首屏可铺到约 30 张，
- * 竖屏 4 列约 20 张；测试环境 / 未知视口保持原来的 20 张。
+ * jsdom / 首帧无布局时的行高回退：
+ * 竖屏卡高 121 + gap-1(4) = 125；横屏标准卡高 104 + gap-1.5(6) = 110。
+ * 真实浏览器挂载后会实测第一个 li 的 rect 高度 + computed rowGap 更新 stride。
  */
-function initialPetPageSize(columns: number, landscape: boolean): number {
-  if (typeof window === 'undefined' || !window.innerHeight) return RENDER_CHUNK;
-  if (columns < 4 || columns > 6) return RENDER_CHUNK;
-  const rowHeight = landscape ? 112 : 121;
-  const rows = Math.max(2, Math.floor(Math.max(0, window.innerHeight - 140) / rowHeight));
-  return Math.max(columns, columns * rows);
+export function fallbackRowMetrics(portraitMode: boolean): VirtualRowMetrics {
+  return portraitMode ? { height: 121, gap: 4, stride: 125 } : { height: 104, gap: 6, stride: 110 };
 }
-/** 哨兵进入视口下方这么多像素时就开始加载下一批 */
-const SENTINEL_ROOT_MARGIN = '400px 0px';
+
+export function fallbackRowStride(portraitMode: boolean): number {
+  return fallbackRowMetrics(portraitMode).stride;
+}
+
+export interface VirtualWindow {
+  /** 窗口起始行（含） */
+  startRow: number;
+  /** 窗口结束行（不含） */
+  endRow: number;
+}
+
+export interface VisibleRows {
+  start: number;
+  end: number;
+}
+
+/** 当前滚动位置下可见的行范围（行坐标以列表内容顶部为 0） */
+export function visibleRowRange(
+  scrollOffset: number,
+  viewportHeight: number,
+  stride: number,
+  totalRows: number,
+): VisibleRows {
+  if (totalRows <= 0 || stride <= 0) return { start: 0, end: 0 };
+  const height = Math.max(0, viewportHeight);
+  const first = Math.min(totalRows - 1, Math.max(0, Math.floor(scrollOffset / stride)));
+  const last = Math.max(
+    first + 1,
+    Math.min(totalRows, Math.ceil((scrollOffset + height) / stride)),
+  );
+  return { start: first, end: last };
+}
+
+/** 把窗口 clamp 到 [0, totalRows] 的合法范围；空列表返回 0..0 */
+export function clampWindowRange(window: VirtualWindow, totalRows: number): VirtualWindow {
+  if (totalRows <= 0) return { startRow: 0, endRow: 0 };
+  const startRow = Math.max(0, Math.min(window.startRow, totalRows - 1));
+  const endRow = Math.max(startRow + 1, Math.min(window.endRow, totalRows));
+  return { startRow, endRow };
+}
+
+export interface ComputeNextWindowOptions {
+  overscan?: number;
+  edgeBuffer?: number;
+  /** true：布局变化 / resize 后按当前可见范围重新居中；false：滚动时仅在接近窗口边缘才平移 */
+  force?: boolean;
+}
+
+/**
+ * 滚动 / 布局变化后的窗口：
+ * - 非 force 且可见范围在窗口内、离上下边缘都 ≥ edgeBuffer 行：返回原窗口（不 setState）；
+ * - 否则按可见行上下各扩 overscan 行重新开窗。
+ */
+export function computeNextWindow(
+  current: VirtualWindow,
+  visible: VisibleRows,
+  totalRows: number,
+  options: ComputeNextWindowOptions = {},
+): VirtualWindow {
+  if (totalRows <= 0) return { startRow: 0, endRow: 0 };
+  const overscan = options.overscan ?? VIRTUAL_OVERSCAN_ROWS;
+  const edgeBuffer = options.edgeBuffer ?? VIRTUAL_EDGE_BUFFER_ROWS;
+  const force = options.force ?? false;
+  const clamped = clampWindowRange(current, totalRows);
+  const visibleStart = Math.max(0, Math.min(totalRows - 1, visible.start));
+  const visibleEnd = Math.max(visibleStart + 1, Math.min(totalRows, visible.end));
+  if (!force) {
+    const contained =
+      visibleStart >= clamped.startRow + edgeBuffer &&
+      visibleEnd <= clamped.endRow - edgeBuffer;
+    if (contained) {
+      return current.startRow === clamped.startRow && current.endRow === clamped.endRow
+        ? current
+        : clamped;
+    }
+  }
+  const startRow = Math.max(0, visibleStart - overscan);
+  const endRow = Math.min(totalRows, Math.max(visibleEnd + overscan, startRow + 1));
+  return { startRow, endRow };
+}
+
+/**
+ * 卡片项的稳定身份（React key + FLIP layoutKey 共用）。
+ * 有 captureId 用抓包实例号；老备份没有 captureId 时按对象引用给一个稳定编号，
+ * 这样筛选 / 搜索 / 切账号后活下来的卡仍是同一个节点，FLIP 才能把它们从旧位置滑到新位置。
+ */
+const legacyPetIds = new WeakMap<OwnedPet, number>();
+let nextLegacyPetId = 1;
+function petItemKey(pet: OwnedPet): string {
+  if (pet.captureId) return `cap:${pet.account}:${pet.captureId}`;
+  let id = legacyPetIds.get(pet);
+  if (id === undefined) {
+    id = nextLegacyPetId;
+    nextLegacyPetId += 1;
+    legacyPetIds.set(pet, id);
+  }
+  return `legacy:${id}`;
+}
+
+/** 横屏收集页真正的滚动容器是 .collection-main；竖屏走 window。 */
+function findScrollContainer(start: HTMLElement): HTMLElement | null {
+  if (typeof window === 'undefined') return null;
+  let node = start.parentElement;
+  while (node && node !== document.body && node !== document.documentElement) {
+    const style = window.getComputedStyle(node);
+    const overflowY = style.overflowY;
+    if (
+      (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') &&
+      node.scrollHeight > node.clientHeight + 1
+    ) {
+      return node;
+    }
+    node = node.parentElement;
+  }
+  return null;
+}
+
+/**
+ * 可见视口相对列表外层 div 的位置：
+ * scrollOffset = 列表外层 div 顶部到可见视口顶部的距离（行坐标 0 从这里起）。
+ * - 横屏 .collection-main 内部滚动：scrollerRect.top - bodyRect.top
+ * - 竖屏 window 滚动：-bodyRect.top
+ */
+function readScrollMetrics(
+  body: HTMLElement,
+  scroller: HTMLElement | null,
+): { scrollOffset: number; viewportHeight: number } {
+  const bodyRect = body.getBoundingClientRect();
+  if (scroller && scroller.isConnected) {
+    const scrollerRect = scroller.getBoundingClientRect();
+    const viewportHeight =
+      scroller.clientHeight ||
+      (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 0) ||
+      768;
+    return { scrollOffset: scrollerRect.top - bodyRect.top, viewportHeight };
+  }
+  const viewportHeight =
+    typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 768;
+  return { scrollOffset: -bodyRect.top, viewportHeight };
+}
 
 export function PetList({
   pets,
@@ -77,98 +216,171 @@ export function PetList({
    * 三列放大版只给竖屏用；手机横屏也用三列，但那边要的是横屏大字卡（卡宽 ~139），
    * 再叠 1.35 倍 zoom 会把卡撑大、还会把容器查询的宽度算成 103 而误走窄档（2026-11-30）。
    */
-  const zoomStyle: CSSProperties | undefined =
-    columns === 3 && !landscape ? { zoom: THREE_COLUMN_ZOOM } : undefined;
+  const zoom = columns === 3 && !landscape ? THREE_COLUMN_ZOOM : undefined;
 
-  const [limit, setLimit] = useState(() => initialPetPageSize(columns, landscape));
-  const idleHandleRef = useRef<number | null>(null);
-  const pendingAppendRef = useRef(false);
-  const sentinelRef = useRef<HTMLDivElement | null>(null);
-
-  const cancelIdle = useCallback(() => {
-    if (idleHandleRef.current !== null) {
-      const scope = globalThis as unknown as {
-        cancelIdleCallback?: (handle: number) => void;
-        clearTimeout?: (handle: number) => void;
-      };
-      if (typeof scope.cancelIdleCallback === 'function') {
-        scope.cancelIdleCallback(idleHandleRef.current);
-      } else if (typeof scope.clearTimeout === 'function') {
-        scope.clearTimeout(idleHandleRef.current);
-      }
-      idleHandleRef.current = null;
-    }
-    pendingAppendRef.current = false;
-  }, []);
-
-  // 搜索 / 筛选改变结果集、或列数随筛选展开收起变化时，重算首屏铺满一页的张数
-  useEffect(() => {
-    cancelIdle();
-    setLimit(initialPetPageSize(columns, landscape));
-  }, [pets, columns, landscape, cancelIdle]);
-
-  /** 调度一次空闲追加：每批 IDLE_BATCH 张 */
-  const scheduleIdleAppend = useCallback(() => {
-    if (idleHandleRef.current !== null || pendingAppendRef.current) return;
-    pendingAppendRef.current = true;
-    const run = () => {
-      idleHandleRef.current = null;
-      pendingAppendRef.current = false;
-      setLimit((current) => Math.min(current + IDLE_BATCH, pets.length));
-    };
-    const scope = globalThis as unknown as {
-      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-      cancelIdleCallback?: (handle: number) => void;
-    };
-    if (typeof scope.requestIdleCallback === 'function') {
-      idleHandleRef.current = scope.requestIdleCallback(run, { timeout: 300 });
-    } else {
-      idleHandleRef.current = window.setTimeout(run, 0);
-    }
-  }, [pets.length]);
-
-  // IntersectionObserver 监听底部哨兵：进入视口附近就调度空闲追加。
-  // root 用 null（视口），所以横屏内部容器滚动也能触发；不支持时退回 window scroll。
-  useEffect(() => {
-    if (limit >= pets.length) return;
-    const sentinel = sentinelRef.current;
-    if (sentinel && typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          if (entries.some((entry) => entry.isIntersecting)) scheduleIdleAppend();
-        },
-        { root: null, rootMargin: SENTINEL_ROOT_MARGIN },
-      );
-      observer.observe(sentinel);
-      return () => {
-        observer.disconnect();
-        cancelIdle();
-      };
-    }
-    // 兜底：无 IntersectionObserver 时仍监听 window scroll（竖屏）
-    const onScroll = () => {
-      const doc = document.documentElement;
-      const viewportBottom = window.scrollY + window.innerHeight;
-      if (viewportBottom >= doc.scrollHeight - 400) scheduleIdleAppend();
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', onScroll);
-      cancelIdle();
-    };
-  }, [limit, pets.length, scheduleIdleAppend, cancelIdle]);
-
-  // 组件卸载时清理未完成的空闲任务
-  useEffect(() => {
-    return () => cancelIdle();
-  }, [cancelIdle]);
-
-  const renderedPets = limit >= pets.length ? pets : pets.slice(0, limit);
   /** 蛋组 / 图鉴号开关（默认关）：横屏与竖屏卡共用同一个筛选区开关 */
   const showEggGroups = getMyPetsShowEggGroups();
   const cardLabel = getMyPetsCardLabel();
-  /** 2026-12-14：横屏卡左列显示身高还是体重（竖屏卡仍用 cardLabel 的编号/蛋组语义） */
-  const cardLabelMetric = getMyPetsCardLabelMetric();
+  const cardDetail = getMyPetsCardDetail();
+  const sizeUnit = getMyPetsSizeUnit();
+  /** 卡片显示偏好并入 props：memo 卡片在偏好切换时也会重渲染（PetCard / PortraitPetCard 内部读 store） */
+  const cardPrefsKey = `${cardLabel}|${showEggGroups}|${sizeUnit}|${cardDetail}`;
+
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const scrollerRef = useRef<HTMLElement | null>(null);
+
+  const modeKey = `${columns}|${portraitMode ? 'portrait' : 'standard'}`;
+  const fallbackStride = fallbackRowStride(portraitMode);
+  const [measuredStride, setMeasuredStride] = useState<{ key: string; stride: number } | null>(null);
+  const stride =
+    measuredStride && measuredStride.key === modeKey ? measuredStride.stride : fallbackStride;
+
+  const totalRows = columns > 0 ? Math.ceil(pets.length / columns) : 0;
+  const [windowRange, setWindowRange] = useState<VirtualWindow>(() => {
+    if (totalRows <= 0) return { startRow: 0, endRow: 0 };
+    const viewportHeight =
+      typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 768;
+    const visibleRows = Math.max(1, Math.ceil(viewportHeight / fallbackStride));
+    return {
+      startRow: 0,
+      endRow: Math.min(totalRows, visibleRows + VIRTUAL_OVERSCAN_ROWS),
+    };
+  });
+  const windowRangeRef = useRef(windowRange);
+  windowRangeRef.current = windowRange;
+
+  /**
+   * 滑动重排：可见项的身份 / 顺序 / 列数 / 卡片模式变了才播 FLIP。
+   * layoutKey 仍按完整 itemKeys 拼：纯滚动导致窗口平移时 layoutKey 不变 → 不播 FLIP；
+   * 搜索、标签筛选、账号筛选让卡片补位时，活下来的卡从旧位置滑到新位置；
+   * 切账号（可见账号集合变了 / 新旧 key 无交集）属于整批替换：跳过 FLIP，画面直接切换。
+   */
+  const itemKeys = useMemo(() => pets.map(petItemKey), [pets]);
+  const layoutKey = useMemo(
+    () => `${columns}|${portraitMode ? 'portrait' : 'standard'}|${itemKeys.join('\u0001')}`,
+    [columns, portraitMode, itemKeys],
+  );
+  const accountSignature = useMemo(
+    () => Array.from(new Set(pets.map((pet) => pet.account ?? ''))).sort().join('\u0002'),
+    [pets],
+  );
+  const accountSignatureRef = useRef<string | null>(null);
+  const accountScopeChanged =
+    accountSignatureRef.current !== null && accountSignatureRef.current !== accountSignature;
+  const flipRef = useLayoutFlip<HTMLUListElement>({
+    layoutKey,
+    itemKeys,
+    batchReplacement: accountScopeChanged,
+  });
+  useLayoutEffect(() => {
+    accountSignatureRef.current = accountSignature;
+  });
+  const setListRef = useCallback(
+    (node: HTMLUListElement | null) => {
+      listRef.current = node;
+      flipRef.current = node;
+    },
+    [flipRef],
+  );
+
+  const paramsRef = useRef({ totalRows, stride });
+  paramsRef.current = { totalRows, stride };
+
+  /** 滚动 / resize / 布局变化时重算窗口；可见范围仍在窗口内时 setState 返回原对象，不重渲染。 */
+  const syncWindow = useCallback((force: boolean) => {
+    const list = listRef.current;
+    const body = viewportRef.current;
+    if (!list || !body) return;
+    const { totalRows: rows, stride: step } = paramsRef.current;
+    if (rows <= 0 || step <= 0) {
+      const prev = windowRangeRef.current;
+      if (prev.startRow !== 0 || prev.endRow !== 0) {
+        windowRangeRef.current = { startRow: 0, endRow: 0 };
+        setWindowRange({ startRow: 0, endRow: 0 });
+      }
+      return;
+    }
+    let scroller = scrollerRef.current;
+    if (!scroller || !scroller.isConnected) {
+      scroller = findScrollContainer(list);
+      scrollerRef.current = scroller;
+    }
+    const metrics = readScrollMetrics(body, scroller);
+    const visible = visibleRowRange(metrics.scrollOffset, metrics.viewportHeight, step, rows);
+    const prev = windowRangeRef.current;
+    const next = computeNextWindow(clampWindowRange(prev, rows), visible, rows, { force });
+    // 可见范围仍在窗口内（computeNextWindow 返回原窗口）：完全不 setState
+    if (next.startRow === prev.startRow && next.endRow === prev.endRow) return;
+    windowRangeRef.current = next;
+    setWindowRange(next);
+  }, []);
+
+  // 实测卡片行高 + computed rowGap 更新 stride（jsdom 高度为 0 时保留回退常量）
+  useLayoutEffect(() => {
+    const ul = listRef.current;
+    const first = ul?.firstElementChild as HTMLElement | null;
+    const height = first?.getBoundingClientRect().height ?? 0;
+    if (!(height > 0)) return;
+    let gap = 0;
+    try {
+      const style = window.getComputedStyle(ul as HTMLElement);
+      const rowGap = parseFloat(style.rowGap || '');
+      const gapValue = parseFloat(style.gap || '');
+      if (Number.isFinite(rowGap) && rowGap > 0) gap = rowGap;
+      else if (Number.isFinite(gapValue) && gapValue > 0) gap = gapValue;
+    } catch {
+      gap = 0;
+    }
+    const nextStride = height + gap;
+    setMeasuredStride((prev) =>
+      prev && prev.key === modeKey && Math.abs(prev.stride - nextStride) < 0.5
+        ? prev
+        : { key: modeKey, stride: nextStride },
+    );
+  }, [modeKey, portraitMode, columns, pets.length > 0]);
+
+  // 布局变化（切号 / 筛选 / 列数 / 模式 / stride 实测）后按当前滚动位置重新定位窗口
+  useLayoutEffect(() => {
+    syncWindow(true);
+  }, [pets, columns, portraitMode, stride, layoutKey, syncWindow]);
+
+  // 用 document 捕获阶段统一监听 scroll：scroll 不冒泡但捕获会到达 document，
+  // 容器内部滚动（横屏 .collection-main）和 window 滚动都走这里；
+  // 初始列表很小（scrollHeight ≤ clientHeight）时 findScrollContainer 返回 null，
+  // 之后筛选清掉变长、出现可滚容器时 syncWindow 会重新发现 scrollerRef，不会卡在旧绑定。
+  // 另保留 window scroll 兜底（jsdom / 某些环境 window 滚动事件不一定经过 document 捕获）。
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return undefined;
+    const scroller = findScrollContainer(list);
+    scrollerRef.current = scroller;
+    let lastScrollEvent: Event | null = null;
+    const handleScroll = (event: Event) => {
+      if (event === lastScrollEvent) return;
+      lastScrollEvent = event;
+      syncWindow(false);
+    };
+    const handleResize = () => {
+      const currentList = listRef.current;
+      if (currentList) scrollerRef.current = findScrollContainer(currentList);
+      syncWindow(true);
+    };
+    document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [columns, portraitMode, syncWindow]);
+
+  const activeWindow = clampWindowRange(windowRange, totalRows);
+  const startIndex = activeWindow.startRow * columns;
+  const endIndex = Math.min(pets.length, activeWindow.endRow * columns);
+  const topPad = activeWindow.startRow * stride;
+  const bottomPad = Math.max(0, totalRows - activeWindow.endRow) * stride;
 
   return (
     <div className="space-y-2">
@@ -178,54 +390,112 @@ export function PetList({
         </p>
       ) : null}
 
-      {/* 一行四张 / 三张：移动端保持紧凑卡片网格；竖屏四列按原型用 4px 间距 */}
-      <ul
-        className={`grid ${portraitMode ? 'gap-1' : 'gap-1.5'} ${columns === 3 ? 'grid-cols-3' : columns === 4 ? 'grid-cols-4' : ''}`}
-        style={
-          columns === 3 || columns === 4
-            ? undefined
-            : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
-        }
-        data-testid="pet-list-items"
-        data-columns={columns}
-        data-card-mode={portraitMode ? 'portrait' : 'standard'}
-      >
-        {renderedPets.map((pet, index) => (
-          <li key={`${pet.account}-${pet.gameId}-${index}`} style={zoomStyle}>
-            {portraitMode ? (
-              <PortraitPetCard
+      {/* 虚拟滚动：外层 div 内只保留 [顶部占位, 窗口内 ul, 底部占位]，总高度与全量网格一致 */}
+      <div ref={viewportRef} data-testid="pet-list-viewport">
+        <div
+          data-testid="pet-list-spacer-top"
+          aria-hidden="true"
+          style={{ height: topPad }}
+        />
+        {/* 一行四张 / 三张：移动端保持紧凑卡片网格；竖屏四列按原型用 4px 间距 */}
+        <ul
+          ref={setListRef}
+          className={`pet-list grid ${portraitMode ? 'gap-1' : 'gap-1.5'} ${columns === 3 ? 'grid-cols-3' : columns === 4 ? 'grid-cols-4' : ''}`}
+          style={
+            columns === 3 || columns === 4
+              ? undefined
+              : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }
+          }
+          data-testid="pet-list-items"
+          data-columns={columns}
+          data-card-mode={portraitMode ? 'portrait' : 'standard'}
+        >
+          {Array.from({ length: endIndex - startIndex }, (_, offset) => {
+            const index = startIndex + offset;
+            const pet = pets[index];
+            return (
+              <PetListItem
+                /* 稳定 key：筛选后活下来的卡是同一节点，FLIP 才能接着滑；老备份按对象引用兜底。 */
+                key={itemKeys[index]}
                 pet={pet}
                 species={speciesByGameId.get(pet.gameId)}
                 eggGroupNames={eggGroupNames}
-                labelUnit={cardLabel}
-                number={speciesByGameId.get(pet.gameId)?.number}
-              />
-            ) : (
-              <PetCard
-                pet={pet}
-                species={speciesByGameId.get(pet.gameId)}
-                eggGroupNames={eggGroupNames}
+                portraitMode={portraitMode}
                 showEggGroups={showEggGroups}
-                labelUnit={cardLabel}
-                /* 只在横屏传：竖屏卡（含竖屏三列）保持原有写法不变 */
-                labelMetric={landscape ? cardLabelMetric : undefined}
+                cardLabel={cardLabel}
+                zoom={zoom}
+                index={index}
+                cardPrefsKey={cardPrefsKey}
               />
-            )}
-          </li>
-        ))}
-      </ul>
-      {limit < pets.length ? (
-        <>
-          {/* 哨兵：进入视口附近触发加载更多；也承担原有的提示文案 */}
-          <div ref={sentinelRef} aria-hidden />
-          <p className="text-center text-[11px] text-slate-400" data-testid="pet-list-more">
-            已显示 {renderedPets.length} / {pets.length} 只，继续下滑加载更多
-          </p>
-        </>
-      ) : null}
+            );
+          })}
+        </ul>
+        <div
+          data-testid="pet-list-spacer-bottom"
+          aria-hidden="true"
+          style={{ height: bottomPad }}
+        />
+      </div>
     </div>
   );
 }
+
+interface PetListItemProps {
+  pet: OwnedPet;
+  species: SpeciesEntry | undefined;
+  eggGroupNames: Record<number, string>;
+  portraitMode: boolean;
+  showEggGroups: boolean;
+  cardLabel: 'number' | 'eggGroup';
+  zoom: number | undefined;
+  /** 绝对下标（相对于 pets 全量列表），窗口平移后留下来的卡 index 不变 */
+  index: number;
+  /** 卡片显示偏好签名（只用于 memo 比较；偏好变化时强制卡片重渲染） */
+  cardPrefsKey: string;
+}
+
+/**
+ * 虚拟窗口内的卡片项：直接渲染真实卡片，无状态 / hooks / IO / 骨架。
+ * memo：窗口平移时仍然留在窗口内的卡片 props 不变，跳过重渲染。
+ */
+const PetListItem = memo(function PetListItem({
+  pet,
+  species,
+  eggGroupNames,
+  portraitMode,
+  showEggGroups,
+  cardLabel,
+  zoom,
+  index,
+}: PetListItemProps) {
+  const itemStyle = zoom ? ({ zoom } as CSSProperties) : undefined;
+  return (
+    <li
+      className="pet-list-item"
+      style={itemStyle}
+      data-pet-index={index}
+      data-loaded="true"
+    >
+      {portraitMode ? (
+        <PortraitPetCard
+          pet={pet}
+          species={species}
+          eggGroupNames={eggGroupNames}
+          labelUnit={cardLabel}
+          number={species?.number}
+        />
+      ) : (
+        <PetCard
+          pet={pet}
+          species={species}
+          eggGroupNames={eggGroupNames}
+          showEggGroups={showEggGroups}
+          labelUnit={cardLabel}
+        />
+      )}
+    </li>
+  );
+});
 
 const PORTRAIT_RARITY_TEXT: Record<string, string> = {
   shiny: '异色',

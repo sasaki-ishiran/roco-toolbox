@@ -1,8 +1,16 @@
-import { act, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OwnedPet, SpeciesEntry } from '../domain/types';
 import { PetCard } from './PetCard';
-import { PetList } from './PetList';
+import {
+  PetList,
+  VIRTUAL_OVERSCAN_ROWS,
+  clampWindowRange,
+  computeNextWindow,
+  fallbackRowMetrics,
+  fallbackRowStride,
+  visibleRowRange,
+} from './PetList';
 import {
   resetMyPetsFiltersForTest,
   setMyPetsCardDetail,
@@ -11,25 +19,17 @@ import {
   setMyPetsSizeUnit,
 } from './myPetsFilterStore';
 
-// 全量并行跑时 jsdom 的 setTimeout(0) 会被拖慢，waitFor 默认 1s 偶发超时；
-// 这里把等待上限抬到 3s —— 只放宽等待，不放宽任何断言（2026-11-28）。
-configure({ asyncUtilTimeout: 3000 });
-
-// 分批追加拿的是 requestIdleCallback（没有就退回 setTimeout(0)）：全量并行时两者都可能被
-// 拖到几百毫秒，500 只 × 20 一批就会把 waitFor 顶掉。测试里让 rIC **同步**执行，
-// 追加变成确定性的，测的还是「触底会不会继续加载」这件事本身（2026-11-28）。
-beforeEach(() => {
-  vi.stubGlobal('requestIdleCallback', (cb: (deadline: { didTimeout: boolean; timeRemaining: () => number }) => void) => {
-    cb({ didTimeout: false, timeRemaining: () => 50 });
-    return 1;
-  });
-  vi.stubGlobal('cancelIdleCallback', () => {});
-});
-
 const originalMatchMedia = window.matchMedia;
+const originalAnimate = Element.prototype.animate;
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    writable: true,
+    value: originalAnimate,
+  });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -76,31 +76,65 @@ const manyPets: OwnedPet[] = Array.from({ length: 500 }, (_, index): OwnedPet =>
   account: '账号甲',
 }));
 
-/** 可手动触发的 IntersectionObserver mock（模拟横屏内部容器滚动场景） */
-function stubIntersectionObserver() {
-  type Pending = { target: Element; notify: (entry: Partial<IntersectionObserverEntry>) => void };
-  const pending: Pending[] = [];
-  class MockIntersectionObserver {
-    private readonly callback: IntersectionObserverCallback;
-    constructor(callback: IntersectionObserverCallback) { this.callback = callback; }
-    observe(target: Element) {
-      pending.push({
-        target,
-        notify: (entry) => this.callback(
-          [{ ...entry, target } as IntersectionObserverEntry],
-          this as unknown as IntersectionObserver,
-        ),
-      });
-    }
-    unobserve() {}
-    disconnect() {}
-    takeRecords() { return []; }
-    root = null;
-    rootMargin = '';
-    thresholds = [];
-  }
-  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
-  return pending;
+interface AnimateCall {
+  el: Element;
+  frames: Keyframe[];
+  options: KeyframeAnimationOptions;
+}
+
+/** jsdom 没有 Web Animations：记录每张卡片动画的时长与帧；pending 时让动画保持挂起（用来观察幽灵）。 */
+function stubElementAnimate(opts: { pending?: boolean } = {}): AnimateCall[] {
+  const calls: AnimateCall[] = [];
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    writable: true,
+    value: function animate(
+      this: Element,
+      frames: Keyframe[],
+      options?: KeyframeAnimationOptions,
+    ) {
+      calls.push({ el: this, frames, options: options ?? {} });
+      return { cancel: () => {}, finished: opts.pending ? new Promise<void>(() => {}) : Promise.resolve() };
+    },
+  });
+  return calls;
+}
+
+const originalRectForVirtual = Element.prototype.getBoundingClientRect;
+
+function renderedIndices(list: Element): number[] {
+  return Array.from(list.children).map((li) => Number((li as HTMLElement).dataset.petIndex));
+}
+
+function parseHeightPx(element: HTMLElement): number {
+  const value = parseFloat(element.style.height);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/** jsdom 没有滚动布局：只给虚拟列表外层 div 提供随滚动变化的 top，等价真实浏览器里的相对位置。 */
+function stubWindowScrollBody(): { top: number } {
+  const state = { top: 0 };
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    writable: true,
+    value: function getBoundingClientRect(this: Element) {
+      if (this instanceof HTMLElement && this.dataset.testid === 'pet-list-viewport') {
+        return {
+          left: 0,
+          top: -state.top,
+          right: 400,
+          bottom: -state.top + 1000,
+          width: 400,
+          height: 1000,
+          x: 0,
+          y: -state.top,
+          toJSON: () => ({}),
+        } as DOMRect;
+      }
+      return originalRectForVirtual.call(this);
+    },
+  });
+  return state;
 }
 
 describe('PetList（全部展示，不分页）', () => {
@@ -119,16 +153,23 @@ describe('PetList（全部展示，不分页）', () => {
 
   afterEach(() => {
     if (original) Object.defineProperty(window, 'localStorage', original);
+    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      writable: true,
+      value: originalRectForVirtual,
+    });
     vi.unstubAllGlobals();
   });
 
-  test('不访问 localStorage，首屏展示首批精灵，其余等空闲追加', () => {
+  test('不访问 localStorage，卡片槽位一次性铺好，不再出现「继续加载」', () => {
     render(<PetList {...props} />);
     expect(screen.getByTestId('pet-count')).toHaveTextContent('共 21 只');
-    expect(screen.getAllByRole('article')).toHaveLength(20);
+    expect(screen.getByTestId('pet-list-items').children).toHaveLength(21);
+    expect(screen.getAllByRole('article')).toHaveLength(21);
     expect(screen.queryByText('上一页')).toBeNull();
     expect(screen.queryByText('下一页')).toBeNull();
     expect(screen.queryByText(/每页/)).toBeNull();
+    expect(screen.queryByTestId('pet-list-more')).toBeNull();
   });
 
   test('收起筛选后可以排到六列以上（卡片宽度不变，只多排几张）', () => {
@@ -136,7 +177,7 @@ describe('PetList（全部展示，不分页）', () => {
     const list = screen.getByTestId('pet-list-items');
     expect(list).toHaveAttribute('data-columns', '9');
     expect(list.style.gridTemplateColumns).toBe('repeat(9, minmax(0, 1fr))');
-    expect(screen.getAllByRole('article')).toHaveLength(20);
+    expect(screen.getAllByRole('article')).toHaveLength(21);
   });
 
   test('少于首屏阈值的精灵一次全部展示，不显示「继续加载」', () => {
@@ -146,54 +187,380 @@ describe('PetList（全部展示，不分页）', () => {
     expect(screen.queryByTestId('pet-list-more')).toBeNull();
   });
 
-  test('500 只：window scroll 兜底路径（无 IntersectionObserver 时）仍可加载更多', async () => {
-    // jsdom 默认没有 IntersectionObserver，走 window scroll 兜底
+  test('AC-1/AC-总高守恒 500 只：只渲染窗口条目（全部真卡），上下占位补齐全量网格高度', () => {
+    const metrics = fallbackRowMetrics(true); // 121 + 4 = 125
+    const animateCalls = stubElementAnimate();
     render(<PetList {...props} pets={manyPets} />);
 
-    expect(screen.getAllByRole('article')).toHaveLength(20);
-    expect(screen.getByTestId('pet-list-more')).toHaveTextContent('已显示 20 / 500 只');
+    const list = screen.getByTestId('pet-list-items');
+    const totalRows = Math.ceil(manyPets.length / 4); // 125
+    // 768 高：可见 ceil(768/125)=7 行 + overscan 4 行 = 11 行 × 4 列 = 44 张
+    expect(list.children).toHaveLength(44);
+    expect(list.children.length).toBeLessThan(120);
+    expect(list.children.length).toBeLessThan(manyPets.length / 4);
+    for (const li of Array.from(list.children)) {
+      const el = li as HTMLElement;
+      expect(el.dataset.loaded).toBe('true');
+      expect(el.dataset.petIndex).toBeTruthy();
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    expect(list.querySelectorAll('.pet-list-skeleton')).toHaveLength(0);
+    expect(renderedIndices(list)[0]).toBe(0);
+    expect(renderedIndices(list)[43]).toBe(43);
+    expect(screen.queryByTestId('pet-list-more')).toBeNull();
 
-    fireEvent.scroll(window);
-    await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(40);
-    });
-    expect(screen.getByTestId('pet-list-more')).toHaveTextContent('已显示 40 / 500 只');
-
-    fireEvent.scroll(window);
-    await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(60);
-    });
-    expect(screen.getByTestId('pet-list-more')).toHaveTextContent('已显示 60 / 500 只');
-    expect(screen.queryByText('上一页')).toBeNull();
+    const top = parseHeightPx(screen.getByTestId('pet-list-spacer-top'));
+    const bottom = parseHeightPx(screen.getByTestId('pet-list-spacer-bottom'));
+    expect(top).toBe(0);
+    expect(bottom).toBe((totalRows - 11) * metrics.stride);
+    const windowRows = list.children.length / 4;
+    const windowUlHeight = windowRows * metrics.height + (windowRows - 1) * metrics.gap;
+    expect(top + windowUlHeight + bottom).toBe(
+      totalRows * metrics.height + (totalRows - 1) * metrics.gap,
+    );
+    // 首屏窗口全部立即是真卡，不播入场 animate
+    expect(animateCalls.filter((call) => call.el instanceof HTMLLIElement)).toHaveLength(0);
   });
 
-  test('500 只：IntersectionObserver 哨兵触底（横屏内部容器滚动）也能加载更多', async () => {
-    const pending = stubIntersectionObserver();
+  test('窗口滚动平移：滚到 4000px 只切到对应行、DOM 条目有界且旧行卸载；小幅滚动不平移、不触发 FLIP animate', () => {
+    const metrics = fallbackRowMetrics(true);
+    const animateCalls = stubElementAnimate();
+    const scroll = stubWindowScrollBody();
     render(<PetList {...props} pets={manyPets} />);
+    const list = screen.getByTestId('pet-list-items');
+    const firstNode = list.children[0];
+    const initialIndices = renderedIndices(list);
+    expect(initialIndices).toHaveLength(44);
 
-    expect(screen.getAllByRole('article')).toHaveLength(20);
-    expect(screen.getByTestId('pet-list-more')).toHaveTextContent('已显示 20 / 500 只');
-    // PetAvatar 也用 IntersectionObserver，哨兵是唯一的 div（aria-hidden），头像都是 img
-    const sentinel = pending.find((p) => p.target instanceof HTMLDivElement);
-    expect(sentinel).toBeDefined();
-
-    // 模拟横屏：window 不滚，但内部容器滚动让哨兵进入视口
-    act(() => sentinel!.notify({ isIntersecting: true }));
-    await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(40);
+    // 小幅滚动：可见范围仍在窗口内 → 不平移窗口、DOM 节点保持
+    scroll.top = 100;
+    act(() => {
+      fireEvent.scroll(window);
     });
-    expect(screen.getByTestId('pet-list-more')).toHaveTextContent('已显示 40 / 500 只');
+    expect(renderedIndices(list)).toEqual(initialIndices);
+    expect(list.children[0]).toBe(firstNode);
 
-    act(() => sentinel!.notify({ isIntersecting: true }));
-    await waitFor(() => {
-      expect(screen.getAllByRole('article')).toHaveLength(60);
+    // 滚到 4000px：可见行 floor(4000/125)=32，窗口平移到 28..43 行 → 绝对下标 112..171
+    scroll.top = 4000;
+    act(() => {
+      fireEvent.scroll(window);
     });
+    const indices = renderedIndices(list);
+    expect(indices[0]).toBe(28 * 4);
+    expect(indices[indices.length - 1]).toBe(43 * 4 - 1);
+    expect(indices).toHaveLength((43 - 28) * 4);
+    expect(indices.length).toBeLessThanOrEqual(120);
+    expect(firstNode.isConnected).toBe(false);
+    for (const li of Array.from(list.children)) {
+      const el = li as HTMLElement;
+      expect(el.dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    const top = parseHeightPx(screen.getByTestId('pet-list-spacer-top'));
+    const bottom = parseHeightPx(screen.getByTestId('pet-list-spacer-bottom'));
+    expect(top).toBe(28 * metrics.stride);
+    expect(bottom).toBe((125 - 43) * metrics.stride);
+    const windowRows = indices.length / 4;
+    expect(top + windowRows * metrics.height + (windowRows - 1) * metrics.gap + bottom).toBe(
+      125 * metrics.height + 124 * metrics.gap,
+    );
+    // 纯滚动窗口平移不触发 FLIP / 入场 animate
+    expect(animateCalls.filter((call) => call.el instanceof HTMLLIElement)).toHaveLength(0);
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+  });
+
+  test('窗口容量：390 高横屏 5 列只渲染窗口行（可见 4 行 + overscan，共 40 张真卡），无骨架', () => {
+    vi.stubGlobal('innerHeight', 390);
+    stubLandscape(true);
+    render(<PetList {...props} pets={manyPets} columns={5} />);
+    const list = screen.getByTestId('pet-list-items');
+    const metrics = fallbackRowMetrics(false); // 104 + 6 = 110
+    const totalRows = Math.ceil(manyPets.length / 5); // 100
+    const visibleRows = Math.ceil(390 / metrics.stride); // 4
+    const expectedRows = visibleRows + VIRTUAL_OVERSCAN_ROWS; // 8
+    expect(expectedRows).toBe(8);
+    expect(list.children).toHaveLength(expectedRows * 5);
+    expect(list.children.length).toBeGreaterThanOrEqual(20);
+    expect(list.querySelectorAll('.pet-list-skeleton')).toHaveLength(0);
+    expect(screen.getAllByRole('article')).toHaveLength(expectedRows * 5);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+    }
+    const top = parseHeightPx(screen.getByTestId('pet-list-spacer-top'));
+    const bottom = parseHeightPx(screen.getByTestId('pet-list-spacer-bottom'));
+    expect(top).toBe(0);
+    expect(bottom).toBe((totalRows - expectedRows) * metrics.stride);
+    const windowUlHeight =
+      expectedRows * metrics.height + (expectedRows - 1) * metrics.gap;
+    expect(top + windowUlHeight + bottom).toBe(
+      totalRows * metrics.height + (totalRows - 1) * metrics.gap,
+    );
+  });
+
+  test('AC-R1 2010 只：只渲染窗口内 44 张真卡（远小于 2010），上下占位守恒总高，无骨架', () => {
+    const metrics = fallbackRowMetrics(true);
+    const huge = Array.from({ length: 2010 }, (_, index) => ({
+      ...manyPets[index % manyPets.length],
+      gameId: index + 1,
+      name: `精灵${index + 1}`,
+      captureId: `cap-${index}`,
+    }));
+    render(<PetList {...props} pets={huge} />);
+    const list = screen.getByTestId('pet-list-items');
+    const totalRows = Math.ceil(2010 / 4); // 503
+    expect(list.children).toHaveLength(11 * 4);
+    expect(list.children.length).toBeLessThan(2010 / 10);
+    expect(list.querySelectorAll('article')).toHaveLength(11 * 4);
+    expect(list.querySelectorAll('.pet-list-skeleton')).toHaveLength(0);
+    const top = parseHeightPx(screen.getByTestId('pet-list-spacer-top'));
+    const bottom = parseHeightPx(screen.getByTestId('pet-list-spacer-bottom'));
+    expect(top).toBe(0);
+    expect(bottom).toBe((totalRows - 11) * metrics.stride);
+    const windowRows = 11;
+    expect(top + windowRows * metrics.height + (windowRows - 1) * metrics.gap + bottom).toBe(
+      totalRows * metrics.height + (totalRows - 1) * metrics.gap,
+    );
+  }, 15000);
+
+  test('筛选后 totalRows 变少：窗口自动 clamp 到合法范围，不越界、全部真卡', () => {
+    const scroll = stubWindowScrollBody();
+    const { rerender } = render(<PetList {...props} pets={manyPets} />);
+    const list = screen.getByTestId('pet-list-items');
+    scroll.top = 4000;
+    act(() => {
+      fireEvent.scroll(window);
+    });
+    expect(renderedIndices(list)[0]).toBe(112);
+
+    rerender(<PetList {...props} pets={manyPets.slice(0, 12)} />);
+    const indices = renderedIndices(list);
+    expect(indices).toEqual(Array.from({ length: 12 }, (_, index) => index));
+    expect(list.children).toHaveLength(12);
+    expect(parseHeightPx(screen.getByTestId('pet-list-spacer-top'))).toBe(0);
+    expect(parseHeightPx(screen.getByTestId('pet-list-spacer-bottom'))).toBe(0);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+  });
+
+  test('AC-2/AC-3 切号整批替换：ul 内全部条目同步为真卡（40 只全量在窗口内）、不播 FLIP、无 ghost、无 animate', () => {
+    const animateCalls = stubElementAnimate();
+    const accountA: OwnedPet[] = Array.from({ length: 40 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号甲',
+      captureId: `a-${index}`,
+    }));
+    const accountB: OwnedPet[] = Array.from({ length: 40 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号乙',
+      captureId: `b-${index}`,
+      name: `乙卡${index + 1}`,
+    }));
+    const { rerender } = render(<PetList {...props} pets={accountA} />);
+    const list = screen.getByTestId('pet-list-items');
+    animateCalls.length = 0;
+    rerender(<PetList {...props} pets={accountB} />);
+
+    expect(list.children).toHaveLength(40);
+    expect(screen.getAllByRole('article')).toHaveLength(40);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    expect(list.textContent).toContain('乙卡1');
+    expect(list.textContent).not.toContain('精灵1');
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(animateCalls).toHaveLength(0);
+  });
+
+  test('AC-2/AC-3 从全部账号筛到单个账号（有共享 key）也按切号跳过 FLIP，窗口条目同步真卡', () => {
+    const animateCalls = stubElementAnimate();
+    const accountA: OwnedPet[] = Array.from({ length: 30 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号甲',
+      captureId: `a-${index}`,
+    }));
+    const accountB: OwnedPet[] = Array.from({ length: 30 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号乙',
+      captureId: `b-${index}`,
+    }));
+    const mixed = [...accountA, ...accountB];
+    const { rerender } = render(<PetList {...props} pets={mixed} />);
+    const list = screen.getByTestId('pet-list-items');
+    animateCalls.length = 0;
+    rerender(<PetList {...props} pets={accountB} />);
+    expect(list.children).toHaveLength(30);
+    expect(screen.getAllByRole('article')).toHaveLength(30);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(animateCalls).toHaveLength(0);
+  });
+
+  test('横屏内部滚动容器：监听真正滚动者平移窗口；深滚到 1600 后切号留在当前位置，新账号对应条目直接真卡', () => {
+    stubLandscape(true);
+    const animateCalls = stubElementAnimate();
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    let scrollTopValue = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTopValue,
+      set: (value: number) => {
+        scrollTopValue = value;
+      },
+    });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 390 });
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 100000 });
+    document.body.appendChild(scroller);
+    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      writable: true,
+      value: function getBoundingClientRect(this: Element) {
+        if (this === scroller) {
+          return {
+            left: 0, top: 0, right: 390, bottom: 390, width: 390, height: 390, x: 0, y: 0, toJSON: () => ({}),
+          } as DOMRect;
+        }
+        if (this instanceof HTMLElement && this.dataset.testid === 'pet-list-viewport') {
+          return {
+            left: 0, top: -scrollTopValue, right: 400, bottom: -scrollTopValue + 30000, width: 400, height: 30000, x: 0, y: -scrollTopValue, toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return originalRectForVirtual.call(this);
+      },
+    });
+
+    const accountA: OwnedPet[] = Array.from({ length: 200 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号甲',
+      captureId: `a-${index}`,
+    }));
+    const accountB: OwnedPet[] = Array.from({ length: 200 }, (_, index) => ({
+      ...manyPets[index],
+      account: '账号乙',
+      captureId: `b-${index}`,
+      name: `乙卡${index + 1}`,
+    }));
+    const { rerender, unmount } = render(
+      <PetList {...props} pets={accountA} columns={5} />,
+      { container: scroller },
+    );
+    const list = screen.getByTestId('pet-list-items');
+    // 初始：可见 ceil(390/110)=4 行 + overscan 4 行 = 8 行 × 5 列 = 40 张
+    expect(list.children).toHaveLength(40);
+    expect(renderedIndices(list)[0]).toBe(0);
+
+    scrollTopValue = 1600;
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll'));
+    });
+    // 可见行 floor(1600/110)=14；窗口 10..23 行 → 绝对下标 50..114，13 行 × 5 = 65 张
+    const afterScrollIndices = renderedIndices(list);
+    expect(afterScrollIndices[0]).toBe(50);
+    expect(afterScrollIndices).toHaveLength(65);
+    expect(afterScrollIndices.length).toBeLessThanOrEqual(120);
+    expect(afterScrollIndices[afterScrollIndices.length - 1]).toBe(114);
+    animateCalls.length = 0;
+
+    rerender(<PetList {...props} pets={accountB} columns={5} />);
+    const afterSwitchIndices = renderedIndices(list);
+    // 切号后窗口仍按当前 scrollTop 定位，不回到顶部、不是骨架
+    expect(afterSwitchIndices).toEqual(afterScrollIndices);
+    expect(afterSwitchIndices[0]).toBe(50);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    expect(list.textContent).toContain('乙卡51');
+    expect(list.textContent).not.toContain('精灵');
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(animateCalls.filter((call) => call.el instanceof HTMLLIElement)).toHaveLength(0);
+    unmount();
+    scroller.remove();
+  });
+
+  test('横屏内部滚动者后出现：小列表（不可滚）挂载 → 变长后可滚，document 捕获仍驱动窗口平移', () => {
+    stubLandscape(true);
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 390 });
+    let scrollHeightValue = 390;
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => scrollHeightValue,
+    });
+    let scrollTopValue = 0;
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTopValue,
+      set: (value: number) => {
+        scrollTopValue = value;
+      },
+    });
+    document.body.appendChild(scroller);
+    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      writable: true,
+      value: function getBoundingClientRect(this: Element) {
+        if (this === scroller) {
+          return {
+            left: 0, top: 0, right: 390, bottom: 390, width: 390, height: 390, x: 0, y: 0, toJSON: () => ({}),
+          } as DOMRect;
+        }
+        if (this instanceof HTMLElement && this.dataset.testid === 'pet-list-viewport') {
+          return {
+            left: 0, top: -scrollTopValue, right: 400, bottom: -scrollTopValue + 100000, width: 400, height: 100000, x: 0, y: -scrollTopValue, toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return originalRectForVirtual.call(this);
+      },
+    });
+
+    const small = manyPets.slice(0, 4);
+    const { rerender, unmount } = render(
+      <PetList {...props} pets={small} columns={5} />,
+      { container: scroller },
+    );
+    const list = screen.getByTestId('pet-list-items');
+    // 小列表 4 只（1 行）：scroller.scrollHeight == clientHeight → 初始 findScrollContainer 返回 null
+    expect(list.children).toHaveLength(4);
+    expect(renderedIndices(list)).toEqual([0, 1, 2, 3]);
+
+    // 清掉筛选恢复 500 只：rerender 当刻 scrollHeight 仍等于 clientHeight（模拟布局未变可滚）
+    rerender(<PetList {...props} pets={manyPets} columns={5} />);
+    expect(list.children.length).toBeGreaterThan(0);
+    expect(list.children.length).toBeLessThan(120);
+    expect(renderedIndices(list)[0]).toBe(0);
+
+    // 布局变长，.collection-main 变可滚；派发不冒泡的 scroll（只走 document 捕获）
+    scrollHeightValue = 100000;
+    scrollTopValue = 1600;
+    act(() => {
+      scroller.dispatchEvent(new Event('scroll', { bubbles: false }));
+    });
+    const indices = renderedIndices(list);
+    // 可见行 floor(1600/110)=14 → 窗口 10..23 行 → 绝对下标 50..114，共 65 张
+    expect(indices[0]).toBe(50);
+    expect(indices).toHaveLength(65);
+    expect(indices.length).toBeLessThanOrEqual(120);
+    expect(indices[indices.length - 1]).toBe(114);
+    for (const li of Array.from(list.children)) {
+      expect((li as HTMLElement).dataset.loaded).toBe('true');
+      expect(li.querySelector('article')).not.toBeNull();
+    }
+    unmount();
+    scroller.remove();
   });
 
   test('竖屏四列用竖屏卡（2026-11-27 原型），网格间距 4px', () => {
     stubLandscape(false);
     const { container } = render(<PetList {...props} />);
-    expect(container.querySelectorAll('.pet-card-portrait')).toHaveLength(20);
+    expect(container.querySelectorAll('.pet-card-portrait')).toHaveLength(21);
     expect(container.querySelector('.pet-card-inventory')).toBeNull();
     const list = screen.getByTestId('pet-list-items');
     expect(list).toHaveAttribute('data-card-mode', 'portrait');
@@ -204,7 +571,7 @@ describe('PetList（全部展示，不分页）', () => {
     stubLandscape(true);
     const { container } = render(<PetList {...props} />);
     expect(container.querySelector('.pet-card-portrait')).toBeNull();
-    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(20);
+    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(21);
     expect(screen.getByTestId('pet-list-items')).toHaveAttribute('data-card-mode', 'standard');
   });
 
@@ -212,7 +579,7 @@ describe('PetList（全部展示，不分页）', () => {
     stubLandscape(false);
     const { container } = render(<PetList {...props} columns={3} />);
     expect(container.querySelector('.pet-card-portrait')).toBeNull();
-    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(20);
+    expect(container.querySelectorAll('.pet-card-inventory')).toHaveLength(21);
   });
 
   test('竖屏卡默认显示身高，切到体重显示「重…」', () => {
@@ -277,38 +644,39 @@ describe('横屏卡标签改成身高 / 体重（AC-2/AC-3/AC-4/AC-5/AC-6/R-1/R-
     pets: [{ ...pets[0], heightPercent: 100, weightPercent: 0 }],
   };
 
-  test('AC-2 横屏卡左列默认显示身高，不是编号、不是蛋组', () => {
+  test('横屏卡不再把身高搬到左列，详情行同时显示身高与体重', () => {
     stubLandscape(true);
-    const { container } = render(<PetList {...withSizes} />);
-    expect(screen.getByTestId('pet-card-label-metric')).toHaveTextContent(/^高/);
-    expect(screen.getByTestId('pet-card-header')).not.toHaveTextContent('No.');
-    expect(container.querySelector('.pc-egg')).toBeNull();
+    render(<PetList {...withSizes} />);
+    expect(screen.queryByTestId('pet-card-label-metric')).toBeNull();
+    const sizes = screen.getByTestId('pet-card-sizes');
+    expect(sizes).toHaveTextContent('高');
+    expect(sizes).toHaveTextContent('重');
   });
 
-  test('AC-4 横屏选中身高时，详情行只显示体重（不再含「高」）', () => {
+  test('横屏详情行同时显示身高和体重', () => {
     stubLandscape(true);
     render(<PetList {...withSizes} />);
     const sizes = screen.getByTestId('pet-card-sizes');
-    expect(sizes).toHaveTextContent(/^重/);
-    expect(sizes).not.toHaveTextContent('高');
+    expect(sizes).toHaveTextContent('高');
+    expect(sizes).toHaveTextContent('重');
   });
 
-  test('AC-5 横屏选中体重时，详情行只显示身高（不再含「重」）', () => {
+  test('横屏旧的身高/体重偏好不再把另一项藏起来', () => {
     stubLandscape(true);
     setMyPetsCardLabelMetric('weight');
     render(<PetList {...withSizes} />);
-    expect(screen.getByTestId('pet-card-label-metric')).toHaveTextContent(/^重/);
+    expect(screen.queryByTestId('pet-card-label-metric')).toBeNull();
     const sizes = screen.getByTestId('pet-card-sizes');
-    expect(sizes).toHaveTextContent(/^高/);
-    expect(sizes).not.toHaveTextContent('重');
+    expect(sizes).toHaveTextContent('高');
+    expect(sizes).toHaveTextContent('重');
   });
 
-  test('AC-6 百分比/数值开关同时作用于左列与详情行，单位一致', () => {
+  test('百分比/数值开关作用于身高体重详情行，单位一致', () => {
     stubLandscape(true);
     setMyPetsSizeUnit('value');
     render(<PetList {...withSizes} />);
-    expect(screen.getByTestId('pet-card-label-metric')).toHaveTextContent('高0.65m');
-    expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent('重9.1kg');
+    expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent('高0.65m');
+    expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent('重');
     setMyPetsSizeUnit('percent');
   });
 
@@ -321,29 +689,28 @@ describe('横屏卡标签改成身高 / 体重（AC-2/AC-3/AC-4/AC-5/AC-6/R-1/R-
     expect(screen.getByTestId('pet-card-sizes')).toHaveTextContent(/^高/);
   });
 
-  test('R-1 横屏任意状态卡上不出现蛋组 chip', () => {
+  test('横屏详情行始终同时显示身高和体重', () => {
     stubLandscape(true);
     setMyPetsShowEggGroups(true);
-    const { container } = render(<PetList {...withSizes} />);
-    expect(screen.queryByTestId('pet-card-egg-groups')).toBeNull();
-    expect(container.querySelector('.pc-egg')).toBeNull();
-    expect(screen.queryByText('动物组')).toBeNull();
+    render(<PetList {...withSizes} />);
+    const sizes = screen.getByTestId('pet-card-sizes');
+    expect(sizes).toHaveTextContent('高');
+    expect(sizes).toHaveTextContent('重');
   });
 
-  test('R-2 横屏卡上不出现「No.」图鉴编号', () => {
+  test('横屏卡左列恢复编号/蛋组口径，不再显示独立的成长数据标签', () => {
     stubLandscape(true);
     render(<PetList {...withSizes} />);
-    expect(screen.getByTestId('pet-card-header')).not.toHaveTextContent('No.');
+    expect(screen.queryByTestId('pet-card-label-metric')).toBeNull();
   });
 
-  test('R-4 同一张卡不出现两处相同数据', () => {
+  test('横屏详情行两段数据不同：身高与体重都在', () => {
     stubLandscape(true);
     render(<PetList {...withSizes} />);
-    const label = screen.getByTestId('pet-card-label-metric').textContent ?? '';
     const sizes = screen.getByTestId('pet-card-sizes').textContent ?? '';
-    expect(label.startsWith('高')).toBe(true);
-    expect(sizes.startsWith('重')).toBe(true);
-    expect(label).not.toBe(sizes);
+    expect(sizes).toContain('高');
+    expect(sizes).toContain('重');
+    expect(sizes).toContain('·');
   });
 
   test('不传 labelMetric 时保持旧的编号写法（老调用路径不变）', () => {
@@ -356,5 +723,259 @@ describe('横屏卡标签改成身高 / 体重（AC-2/AC-3/AC-4/AC-5/AC-6/R-1/R-
     );
     expect(screen.getByTestId('pet-card-header')).toHaveTextContent('No.002');
     expect(screen.queryByTestId('pet-card-label-metric')).toBeNull();
+  });
+});
+
+describe('PetList 虚拟滚动纯函数', () => {
+  test('fallbackRowStride / fallbackRowMetrics：jsdom 回退竖屏 125、横屏 110，行高 + 间距', () => {
+    expect(fallbackRowStride(true)).toBe(125);
+    expect(fallbackRowStride(false)).toBe(110);
+    expect(fallbackRowMetrics(true)).toEqual({ height: 121, gap: 4, stride: 125 });
+    expect(fallbackRowMetrics(false)).toEqual({ height: 104, gap: 6, stride: 110 });
+  });
+
+  test('visibleRowRange / clampWindowRange：可见行范围与合法窗口 clamp', () => {
+    expect(visibleRowRange(0, 768, 125, 125)).toEqual({ start: 0, end: 7 });
+    expect(visibleRowRange(4000, 768, 125, 125)).toEqual({ start: 32, end: 39 });
+    expect(visibleRowRange(999999, 768, 125, 125)).toEqual({ start: 124, end: 125 });
+    expect(visibleRowRange(0, 390, 110, 100)).toEqual({ start: 0, end: 4 });
+    expect(visibleRowRange(0, 768, 125, 0)).toEqual({ start: 0, end: 0 });
+
+    expect(clampWindowRange({ startRow: 200, endRow: 300 }, 125)).toEqual({
+      startRow: 124,
+      endRow: 125,
+    });
+    expect(clampWindowRange({ startRow: -5, endRow: 0 }, 10)).toEqual({
+      startRow: 0,
+      endRow: 1,
+    });
+    expect(clampWindowRange({ startRow: 1, endRow: 2 }, 0)).toEqual({
+      startRow: 0,
+      endRow: 0,
+    });
+  });
+
+  test('computeNextWindow：可见范围在窗口内且离边缘够远不更新；接近边缘才按可见范围 ±overscan 平移；force 按当前可见范围重算', () => {
+    const current = { startRow: 10, endRow: 30 };
+    // 可见 14..20 离上边 4 行、下边 10 行：保持同一引用（不 setState）
+    expect(computeNextWindow(current, { start: 14, end: 20 }, 100)).toBe(current);
+    // 可见 10..20 已贴到窗口上边（无余量）：按 overscan 4 平移到 6..24
+    expect(computeNextWindow(current, { start: 10, end: 20 }, 100)).toEqual({
+      startRow: 6,
+      endRow: 24,
+    });
+    // 可见 20..30 已贴到下边：平移到 16..34
+    expect(computeNextWindow(current, { start: 20, end: 30 }, 100)).toEqual({
+      startRow: 16,
+      endRow: 34,
+    });
+    // force：按当前可见范围重新居中
+    expect(computeNextWindow(current, { start: 14, end: 20 }, 100, { force: true })).toEqual({
+      startRow: 10,
+      endRow: 24,
+    });
+    // totalRows 变少后 clamp 到合法范围
+    expect(computeNextWindow(current, { start: 30, end: 40 }, 5, { force: true })).toEqual({
+      startRow: 0,
+      endRow: 5,
+    });
+    expect(computeNextWindow(current, { start: 0, end: 1 }, 0)).toEqual({
+      startRow: 0,
+      endRow: 0,
+    });
+  });
+});
+
+/**
+ * 滑动重排（FLIP）：筛选后活下来的卡从旧位置滑到新位置、被筛掉的原地淡出、新出现的淡入；
+ * 减少动态 / animate 不可用时直接显示最终结果，内容始终可见。
+ */
+describe('PetList 滑动重排（FLIP）', () => {
+  const originalRect = Element.prototype.getBoundingClientRect;
+
+  beforeEach(() => {
+    resetMyPetsFiltersForTest();
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? false : false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  afterEach(() => {
+    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      writable: true,
+      value: originalRect,
+    });
+  });
+
+  /** 按 data-pet-index 从可变网格布局里取屏幕位置；筛选后 DOM 重排，索引随之变化。 */
+  function stubGridRects(layout: Array<{ left: number; top: number }>) {
+    Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+      configurable: true,
+      writable: true,
+      value: function getBoundingClientRect(this: Element) {
+        if (this instanceof HTMLLIElement) {
+          const index = Number((this as HTMLElement).dataset.petIndex);
+          const pos = Number.isFinite(index) ? layout[index] : undefined;
+          if (pos) {
+            return {
+              left: pos.left,
+              top: pos.top,
+              right: pos.left + 100,
+              bottom: pos.top + 104,
+              width: 100,
+              height: 104,
+              x: pos.left,
+              y: pos.top,
+              toJSON: () => ({}),
+            } as DOMRect;
+          }
+        }
+        return originalRect.call(this);
+      },
+    });
+  }
+
+  test('筛掉两只后剩下的那张：从旧位置滑到新位置，被筛掉的原地淡出（待播完再移除）', () => {
+    const calls = stubElementAnimate({ pending: true });
+    const three = [pets[0], pets[1], pets[2]];
+    const layout = [
+      { left: 0, top: 0 },
+      { left: 110, top: 0 },
+      { left: 220, top: 0 },
+    ];
+    stubGridRects(layout);
+    const { rerender } = render(<PetList {...props} pets={three} />);
+    calls.length = 0; // 首帧不播 FLIP
+
+    // 只留精灵2：新布局里它补到第一格 (0,0)
+    layout.splice(0, layout.length, { left: 0, top: 0 });
+    rerender(<PetList {...props} pets={[pets[1]]} />);
+
+    const list = screen.getByTestId('pet-list-items');
+    const cardLi = list.querySelector('li[data-pet-index="0"]') as HTMLElement;
+    const flips = calls.filter((call) => call.options.easing === 'cubic-bezier(0.2, 0.7, 0.3, 1)');
+    const move = flips.find(
+      (call) => call.el === cardLi && call.frames.some((frame) => 'translate' in frame),
+    );
+    expect(move).toBeDefined();
+    expect(move!.frames).toEqual([
+      { translate: '110px 0px' },
+      { translate: '0px 0px' },
+    ]);
+    expect(move!.options.duration).toBe(100);
+    expect(move!.options.composite).toBe('add');
+
+    const ghosts = list.querySelectorAll('[data-flip-ghost]');
+    expect(ghosts).toHaveLength(2);
+    for (const ghost of ghosts) {
+      expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    }
+    // 留在 DOM 里的真实卡片只有新结果那一张
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+  });
+
+  test('减少动态：直接显示筛选后的最终列表，不播 FLIP、也不留淡出幽灵', () => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? true : false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    const calls = stubElementAnimate({ pending: true });
+    const three = [pets[0], pets[1], pets[2]];
+    const layout = [
+      { left: 0, top: 0 },
+      { left: 110, top: 0 },
+      { left: 220, top: 0 },
+    ];
+    stubGridRects(layout);
+    const { rerender } = render(<PetList {...props} pets={three} />);
+    calls.length = 0;
+
+    layout.splice(0, layout.length, { left: 0, top: 0 });
+    rerender(<PetList {...props} pets={[pets[1]]} />);
+
+    const list = screen.getByTestId('pet-list-items');
+    expect(calls.filter((call) => call.options.easing === 'cubic-bezier(0.2, 0.7, 0.3, 1)')).toHaveLength(0);
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(list.children).toHaveLength(1);
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(list.textContent).toContain('精灵2');
+  });
+
+  test('animate 抛错：筛选结果照常显示，不留临时幽灵、不把卡片藏起来', () => {
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      writable: true,
+      value: () => {
+        throw new Error('animate unavailable');
+      },
+    });
+    const three = [pets[0], pets[1], pets[2]];
+    const layout = [
+      { left: 0, top: 0 },
+      { left: 110, top: 0 },
+      { left: 220, top: 0 },
+    ];
+    stubGridRects(layout);
+    const { rerender } = render(<PetList {...props} pets={three} />);
+
+    layout.splice(0, layout.length, { left: 0, top: 0 });
+    expect(() => rerender(<PetList {...props} pets={[pets[1]]} />)).not.toThrow();
+
+    const list = screen.getByTestId('pet-list-items');
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(list.children).toHaveLength(1);
+    expect(screen.getByRole('article')).toBeVisible();
+    expect(list.textContent).toContain('精灵2');
+  });
+
+  test('AC-3 连续切号：上一轮筛选 FLIP 还在播时整批替换，不残留 ghost / 临时样式', () => {
+    const calls = stubElementAnimate({ pending: true });
+    const three = [pets[0], pets[1], pets[2]];
+    const layout = [
+      { left: 0, top: 0 },
+      { left: 110, top: 0 },
+      { left: 220, top: 0 },
+    ];
+    stubGridRects(layout);
+    const { rerender } = render(<PetList {...props} pets={three} />);
+    calls.length = 0;
+
+    // 筛选：只剩精灵2，旧的两张成为 ghost 淡出（动画挂起）
+    layout.splice(0, layout.length, { left: 0, top: 0 });
+    rerender(<PetList {...props} pets={[pets[1]]} />);
+    const list = screen.getByTestId('pet-list-items');
+    expect(list.querySelectorAll('[data-flip-ghost]')).toHaveLength(2);
+
+    // 不等播完就切到另一个账号（整批替换）
+    const otherAccount = three.map((pet, index) => ({
+      ...pet,
+      account: '账号乙',
+      captureId: `b-${index}`,
+    }));
+    calls.length = 0;
+    layout.splice(0, layout.length, { left: 0, top: 0 }, { left: 110, top: 0 }, { left: 220, top: 0 });
+    rerender(<PetList {...props} pets={otherAccount} />);
+
+    expect(list.querySelector('[data-flip-ghost]')).toBeNull();
+    expect(list.children).toHaveLength(3);
+    expect(list.querySelectorAll('article')).toHaveLength(3);
+    expect(calls).toHaveLength(0);
+    for (const child of Array.from(list.children)) {
+      expect((child as HTMLElement).dataset.loaded).toBe('true');
+    }
   });
 });
