@@ -101,7 +101,7 @@ export function useHomePairSplit(): boolean {
  * 收起筛选后由 `columnsForCollapsedRail` 自动回到四列（约 155）。
  */
 const PHONE_LANDSCAPE_QUERY =
-  '(orientation: landscape) and (max-width: 1119px) and (min-aspect-ratio: 16/10)';
+  '(orientation: landscape)';
 
 /**
  * 16:10 以上横屏（精灵背包横屏大字卡与「展开 4 列 / 收起 6 列」同一断点）。

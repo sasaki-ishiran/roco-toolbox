@@ -1,0 +1,29 @@
+/* 侧边滑入滑出（Slide in / out）。
+   只有脚本装好以后（[data-sp-ready]）才接管 translate 过渡；
+   没有脚本 / 脚本出错时，面板就是页面里一块普通内容，始终可见。
+   只过渡 translate 一个属性；时长、缓动由控制器写到行内的
+   --sp-duration、--sp-easing 上。减少动态时直接到位，不做过渡。 */
+.sp-panel[data-sp-ready] {
+  transition: translate var(--sp-duration, 320ms) var(--sp-easing, cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+/* 关着：往所在侧推一个自身宽度。右侧面板从右边滑出，左侧面板从左边滑出。
+   右侧额外偏移由页面给出，抵掉面板右侧的固定标题栏 / 页面留白，
+   保证整个面板真正退出视口，而不是只退到页面容器右边。 */
+.sp-panel[data-sp-ready][data-side='right'][data-open='false'] {
+  translate: calc(100% + var(--sp-exit-offset, 0px)) 0;
+}
+
+.sp-panel[data-sp-ready][data-side='left'][data-open='false'] {
+  translate: -100% 0;
+}
+
+.sp-panel[data-sp-ready][data-open='true'] {
+  translate: 0 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-panel[data-sp-ready]:not([data-sp-motion]) {
+    transition: none;
+  }
+}
