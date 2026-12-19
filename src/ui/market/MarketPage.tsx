@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { takeMarketIntent } from './marketIntent';
 import {
   hasSignedInToday,
@@ -20,6 +20,7 @@ import { ModalSurface } from '../primitives/ModalSurface';
 import { SearchField } from '../primitives/SearchField';
 import { useSlidingHighlight } from '../primitives/useSlidingHighlight';
 import { useLandscape } from '../useWideLandscape';
+import { useCollapsibleRailPanel } from '../primitives/collapsibleRail';
 import { CARD } from '../primitives/styles';
 import { EggArt } from '../plan/EggStockPanel';
 import { bodyMedalIconByLabel, voiceMedalIconByLabel, GREEN_NEST_ICON } from '../../domain/petIcons';
@@ -32,6 +33,8 @@ import { NatureFilterPanel } from '../primitives/NatureFilterPanel';
 import { EggFacts, eggWeightPercentOf } from '../EggFacts';
 import { formatHeight, formatWeight } from '../plan/eggStoreView';
 import { formatEggObtainedAt } from '../plan/eggTime';
+import { useFirstScreenStagger } from '../primitives/useStagger';
+import { useLayoutFlip } from '../primitives/useLayoutFlip';
 import { marketErrorText } from './marketServerModel';
 import {
   BODY_OPTIONS,
@@ -196,8 +199,15 @@ export function MarketPage({
   const landscape = useLandscape();
   /** 仅换蛋页内嵌的横屏：主区只放蛋卡，控件收进右侧筛选列。 */
   const sideMode = embedded && landscape;
+  const sideFiltersRef = useRef<HTMLElement>(null);
+  useCollapsibleRailPanel(sideFiltersRef);
   const [tab, setTab] = useState<MarketTab>(initialTab ?? 'browse');
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  /** 换蛋页集市：浏览 / 货架 / 订单 / 展开组卡弹窗都只给首屏卡片 stagger */
+  const browseStaggerRef = useFirstScreenStagger<HTMLDivElement>(`browse|${tab}`);
+  const shelfStaggerRef = useFirstScreenStagger<HTMLDivElement>(`shelf|${tab}`);
+  const ordersStaggerRef = useFirstScreenStagger<HTMLDivElement>(`orders|${tab}`);
+  const groupDialogStaggerRef = useFirstScreenStagger<HTMLDivElement>(`group|${openGroup ?? ''}`);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [price, setPriceText] = useState('');
   const [error, setError] = useState('');
@@ -319,6 +329,41 @@ export function MarketPage({
       return shelfFilter === 'on' ? onShelf : !onShelf;
     });
   }, [data, eggs, me, shelfFilter, shelfQuery]);
+
+  /**
+   * 滑动重排（FLIP）：集市三个卡片网格在筛选 / 搜索 / 排序 / 上下架改变可见项顺序时，
+   * 留下的卡滑到新位置、新出现的淡入、被筛掉的原地淡出。key 序列不变（只改卡片内文字）不播。
+   */
+  const browseFlipRef = useLayoutFlip<HTMLDivElement>({
+    layoutKey: `browse|${visibleGroups.map((entry) => entry.group.key).join('|')}`,
+  });
+  const shelfFlipRef = useLayoutFlip<HTMLDivElement>({
+    layoutKey: `shelf|${shelfRows.map((row) => row.egg.id).join('|')}`,
+  });
+  const ordersFlipRef = useLayoutFlip<HTMLDivElement>({
+    layoutKey: `orders|${visibleOrders.map(({ order }) => order.id).join('|')}`,
+  });
+  const setBrowseGridRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      browseStaggerRef(node);
+      browseFlipRef.current = node;
+    },
+    [browseStaggerRef, browseFlipRef],
+  );
+  const setShelfGridRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      shelfStaggerRef(node);
+      shelfFlipRef.current = node;
+    },
+    [shelfStaggerRef, shelfFlipRef],
+  );
+  const setOrdersGridRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      ordersStaggerRef(node);
+      ordersFlipRef.current = node;
+    },
+    [ordersStaggerRef, ordersFlipRef],
+  );
 
   /** 2026-12-09 标注：性格用**完整图鉴列表**（不只是当前在售的），顺序按图鉴。 */
   const natures = allNatureNames;
@@ -602,6 +647,8 @@ export function MarketPage({
       <>
         <div
           className={`market-card-grid grid grid-cols-4 gap-1.5${visibleGroups.length <= 4 ? ' is-sparse-cards' : ''}`}
+          data-stagger-grid
+          ref={setBrowseGridRef}
           data-testid="market-grid"
           data-tour="market-grid"
         >
@@ -632,7 +679,12 @@ export function MarketPage({
             testId="market-group-dialog"
             onClose={() => setOpenGroup(null)}
           >
-            <div className="grid grid-cols-2 gap-2 p-2" data-testid="market-egg-grid">
+            <div
+              className="grid grid-cols-2 gap-2 p-2"
+              data-testid="market-egg-grid"
+              data-stagger-grid
+              ref={groupDialogStaggerRef}
+            >
               {browseCards(openEntry)}
             </div>
           </ModalSurface>
@@ -769,6 +821,8 @@ export function MarketPage({
         {!sideMode ? shelfControls : null}
         <div
           className={`market-card-grid grid grid-cols-4 gap-1${shelfRows.length <= 4 ? ' is-sparse-cards' : ''}`}
+          data-stagger-grid
+          ref={setShelfGridRef}
           data-testid="shelf-grid"
         >
           {shelfRows.map(myListingRow)}
@@ -824,6 +878,8 @@ export function MarketPage({
         {!sideMode ? orderControls : null}
         <div
           className={`market-card-grid grid grid-cols-4 gap-1${visibleOrders.length <= 4 ? ' is-sparse-cards' : ''}`}
+          data-stagger-grid
+          ref={setOrdersGridRef}
           data-testid="orders-grid"
         >
           {visibleOrders.map(({ order, egg, sellerName }) => {
@@ -1428,11 +1484,15 @@ export function MarketPage({
           <div className="market-main min-w-0" data-testid="market-main">
             {panelNode}
           </div>
-          {!sideCollapsed ? (
-            <aside className="market-side-filters" data-testid="market-side-filters">
-              {sideContent}
-            </aside>
-          ) : null}
+          <aside
+            ref={sideFiltersRef}
+            className="sp-panel market-side-filters"
+            data-side="right"
+            data-open={sideCollapsed ? 'false' : 'true'}
+            data-testid="market-side-filters"
+          >
+            {sideContent}
+          </aside>
         </div>
       ) : (
         <div className="mt-2">{panelNode}</div>

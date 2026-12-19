@@ -982,15 +982,17 @@ describe('换蛋页横屏：蛋卡上方控件收进右侧筛选列', () => {
     expect(within(main).queryByTestId('orders-search')).toBeNull();
   });
 
-  test('标题栏收起筛选后：右侧整列消失，蛋卡网格仍留在主区', () => {
+  test('标题栏收起筛选后：右侧筛选列留 DOM 并标成关闭（滑出），蛋卡网格仍留在主区', () => {
     setLandscape();
     const { data, eggs } = s1States();
     render(<Harness initial={data} eggs={eggs} embedded initialTab="browse" sideCollapsed />);
 
-    expect(screen.queryByTestId('market-side-filters')).toBeNull();
+    const side = screen.getByTestId('market-side-filters');
+    expect(side).toHaveAttribute('data-open', 'false');
+    expect(side).toBeInTheDocument();
     expect(screen.getByTestId('market-landscape')).toHaveAttribute('data-collapsed', 'true');
     expect(within(screen.getByTestId('market-main')).getByTestId('market-grid')).toBeTruthy();
-    expect(screen.queryByTestId('market-browse-filters')).toBeNull();
+    expect(within(side).getByTestId('market-browse-filters')).toBeInTheDocument();
   });
 });
 
