@@ -693,6 +693,7 @@ describe('集市买方体验 P1 · 确认购买与下单成功（AC-MP1-03 / R1 
 
     // 再进确认，确认购买 → 同弹层成功
     fireEvent.click(screen.getByTestId('detail-buy'));
+    fireEvent.change(screen.getByTestId('delivery-role'), { target: { value: '阿乙收蛋角色' } });
     fireEvent.click(screen.getByTestId('confirm-buy'));
     await waitFor(() => expect(sheet()).toHaveAttribute('data-mode', 'success'));
     expect(sheet()).toBe(dialogNode);
@@ -820,6 +821,7 @@ describe('集市买方体验 P1 · 本地演示模式与反向断言（AC-MP1-06
     assertClean();
     fireEvent.click(screen.getByTestId('detail-buy'));
     assertClean();
+    fireEvent.change(screen.getByTestId('delivery-role'), { target: { value: '阿乙收蛋角色' } });
     fireEvent.click(screen.getByTestId('confirm-buy'));
     await waitFor(() => expect(sheet()).toHaveAttribute('data-mode', 'success'));
     assertClean();

@@ -37,21 +37,27 @@ export const BUYER_BODY_OPTIONS = ['大块头', '小不点', '满体重', '零�
 export const BUYER_VOICE_OPTIONS = ['婉转声', '粗嗓门', '+100', '-100'] as const;
 
 export interface BuyerFilters {
+  /** 物种筛选：eggGameId 的数值字符串（图鉴名可能重名，按 gameId 精确匹配）。 */
+  species?: string[];
   natures: string[];
   bodies: string[];
   voices: string[];
   system: boolean;
   green: boolean;
   budget: boolean;
+  /** 只看当前可买（active）挂单；计划收集匹配入口用，保证结果集合 = 卡上 N 只可买候选。 */
+  activeOnly?: boolean;
 }
 
 export const emptyBuyerFilters = (): BuyerFilters => ({
+  species: [],
   natures: [],
   bodies: [],
   voices: [],
   system: false,
   green: false,
   budget: false,
+  activeOnly: false,
 });
 
 export interface BuyerRow {
@@ -123,6 +129,10 @@ export function matchesBuyerFilters(
   query: string,
   available: number | null,
 ): boolean {
+  if (filters.activeOnly && row.status !== 'active') return false;
+  if ((filters.species?.length ?? 0) > 0 && !filters.species!.includes(String(row.eggGameId))) {
+    return false;
+  }
   if (filters.natures.length > 0 && !filters.natures.includes(row.nature)) return false;
   if (filters.bodies.length > 0 && !filters.bodies.includes(row.body)) return false;
   // 声音筛选按蛋的原始档位（+100 / -100 / 婉转声 / 粗嗓门）匹配，与背包同口径；
@@ -142,6 +152,8 @@ export function matchesBuyerFilters(
 export function hasActiveBuyerFilters(filters: BuyerFilters, query: string): boolean {
   return Boolean(
     query.trim() ||
+    (filters.species?.length ?? 0) > 0 ||
+    filters.activeOnly === true ||
     filters.natures.length ||
     filters.bodies.length ||
     filters.voices.length ||
@@ -153,6 +165,8 @@ export function hasActiveBuyerFilters(filters: BuyerFilters, query: string): boo
 
 export function buyerFilterCount(filters: BuyerFilters): number {
   return (
+    (filters.species?.length ?? 0) +
+    (filters.activeOnly ? 1 : 0) +
     filters.natures.length +
     filters.bodies.length +
     filters.voices.length +

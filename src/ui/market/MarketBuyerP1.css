@@ -341,3 +341,81 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mp1-toast.mp1-sheet-on { bottom: 112px; }
+
+/* 2026-12-23 升级夜间批：免费挂单 / 卖家信任 / 挂单说明 / 交付信息卡 / 卖家名片 */
+.mp1-cc-min.mp1-cc-free { font-size: 18px; letter-spacing: 0; }
+.mp1-hero-price.mp1-free b { font-size: 16px; }
+.mp1-hero-price.mp1-free { color: var(--mp1-em); }
+.mp1-free-line { color: var(--mp1-em-d); font-weight: 600; }
+
+.mp1-seller-link {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; border-radius: 999px;
+  padding: 1px 5px 1px 2px; color: #334155; font-weight: 700; font-size: 11px;
+}
+.mp1-seller-link:active { background: #ecfdf5; }
+.mp1-seller-link b { font-weight: 700; }
+.mp1-seller-avatar {
+  width: 18px; height: 18px; border-radius: 50%; background: #d1fae5; color: #047857;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; line-height: 1;
+}
+.mp1-trust-extra { margin: 4px 0 0; font-size: 10.5px; line-height: 1.4; color: #475569; }
+.mp1-deliverable, .mp1-schedule { margin: 4px 0 0; font-size: 10.5px; line-height: 1.4; color: #047857; }
+.mp1-schedule { color: #475569; }
+.mp1-listing-note {
+  margin: 6px 0 0; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc;
+  padding: 6px 8px; display: flex; flex-direction: column; gap: 2px;
+}
+.mp1-note-label { font-size: 9.5px; font-weight: 700; color: #64748b; }
+.mp1-listing-note p { margin: 0; font-size: 11px; line-height: 1.5; color: #334155; white-space: pre-wrap; word-break: break-word; }
+.mp1-price-ref { margin: 5px 0 0; font-size: 10px; line-height: 1.45; color: #64748b; }
+
+.mp1-seller-trust { width: 100%; font-size: 10px; color: #475569; }
+.mp1-delivery-form {
+  border: 1px solid #e8eef5; border-radius: 12px; background: #fff; padding: 8px 10px;
+  display: flex; flex-direction: column; gap: 7px; flex: 0 0 auto;
+}
+.mp1-delivery-form h3 { margin: 0; font-size: 12px; font-weight: 800; color: var(--mp1-ink); }
+.mp1-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mp1-field-label { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; font-size: 11px; font-weight: 600; color: #334155; }
+.mp1-field-req { font-size: 9px; font-weight: 700; color: #b45309; background: #fef3c7; border-radius: 4px; padding: 0 4px; }
+.mp1-field-opt { font-size: 9px; font-weight: 600; color: #64748b; background: #f1f5f9; border-radius: 4px; padding: 0 4px; }
+.mp1-field-limit { margin-left: auto; font-size: 9.5px; font-weight: 400; color: #94a3b8; }
+.mp1-field-input {
+  width: 100%; border: 1px solid #dbe3ec; border-radius: 8px; background: #f8fafc;
+  padding: 7px 8px; font-size: 12px; line-height: 1.4; color: var(--mp1-ink); font-family: inherit; outline: none;
+}
+.mp1-field-input::placeholder { color: #94a3b8; }
+.mp1-field-input:focus { border-color: #34d399; background: #fff; box-shadow: 0 0 0 2px rgba(52, 211, 153, .18); }
+.mp1-field-input.mp1-invalid { border-color: #fca5a5; background: #fff7f7; }
+.mp1-field-textarea { resize: vertical; min-height: 44px; }
+.mp1-field-error { margin: 0; font-size: 10.5px; line-height: 1.4; color: #dc2626; }
+
+.mp1-profile-overlay { z-index: 90; }
+.mp1-profile-state { padding: 18px 6px; text-align: center; font-size: 12px; color: #64748b; display: flex; flex-direction: column; gap: 8px; align-items: center; }
+.mp1-profile-error p { margin: 0; color: #b91c1c; font-size: 12px; line-height: 1.5; }
+.mp1-profile-hero { display: flex; gap: 9px; align-items: center; }
+.mp1-profile-avatar {
+  width: 42px; height: 42px; border-radius: 50%; background: #d1fae5; color: #047857;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; flex: 0 0 auto;
+}
+.mp1-profile-hero-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.mp1-profile-name { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp1-profile-trust { margin: 0; font-size: 11px; color: #047857; font-weight: 600; line-height: 1.4; }
+.mp1-profile-joined { margin: 0; font-size: 10px; color: #64748b; line-height: 1.4; }
+.mp1-profile-stats { display: flex; flex-wrap: wrap; gap: 5px; }
+.mp1-profile-stat { background: #f8fafc; border: 1px solid #e8eef5; border-radius: 8px; padding: 4px 7px; font-size: 10.5px; color: #334155; line-height: 1.35; }
+.mp1-profile-stat.mp1-profile-free { background: #ecfdf5; border-color: #a7f3d0; color: #047857; font-weight: 600; }
+.mp1-profile-status { border: 1px solid #d1fae5; background: #ecfdf5; border-radius: 10px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
+.mp1-profile-available { margin: 0; font-size: 11.5px; font-weight: 700; color: #047857; line-height: 1.4; }
+.mp1-profile-schedule { margin: 0; font-size: 11px; color: #475569; line-height: 1.4; }
+.mp1-profile-ratings { display: flex; flex-direction: column; gap: 5px; }
+.mp1-profile-ratings h3 { margin: 0; font-size: 12.5px; font-weight: 800; }
+.mp1-profile-no-ratings { margin: 0; font-size: 11px; color: #64748b; }
+.mp1-profile-rating-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.mp1-profile-rating { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; border: 1px solid #e8eef5; background: #f8fafc; border-radius: 9px; padding: 6px 8px; }
+.mp1-rating-tag { flex: 0 0 auto; border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 700; line-height: 1.4; }
+.mp1-rating-good { background: #d1fae5; color: #047857; }
+.mp1-rating-neutral { background: #fef3c7; color: #92400e; }
+.mp1-rating-bad { background: #fee2e2; color: #b91c1c; }
+.mp1-rating-note { flex: 1 1 120px; min-width: 0; font-size: 11px; color: #334155; line-height: 1.45; word-break: break-word; }
+.mp1-rating-date { margin-left: auto; font-size: 9.5px; color: #94a3b8; white-space: nowrap; font-variant-numeric: tabular-nums; }

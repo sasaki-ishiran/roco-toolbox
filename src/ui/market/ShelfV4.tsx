@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MarketListing, SellerStatusView } from '../../api/market';
 import { PRICE_MAX, PRICE_MIN } from '../../domain/market';
 import { bodyMedalIconByLabel, voiceMedalIconByLabel, GREEN_NEST_ICON } from '../../domain/petIcons';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
@@ -17,6 +18,13 @@ import {
 } from './marketModel';
 import { eggTradability, isEggOnShelf } from './tradable';
 import type { MarketActions } from './MarketPage';
+import {
+  DELIVERY_LIMITS,
+  listingKindOf,
+  listingOf,
+  priceReferenceText,
+  type ListingKind,
+} from './marketUpgradeModel';
 
 export interface ShelfV4Props {
   data: MarketData;
@@ -38,9 +46,51 @@ interface SheetState {
   mode: SheetMode;
   ids: string[];
   value: string;
+  kind: ListingKind;
+  note: string;
 }
 
 const LAST_PRICE_KEY = 'roco.shelfV4.lastPrice';
+const SELLER_STATUS_TTL_MS = 2 * 60 * 60 * 1000;
+
+function remainingDeliveryText(expiresAt: number | null, now: number): string {
+  if (expiresAt == null) return '';
+  const left = expiresAt - now;
+  if (left <= 0) return '已到期';
+  const minutes = Math.max(1, Math.ceil(left / 60_000));
+  if (minutes >= 60) return `剩余约 ${Math.floor(minutes / 60)} 小时`;
+  return `剩余约 ${minutes} 分钟`;
+}
+
+/** 本地演示（未登录）没有服务端挂单表：把 kind / note / price 写进 data.listings，卡片与弹层读同一份。 */
+function withLocalListing(
+  data: MarketData,
+  egg: WorkflowEgg,
+  patch: { price: number; kind: ListingKind; note: string; status: MarketListing['status'] },
+  at: number,
+): MarketData {
+  const existing = listingOf(data, egg.id);
+  const listing: MarketListing = {
+    id: existing?.id ?? `local-${egg.id}`,
+    accountId: egg.accountId,
+    eggKey: egg.id,
+    eggSnapshot: existing?.eggSnapshot ?? egg,
+    price: patch.price,
+    kind: patch.kind,
+    note: patch.note,
+    status: patch.status,
+    createdAt: existing?.createdAt ?? at,
+    updatedAt: at,
+    sellerName: egg.accountName ?? existing?.sellerName ?? null,
+    ...(existing?.sellerStats ? { sellerStats: existing.sellerStats } : {}),
+    ...(existing?.sellerStatus !== undefined ? { sellerStatus: existing.sellerStatus } : {}),
+    ...(existing?.priceStats ? { priceStats: existing.priceStats } : {}),
+  };
+  return {
+    ...data,
+    listings: [...(data.listings ?? []).filter((item) => item.eggKey !== egg.id), listing],
+  };
+}
 
 function readLastPrices(): Record<string, number> {
   try {
@@ -203,10 +253,17 @@ export function ShelfV4({
   const [detailId, setDetailId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [sheetError, setSheetError] = useState('');
+  const [sheetNoteError, setSheetNoteError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   const [lastPrices, setLastPrices] = useState<Record<string, number>>(() => readLastPrices());
+  const [noteMemory, setNoteMemory] = useState<Record<string, string>>({});
+  const [localSellerStatus, setLocalSellerStatus] = useState<SellerStatusView | null | undefined>(undefined);
+  const [scheduleDraft, setScheduleDraft] = useState('');
+  const [deliveryError, setDeliveryError] = useState('');
+  const [deliveryNotice, setDeliveryNotice] = useState('');
+  const [deliveryPending, setDeliveryPending] = useState(false);
   const detailRef = useRef<HTMLElement | null>(null);
   const actionBusy = busy || pending;
 
@@ -220,12 +277,65 @@ export function ShelfV4({
     });
   }, []);
 
+  const rememberNotes = useCallback((updates: Array<{ id: string; note: string }>) => {
+    if (!updates.length) return;
+    setNoteMemory((prev) => {
+      const next = { ...prev };
+      for (const item of updates) {
+        const note = item.note.trim();
+        if (note) next[item.id] = note;
+        else delete next[item.id];
+      }
+      return next;
+    });
+  }, []);
+
+  const isOnShelf = useCallback(
+    (egg: WorkflowEgg, price: number | undefined): boolean => {
+      if (price == null) return false;
+      if (isEggOnShelf(egg, price)) return true;
+      // 免费赠送：服务端挂单 kind='free' 且 price=0；价格 0 本身不算免费（必须显式 kind）。
+      if (price !== 0 || egg.listed !== true) return false;
+      return listingKindOf(listingOf(data, egg.id)) === 'free';
+    },
+    [data],
+  );
+
+  const noteOf = (eggId: string): string => {
+    const fromListing = listingOf(data, eggId)?.note?.trim();
+    return fromListing || (noteMemory[eggId] ?? '').trim();
+  };
+
+  const serverSellerStatus = useMemo<SellerStatusView | null | undefined>(() => {
+    for (const listing of data.listings ?? []) {
+      if (listing.accountId === me && listing.sellerStatus !== undefined) return listing.sellerStatus;
+    }
+    return undefined;
+  }, [data.listings, me]);
+
+  // 服务端快照带回自己的可交付状态后，以快照为准；本地乐观值只用于动作返回前的即时反馈。
+  useEffect(() => {
+    if (serverSellerStatus !== undefined) setLocalSellerStatus(undefined);
+  }, [serverSellerStatus]);
+
+  const sellerStatus = localSellerStatus !== undefined ? localSellerStatus : serverSellerStatus;
+  const deliverableNow = Boolean(
+    sellerStatus?.available === true &&
+      (sellerStatus.expiresAt == null || sellerStatus.expiresAt > now),
+  );
+  const savedScheduleText = sellerStatus?.scheduleText ?? '';
+  const canSetDeliverable = Boolean(actions?.setDeliverable);
+
+  useEffect(() => {
+    setScheduleDraft(savedScheduleText);
+  }, [savedScheduleText]);
+
   const activeRows = useMemo<MarketRow[]>(() => {
     const orderOfEgg = new Map(eggs.map((egg, index) => [egg.id, index] as const));
     return myListingRows(data, eggs, me)
-      .filter((row) => !row.ordered && isEggOnShelf(row.egg, row.price) && row.price != null)
+      .filter((row) => !row.ordered && isOnShelf(row.egg, row.price))
       .sort((a, b) => (orderOfEgg.get(a.egg.id) ?? 0) - (orderOfEgg.get(b.egg.id) ?? 0));
-  }, [data, eggs, me]);
+  }, [data, eggs, me, isOnShelf]);
   const orderedCount = useMemo(
     () => myListingRows(data, eggs, me).filter((row) => row.ordered).length,
     [data, eggs, me],
@@ -237,10 +347,10 @@ export function ShelfV4({
           egg.accountId === me &&
           !activeOrderForEgg(data, egg.id) &&
           !isSold(data, egg.id) &&
-          !isEggOnShelf(egg, priceOf(data, egg.id)?.price) &&
+          !isOnShelf(egg, priceOf(data, egg.id)?.price) &&
           eggTradability(egg) === 'listable',
       ),
-    [data, eggs, me],
+    [data, eggs, me, isOnShelf],
   );
   const activeById = useMemo(
     () => new Map(activeRows.map((row) => [row.egg.id, row] as const)),
@@ -294,6 +404,7 @@ export function ShelfV4({
         event.preventDefault();
         setSheet(null);
         setSheetError('');
+        setSheetNoteError('');
       } else if (detailId) {
         event.preventDefault();
         setDetailId(null);
@@ -303,77 +414,190 @@ export function ShelfV4({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [sheet, detailId]);
 
-  const openSheet = (mode: SheetMode, ids: string[], value = ''): void => {
-    setSheet({ mode, ids, value });
+  const openSheet = (
+    mode: SheetMode,
+    ids: string[],
+    value = '',
+    options?: { kind?: ListingKind; note?: string },
+  ): void => {
+    const firstId = ids[0];
+    const listing = firstId ? listingOf(data, firstId) : undefined;
+    const kind = options?.kind ?? (mode === 'edit' ? listingKindOf(listing) : 'points');
+    const note = options?.note ?? (mode === 'batch' || !firstId ? '' : noteOf(firstId));
+    setSheet({ mode, ids, value, kind, note });
     setSheetError('');
+    setSheetNoteError('');
     setError('');
     setNotice('');
   };
   const closeSheet = (): void => {
     setSheet(null);
     setSheetError('');
+    setSheetNoteError('');
   };
   const openDetail = (id: string): void => {
     if (!activeById.has(id)) return;
     setDetailId(id);
     setSheet(null);
     setSheetError('');
+    setSheetNoteError('');
     setError('');
     setNotice('');
   };
   const closeDetail = (): void => setDetailId(null);
 
-  const repriceEgg = async (egg: WorkflowEgg, price: number): Promise<void> => {
+  const repriceEgg = async (egg: WorkflowEgg, price: number, note: string): Promise<void> => {
     if (actions) {
-      await actions.reprice(egg, price);
+      await actions.reprice(egg, price, note);
     } else {
-      onChange(setPrice(data, egg.id, price, now));
+      const priced = setPrice(data, egg.id, price, now);
+      onChange(withLocalListing(priced, egg, { price, kind: 'points', note, status: 'active' }, now));
     }
     rememberPrices([{ id: egg.id, price }]);
+    rememberNotes([{ id: egg.id, note }]);
   };
-  const listEggs = async (entries: Array<{ egg: WorkflowEgg; price: number }>): Promise<void> => {
+  const listEggs = async (
+    entries: Array<{ egg: WorkflowEgg; price: number; kind: ListingKind; note: string }>,
+  ): Promise<void> => {
     if (actions) {
-      for (const entry of entries) await actions.list(entry.egg, entry.price);
+      for (const entry of entries) {
+        const price = entry.kind === 'free' ? 0 : entry.price;
+        await actions.list(entry.egg, price, { kind: entry.kind, note: entry.note });
+      }
     } else {
       let next = data;
-      for (const entry of entries) next = setPrice(next, entry.egg.id, entry.price, now);
+      for (const entry of entries) {
+        const price = entry.kind === 'free' ? 0 : entry.price;
+        if (entry.kind === 'free') {
+          // 本地演示没有服务端 kind 字段：直接写 0 价并带 kind='free'，不走 1~999 的 setPrice。
+          next = { ...next, prices: { ...next.prices, [entry.egg.id]: { price: 0, at: now } } };
+        } else {
+          next = setPrice(next, entry.egg.id, price, now);
+        }
+        next = withLocalListing(
+          next,
+          entry.egg,
+          { price, kind: entry.kind, note: entry.note, status: 'active' },
+          now,
+        );
+      }
       for (const entry of entries) await onToggleListed(entry.egg.id, true);
       onChange(next);
     }
-    rememberPrices(entries.map((entry) => ({ id: entry.egg.id, price: entry.price })));
+    rememberPrices(
+      entries
+        .filter((entry) => entry.kind === 'points')
+        .map((entry) => ({ id: entry.egg.id, price: entry.price })),
+    );
+    rememberNotes(entries.map((entry) => ({ id: entry.egg.id, note: entry.note })));
   };
   const unlistEgg = async (egg: WorkflowEgg, price: number | undefined): Promise<void> => {
     if (actions) {
       await actions.unlist(egg);
     } else {
       await onToggleListed(egg.id, false);
-      onChange(clearPrice(data, egg.id));
+      const existing = listingOf(data, egg.id);
+      const withStatus = existing
+        ? {
+            ...data,
+            listings: (data.listings ?? []).map((item) =>
+              item.eggKey === egg.id ? { ...item, status: 'cancelled' as const, updatedAt: now } : item,
+            ),
+          }
+        : data;
+      onChange(clearPrice(withStatus, egg.id));
     }
-    if (price != null) rememberPrices([{ id: egg.id, price }]);
+    if (price != null && price >= PRICE_MIN) rememberPrices([{ id: egg.id, price }]);
   };
 
   const errorText = (failure: unknown): string =>
     failure instanceof Error ? failure.message : '操作失败，请稍后再试';
 
+  const toggleDeliverable = (): void => {
+    if (!actions?.setDeliverable || deliveryPending) return;
+    const nextAvailable = !deliverableNow;
+    const previous = sellerStatus;
+    const nextStatus: SellerStatusView = {
+      available: nextAvailable,
+      expiresAt: nextAvailable ? now + SELLER_STATUS_TTL_MS : null,
+      scheduleText: savedScheduleText,
+      updatedAt: now,
+    };
+    setDeliveryPending(true);
+    setDeliveryError('');
+    setDeliveryNotice('');
+    setLocalSellerStatus(nextStatus);
+    void actions
+      .setDeliverable({ available: nextAvailable })
+      .then(() => {
+        setDeliveryNotice(nextAvailable ? '已标记现在可交付，2 小时后自动失效' : '已取消现在可交付');
+      })
+      .catch((failure: unknown) => {
+        setLocalSellerStatus(previous);
+        setDeliveryError(errorText(failure));
+      })
+      .finally(() => setDeliveryPending(false));
+  };
+
+  const saveSchedule = (): void => {
+    if (!actions?.setDeliverable || deliveryPending) return;
+    const nextText = scheduleDraft.trim();
+    if (nextText.length > DELIVERY_LIMITS.scheduleText) {
+      setDeliveryNotice('');
+      setDeliveryError(`常在时段最多 ${DELIVERY_LIMITS.scheduleText} 字`);
+      return;
+    }
+    const previous = sellerStatus;
+    const nextStatus: SellerStatusView = {
+      available: deliverableNow,
+      expiresAt: deliverableNow ? (sellerStatus?.expiresAt ?? null) : null,
+      scheduleText: nextText,
+      updatedAt: now,
+    };
+    setDeliveryPending(true);
+    setDeliveryError('');
+    setDeliveryNotice('');
+    setLocalSellerStatus(nextStatus);
+    void actions
+      .setDeliverable({ scheduleText: nextText })
+      .then(() => {
+        setDeliveryNotice('常在时段已保存');
+      })
+      .catch((failure: unknown) => {
+        setLocalSellerStatus(previous);
+        setDeliveryError(errorText(failure));
+      })
+      .finally(() => setDeliveryPending(false));
+  };
+
   const confirmSheet = (): void => {
     if (!sheet || actionBusy) return;
-    const value = Number(sheet.value.trim());
-    if (sheet.value.trim() === '' || !Number.isInteger(value) || value < PRICE_MIN || value > PRICE_MAX) {
+    const note = sheet.note.trim();
+    if (note.length > DELIVERY_LIMITS.listingNote) {
+      setSheetNoteError(`挂单说明最多 ${DELIVERY_LIMITS.listingNote} 字`);
+      return;
+    }
+    const free = sheet.kind === 'free';
+    const value = free ? 0 : Number(sheet.value.trim());
+    if (!free && (sheet.value.trim() === '' || !Number.isInteger(value) || value < PRICE_MIN || value > PRICE_MAX)) {
       setSheetError(`价格必须是 ${PRICE_MIN}~${PRICE_MAX} 的整数`);
       return;
     }
     setSheetError('');
+    setSheetNoteError('');
     setError('');
     setNotice('');
     const ids = sheet.ids;
     const mode = sheet.mode;
+    const kind = sheet.kind;
     setPending(true);
     void (async () => {
       try {
         if (mode === 'edit') {
           const egg = eggById.get(ids[0]);
           if (!egg) throw new Error('这颗蛋已不在货架');
-          await repriceEgg(egg, value);
+          if (free) throw new Error('免费赠送挂单不能改价，可下架后重新上架');
+          await repriceEgg(egg, value, note);
           setSheet(null);
           setNotice(`已改价为 ${value} 分`);
           return;
@@ -381,7 +605,7 @@ export function ShelfV4({
         const entries = ids
           .map((id) => eggById.get(id))
           .filter((egg): egg is WorkflowEgg => Boolean(egg))
-          .map((egg) => ({ egg, price: value }));
+          .map((egg) => ({ egg, price: value, kind, note }));
         if (!entries.length) throw new Error('没有可上架的蛋');
         await listEggs(entries);
         setSheet(null);
@@ -390,9 +614,13 @@ export function ShelfV4({
         setFilter('all');
         setView('onsale');
         setNotice(
-          entries.length === 1
-            ? `已上架：1 颗，售价 ${value} 分`
-            : `已上架 ${entries.length} 颗，售价 ${value} 分`,
+          free
+            ? entries.length === 1
+              ? '已上架：1 颗，免费赠送'
+              : `已上架 ${entries.length} 颗，免费赠送`
+            : entries.length === 1
+              ? `已上架：1 颗，售价 ${value} 分`
+              : `已上架 ${entries.length} 颗，售价 ${value} 分`,
         );
       } catch (failure) {
         setSheetError(errorText(failure));
@@ -453,18 +681,59 @@ export function ShelfV4({
       : sheet?.mode === 'batch'
         ? `批量上架 ${sheet.ids.length} 颗`
         : '上架到货架';
+  const sheetEditRow = sheet?.mode === 'edit' ? activeById.get(sheet.ids[0]) : undefined;
+  const sheetEditFree =
+    sheetEditRow != null &&
+    sheetEditRow.price === 0 &&
+    listingKindOf(listingOf(data, sheetEditRow.egg.id)) === 'free';
   const sheetSub =
     sheet?.mode === 'edit'
-      ? `正在售卖 ${activeById.get(sheet.ids[0])?.price ?? ''} 分`
+      ? sheetEditFree
+        ? '正在售卖 免费送'
+        : `正在售卖 ${activeById.get(sheet.ids[0])?.price ?? ''} 分`
       : sheet?.mode === 'batch'
-        ? '填统一售价后上架'
-        : '填好售价后买家可见';
+        ? sheet?.kind === 'free'
+          ? '免费赠送，确认后一起上架'
+          : '填统一售价后上架'
+        : sheet?.kind === 'free'
+          ? '免费赠送，确认后买家可领取'
+          : '填好售价后买家可见';
   const sheetConfirmText =
     sheet?.mode === 'edit' ? '保存价格' : sheet?.mode === 'batch' ? `上架 ${sheet.ids.length} 颗` : '确认上架';
+
+  const priceReferenceRows = useMemo(() => {
+    if (!sheet || sheet.kind === 'free') return [];
+    const gameIds: number[] = [];
+    for (const id of sheet.ids) {
+      const egg = eggById.get(id);
+      if (egg && !gameIds.includes(egg.eggGameId)) gameIds.push(egg.eggGameId);
+    }
+    return gameIds.map((gameId) => {
+      let stats: MarketListing['priceStats'] | null = null;
+      for (const listing of data.listings ?? []) {
+        const candidate = listing.priceStats;
+        if (!candidate) continue;
+        const snapshot = listing.eggSnapshot as { eggGameId?: unknown } | null | undefined;
+        const listingGameId =
+          typeof candidate.eggGameId === 'number'
+            ? candidate.eggGameId
+            : typeof snapshot?.eggGameId === 'number'
+              ? snapshot.eggGameId
+              : null;
+        if (listingGameId !== gameId) continue;
+        if (!stats || (candidate.sampleCount > 0 && stats.sampleCount === 0)) stats = candidate;
+        if (stats.sampleCount > 0) break;
+      }
+      return { gameId, name: nameOf(gameId), text: priceReferenceText(stats) };
+    });
+  }, [sheet, eggById, data.listings]);
 
   const detailRow = detailId ? activeById.get(detailId) : undefined;
   const detailEgg = detailRow?.egg;
   const detailPrice = detailRow?.price;
+  const detailFree =
+    detailEgg != null && detailPrice === 0 && listingKindOf(listingOf(data, detailEgg.id)) === 'free';
+  const detailNote = detailEgg ? noteOf(detailEgg.id) : '';
 
   const orderedNotice = orderedCount > 0 ? (
     <div className="sv4-order-notice" data-testid="shelf-ordered-notice">
@@ -480,6 +749,8 @@ export function ShelfV4({
     const egg = row.egg;
     const hasTopTags = egg.greenNest === true || isSelfBred(egg);
     const ids = { badges: `onsale-badges-${egg.id}`, trust: `onsale-trust-${egg.id}` };
+    const free = row.price === 0 && listingKindOf(listingOf(data, egg.id)) === 'free';
+    const note = noteOf(egg.id);
     return (
       <article
         key={egg.id}
@@ -509,11 +780,17 @@ export function ShelfV4({
               </span>
             </div>
             <div className="sv4-lc-pricerow">
-              <span className="sv4-price" data-testid={`onsale-price-${egg.id}`}>
-                <strong>{row.price}</strong>
-                {' '}
-                <span className="sv4-unit">分</span>
-              </span>
+              {free ? (
+                <span className="sv4-price" data-testid={`onsale-price-${egg.id}`}>
+                  <strong>免费送</strong>
+                </span>
+              ) : (
+                <span className="sv4-price" data-testid={`onsale-price-${egg.id}`}>
+                  <strong>{row.price}</strong>
+                  {' '}
+                  <span className="sv4-unit">分</span>
+                </span>
+              )}
               {hasTopTags ? <TrustTag egg={egg} testId={ids.trust} /> : null}
             </div>
           </div>
@@ -532,19 +809,40 @@ export function ShelfV4({
         <div className="sv4-measure" data-testid={`onsale-measure-${egg.id}`}>
           {measureText(egg)}
         </div>
-        <div className="sv4-lc-actions">
-          <button
-            type="button"
-            className="sv4-btn primary-soft"
-            data-testid={`onsale-edit-${egg.id}`}
-            disabled={actionBusy}
-            onClick={(event) => {
-              event.stopPropagation();
-              openSheet('edit', [egg.id], row.price == null ? '' : String(row.price));
+        {note ? (
+          <p
+            className="sv4-lc-note"
+            data-testid={`onsale-note-${egg.id}`}
+            style={{
+              margin: '4px 0 0',
+              fontSize: 10.5,
+              lineHeight: 1.45,
+              color: '#475569',
+              wordBreak: 'break-word',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              overflow: 'hidden',
             }}
           >
-            改价
-          </button>
+            {note}
+          </p>
+        ) : null}
+        <div className="sv4-lc-actions">
+          {!free ? (
+            <button
+              type="button"
+              className="sv4-btn primary-soft"
+              data-testid={`onsale-edit-${egg.id}`}
+              disabled={actionBusy}
+              onClick={(event) => {
+                event.stopPropagation();
+                openSheet('edit', [egg.id], row.price == null ? '' : String(row.price));
+              }}
+            >
+              改价
+            </button>
+          ) : null}
           <button
             type="button"
             className="sv4-btn subtle"
@@ -562,8 +860,153 @@ export function ShelfV4({
     );
   };
 
+  const remainingDelivery = remainingDeliveryText(sellerStatus?.expiresAt ?? null, now);
+  const deliveryPanel = (
+    <section
+      className="sv4-delivery"
+      data-testid="seller-delivery-panel"
+      aria-label="卖家可交付状态"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+        padding: '8px 10px',
+        border: '1px solid #e2e8f0',
+        borderRadius: 12,
+        background: '#f8fafc',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <div style={{ minWidth: 0 }}>
+          <strong style={{ display: 'block', fontSize: 12, lineHeight: '17px', color: '#0f172a' }}>
+            现在可交付
+          </strong>
+          <span
+            data-testid="seller-delivery-status"
+            style={{ display: 'block', fontSize: 10.5, lineHeight: '15px', color: '#475569' }}
+          >
+            {deliverableNow
+              ? `已开启${remainingDelivery ? ` · ${remainingDelivery}` : ''}`
+              : '当前未开启'}
+            {savedScheduleText ? ` · 常在 ${savedScheduleText}` : ''}
+          </span>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={deliverableNow}
+          aria-label="现在可交付"
+          data-testid="seller-available-toggle"
+          disabled={!canSetDeliverable || deliveryPending}
+          onClick={toggleDeliverable}
+          style={{
+            flex: '0 0 auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            minHeight: 32,
+            padding: '0 9px',
+            border: `1px solid ${deliverableNow ? '#059669' : '#cbd5e1'}`,
+            borderRadius: 999,
+            background: deliverableNow ? '#ecfdf5' : '#fff',
+            color: deliverableNow ? '#047857' : '#475569',
+            fontSize: 11,
+            fontWeight: 600,
+          }}
+        >
+          <span
+            aria-hidden="true"
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              background: deliverableNow ? '#059669' : '#cbd5e1',
+            }}
+          />
+          {deliverableNow ? '已开启' : '未开启'}
+        </button>
+      </div>
+      <p
+        data-testid="seller-delivery-self-report"
+        style={{ margin: 0, fontSize: 10.5, lineHeight: 1.45, color: '#475569' }}
+      >
+        卖家自报，不是系统在线检测；开启后 2 小时自动失效。
+      </p>
+      {!actions ? (
+        <p
+          data-testid="seller-delivery-login-hint"
+          style={{ margin: 0, fontSize: 10.5, lineHeight: 1.45, color: '#64748b' }}
+        >
+          登录后可设置可交付状态与常在时段
+        </p>
+      ) : null}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        <label
+          htmlFor="shelf-v4-schedule-input"
+          style={{ flex: '0 0 auto', fontSize: 11, fontWeight: 600, color: '#475569' }}
+        >
+          常在时段
+        </label>
+        <input
+          id="shelf-v4-schedule-input"
+          data-testid="seller-schedule-input"
+          type="text"
+          value={scheduleDraft}
+          placeholder="如 工作日 20:00–22:00"
+          disabled={!canSetDeliverable || deliveryPending}
+          onChange={(event) => {
+            setScheduleDraft(event.target.value);
+            if (deliveryError) setDeliveryError('');
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              saveSchedule();
+            }
+          }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            height: 32,
+            padding: '0 8px',
+            border: '1px solid #cbd5e1',
+            borderRadius: 8,
+            background: '#fff',
+            color: '#0f172a',
+            fontSize: 11,
+          }}
+        />
+        <button
+          type="button"
+          className="sv4-btn primary-soft"
+          data-testid="seller-schedule-save"
+          disabled={!canSetDeliverable || deliveryPending}
+          onClick={saveSchedule}
+          style={{ flex: '0 0 auto', minHeight: 32, padding: '0 10px', fontSize: 11 }}
+        >
+          保存
+        </button>
+      </div>
+      {deliveryError ? (
+        <p data-testid="seller-delivery-error" style={{ margin: 0, color: '#be123c', fontSize: 10.5 }}>
+          {deliveryError}
+        </p>
+      ) : null}
+      {deliveryNotice ? (
+        <p
+          data-testid="seller-delivery-notice"
+          aria-live="polite"
+          style={{ margin: 0, color: '#047857', fontSize: 10.5 }}
+        >
+          {deliveryNotice}
+        </p>
+      ) : null}
+    </section>
+  );
+
   const onsalePanel = (
     <>
+      {deliveryPanel}
       {orderedNotice}
       {activeRows.length === 0 ? (
         <div className="sv4-empty-card" data-testid="shelf-empty">
@@ -598,6 +1041,8 @@ export function ShelfV4({
   const warehouseRow = (egg: WorkflowEgg) => {
     const checked = selected.has(egg.id);
     const lastPrice = lastPriceOf(egg.id);
+    const shownLastPrice = lastPrice != null && lastPrice >= PRICE_MIN ? lastPrice : undefined;
+    const note = noteOf(egg.id);
     return (
       <div
         key={egg.id}
@@ -642,11 +1087,26 @@ export function ShelfV4({
           <div className="sv4-stock-measure" data-testid={`warehouse-measure-${egg.id}`}>
             {measureText(egg)}
           </div>
+          {note ? (
+            <div
+              className="sv4-stock-note"
+              data-testid={`warehouse-note-${egg.id}`}
+              style={{
+                marginTop: 2,
+                fontSize: 10.5,
+                lineHeight: 1.4,
+                color: '#475569',
+                wordBreak: 'break-word',
+              }}
+            >
+              {note}
+            </div>
+          ) : null}
         </div>
         <div className="sv4-stock-side">
-          {lastPrice != null ? (
+          {shownLastPrice != null ? (
             <span className="sv4-last-price" data-testid={`warehouse-lastprice-${egg.id}`}>
-              上次定价 {lastPrice} 分
+              上次定价 {shownLastPrice} 分
             </span>
           ) : null}
           <button
@@ -656,7 +1116,7 @@ export function ShelfV4({
             disabled={actionBusy}
             onClick={(event) => {
               event.stopPropagation();
-              openSheet('list', [egg.id], lastPrice != null ? String(lastPrice) : '');
+              openSheet('list', [egg.id], shownLastPrice != null ? String(shownLastPrice) : '');
             }}
           >
             上架
@@ -909,8 +1369,22 @@ export function ShelfV4({
                     </div>
                     <div className="sv4-dt-row">
                       <span className="k">售价</span>
-                      <span className="v" data-testid="detail-price">{detailPrice} 分</span>
+                      <span className="v" data-testid="detail-price">
+                        {detailFree ? '免费送' : `${detailPrice} 分`}
+                      </span>
                     </div>
+                    {detailNote ? (
+                      <div className="sv4-dt-row">
+                        <span className="k">挂单说明</span>
+                        <span
+                          className="v"
+                          data-testid="detail-note"
+                          style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+                        >
+                          {detailNote}
+                        </span>
+                      </div>
+                    ) : null}
                     {isSystemLabel(detailEgg) ? (
                       <p className="sv4-dt-trust-note" data-testid="detail-trust-note">
                         放心买：系统全程追踪记录，性格资质不会出错。
@@ -932,15 +1406,17 @@ export function ShelfV4({
               </section>
             </div>
             <footer className="sv4-dt-actions" data-testid="detail-actions">
-              <button
-                type="button"
-                className="sv4-btn primary"
-                data-testid="detail-edit"
-                disabled={actionBusy}
-                onClick={() => openSheet('edit', [detailEgg.id], String(detailPrice))}
-              >
-                改价
-              </button>
+              {!detailFree ? (
+                <button
+                  type="button"
+                  className="sv4-btn primary"
+                  data-testid="detail-edit"
+                  disabled={actionBusy}
+                  onClick={() => openSheet('edit', [detailEgg.id], String(detailPrice))}
+                >
+                  改价
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="sv4-btn subtle"
@@ -991,7 +1467,11 @@ export function ShelfV4({
                     {sheetBatchNames.join('、')}
                     {sheetBatchNames.length < sheet.ids.length ? ' 等' : ''}
                   </span>
-                  <em>统一售价，确认后一起进入在售货架</em>
+                  <em>
+                    {sheet.kind === 'free'
+                      ? '免费赠送，同一条挂单说明应用到每颗蛋'
+                      : '统一售价，确认后一起进入在售货架'}
+                  </em>
                 </div>
               </div>
             ) : sheet.mode === 'list' || sheet.mode === 'edit' ? (
@@ -1005,7 +1485,7 @@ export function ShelfV4({
                     <div className="sv4-info">
                       <strong>{nameOf(egg.eggGameId)}</strong>
                       <span>{egg.nature} · {egg.body} · {egg.voice}</span>
-                      {sheet.mode === 'list' && last != null ? (
+                      {sheet.mode === 'list' && last != null && last >= PRICE_MIN ? (
                         <em data-testid="price-last-hint">上次定价 {last} 分，已预填</em>
                       ) : (
                         <em>{measureText(egg)}</em>
@@ -1016,9 +1496,49 @@ export function ShelfV4({
               })()
             ) : null}
 
+            {sheet.mode !== 'edit' ? (
+              <div
+                className="sv4-kind-group"
+                role="radiogroup"
+                aria-label="挂单类型"
+                data-testid="sheet-kind-group"
+                style={{ display: 'flex', gap: 6, marginTop: 10 }}
+              >
+                {([['points', '积分出售'], ['free', '免费赠送']] as const).map(([value, label]) => {
+                  const active = sheet.kind === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`sheet-kind-${value}`}
+                      onClick={() => {
+                        setSheet({ ...sheet, kind: value });
+                        setSheetError('');
+                        setSheetNoteError('');
+                      }}
+                      style={{
+                        flex: 1,
+                        minHeight: 36,
+                        borderRadius: 9,
+                        border: `1px solid ${active ? '#059669' : '#e2e8f0'}`,
+                        background: active ? '#ecfdf5' : '#f8fafc',
+                        color: active ? '#047857' : '#475569',
+                        fontSize: 12,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
             <label className="sv4-field-label" htmlFor="shelf-v4-price-input">
               <span>{sheet.mode === 'batch' ? '统一售价（分）' : '售价（分）'}</span>
-              <small>整数，大于 0</small>
+              <small>{sheet.kind === 'free' ? '免费赠送固定 0' : '整数，大于 0'}</small>
             </label>
             <div className="sv4-price-field">
               <input
@@ -1028,10 +1548,12 @@ export function ShelfV4({
                 inputMode="numeric"
                 min={1}
                 step={1}
-                value={sheet.value}
+                value={sheet.kind === 'free' ? '0' : sheet.value}
+                disabled={sheet.kind === 'free'}
                 placeholder="输入售价"
                 aria-describedby={sheetError ? 'shelf-v4-price-error' : undefined}
                 onChange={(event) => {
+                  if (sheet.kind === 'free') return;
                   setSheet({ ...sheet, value: event.target.value });
                   if (sheetError) setSheetError('');
                 }}
@@ -1044,21 +1566,99 @@ export function ShelfV4({
               />
               <span>分</span>
             </div>
-            <div className="sv4-price-quick" data-testid="price-quick">
-              {['30', '45', '60', '65'].map((quick) => (
-                <button
-                  key={quick}
-                  type="button"
-                  data-testid={`price-quick-${quick}`}
-                  onClick={() => {
-                    setSheet({ ...sheet, value: quick });
-                    setSheetError('');
+            {sheet.kind === 'points' ? (
+              <div className="sv4-price-quick" data-testid="price-quick">
+                {['30', '45', '60', '65'].map((quick) => (
+                  <button
+                    key={quick}
+                    type="button"
+                    data-testid={`price-quick-${quick}`}
+                    onClick={() => {
+                      setSheet({ ...sheet, value: quick });
+                      setSheetError('');
+                    }}
+                  >
+                    {quick}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {sheet.kind === 'points' ? (
+              <div
+                className="sv4-price-ref"
+                data-testid="price-reference"
+                style={{
+                  marginTop: 9,
+                  padding: '7px 9px',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 9,
+                  background: '#f8fafc',
+                  fontSize: 10.5,
+                  lineHeight: 1.5,
+                  color: '#475569',
+                }}
+              >
+                <span
+                  style={{
+                    display: 'block',
+                    marginBottom: 1,
+                    fontSize: 10,
+                    fontWeight: 600,
+                    color: '#64748b',
                   }}
                 >
-                  {quick}
-                </button>
-              ))}
-            </div>
+                  成交参考
+                </span>
+                {priceReferenceRows.length === 0 ? (
+                  <span>暂无成交</span>
+                ) : (
+                  priceReferenceRows.map((row) => (
+                    <div key={row.gameId} data-testid={`price-reference-${row.gameId}`}>
+                      {priceReferenceRows.length > 1 ? <strong>{row.name} </strong> : null}
+                      <span>{row.text ?? '暂无成交'}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+            ) : null}
+
+            <label className="sv4-field-label" htmlFor="shelf-v4-note-input">
+              <span>挂单说明（选填）</span>
+              <small>
+                {sheet.note.trim().length}/{DELIVERY_LIMITS.listingNote} 字
+              </small>
+            </label>
+            <textarea
+              id="shelf-v4-note-input"
+              data-testid="note-input"
+              className="sv4-note-input"
+              rows={2}
+              value={sheet.note}
+              placeholder="写给买家的话，如交付方式、时间"
+              style={{
+                display: 'block',
+                width: '100%',
+                minHeight: 52,
+                padding: '7px 9px',
+                border: '1.5px solid #cbd5e1',
+                borderRadius: 10,
+                background: '#fff',
+                color: '#0f172a',
+                fontSize: 12,
+                lineHeight: 1.5,
+                resize: 'vertical',
+              }}
+              onChange={(event) => {
+                setSheet({ ...sheet, note: event.target.value });
+                if (sheetNoteError) setSheetNoteError('');
+              }}
+            />
+            {sheetNoteError ? (
+              <p className="sv4-price-error" id="shelf-v4-note-error" data-testid="note-error" role="alert">
+                {sheetNoteError}
+              </p>
+            ) : null}
             {sheetError ? (
               <p className="sv4-price-error" id="shelf-v4-price-error" data-testid="price-error" role="alert">
                 {sheetError}

@@ -9,6 +9,8 @@ export interface MarketIntent {
   bodies?: readonly string[];
   voices?: readonly string[];
   greenNest?: boolean;
+  /** true = 只看当前可买的 active 挂单（计划收集匹配入口用：结果集合 = 卡上 N 只可买候选）。 */
+  activeOnly?: boolean;
   /** true = 先清空其它筛选再应用（计划收集匹配入口用，保证结果集合与卡上计数一致）。 */
   replace?: boolean;
 }

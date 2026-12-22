@@ -27,7 +27,22 @@ import { PetAvatar } from '../PetAvatar';
 import { formatEggObtainedAtFull } from '../plan/eggTime';
 import { EggArt } from '../plan/EggStockPanel';
 import { useLockBodyScroll } from '../primitives/useLockBodyScroll';
+import type { MarketListing } from '../../api/market';
 import { marketErrorText } from './marketServerModel';
+import { takeMarketIntent } from './marketIntent';
+import { SellerProfileSheet } from './SellerProfileSheet';
+import {
+  DELIVERY_LIMITS,
+  listingKindOf,
+  listingOf,
+  priceReferenceText,
+  readDeliveryDraft,
+  saveDeliveryDraft,
+  sellerStatsOf,
+  sellerTrustText,
+  validateDeliveryDraft,
+  type DeliveryDraft,
+} from './marketUpgradeModel';
 import {
   BUYER_BODY_OPTIONS,
   BUYER_DEADLINE_72H_MS,
@@ -76,7 +91,10 @@ export interface MarketBuyerInitialState {
 }
 
 export interface MarketBuyerActions {
-  buy: (egg: WorkflowEgg) => Promise<void>;
+  buy: (
+    egg: WorkflowEgg,
+    delivery?: { buyerRole: string; buyerContact?: string; buyerNote?: string },
+  ) => Promise<void>;
   signIn: () => Promise<void>;
 }
 
@@ -99,6 +117,7 @@ interface PurchaseSnapshot {
   species: string;
   price: number;
   deadlineAt: number;
+  kind: 'points' | 'free';
 }
 
 interface SheetState {
@@ -106,6 +125,18 @@ interface SheetState {
   mode: MarketSheetMode;
   purchase?: PurchaseSnapshot;
 }
+
+interface DeliveryErrors {
+  roleError: string;
+  contactError: string;
+  noteError: string;
+}
+
+const EMPTY_DELIVERY_ERRORS: DeliveryErrors = {
+  roleError: '',
+  contactError: '',
+  noteError: '',
+};
 
 function EggWrap({
   eggGameId,
@@ -161,8 +192,39 @@ export function DetailMedal({ label, testId }: { label: string | null; testId: s
   );
 }
 
-function CompareCard({ group, onOpen }: { group: BuyerGroup; onOpen: () => void }) {
-  const minText = group.minPrice == null ? '暂无可买' : `${group.minPrice} 分起，${groupPriceRangeText(group)}`;
+function CompareCard({
+  group,
+  kindOf,
+  onOpen,
+}: {
+  group: BuyerGroup;
+  kindOf: (eggId: string) => 'points' | 'free';
+  onOpen: () => void;
+}) {
+  const activeRows = group.rows.filter((row) => row.status === 'active');
+  const baseRows = activeRows.length > 0 ? activeRows : group.rows;
+  const freeRows = activeRows.filter((row) => kindOf(row.id) === 'free');
+  const paidRows = baseRows.filter((row) => kindOf(row.id) !== 'free');
+  const hasFree = freeRows.length > 0;
+  const paidMin = paidRows.length > 0 ? Math.min(...paidRows.map((row) => row.price)) : null;
+  const paidMax = paidRows.length > 0 ? Math.max(...paidRows.map((row) => row.price)) : null;
+  const paidRange = paidMin == null || paidMax == null
+    ? ''
+    : paidMin === paidMax
+      ? `${paidMin} 分`
+      : `${paidMin}–${paidMax} 分`;
+  const minText = hasFree
+    ? paidRange
+      ? `免费送，另有付费 ${paidRange}`
+      : '免费送'
+    : group.minPrice == null
+      ? '暂无可买'
+      : `${group.minPrice} 分起，${groupPriceRangeText(group)}`;
+  const rangeText = hasFree
+    ? paidRange
+      ? `另有付费 ${paidRange}`
+      : '全部免费送'
+    : groupPriceRangeText(group);
   return (
     <button
       type="button"
@@ -181,10 +243,16 @@ function CompareCard({ group, onOpen }: { group: BuyerGroup; onOpen: () => void 
         </div>
       </div>
       <div className="mp1-cc-price-row">
-        <span className="mp1-cc-min">{group.minPrice == null ? '—' : group.minPrice}</span>
-        {group.minPrice == null ? null : <span className="mp1-cc-unit">{' 分起'}</span>}
+        {hasFree ? (
+          <span className="mp1-cc-min mp1-cc-free" data-testid="compare-card-free">免费送</span>
+        ) : (
+          <>
+            <span className="mp1-cc-min">{group.minPrice == null ? '—' : group.minPrice}</span>
+            {group.minPrice == null ? null : <span className="mp1-cc-unit">{' 分起'}</span>}
+          </>
+        )}
       </div>
-      <div className="mp1-cc-range">{groupPriceRangeText(group)}</div>
+      <div className="mp1-cc-range">{rangeText}</div>
       <div className="mp1-cc-natures">
         {group.naturesTop.map(([nature, count]) => (
           <span key={nature} className="mp1-chip mp1-nature">
@@ -348,7 +416,19 @@ function weightTextOf(egg: WorkflowEgg): string {
     : '未记录';
 }
 
-function EggInfoSection({ row, rows }: { row: BuyerRow; rows: readonly BuyerRow[] }) {
+function EggInfoSection({
+  row,
+  rows,
+  kindOf,
+  listing,
+  onSeller,
+}: {
+  row: BuyerRow;
+  rows: readonly BuyerRow[];
+  kindOf: 'points' | 'free';
+  listing?: MarketListing;
+  onSeller?: () => void;
+}) {
   const sys = row.system;
   const green = row.green;
   const obtained = formatEggObtainedAtFull(row.egg.obtainedAt) || '未记录';
@@ -360,6 +440,12 @@ function EggInfoSection({ row, rows }: { row: BuyerRow; rows: readonly BuyerRow[
     <>未记录</>
   );
   const sellerActive = sellerActiveCount(rows, row.seller);
+  const stats = sellerStatsOf(listing);
+  const status = listing?.sellerStatus;
+  const scheduleText = status?.scheduleText?.trim() ?? '';
+  const note = listing?.note?.trim() ?? '';
+  const priceRefText = `近期成交参考：${priceReferenceText(listing?.priceStats) ?? '暂无成交'}`;
+  const sellerInitial = row.seller.trim().slice(0, 1) || '卖';
   return (
     <section className="mp1-sec mp1-egg-info" data-ann="egg-info" data-section="egg-info" data-testid="egg-info">
       <div className="mp1-hero">
@@ -367,7 +453,9 @@ function EggInfoSection({ row, rows }: { row: BuyerRow; rows: readonly BuyerRow[
         <div className="mp1-hero-main">
           <div className="mp1-hero-top">
             <h3 className="mp1-hero-name">{row.species}</h3>
-            <span className="mp1-hero-price"><b>{row.price}</b> 分</span>
+            <span className={`mp1-hero-price${kindOf === 'free' ? ' mp1-free' : ''}`}>
+              {kindOf === 'free' ? <b>免费送</b> : <><b>{row.price}</b> 分</>}
+            </span>
           </div>
           <div className="mp1-hero-chips">
             <span className="mp1-chip mp1-nature" data-testid="egg-info-nature">{row.nature || '未记录'}</span>
@@ -389,11 +477,35 @@ function EggInfoSection({ row, rows }: { row: BuyerRow; rows: readonly BuyerRow[
         <div><dt>标注来源</dt><dd>{source}</dd></div>
       </dl>
       <p className="mp1-trust-line">
-        <span>卖家 <b>{row.seller}</b></span>
+        <span>卖家</span>
+        <button
+          type="button"
+          className="mp1-seller-link"
+          data-testid="seller-link"
+          aria-label={`查看卖家 ${row.seller} 的名片`}
+          onClick={onSeller}
+        >
+          <span className="mp1-seller-avatar" aria-hidden="true">{sellerInitial}</span>
+          <b>{row.seller}</b>
+        </button>
         <span className="mp1-dot">·</span>
         <span>在售 {sellerActive} 只</span>
         {green ? (<><span className="mp1-dot">·</span><span>绿窝</span></>) : null}
       </p>
+      <p className="mp1-trust-extra" data-testid="seller-trust">{sellerTrustText(stats)}</p>
+      {status?.available ? (
+        <p className="mp1-deliverable" data-testid="seller-deliverable">卖家自报现在可交付</p>
+      ) : null}
+      {scheduleText ? (
+        <p className="mp1-schedule" data-testid="seller-schedule">{`常在时段：${scheduleText}`}</p>
+      ) : null}
+      {note ? (
+        <div className="mp1-listing-note" data-testid="egg-info-note">
+          <span className="mp1-note-label">卖家说明</span>
+          <p>{note}</p>
+        </div>
+      ) : null}
+      <p className="mp1-price-ref" data-testid="egg-info-price-ref">{priceRefText}</p>
       {sys ? <p className="mp1-sys-note">放心买：系统全程追踪记录，性格资质不会出错。</p> : null}
     </section>
   );
@@ -418,9 +530,33 @@ export function MarketBuyerP1({
   const baseId = useId();
   const searchId = `${baseId}-search`;
   const titleId = `${baseId}-sheet-title`;
+  const roleInputId = `${baseId}-delivery-role`;
+  const contactInputId = `${baseId}-delivery-contact`;
+  const noteInputId = `${baseId}-delivery-note`;
+  const roleErrorId = `${baseId}-delivery-role-error`;
+  const contactErrorId = `${baseId}-delivery-contact-error`;
+  const noteErrorId = `${baseId}-delivery-note-error`;
 
-  const rows = useMemo(() => buildBuyerRows(data, eggs, me), [data, eggs, me]);
+  const rows = useMemo(() => {
+    const freeListings = (data.listings ?? []).filter((listing) => listingKindOf(listing) === 'free');
+    if (freeListings.length === 0) return buildBuyerRows(data, eggs, me);
+    // 免费挂单 price=0，旧价格判定只认 1..999；用 1 分占位跑同一套 buildBuyerRows，再还原 0 分。
+    const prices: MarketData['prices'] = { ...data.prices };
+    for (const listing of freeListings) {
+      const current = prices[listing.eggKey];
+      if (current) prices[listing.eggKey] = { ...current, price: 1 };
+      else if (listing.status === 'active') prices[listing.eggKey] = { price: 1, at: listing.createdAt };
+    }
+    return buildBuyerRows({ ...data, prices }, eggs, me).map((row) => {
+      const listing = listingOf(data, row.id);
+      return listingKindOf(listing) === 'free' ? { ...row, price: 0 } : row;
+    });
+  }, [data, eggs, me]);
   const rowById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
+  const kindOfRow = useCallback(
+    (eggId: string): 'points' | 'free' => listingKindOf(listingOf(data, eggId)),
+    [data],
+  );
 
   const [query, setQuery] = useState(initialState?.query ?? '');
   const [filters, setFilters] = useState<BuyerFilters>(emptyBuyerFilters);
@@ -439,7 +575,12 @@ export function MarketBuyerP1({
       return {
         eggId,
         mode,
-        purchase: { species: row.species, price: row.price, deadlineAt: now + BUYER_DEADLINE_72H_MS },
+        purchase: {
+          species: row.species,
+          price: row.price,
+          deadlineAt: now + BUYER_DEADLINE_72H_MS,
+          kind: kindOfRow(eggId),
+        },
       };
     }
     return { eggId, mode };
@@ -447,6 +588,9 @@ export function MarketBuyerP1({
   const [pending, setPending] = useState<'' | 'buy' | 'signin'>('');
   const [actionError, setActionError] = useState('');
   const [toast, setToast] = useState('');
+  const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDraft>(() => readDeliveryDraft());
+  const [deliveryErrors, setDeliveryErrors] = useState<DeliveryErrors>(EMPTY_DELIVERY_ERRORS);
+  const [profileSeller, setProfileSeller] = useState<{ id: string; name: string } | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -455,13 +599,40 @@ export function MarketBuyerP1({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // 计划收集等入口写入的一次性集市意图：先清空其它筛选再应用（物种按 eggGameId 数值字符串精确匹配）。
+  useEffect(() => {
+    const intent = takeMarketIntent();
+    if (!intent) return;
+    setFilters({
+      ...emptyBuyerFilters(),
+      species: intent.species ? [...intent.species] : [],
+      natures: intent.natures ? [...intent.natures] : [],
+      bodies: intent.bodies ? [...intent.bodies] : [],
+      voices: intent.voices ? [...intent.voices] : [],
+      green: intent.greenNest ?? false,
+      activeOnly: intent.activeOnly === true,
+    });
+    setQuery(intent.query ?? '');
+  }, []);
+
   const filteredRows = useMemo(
     () => rows.filter((row) => matchesBuyerFilters(row, filters, query, available)),
     [rows, filters, query, available],
   );
   const groups = useMemo(() => buildBuyerGroups(filteredRows, sort), [filteredRows, sort]);
   const rawEmpty = rows.length === 0;
-  const summaryText = rawEmpty ? '集市暂无在售' : buyerSummaryText(groups, filteredRows);
+  const summaryText = useMemo(() => {
+    if (rawEmpty) return '集市暂无在售';
+    const active = filteredRows.filter((row) => row.status === 'active');
+    const freeCount = active.filter((row) => kindOfRow(row.id) === 'free').length;
+    if (freeCount === 0) return buyerSummaryText(groups, filteredRows);
+    const paidPrices = active.filter((row) => kindOfRow(row.id) !== 'free').map((row) => row.price);
+    const head = `共 ${groups.length} 种 · ${filteredRows.length} 只在售`;
+    if (paidPrices.length === 0) return `${head} · 全部免费送`;
+    const min = Math.min(...paidPrices);
+    const max = Math.max(...paidPrices);
+    return `${head} · 含免费送 · 付费 ${min === max ? `${min}` : `${min}–${max}`} 分`;
+  }, [rawEmpty, filteredRows, groups, kindOfRow]);
   const filterCount = buyerFilterCount(filters);
 
   // 共享筛选组件的标签/已选集合：性格与体型/声音沿用精灵背包（MyPets）同一套 PetTag 口径。
@@ -501,11 +672,15 @@ export function MarketBuyerP1({
   }, [filters.system, filters.green, filters.budget]);
   const selectedLabels = useMemo(
     () => [
+      ...(filters.species ?? []).map(
+        (id) => species.find((entry) => String(entry.gameId) === id)?.name ?? id,
+      ),
       ...filters.natures,
       ...filters.bodies,
       ...filters.voices,
       ...(filters.system ? ['放心买'] : []),
       ...(filters.green ? ['绿窝'] : []),
+      ...(filters.activeOnly ? ['只看可买'] : []),
       ...(filters.budget ? [available == null ? '只看 ≤ 我的积分' : `只看 ≤ ${available} 分`] : []),
     ],
     [filters, available],
@@ -524,6 +699,8 @@ export function MarketBuyerP1({
       let count = 0;
       for (const row of rows) {
         if (q && !`${row.species} ${row.nature} ${row.seller}`.toLowerCase().includes(q)) continue;
+        if ((filters.species?.length ?? 0) > 0 && !filters.species!.includes(String(row.eggGameId))) continue;
+        if (filters.activeOnly && row.status !== 'active') continue;
         if (filters.system && !row.system) continue;
         if (filters.green && !row.green) continue;
         if (filters.budget && !(row.status === 'active' && available != null && row.price <= available)) continue;
@@ -539,23 +716,29 @@ export function MarketBuyerP1({
 
   const closeSheet = useCallback(() => {
     setSheet(null);
+    setProfileSeller(null);
     setActionError('');
+    setDeliveryErrors(EMPTY_DELIVERY_ERRORS);
   }, []);
   const backToDetail = useCallback(() => {
     setActionError('');
+    setDeliveryErrors(EMPTY_DELIVERY_ERRORS);
     setSheet((current) => (current ? { ...current, mode: 'detail' } : current));
   }, []);
 
   const sheetOpen = sheet != null && (
     sheet.mode === 'success' ? Boolean(sheet.purchase) : Boolean(rowById.get(sheet.eggId))
   );
-  useLockBodyScroll(sheetOpen);
+  useLockBodyScroll(sheetOpen || profileSeller != null);
 
   // Esc：弹层打开先关弹层；没有弹层则关排序/筛选面板。只留一个全局监听。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (sheet) {
+      if (profileSeller) {
+        event.preventDefault();
+        setProfileSeller(null);
+      } else if (sheet) {
         event.preventDefault();
         closeSheet();
       } else if (sortOpen) {
@@ -568,7 +751,7 @@ export function MarketBuyerP1({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [sheet, sortOpen, filtersOpen, closeSheet]);
+  }, [profileSeller, sheet, sortOpen, filtersOpen, closeSheet]);
 
   // 打开聚焦弹层（不滚页面），关闭后焦点还给触发元素。
   useEffect(() => {
@@ -667,6 +850,7 @@ export function MarketBuyerP1({
   const selectSibling = (eggId: string) => {
     if (!rowById.get(eggId)) return;
     setActionError('');
+    setDeliveryErrors(EMPTY_DELIVERY_ERRORS);
     setSheet({ eggId, mode: 'detail' });
   };
 
@@ -674,30 +858,73 @@ export function MarketBuyerP1({
     if (!sheet) return;
     const row = rowById.get(sheet.eggId);
     if (!row || row.status !== 'active') return;
-    if (available == null || available < row.price) return;
+    const kind = kindOfRow(row.id);
+    if (available == null) return;
+    if (kind !== 'free' && available < row.price) return;
     if (!actions) return;
     setActionError('');
+    setDeliveryErrors(EMPTY_DELIVERY_ERRORS);
     setSheet((current) => (current ? { ...current, mode: 'confirm' } : current));
+  };
+
+  const updateDelivery = (field: keyof DeliveryDraft, value: string) => {
+    const next: DeliveryDraft = { ...deliveryDraft, [field]: value };
+    setDeliveryDraft(next);
+    if (deliveryErrors.roleError || deliveryErrors.contactError || deliveryErrors.noteError) {
+      const check = validateDeliveryDraft(next);
+      setDeliveryErrors({
+        roleError: check.roleError,
+        contactError: check.contactError,
+        noteError: check.noteError,
+      });
+    }
+  };
+
+  const openSellerProfile = () => {
+    if (!sheet) return;
+    const row = rowById.get(sheet.eggId);
+    if (!row) return;
+    const listing = listingOf(data, row.id);
+    setProfileSeller({
+      id: listing?.accountId ?? row.egg.accountId,
+      name: listing?.sellerName?.trim() || row.seller,
+    });
   };
 
   const confirmBuy = () => {
     if (!sheet || sheet.mode !== 'confirm' || pending !== '') return;
     const row = rowById.get(sheet.eggId);
     if (!row || row.status !== 'active' || !actions) return;
-    if (available == null || available < row.price) {
+    const kind = kindOfRow(row.id);
+    if (available == null || (kind !== 'free' && available < row.price)) {
       setSheet((current) => (current ? { ...current, mode: 'detail' } : current));
       return;
     }
+    setActionError('');
+    const validation = validateDeliveryDraft(deliveryDraft);
+    setDeliveryErrors({
+      roleError: validation.roleError,
+      contactError: validation.contactError,
+      noteError: validation.noteError,
+    });
+    if (!validation.ok) return;
+    const delivery: DeliveryDraft = {
+      buyerRole: deliveryDraft.buyerRole.trim(),
+      buyerContact: deliveryDraft.buyerContact.trim(),
+      buyerNote: deliveryDraft.buyerNote.trim(),
+    };
     const purchase: PurchaseSnapshot = {
       species: row.species,
-      price: row.price,
+      price: kind === 'free' ? 0 : row.price,
       deadlineAt: now + BUYER_DEADLINE_72H_MS,
+      kind,
     };
-    setActionError('');
     setPending('buy');
     void actions
-      .buy(row.egg)
+      .buy(row.egg, delivery)
       .then(() => {
+        saveDeliveryDraft(delivery);
+        setDeliveryDraft(delivery);
         setSheet((current) =>
           current && current.eggId === row.id && current.mode === 'confirm'
             ? { ...current, mode: 'success', purchase }
@@ -743,9 +970,16 @@ export function MarketBuyerP1({
   const sheetRow = sheet ? rowById.get(sheet.eggId) : undefined;
   const sheetMode: MarketSheetMode = sheet?.mode ?? 'detail';
   const siblings = sheetRow ? siblingsOf(rows, sheetRow) : [];
-  const sheetTitle = sheetMode === 'confirm' ? '确认购买' : sheetMode === 'success' ? '下单成功' : '蛋详情';
+  const sheetListing = sheetRow ? listingOf(data, sheetRow.id) : undefined;
+  const sheetKind = kindOfRow(sheetRow?.id ?? '');
+  const sheetFree = sheetKind === 'free';
+  const sheetTitle = sheetMode === 'confirm'
+    ? (sheetFree ? '确认领取' : '确认购买')
+    : sheetMode === 'success'
+      ? (sheetFree ? '领取成功' : '下单成功')
+      : '蛋详情';
   const sheetSub = sheetMode === 'confirm'
-    ? '下单前核对'
+    ? (sheetFree ? '领取前核对' : '下单前核对')
     : sheetMode === 'success'
       ? (sheet?.purchase?.species ?? '')
       : sheetRow
@@ -757,20 +991,36 @@ export function MarketBuyerP1({
 
   if (sheetOpen && sheet && sheetMode === 'success' && sheet.purchase) {
     const purchase = sheet.purchase;
+    const free = purchase.kind === 'free';
     sheetBody = (
       <div className="mp1-success" data-ann="success-view" data-testid="success-view">
         <div className="mp1-ok-circle" aria-hidden="true">✓</div>
-        <h3>下单成功</h3>
-        <p className="mp1-ok-lead">已冻结 <b>{purchase.price} 分</b>，等待卖家发货</p>
-        <div className="mp1-money-box">
-          <div className="mp1-money-row"><span>可用余额</span><b data-testid="success-available">{available ?? '—'} 分</b></div>
-          <div className="mp1-money-row"><span>结算中（冻结）</span><b data-testid="success-settling">{settling ?? '—'} 分</b></div>
-        </div>
+        <h3>{free ? '领取成功' : '下单成功'}</h3>
+        {free ? (
+          <p className="mp1-ok-lead">免费领取已提交，等待卖家送出</p>
+        ) : (
+          <p className="mp1-ok-lead">已冻结 <b>{purchase.price} 分</b>，等待卖家发货</p>
+        )}
+        {free ? null : (
+          <div className="mp1-money-box">
+            <div className="mp1-money-row"><span>可用余额</span><b data-testid="success-available">{available ?? '—'} 分</b></div>
+            <div className="mp1-money-row"><span>结算中（冻结）</span><b data-testid="success-settling">{settling ?? '—'} 分</b></div>
+          </div>
+        )}
         <section className="mp1-rule-box" data-ann="success-rules" data-testid="success-rules">
           <h3>接下来</h3>
           <ul>
-            <li data-rule="settling-72h"><b>等待卖家发货 · 72 小时</b>：卖家需在 {buyerDeadlineText(purchase.deadlineAt)} 前发货。超时未发货，订单自动取消并全额退回 {purchase.price} 分。</li>
-            <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：发货后 48 小时内未确认收货，将自动确认收货，积分结算给卖家。</li>
+            {free ? (
+              <>
+                <li data-rule="settling-72h"><b>等待卖家发货 · 72 小时</b>：卖家需在 {buyerDeadlineText(purchase.deadlineAt)} 前发货。超时未发货，订单自动取消，免费挂单重新上架。</li>
+                <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：发货后 48 小时内未确认收货，将自动确认收货。</li>
+              </>
+            ) : (
+              <>
+                <li data-rule="settling-72h"><b>等待卖家发货 · 72 小时</b>：卖家需在 {buyerDeadlineText(purchase.deadlineAt)} 前发货。超时未发货，订单自动取消并全额退回 {purchase.price} 分。</li>
+                <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：发货后 48 小时内未确认收货，将自动确认收货，积分结算给卖家。</li>
+              </>
+            )}
           </ul>
         </section>
         <p className="mp1-fine">可在「换蛋 › 订单」查看订单进度。</p>
@@ -783,6 +1033,7 @@ export function MarketBuyerP1({
     );
   } else if (sheetOpen && sheet && sheetMode === 'confirm' && sheetRow) {
     const sys = sheetRow.system;
+    const sheetStats = sellerStatsOf(sheetListing);
     sheetBody = (
       <>
         <div className="mp1-confirm-egg" data-ann="confirm-egg-summary" data-testid="confirm-egg-summary">
@@ -793,20 +1044,118 @@ export function MarketBuyerP1({
             <div className="mp1-ce-line">{heightTextOf(sheetRow.egg)} · {weightTextOf(sheetRow.egg)} · {sys ? '系统标注 · 放心买' : '手动标注'}</div>
           </div>
         </div>
-        <div className="mp1-money-box" data-ann="confirm-money" data-testid="confirm-money">
-          <div className="mp1-money-row"><span>售价</span><b>{sheetRow.price} 分</b></div>
-          <div className="mp1-money-row"><span>可用余额</span><b>{available ?? '—'} 分</b></div>
-          <div className="mp1-money-row mp1-after"><span>买后余额<span className="mp1-free">可用余额 − 售价</span></span><b>{(available ?? 0) - sheetRow.price} 分</b></div>
-        </div>
+        {sheetFree ? (
+          <div className="mp1-money-box" data-ann="confirm-money" data-testid="confirm-money">
+            <div className="mp1-money-row"><span>领取方式</span><b>免费领取</b></div>
+            <div className="mp1-money-row"><span>积分</span><b>不扣积分</b></div>
+          </div>
+        ) : (
+          <div className="mp1-money-box" data-ann="confirm-money" data-testid="confirm-money">
+            <div className="mp1-money-row"><span>售价</span><b>{sheetRow.price} 分</b></div>
+            <div className="mp1-money-row"><span>可用余额</span><b>{available ?? '—'} 分</b></div>
+            <div className="mp1-money-row mp1-after"><span>买后余额<span className="mp1-free">可用余额 − 售价</span></span><b>{(available ?? 0) - sheetRow.price} 分</b></div>
+          </div>
+        )}
         <div className="mp1-seller-box" data-ann="confirm-seller" data-testid="confirm-seller">
-          <span className="mp1-seller-label">卖家</span><b>{sheetRow.seller}</b>
+          <span className="mp1-seller-label">卖家</span>
+          <button
+            type="button"
+            className="mp1-seller-link"
+            data-testid="confirm-seller-link"
+            aria-label={`查看卖家 ${sheetRow.seller} 的名片`}
+            onClick={openSellerProfile}
+          >
+            <span className="mp1-seller-avatar" aria-hidden="true">{sheetRow.seller.trim().slice(0, 1) || '卖'}</span>
+            <b>{sheetRow.seller}</b>
+          </button>
+          <span className="mp1-seller-trust" data-testid="confirm-seller-trust">{sellerTrustText(sheetStats)}</span>
           <span className="mp1-seller-sub">本单只涉及这 1 位卖家 · 在售 {sellerActiveCount(rows, sheetRow.seller)} 只</span>
         </div>
+        <section className="mp1-delivery-form" data-ann="confirm-delivery" data-testid="delivery-form">
+          <h3>交付信息</h3>
+          <div className="mp1-field">
+            <label className="mp1-field-label" htmlFor={roleInputId}>
+              收蛋角色 <span className="mp1-field-req">必填</span>
+              <span className="mp1-field-limit">最多 {DELIVERY_LIMITS.buyerRole} 字</span>
+            </label>
+            <input
+              id={roleInputId}
+              type="text"
+              className={`mp1-field-input${deliveryErrors.roleError ? ' mp1-invalid' : ''}`}
+              data-testid="delivery-role"
+              value={deliveryDraft.buyerRole}
+              onChange={(event) => updateDelivery('buyerRole', event.target.value)}
+              placeholder="收蛋的游戏角色名"
+              autoComplete="off"
+              aria-invalid={deliveryErrors.roleError ? true : undefined}
+              aria-describedby={deliveryErrors.roleError ? roleErrorId : undefined}
+            />
+            {deliveryErrors.roleError ? (
+              <p className="mp1-field-error" id={roleErrorId} role="alert" data-testid="delivery-role-error">
+                {deliveryErrors.roleError}
+              </p>
+            ) : null}
+          </div>
+          <div className="mp1-field">
+            <label className="mp1-field-label" htmlFor={contactInputId}>
+              联系说明 <span className="mp1-field-opt">选填</span>
+              <span className="mp1-field-limit">最多 {DELIVERY_LIMITS.buyerContact} 字</span>
+            </label>
+            <input
+              id={contactInputId}
+              type="text"
+              className={`mp1-field-input${deliveryErrors.contactError ? ' mp1-invalid' : ''}`}
+              data-testid="delivery-contact"
+              value={deliveryDraft.buyerContact}
+              onChange={(event) => updateDelivery('buyerContact', event.target.value)}
+              placeholder="怎么联系你，例如站内留言"
+              autoComplete="off"
+              aria-invalid={deliveryErrors.contactError ? true : undefined}
+              aria-describedby={deliveryErrors.contactError ? contactErrorId : undefined}
+            />
+            {deliveryErrors.contactError ? (
+              <p className="mp1-field-error" id={contactErrorId} role="alert" data-testid="delivery-contact-error">
+                {deliveryErrors.contactError}
+              </p>
+            ) : null}
+          </div>
+          <div className="mp1-field">
+            <label className="mp1-field-label" htmlFor={noteInputId}>
+              给卖家留言 <span className="mp1-field-opt">选填</span>
+              <span className="mp1-field-limit">最多 {DELIVERY_LIMITS.buyerNote} 字</span>
+            </label>
+            <textarea
+              id={noteInputId}
+              rows={2}
+              className={`mp1-field-input mp1-field-textarea${deliveryErrors.noteError ? ' mp1-invalid' : ''}`}
+              data-testid="delivery-note"
+              value={deliveryDraft.buyerNote}
+              onChange={(event) => updateDelivery('buyerNote', event.target.value)}
+              placeholder="可送时间、家园位置等"
+              aria-invalid={deliveryErrors.noteError ? true : undefined}
+              aria-describedby={deliveryErrors.noteError ? noteErrorId : undefined}
+            />
+            {deliveryErrors.noteError ? (
+              <p className="mp1-field-error" id={noteErrorId} role="alert" data-testid="delivery-note-error">
+                {deliveryErrors.noteError}
+              </p>
+            ) : null}
+          </div>
+        </section>
         <section className="mp1-rule-box" data-ann="confirm-rules" data-testid="delivery-rules">
           <h3>交付规则</h3>
           <ul>
-            <li data-rule="settling-72h"><b>发货前 · 72 小时</b>：下单后积分先冻结。卖家 72 小时内未发货，订单自动取消并全额退回积分。</li>
-            <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：卖家发货后 48 小时内未确认收货，将自动确认收货，积分结算给卖家。</li>
+            {sheetFree ? (
+              <>
+                <li data-rule="settling-72h"><b>发货前 · 72 小时</b>：卖家 72 小时内未发货，订单自动取消，免费挂单重新上架。</li>
+                <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：卖家发货后 48 小时内未确认收货，将自动确认收货。</li>
+              </>
+            ) : (
+              <>
+                <li data-rule="settling-72h"><b>发货前 · 72 小时</b>：下单后积分先冻结。卖家 72 小时内未发货，订单自动取消并全额退回积分。</li>
+                <li data-rule="shipped-48h"><b>发货后 · 48 小时</b>：卖家发货后 48 小时内未确认收货，将自动确认收货，积分结算给卖家。</li>
+              </>
+            )}
           </ul>
         </section>
       </>
@@ -815,7 +1164,7 @@ export function MarketBuyerP1({
       <div className="mp1-confirm-foot">
         <button type="button" className="mp1-btn-back" data-testid="confirm-back" onClick={backToDetail}>返回</button>
         <button type="button" className="mp1-btn-confirm" data-testid="confirm-buy" disabled={busy || pending === 'buy'} onClick={confirmBuy}>
-          确认购买 · {sheetRow.price} 分
+          {sheetFree ? '确认免费领取' : `确认购买 · ${sheetRow.price} 分`}
         </button>
       </div>
     );
@@ -829,24 +1178,33 @@ export function MarketBuyerP1({
           data-ann="sibling-strip"
           data-testid="sibling-strip"
         >
-          {siblings.map((sib) => (
-            <button
-              key={sib.id}
-              type="button"
-              role="tab"
-              aria-selected={sib.id === sheetRow.id}
-              aria-label={`${sib.price} 分 · ${sib.nature}${sib.status === 'own' ? ' · 我的上架' : sib.status === 'ordered' ? ' · 已被下单' : ''}`}
-              data-testid={`sib-${sib.id}`}
-              className="mp1-sib"
-              onClick={() => selectSibling(sib.id)}
-            >
-              {sib.price} 分
-              {sib.status === 'own' ? <span className="mp1-sib-flag">我的上架</span> : null}
-              {sib.status === 'ordered' ? <span className="mp1-sib-flag mp1-ordered">已被下单</span> : null}
-            </button>
-          ))}
+          {siblings.map((sib) => {
+            const sibPriceText = kindOfRow(sib.id) === 'free' ? '免费送' : `${sib.price} 分`;
+            return (
+              <button
+                key={sib.id}
+                type="button"
+                role="tab"
+                aria-selected={sib.id === sheetRow.id}
+                aria-label={`${sibPriceText} · ${sib.nature}${sib.status === 'own' ? ' · 我的上架' : sib.status === 'ordered' ? ' · 已被下单' : ''}`}
+                data-testid={`sib-${sib.id}`}
+                className="mp1-sib"
+                onClick={() => selectSibling(sib.id)}
+              >
+                {sibPriceText}
+                {sib.status === 'own' ? <span className="mp1-sib-flag">我的上架</span> : null}
+                {sib.status === 'ordered' ? <span className="mp1-sib-flag mp1-ordered">已被下单</span> : null}
+              </button>
+            );
+          })}
         </div>
-        <EggInfoSection row={sheetRow} rows={rows} />
+        <EggInfoSection
+          row={sheetRow}
+          rows={rows}
+          kindOf={sheetKind}
+          listing={sheetListing}
+          onSeller={openSellerProfile}
+        />
         <ParentsSection row={sheetRow} />
       </>
     );
@@ -891,12 +1249,27 @@ export function MarketBuyerP1({
         <>
           <div className="mp1-reason-banner mp1-info" data-testid="reason-login" role="status">
             <div className="mp1-reason-main">
-              <b>登录后才能购买</b>
-              <span>登录后可查看可用积分并下单。</span>
+              <b>{sheetFree ? '登录后才能领取' : '登录后才能购买'}</b>
+              <span>{sheetFree ? '登录后可免费领取。' : '登录后可查看可用积分并下单。'}</span>
             </div>
           </div>
           <button type="button" className="mp1-btn-disabled" disabled aria-disabled="true" data-testid="detail-buy-disabled">
-            登录后才能购买
+            {sheetFree ? '登录后才能领取' : '登录后才能购买'}
+          </button>
+        </>
+      );
+    } else if (sheetFree) {
+      sheetFoot = (
+        <>
+          <div className="mp1-balance-line mp1-free-line">免费领取 · 不扣积分</div>
+          <button
+            type="button"
+            className="mp1-btn-primary mp1-btn-buy"
+            data-testid="detail-buy"
+            disabled={busy || pending !== ''}
+            onClick={beginConfirm}
+          >
+            免费领取
           </button>
         </>
       );
@@ -1181,7 +1554,12 @@ export function MarketBuyerP1({
             ) : null}
             <div className="mp1-grid" data-ann="compare-grid" aria-label="买蛋比较卡" data-testid="market-grid">
               {groups.map((group) => (
-                <CompareCard key={group.species} group={group} onOpen={() => openGroup(group.species)} />
+                <CompareCard
+                  key={group.species}
+                  group={group}
+                  kindOf={kindOfRow}
+                  onOpen={() => openGroup(group.species)}
+                />
               ))}
             </div>
           </div>
@@ -1247,6 +1625,16 @@ export function MarketBuyerP1({
             </div>,
             document.body,
           )
+        : null}
+
+      {profileSeller
+        ? (
+          <SellerProfileSheet
+            sellerId={profileSeller.id}
+            sellerName={profileSeller.name}
+            onClose={() => setProfileSeller(null)}
+          />
+        )
         : null}
     </>
   );

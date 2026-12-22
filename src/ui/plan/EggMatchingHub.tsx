@@ -24,6 +24,7 @@ import { deriveEggStoreState, eggStockCountOf, stockEggsOf } from './eggStoreVie
 import { RailLayout, RailAside, RailNav, RailNavItem, useRailCollapsed } from '../primitives/RailLayout';
 import { useSlidingHighlight } from '../primitives/useSlidingHighlight';
 import { setMarketIntent } from '../market/marketIntent';
+import { countDemandListings, demandToMarketIntent } from '../market/marketDemandMatch';
 import { useFirstScreenStagger } from '../primitives/useStagger';
 
 /** 换蛋页右侧筛选列是否收起（2026-11-22 规范：按设备记，收起后主区变宽）。 */
@@ -275,12 +276,56 @@ export function EggMatchingHub({
     [state.demands, me, query],
   );
   const completed = state.demands.filter((d) => d.demanderAccountId === me && d.status === 'fulfilled');
+  /**
+   * 计划收集 open 需求卡的「集市匹配」计数（T-20261223-01 · AC-05）：
+   * 只读同一份 serverMarket.listings 快照，服务端未就绪时不猜数字。
+   */
+  const demandMatchCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!serverReady) return counts;
+    for (const d of visible) counts.set(d.id, countDemandListings(serverMarket.listings, d, me));
+    return counts;
+  }, [serverReady, serverMarket.listings, visible, me]);
 
   // 2026-12-06 入口改版：原来的「组内广场」位置直接换成「集市」，不再有第三个 tab。
   const openMarket = (view: 'browse' | 'mine' | 'orders') => {
     setTab('market');
     setMarketTab(view);
     setQuery('');
+  };
+  /** 点需求卡上的匹配摘要：写入一次性筛选意图（replace 保证集合与卡上计数同口径）再跳集市。 */
+  const openDemandMatch = (d: (typeof state.demands)[number]) => {
+    setMarketIntent(demandToMarketIntent(d));
+    setDetailId(null);
+    setPage(null);
+    openMarket('browse');
+  };
+  const demandMatchSummary = (d: (typeof state.demands)[number]) => {
+    const count = demandMatchCounts.get(d.id) ?? 0;
+    const label = !serverReady
+      ? '正在读取集市…'
+      : count > 0
+        ? `集市有 ${count} 只符合你的条件`
+        : '暂时没有符合的在售';
+    return (
+      <button
+        type="button"
+        data-testid={`demand-match-${d.id}`}
+        disabled={!serverReady}
+        onClick={() => {
+          if (serverReady) openDemandMatch(d);
+        }}
+        style={{ marginTop: 'calc(4px + 121px * (var(--demand-scale, 1) - 1))' }}
+        className={
+          'flex min-h-[30px] w-full items-center justify-center rounded-lg border px-1 py-0.5 text-center text-[10px] leading-[13px] ' +
+          (serverReady && count > 0
+            ? 'border-emerald-200 bg-emerald-50 font-medium text-emerald-700'
+            : 'border-slate-200 bg-white text-slate-600')
+        }
+      >
+        {label}
+      </button>
+    );
   };
   /**
    * 带计数的入口（2026-12-08 口径更正，以用户 07:5x 口述为准）：
@@ -454,7 +499,7 @@ export function EggMatchingHub({
       ref={planStaggerRef}
     >
       {visible.map((d) => (
-        <div key={d.id} className="egg-demand-slot">
+        <div key={d.id} className="egg-demand-slot" style={{ height: 'auto' }}>
         <EggDemandCard
           demand={d}
           name={name(d.eggGameId)}
@@ -464,6 +509,7 @@ export function EggMatchingHub({
             setError('');
           }}
         />
+        {demandMatchSummary(d)}
         </div>
       ))}
     </div>
