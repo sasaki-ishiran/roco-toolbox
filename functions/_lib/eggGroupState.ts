@@ -300,6 +300,245 @@ export async function loadGroupStates(
   return result;
 }
 
+export type VisibleGroupStateRecord =
+  | {
+    kind: 'raw';
+    version: number;
+    mutationId: string;
+    updatedAt: number;
+    /** 轻量 meta（eggs 为空）；原始可见蛋 JSON 在 rawEggs，不在这里 parse。 */
+    state: EggWorkflowState;
+    rawEggs: string[];
+  }
+  | {
+    /** 旧结构 meta 仍有 $.eggs：回退完整旧路径，保持旧合并/去重语义。 */
+    kind: 'full';
+    version: number;
+    mutationId: string;
+    updatedAt: number;
+    state: EggWorkflowState;
+    eggSnapshots: Map<string, EggRowSnapshot>;
+  };
+
+/**
+ * GET 可见集 SQL：
+ * - 仅 D1/SQLite 侧过滤（invalid JSON 先由 CASE 短路，不会让坏行把查询打炸）；
+ * - 本人账号全部蛋（不要求 member 集合，和旧 visibleState 的 e.accountId===accountId 一致）；
+ * - 其他成员仅 listed truthy（旧 JS 真值语义，非只认布尔 true）+ status==='available'；
+ * - 非成员永不因 listed 泄露。
+ */
+const visibleEggRowsQuery = `
+  SELECT data_json
+    FROM egg_matching_group_eggs
+   WHERE group_id = ?
+     AND CASE WHEN json_valid(data_json) THEN
+       json_type(data_json) = 'object'
+       AND (
+         (
+           json_type(data_json, '$.accountId') = 'text'
+           AND json_extract(data_json, '$.accountId') = ?
+         )
+         OR (
+           json_type(data_json, '$.accountId') = 'text'
+           AND json_extract(data_json, '$.accountId') IN (SELECT value FROM json_each(?))
+           AND json_type(data_json, '$.status') = 'text'
+           AND json_extract(data_json, '$.status') = 'available'
+           AND CASE json_type(data_json, '$.listed')
+             WHEN 'true' THEN 1
+             WHEN 'false' THEN 0
+             WHEN 'null' THEN 0
+             WHEN 'integer' THEN CASE WHEN json_extract(data_json, '$.listed') <> 0 THEN 1 ELSE 0 END
+             WHEN 'real' THEN CASE WHEN json_extract(data_json, '$.listed') <> 0 THEN 1 ELSE 0 END
+             WHEN 'text' THEN CASE WHEN length(json_extract(data_json, '$.listed')) > 0 THEN 1 ELSE 0 END
+             WHEN 'array' THEN 1
+             WHEN 'object' THEN 1
+             ELSE 0
+           END = 1
+         )
+       )
+     ELSE 0 END
+   ORDER BY ord ASC, account_id ASC, egg_id ASC`;
+
+/** 只返回可见蛋行的原始 data_json（不 parse、不 stringify 往返）。 */
+export async function loadVisibleEggDataJsons(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  members: ReadonlySet<string>,
+): Promise<string[]> {
+  const rows = await db
+    .prepare(visibleEggRowsQuery)
+    .bind(groupId, accountId, JSON.stringify([...members]))
+    .all<{ data_json: string }>();
+  return rows.results.map((row) => row.data_json);
+}
+
+/** GET 轻读入口：meta（无蛋）+ 仅可见蛋原始 JSON；旧结构 meta 有 $.eggs 时回退完整读。 */
+export async function loadVisibleGroupState(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  members: ReadonlySet<string>,
+): Promise<VisibleGroupStateRecord | null> {
+  const row = await db
+    .prepare('SELECT version, state_json, mutation_id, updated_at FROM egg_matching_groups WHERE group_id = ?')
+    .bind(groupId)
+    .first<MetaRow>();
+  if (!row) return null;
+  const parsed = parseMeta(row.state_json);
+  if (legacyEggsOf(parsed).length > 0) {
+    const full = await loadGroupState(db, groupId);
+    if (!full) return null;
+    return {
+      kind: 'full',
+      version: full.version,
+      mutationId: full.mutationId,
+      updatedAt: full.updatedAt,
+      state: full.state,
+      eggSnapshots: full.eggSnapshots,
+    };
+  }
+  const rawEggs = await loadVisibleEggDataJsons(db, groupId, accountId, members);
+  return {
+    kind: 'raw',
+    version: row.version,
+    mutationId: row.mutation_id ?? '',
+    updatedAt: row.updated_at,
+    state: stateFromParsed(parsed, [], true),
+    rawEggs,
+  };
+}
+
+export type ActorStockStateRecord =
+  | {
+    kind: 'light';
+    version: number;
+    mutationId: string;
+    updatedAt: number;
+    /** meta（无蛋）+ 仅 actor 该 gameAccountKey 的已有蛋行。 */
+    state: EggWorkflowState;
+    eggSnapshots: Map<string, EggRowSnapshot>;
+    maxOrd: number;
+  }
+  | {
+    /** 旧 meta 含 $.eggs 或 ord 异常重复：回退完整旧路径，保持逐字行为。 */
+    kind: 'full';
+    record: EggGroupStateRecord;
+  };
+
+/**
+ * stock-sync / stock-backfill 的轻量写前读：
+ * meta（不读全部蛋）+ 仅 actor 该 gameAccountKey 中本次可能改动/接手的蛋行 + 组内 MAX(ord) 聚合。
+ * selective 读面：incoming id 行 + complete 侧旧行 + autoListStock 可能改动的候选行。
+ * 异常（旧结构 meta $.eggs / 重复 ord）返回 full 让调用方走旧路径兜底。
+ */
+export async function loadActorStockState(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  gameAccountKey: string,
+  options?: {
+    /** 只读这些 incoming id 对应的旧行（另加下面可被规则改到的候选行）。 */
+    eggIds?: readonly string[];
+    /** stock-sync 的 complete 侧：旧行可能被标 missing/删除，需纳入工作集。 */
+    completion?: { complete: boolean; homeComplete: boolean };
+    /** 纳入 autoListStock 可能改动的候选行（autoListEligible=true 等前置条件）。 */
+    autoListCandidates?: boolean;
+  },
+): Promise<ActorStockStateRecord | null> {
+  const meta = await db
+    .prepare('SELECT version, state_json, mutation_id, updated_at FROM egg_matching_groups WHERE group_id = ?')
+    .bind(groupId)
+    .first<MetaRow>();
+  if (!meta) return null;
+  const parsed = parseMeta(meta.state_json);
+  if (legacyEggsOf(parsed).length > 0) {
+    const full = await loadGroupState(db, groupId);
+    return full ? { kind: 'full', record: full } : null;
+  }
+  const selective = options !== undefined;
+  const rowNeeded: string[] = [];
+  if (!selective) {
+    rowNeeded.push('1 = 1');
+  } else {
+    rowNeeded.push("json_extract(data_json, '$.id') IN (SELECT value FROM json_each(?))");
+    if (options.completion?.complete) {
+      rowNeeded.push("CASE WHEN json_extract(data_json, '$.location') = 'home' THEN 0 ELSE 1 END = 1");
+    }
+    if (options.completion?.homeComplete) {
+      rowNeeded.push("json_extract(data_json, '$.location') = 'home'");
+    }
+    if (options.autoListCandidates) {
+      // autoListStock 的前置条件（真值语义与 JS 一致）：autoListEligible===true、
+      // location=bag、listed/listingOptOut/missingFromCapture 都为 JS falsy。
+      const jsFalsy = (field: string): string => `CASE json_type(data_json, '$.${field}')
+        WHEN 'integer' THEN CASE WHEN json_extract(data_json, '$.${field}') = 0 THEN 1 ELSE 0 END
+        WHEN 'real' THEN CASE WHEN json_extract(data_json, '$.${field}') = 0 THEN 1 ELSE 0 END
+        WHEN 'text' THEN CASE WHEN length(json_extract(data_json, '$.${field}')) = 0 THEN 1 ELSE 0 END
+        WHEN 'false' THEN 1
+        WHEN 'null' THEN 1
+        ELSE 0
+      END = 1 OR json_type(data_json, '$.${field}') IS NULL`;
+      rowNeeded.push(`(
+        json_type(data_json, '$.autoListEligible') = 'true'
+        AND COALESCE(json_extract(data_json, '$.location'), 'bag') = 'bag'
+        AND (${jsFalsy('listed')})
+        AND (${jsFalsy('listingOptOut')})
+        AND (${jsFalsy('missingFromCapture')})
+      )`);
+    }
+  }
+  const eggIdParam = selective ? JSON.stringify(options.eggIds ?? []) : null;
+  const rowBindings: unknown[] = selective
+    ? [groupId, accountId, gameAccountKey, eggIdParam]
+    : [groupId, accountId, gameAccountKey];
+  const [rowsResult, agg] = await Promise.all([
+    db
+      .prepare(
+        `SELECT account_id, egg_id, ord, data_json
+           FROM egg_matching_group_eggs
+          WHERE group_id = ?
+            AND CASE WHEN json_valid(data_json) THEN
+              json_type(data_json) = 'object'
+              AND json_type(data_json, '$.accountId') = 'text'
+              AND json_extract(data_json, '$.accountId') = ?
+              AND json_type(data_json, '$.gameAccountKey') = 'text'
+              AND json_extract(data_json, '$.gameAccountKey') = ?
+              AND (${rowNeeded.join(' OR ')})
+            ELSE 0 END
+          ORDER BY ord ASC, account_id ASC, egg_id ASC`,
+      )
+      .bind(...rowBindings)
+      .all<EggRow>(),
+    db
+      .prepare(
+        `SELECT MAX(ord) AS max_ord, COUNT(*) AS n, COUNT(DISTINCT ord) AS unique_ords
+           FROM egg_matching_group_eggs
+          WHERE group_id = ?
+            AND CASE WHEN json_valid(data_json) THEN json_type(data_json) = 'object' ELSE 0 END`,
+      )
+      .bind(groupId)
+      .first<{ max_ord: number | null; n: number; unique_ords: number }>(),
+  ]);
+  const total = Number(agg?.n ?? 0);
+  const unique = Number(agg?.unique_ords ?? 0);
+  if (total !== unique) {
+    const full = await loadGroupState(db, groupId);
+    return full ? { kind: 'full', record: full } : null;
+  }
+  const loaded = eggRowsToState(rowsResult.results, true);
+  const state = stateFromParsed(parsed, loaded.eggs, true);
+  return {
+    kind: 'light',
+    version: meta.version,
+    mutationId: meta.mutation_id ?? '',
+    updatedAt: meta.updated_at,
+    state,
+    eggSnapshots: loaded.eggSnapshots,
+    maxOrd: agg?.max_ord == null ? -1 : Number(agg.max_ord),
+  };
+}
+
 interface EggUpsertRow {
   egg: WorkflowEgg;
   json: string;
@@ -493,6 +732,117 @@ export function planGroupStateSave(
     mutationId,
     deletes.map((item) => ({ accountId: item.accountId, eggId: item.eggId })),
   ));
+  return {
+    mutationId,
+    version,
+    metaBytes,
+    statements,
+    upsertedEggs: upserts.length,
+    deletedEggs: deletes.length,
+  };
+}
+
+export interface ActorStockStateSaveInput {
+  groupId: string;
+  expectedVersion: number;
+  /** 写前只读到的 actor 该 gameAccountKey 行快照（key = eggRowKey）。 */
+  previousSnapshots: ReadonlyMap<string, EggRowSnapshot>;
+  /** 轻路径 apply 后的 state：meta 字段 + 仅 actor 该 key 的蛋（其他账号/角色未加载）。 */
+  nextState: EggWorkflowState;
+  /** 写入前组内全部蛋行的 MAX(ord)；新追加/迁移到末尾的行从 maxOrd+1 顺序编号。 */
+  maxOrd: number;
+  /**
+   * 旧 key 被本次 accepted 快照接手、必须移出原位置追加到末尾的 key。
+   * 若 old key 仍在原位置（保序），不放入此集合，沿用旧 ord 以免无意义改写。
+   */
+  appendedKeys?: ReadonlySet<string>;
+  /** 本次可能改动内容的 key；未列出的旧行直接跳过 JSON.stringify（内容/ord 均未变）。 */
+  touchedKeys?: ReadonlySet<string>;
+  now: number;
+  mutationId?: string;
+  membershipAccountId?: string;
+}
+
+/**
+ * stock-sync / stock-backfill 的轻量写计划：
+ * - meta UPDATE 仍带 `WHERE version=?`（+ 可选成员校验），mutation_id 围栏不变；
+ * - 只对 actor 该 key 的变更/新增/删除行生成蛋子表语句；其他账号 / 其他角色行完全不读写；
+ * - 保留现有行旧 ord（除非该旧行被 accepted 接手追加到末尾），新行从组内 MAX(ord)+1 追加。
+ * 旧 full plan 在被接手行导致顺序变化时会把全组 ord 压成 0..n-1；这只影响未公开的内部 ord，
+ * 不影响 load 出来的 eggs 顺序。这里保留无关行 ord 以兑现「不写无关蛋行」。
+ */
+export function planActorStockStateSave(
+  db: D1Database,
+  input: ActorStockStateSaveInput,
+): GroupStateSavePlan {
+  const metaJson = serializeEggStateMeta(input.nextState);
+  const metaBytes = jsonBytes(metaJson);
+  if (metaBytes > EGG_GROUP_STATE_MAX_BYTES) throw new StockCapacityError();
+
+  const oldMap = new Map<string, EggRowSnapshot>(input.previousSnapshots);
+  const appendedKeys = input.appendedKeys ?? new Set<string>();
+  const touchedKeys = input.touchedKeys;
+  const nextRows: Array<{ egg: WorkflowEgg; key: string; json: string; ord: number }> = [];
+  const nextMap = new Map<string, { egg: WorkflowEgg; key: string; json: string; ord: number }>();
+  let newOrdinal = 0;
+  for (const egg of input.nextState.eggs) {
+    const key = eggRowKey(egg);
+    if (nextMap.has(key)) throw new Error('DUPLICATE_EGG_KEY');
+    const old = oldMap.get(key);
+    const append = !old || appendedKeys.has(key);
+    const ord = append ? input.maxOrd + 1 + newOrdinal++ : old.ord;
+    // 只序列化确实可能改动 / 新增 / 换位的行；未触碰旧行沿用原始 data_json。
+    const mustSerialize = !old || append || touchedKeys === undefined || touchedKeys.has(key) || old.ord !== ord;
+    let json: string;
+    if (mustSerialize) {
+      json = JSON.stringify(egg);
+      if (jsonBytes(json) > EGG_GROUP_STATE_MAX_BYTES) throw new StockCapacityError();
+    } else {
+      json = old.dataJson;
+    }
+    const row = { egg, key, json, ord };
+    nextRows.push(row);
+    nextMap.set(key, row);
+  }
+
+  const upserts: EggUpsertRow[] = [];
+  for (const row of nextRows) {
+    const old = oldMap.get(row.key);
+    const mustSerialize = !old || appendedKeys.has(row.key) || touchedKeys === undefined || touchedKeys.has(row.key) || old.ord !== row.ord;
+    if (mustSerialize && (!old || old.dataJson !== row.json || old.ord !== row.ord)) {
+      upserts.push({ egg: row.egg, json: row.json, ord: row.ord });
+    }
+  }
+  const oldOrder = [...oldMap.entries()]
+    .sort((a, b) => a[1].ord - b[1].ord || a[0].localeCompare(b[0]))
+    .map(([key]) => key);
+  const deletes = oldOrder
+    .filter((key) => !nextMap.has(key))
+    .map((key) => {
+      const [accountId, eggId] = JSON.parse(key) as [string, string];
+      return { accountId, eggId };
+    });
+
+  const mutationId = input.mutationId ?? newId();
+  const version = input.expectedVersion + 1;
+  const metaSql = input.membershipAccountId === undefined
+    ? `UPDATE egg_matching_groups
+          SET state_json = ?, version = ?, mutation_id = ?, updated_at = ?
+        WHERE group_id = ? AND version = ?`
+    : `UPDATE egg_matching_groups
+          SET state_json = ?, version = ?, mutation_id = ?, updated_at = ?
+        WHERE group_id = ? AND version = ?
+          AND EXISTS (SELECT 1 FROM mother_group_members WHERE group_id = ? AND account_id = ?)`;
+  const metaStatement = input.membershipAccountId === undefined
+    ? db.prepare(metaSql).bind(metaJson, version, mutationId, input.now, input.groupId, input.expectedVersion)
+    : db.prepare(metaSql).bind(
+      metaJson, version, mutationId, input.now, input.groupId, input.expectedVersion,
+      input.groupId, input.membershipAccountId,
+    );
+
+  const statements: D1PreparedStatement[] = [metaStatement];
+  statements.push(...eggUpsertStatements(db, input.groupId, mutationId, upserts));
+  statements.push(...eggDeleteStatements(db, input.groupId, mutationId, deletes));
   return {
     mutationId,
     version,
