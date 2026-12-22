@@ -58,7 +58,7 @@ async function newListing(overrides: Record<string, unknown> = {}) {
 
 async function place(listingId: string, buyerAccountId = 'acc-buyer') {
   const { db, d1, listing } = await newListing({ eggKey: `egg-${listingId}` });
-  return { db, d1, listing, order: (await placeOrder(d1, { buyerAccountId, listingId: listing.id, now: NOW })).order };
+  return { db, d1, listing, order: (await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId, listingId: listing.id, now: NOW })).order };
 }
 
 const errorCode = async (promise: Promise<unknown>): Promise<string> => {
@@ -152,8 +152,8 @@ describe('下单：原子占用与余额', () => {
   test('两人同时下单只成功一个，另一人收到 409', async () => {
     const { db, d1, listing } = await newListing();
     const [first, second] = await Promise.allSettled([
-      placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW }),
-      placeOrder(d1, { buyerAccountId: 'acc-other', listingId: listing.id, now: NOW }),
+      placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW }),
+      placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-other', listingId: listing.id, now: NOW }),
     ]);
     expect([first.status, second.status].sort()).toEqual(['fulfilled', 'rejected']);
     const rejected = first.status === 'rejected' ? first : (second as PromiseRejectedResult);
@@ -169,7 +169,7 @@ describe('下单：原子占用与余额', () => {
   test('余额不足：整批回滚，不产生订单、挂单仍在售、余额不变', async () => {
     const { db, d1 } = await newListing({ price: 150 });
     const listing = await listListings(d1);
-    expect(await errorCode(placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing[0].id, now: NOW }))).toBe(
+    expect(await errorCode(placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing[0].id, now: NOW }))).toBe(
       'INSUFFICIENT_POINTS',
     );
     expect(db.prepare('SELECT COUNT(*) AS n FROM market_orders').get()).toMatchObject({ n: 0 });
@@ -182,7 +182,7 @@ describe('下单：原子占用与余额', () => {
 
   test('不能买自己的挂单', async () => {
     const { db, d1, listing } = await newListing();
-    expect(await errorCode(placeOrder(d1, { buyerAccountId: 'acc-seller', listingId: listing.id, now: NOW }))).toBe(
+    expect(await errorCode(placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-seller', listingId: listing.id, now: NOW }))).toBe(
       'CANNOT_BUY_OWN',
     );
     db.close();
@@ -360,7 +360,7 @@ describe('列表', () => {
     const { db, d1, listing } = await newListing();
     expect((await listListings(d1)).map((row) => row.id)).toEqual([listing.id]);
 
-    const order = (await placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW })).order;
+    const order = (await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW })).order;
     const buyerOrders = await listOrders(d1, 'acc-buyer');
     const sellerOrders = await listOrders(d1, 'acc-seller');
     expect(buyerOrders).toHaveLength(1);

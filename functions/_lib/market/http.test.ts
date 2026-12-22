@@ -89,7 +89,7 @@ describe('集市 HTTP 全流程', () => {
     expect((await read(list)).listings).toHaveLength(1);
 
     const placed = await handleMarket(
-      post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id }),
+      post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id, buyerRole: '收蛋角色' }),
       env,
       null,
     );
@@ -141,7 +141,7 @@ describe('集市 HTTP 全流程', () => {
       )
     ).listing as Record<string, any>;
     const placed = (
-      await read(await handleMarket(post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id }), env, null))
+      await read(await handleMarket(post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id, buyerRole: '收蛋角色' }), env, null))
     ).order as Record<string, any>;
 
     const confirmed = await handleMarket(
@@ -167,7 +167,7 @@ describe('集市 HTTP 全流程', () => {
     expect(foreign.status).toBe(403);
     expect(await read(foreign)).toMatchObject({ code: 'NOT_LISTING_OWNER' });
 
-    await handleMarket(post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id }), env, null);
+    await handleMarket(post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id, buyerRole: '收蛋角色' }), env, null);
     const locked = await handleMarket(patch(`/api/market/listings/${listing.id}`, SELLER_TOKEN, { price: 50 }), env, null);
     expect(locked.status).toBe(409);
     expect(await read(locked)).toMatchObject({ code: 'LISTING_HAS_ORDER' });

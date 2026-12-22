@@ -2,7 +2,9 @@
  * 集市事件 → 小阿布队列（2026-12-08）。
  *
  * 复用 `egg_patrol_notifications` 的 claim / lease / ack 通道（见 `eggBotBridge.ts`），
- * 只是把 `payload.kind` 扩展成 `market.*` 五类。事件 id 稳定，机器人按 eventId 去重。
+ * 只是把 `payload.kind` 扩展成 `market.*` 事件。事件 id 稳定，机器人按 eventId 去重。
+ * 2026-12-23 新增：`market.dispute.opened` / `market.dispute.resolved`（@双方）、
+ * `market.order.note`（卖家快捷备注，@买家；按备注 id 去重，不冒充实时 IM）。
  *
  * 集市是全局的，而队列行必须挂在一个已绑定机器人的小组上，所以投递组按这个顺序选：
  * 1) 买卖双方共同在、且机器人已启用的组（一条消息能同时 @ 到双方）；
@@ -16,7 +18,10 @@ export type MarketEventKind =
   | 'market.ship.remind'
   | 'market.confirm.remind'
   | 'market.confirm.overdue'
-  | 'market.ship.timeout';
+  | 'market.ship.timeout'
+  | 'market.dispute.opened'
+  | 'market.dispute.resolved'
+  | 'market.order.note';
 
 export interface MarketEventOrder {
   id: string;
@@ -42,6 +47,7 @@ export interface MarketEventPayload {
   attempt?: number;
   autoConfirmAt?: number;
   refundAmount?: number;
+  resolution?: 'refund' | 'release';
   message?: string;
   createdAt: number;
 }
@@ -57,6 +63,9 @@ export interface EnqueueMarketEventInput {
   autoConfirmAt?: number;
   refundAmount?: number;
   message: string;
+  /** 一条订单多条事件时（如卖家多次备注）的稳定区分键；不传就走 attempt。 */
+  eventKey?: string;
+  resolution?: 'refund' | 'release';
   now: number;
 }
 
@@ -153,12 +162,17 @@ export async function enqueueMarketEvent(
     uidOf(db, order.sellerAccountId, order.eggSnapshot),
     uidOf(db, order.buyerAccountId),
   ]);
-  const eventId = eventIdOf(input.kind, order.id, input.attempt);
+  const eventId = eventIdOf(input.kind, order.id, input.attempt, input.eventKey);
   const uids = uidsOf(input.kind, sellerUid, buyerUid);
   const side = sideOf(input.kind);
   // 同一订单同一 kind 只留一条（提醒按 attempt 分档，所以两类 remind 不套这个守卫）。
   // 这是 eventId 主键之外的第二道保险：老数据 / 改过 id 规则时也不会重复通知。
-  if (input.kind !== 'market.ship.remind' && input.kind !== 'market.confirm.remind') {
+  // 卖家备注按备注 id 一条一次，也不套「同订单一条」的守卫。
+  if (
+    input.kind !== 'market.ship.remind' &&
+    input.kind !== 'market.confirm.remind' &&
+    input.kind !== 'market.order.note'
+  ) {
     const existing = await db
       .prepare('SELECT 1 AS found FROM egg_patrol_notifications WHERE trade_id = ? AND side = ? LIMIT 1')
       .bind(order.id, side)
@@ -179,6 +193,7 @@ export async function enqueueMarketEvent(
     ...(input.attempt == null ? {} : { attempt: input.attempt }),
     ...(input.autoConfirmAt == null ? {} : { autoConfirmAt: input.autoConfirmAt }),
     ...(input.refundAmount == null ? {} : { refundAmount: input.refundAmount }),
+    ...(input.resolution == null ? {} : { resolution: input.resolution }),
     message: input.message,
     createdAt: input.now,
   };
@@ -206,8 +221,13 @@ export async function enqueueMarketEvent(
 
 /** 事件 id 稳定：同订单同 kind（提醒再加 attempt）永远是同一个 id。
  *  BOT 对齐（2026-12-08）：统一四段 `market:<kind>:<orderId>:<attempt>`，非提醒用 0。 */
-export function eventIdOf(kind: MarketEventKind, orderId: string, attempt?: number): string {
-  return `market:${kind.slice('market.'.length)}:${orderId}:${attempt ?? 0}`;
+export function eventIdOf(
+  kind: MarketEventKind,
+  orderId: string,
+  attempt?: number,
+  eventKey?: string,
+): string {
+  return `market:${kind.slice('market.'.length)}:${orderId}:${eventKey ?? attempt ?? 0}`;
 }
 
 /** BOT 对齐（2026-12-08）：通知行 side 用固定四值，payload 里同时带 uids。 */
@@ -217,6 +237,9 @@ export const MARKET_EVENT_SIDES: Record<MarketEventKind, string> = {
   'market.confirm.remind': 'market-confirm-remind',
   'market.confirm.overdue': 'market-confirm-overdue',
   'market.ship.timeout': 'market-ship-timeout',
+  'market.dispute.opened': 'market-dispute-opened',
+  'market.dispute.resolved': 'market-dispute-resolved',
+  'market.order.note': 'market-order-note',
 };
 
 export function sideOf(kind: MarketEventKind): string {
@@ -233,6 +256,7 @@ export function uidsOf(
     return sellerUid ? [sellerUid] : [];
   }
   if (kind === 'market.confirm.remind') return buyerUid ? [buyerUid] : [];
+  if (kind === 'market.order.note') return buyerUid ? [buyerUid] : [];
   return [...new Set([sellerUid, buyerUid].filter((uid): uid is string => Boolean(uid)))];
 }
 
@@ -250,6 +274,13 @@ export async function marketNotificationCurrent(
     .bind(payload.orderId)
     .first<{ status: string }>();
   if (!row) return false;
+  const dispute =
+    payload.kind === 'market.dispute.opened' || payload.kind === 'market.dispute.resolved'
+      ? await db
+          .prepare('SELECT status FROM market_disputes WHERE order_id = ?')
+          .bind(payload.orderId)
+          .first<{ status: string }>()
+      : null;
   switch (payload.kind) {
     case 'market.order.created':
       return row.status === 'settling' || row.status === 'shipped';
@@ -261,6 +292,12 @@ export async function marketNotificationCurrent(
       return row.status === 'completed';
     case 'market.ship.timeout':
       return row.status === 'cancelled';
+    case 'market.dispute.opened':
+      return row.status === 'shipped' && dispute?.status === 'open';
+    case 'market.dispute.resolved':
+      return Boolean(dispute && dispute.status !== 'open');
+    case 'market.order.note':
+      return row.status === 'settling' || row.status === 'shipped' || row.status === 'completed';
     default:
       return false;
   }

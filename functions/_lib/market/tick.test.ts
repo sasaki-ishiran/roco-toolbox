@@ -45,7 +45,7 @@ async function setup(price = 30): Promise<{
     price,
     now: NOW,
   });
-  const order = await placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW });
+  const order = await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW });
   return { db, d1, env, orderId: order.order.id, listingId: listing.id };
 }
 

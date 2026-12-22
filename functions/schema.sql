@@ -664,19 +664,24 @@ CREATE TABLE IF NOT EXISTS egg_patrol_notifications (
 );
 CREATE INDEX IF NOT EXISTS egg_patrol_notification_due ON egg_patrol_notifications(status,next_at,lease_until);
 
--- >>> market (2026-12-07)
--- 集市服务端一期。增量文件 functions/migrations/2026-12-07-market.sql 必须与本区块一致。
+-- >>> market (2026-12-07；2026-12-23 market-upgrade)
+-- 集市服务端。增量文件 functions/migrations/2026-12-07-market.sql（一期）与
+-- functions/migrations/2026-12-23-market-upgrade.sql（升级）必须与本区块一致。
 -- 挂单：egg_snapshot 是上架那一刻的蛋资料快照（JSON）；同一颗蛋同时只能有一个 active / ordered 挂单。
+-- kind='points' ⇒ price 1..999；kind='free' ⇒ price=0（0 积分免费赠送，类型建好后不可互转）。
 CREATE TABLE IF NOT EXISTS market_listings (
   id            TEXT PRIMARY KEY,
   account_id    TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   egg_key       TEXT NOT NULL,
   egg_snapshot  TEXT NOT NULL,
-  price         INTEGER NOT NULL CHECK(price BETWEEN 1 AND 999),
+  price         INTEGER NOT NULL CHECK(price BETWEEN 0 AND 999),
+  kind          TEXT NOT NULL DEFAULT 'points' CHECK(kind IN ('points', 'free')),
+  note          TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 80),
   status        TEXT NOT NULL DEFAULT 'active'
                 CHECK(status IN ('active', 'ordered', 'sold', 'cancelled')),
   created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  CHECK((kind = 'points' AND price BETWEEN 1 AND 999) OR (kind = 'free' AND price = 0))
 );
 CREATE INDEX IF NOT EXISTS idx_market_listings_status_account
   ON market_listings(status, account_id);
@@ -684,21 +689,30 @@ CREATE INDEX IF NOT EXISTS idx_market_listings_account_created
   ON market_listings(account_id, created_at DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_market_listings_open_egg
   ON market_listings(egg_key) WHERE status IN ('active', 'ordered');
+CREATE INDEX IF NOT EXISTS idx_market_listings_account_kind_status
+  ON market_listings(account_id, kind, status);
 
 -- 订单：买家可直接确认（settling → completed），卖家先发货则 settling → shipped → completed。
+-- buyer_role / buyer_contact / buyer_note / listing_note 是下单时快照，只随订单详情给买卖双方。
 CREATE TABLE IF NOT EXISTS market_orders (
   id                TEXT PRIMARY KEY,
   listing_id        TEXT NOT NULL REFERENCES market_listings(id) ON DELETE CASCADE,
   buyer_account_id  TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   seller_account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  price             INTEGER NOT NULL CHECK(price > 0),
+  price             INTEGER NOT NULL CHECK(price BETWEEN 0 AND 999),
+  kind              TEXT NOT NULL DEFAULT 'points' CHECK(kind IN ('points', 'free')),
+  buyer_role        TEXT NOT NULL DEFAULT '' CHECK(length(buyer_role) <= 30),
+  buyer_contact     TEXT NOT NULL DEFAULT '' CHECK(length(buyer_contact) <= 60),
+  buyer_note        TEXT NOT NULL DEFAULT '' CHECK(length(buyer_note) <= 100),
+  listing_note      TEXT NOT NULL DEFAULT '' CHECK(length(listing_note) <= 80),
   status            TEXT NOT NULL DEFAULT 'settling'
                     CHECK(status IN ('settling', 'shipped', 'completed', 'cancelled')),
   created_at        INTEGER NOT NULL,
   shipped_at        INTEGER,
   remind_count      INTEGER NOT NULL DEFAULT 0,
   completed_at      INTEGER,
-  cancelled_at      INTEGER
+  cancelled_at      INTEGER,
+  CHECK((kind = 'points' AND price BETWEEN 1 AND 999) OR (kind = 'free' AND price = 0))
 );
 CREATE INDEX IF NOT EXISTS idx_market_orders_buyer_status
   ON market_orders(buyer_account_id, status);
@@ -706,6 +720,88 @@ CREATE INDEX IF NOT EXISTS idx_market_orders_seller_status
   ON market_orders(seller_account_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_market_orders_open_listing
   ON market_orders(listing_id) WHERE status IN ('settling', 'shipped');
+CREATE INDEX IF NOT EXISTS idx_market_orders_buyer_kind_status
+  ON market_orders(buyer_account_id, kind, status);
+
+-- 评价（仅 completed 付费单的买家可写一次；匿名聚合展示）。
+CREATE TABLE IF NOT EXISTS market_ratings (
+  order_id          TEXT PRIMARY KEY REFERENCES market_orders(id) ON DELETE CASCADE,
+  buyer_account_id  TEXT NOT NULL,
+  seller_account_id TEXT NOT NULL,
+  rating            TEXT NOT NULL CHECK(rating IN ('good', 'neutral', 'bad')),
+  note              TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 60),
+  created_at        INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_market_ratings_seller
+  ON market_ratings(seller_account_id, created_at DESC);
+
+-- 卖家聚合统计：付费成交 / 评价 / 取消 / 免费送出分开记（读接口只查这一行，不扫订单）。
+CREATE TABLE IF NOT EXISTS market_seller_stats (
+  account_id        TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  completed_count   INTEGER NOT NULL DEFAULT 0,
+  rated_count       INTEGER NOT NULL DEFAULT 0,
+  good_count        INTEGER NOT NULL DEFAULT 0,
+  neutral_count     INTEGER NOT NULL DEFAULT 0,
+  bad_count         INTEGER NOT NULL DEFAULT 0,
+  cancelled_count   INTEGER NOT NULL DEFAULT 0,
+  free_given_count  INTEGER NOT NULL DEFAULT 0,
+  updated_at        INTEGER NOT NULL
+);
+
+-- 争议（每单最多一条；不改订单四状态 CHECK，UI 用「争议中」叠加显示）。
+CREATE TABLE IF NOT EXISTS market_disputes (
+  order_id         TEXT PRIMARY KEY REFERENCES market_orders(id) ON DELETE CASCADE,
+  opened_by        TEXT NOT NULL,
+  reason           TEXT NOT NULL CHECK(reason IN ('not_received', 'wrong_egg', 'other')),
+  statement        TEXT NOT NULL DEFAULT '' CHECK(length(statement) <= 200),
+  status           TEXT NOT NULL DEFAULT 'open'
+                   CHECK(status IN ('open', 'resolved_refund', 'resolved_release')),
+  created_at       INTEGER NOT NULL,
+  resolved_at      INTEGER,
+  resolver         TEXT,
+  resolution_note  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_market_disputes_status
+  ON market_disputes(status, created_at);
+
+-- 近期成交参考：一笔已完成付费单一行，读时按物种 + 近 30 天聚合（不扫订单 JSON）。
+CREATE TABLE IF NOT EXISTS market_price_stats (
+  order_id      TEXT PRIMARY KEY REFERENCES market_orders(id) ON DELETE CASCADE,
+  egg_game_id   INTEGER NOT NULL,
+  price         INTEGER NOT NULL CHECK(price > 0),
+  completed_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_market_price_stats_egg_time
+  ON market_price_stats(egg_game_id, completed_at);
+
+-- 卖家自报「现在可交付」（2h 过期）与常在时段；不是系统检测在线。
+CREATE TABLE IF NOT EXISTS market_seller_status (
+  account_id     TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  available      INTEGER NOT NULL DEFAULT 0 CHECK(available IN (0, 1)),
+  expires_at     INTEGER,
+  schedule_text  TEXT NOT NULL DEFAULT '' CHECK(length(schedule_text) <= 40),
+  updated_at     INTEGER NOT NULL
+);
+
+-- 订单备注：卖家快捷交付语，仅本单买卖双方可见。
+CREATE TABLE IF NOT EXISTS market_order_notes (
+  id                 TEXT PRIMARY KEY,
+  order_id           TEXT NOT NULL REFERENCES market_orders(id) ON DELETE CASCADE,
+  author_account_id  TEXT NOT NULL,
+  body               TEXT NOT NULL CHECK(length(body) <= 80),
+  created_at         INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_market_order_notes_order
+  ON market_order_notes(order_id, created_at);
+
+-- 一次性状态迁移的幂等锚：每个订单每种效果只允许一次（确认/取消/评价/争议裁定）。
+CREATE TABLE IF NOT EXISTS market_order_effects (
+  id          TEXT PRIMARY KEY,
+  order_id    TEXT NOT NULL REFERENCES market_orders(id) ON DELETE CASCADE,
+  kind        TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  UNIQUE(order_id, kind)
+);
 
 -- 积分账户：可用 / 结算中；CHECK 保证余额不会被扣成负数。
 CREATE TABLE IF NOT EXISTS points_accounts (
@@ -744,7 +840,7 @@ BEGIN
          updated_at = NEW.created_at
    WHERE account_id = NEW.account_id;
 END;
--- <<< market (2026-12-07)
+-- <<< market (2026-12-07；2026-12-23 market-upgrade)
 
 -- >>> manual-pairs (2026-12-13)
 -- 手动配对：同一登录账号 + 角色 + 蛋物种只有一行；deleted_at 非空 = 已删除（保留给跨设备同步）。

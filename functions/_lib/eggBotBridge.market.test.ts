@@ -43,7 +43,7 @@ async function place(price = 30) {
     price,
     now: NOW,
   });
-  const order = (await placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW })).order;
+  const order = (await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW })).order;
   return { db, d1, env: envFor(db), order };
 }
 
@@ -77,7 +77,7 @@ describe('market 事件 claim', () => {
         price: 30,
         now: NOW,
       });
-      await placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW });
+      await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW });
     }
 
     const body = await claim(env, NOW);

@@ -6,6 +6,8 @@ export interface Env {
   EGG_BOT_BRIDGE_TOKEN?: string;
   /** 集市定时 tick 的密钥（外部常驻方调用 POST /api/market/tick；未配置一律 401）。 */
   MARKET_TICK_TOKEN?: string;
+  /** 集市争议管理员裁定的密钥（POST /api/market/admin/disputes/:orderId/resolve；未配置一律 403）。 */
+  MARKET_ADMIN_TOKEN?: string;
   ROCOM_PATROL_API_KEY?: string;
   /** Cloudflare Pages 注入：当前部署所属分支（test / main），用于区分内测与正式 */
   CF_PAGES_BRANCH?: string;

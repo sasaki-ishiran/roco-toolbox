@@ -56,7 +56,7 @@ import { handleCollectionGroups } from './collectionGroups';
 import { handleEggBotBridge } from './eggBotBridge';
 import { handleEvent, handleStats } from './events';
 import { handleHomePairs } from './homePairs';
-import { handleMarket, handlePoints } from './market/http';
+import { handleMarket, handleMarketAdmin, handlePoints } from './market/http';
 import { handleMarketTick } from './market/tick';
 import { handleManualPairs } from './manualPairs/http';
 import { handleMotherGroups } from './motherGroups';
@@ -113,6 +113,10 @@ export async function route(request: Request, env: Env): Promise<Response> {
   // tick 走独立密钥，不要求登录态，必须在 handleMarket 之前拦。
   if (pathname === '/api/market/tick') {
     return handleMarketTick(request, env);
+  }
+  // 管理员争议裁定：独立 token、fail closed，必须在普通登录态 handleMarket 之前拦。
+  if (pathname.startsWith('/api/market/admin/')) {
+    return handleMarketAdmin(request, env, origin);
   }
   if (pathname === '/api/market' || pathname.startsWith('/api/market/')) {
     return handleMarket(request, env, origin);

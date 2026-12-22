@@ -1,29 +1,39 @@
 /**
- * 集市 / 积分 HTTP 接口（2026-12-07）。
+ * 集市 / 积分 HTTP 接口（2026-12-07；2026-12-23 升级）。
  *
- * 统一前缀：`/api/market/*`、`/api/points/*`；全部要求登录态，沿用 `authenticate()`
- * 的 Bearer 令牌校验（与 /api/me、/api/collection-groups 同一套）。
+ * 统一前缀：`/api/market/*`、`/api/points/*`；除 tick / admin 外全部要求登录态，沿用
+ * `authenticate()` 的 Bearer 令牌校验（与 /api/me、/api/collection-groups 同一套）。
+ *
+ * 管理员裁定：`POST /api/market/admin/disputes/:orderId/resolve`，独立 `MARKET_ADMIN_TOKEN`
+ * （未配置 / 太短 / 不匹配一律 403，fail closed），不走普通登录态。
  *
  * 错误形状：`{ ok:false, code, error }`；上架资格不合格额外带 `reason`
  * （chuanwo / unlabeled / medal / unavailable），前端按 reason 出提示。
  */
-import { authenticate, type Env, json, readJson } from '../util';
+import { authenticate, type Env, json, readJson, timingSafeEqual } from '../util';
 import {
   MarketError,
   type MarketErrorCode,
-  assertPrice,
+  type MarketListingKind,
+  addOrderNote,
   cancelListing,
   cancelOrder,
   confirmOrder,
   createListing,
   listListings,
   listOrders,
+  listPriceStats,
+  openDispute,
   placeOrder,
+  rateOrder,
   readLedger,
   readPoints,
+  readSellerProfile,
+  resolveDispute,
+  setSellerStatus,
   shipOrder,
   signIn,
-  updateListingPrice,
+  updateListing,
 } from './store';
 
 const STATUS: Record<MarketErrorCode, number> = {
@@ -42,12 +52,22 @@ const STATUS: Record<MarketErrorCode, number> = {
   LISTING_HAS_ORDER: 409,
   EGG_ALREADY_LISTED: 409,
   LISTING_BLOCKED: 409,
+  LISTING_KIND_LOCKED: 409,
+  FREE_LISTING_LIMIT: 409,
+  FREE_ORDER_LIMIT: 409,
   INSUFFICIENT_POINTS: 409,
   ORDER_NOT_SHIPPED: 409,
   ORDER_NOT_SHIPPABLE: 409,
   ORDER_COMPLETED: 409,
   ORDER_CANCELLED: 409,
   CANCEL_NOT_ALLOWED: 409,
+  BUYER_ROLE_REQUIRED: 400,
+  RATING_NOT_ALLOWED: 409,
+  ALREADY_RATED: 409,
+  DISPUTE_NOT_ALLOWED: 409,
+  DISPUTE_OPEN: 409,
+  DISPUTE_NOT_FOUND: 404,
+  DISPUTE_ALREADY_RESOLVED: 409,
   INCONSISTENT_BALANCE: 500,
 };
 
@@ -110,13 +130,20 @@ export async function handleMarket(
       if (method === 'GET') return ok(origin, { listings: await listListings(env.DB) });
       if (method === 'POST') {
         const body = (await readJson<Record<string, unknown>>(request)) ?? {};
-        const price = body.price;
-        assertPrice(price);
+        let kind: MarketListingKind | undefined;
+        if (body.kind !== undefined) {
+          if (body.kind !== 'points' && body.kind !== 'free') {
+            throw new MarketError('INVALID_INPUT', '挂单类型只能是积分出售或免费赠送');
+          }
+          kind = body.kind;
+        }
         const listing = await createListing(env.DB, {
           accountId,
           eggKey: requiredString(body.eggKey, 'eggKey'),
           eggSnapshot: requiredSnapshot(body.eggSnapshot),
-          price,
+          price: body.price as number | undefined,
+          ...(kind ? { kind } : {}),
+          ...(typeof body.note === 'string' ? { note: body.note } : {}),
         });
         return ok(origin, { listing });
       }
@@ -127,9 +154,11 @@ export async function handleMarket(
       const listingId = requiredString(rest[1], 'listingId', 64);
       if (method === 'PATCH') {
         const body = (await readJson<Record<string, unknown>>(request)) ?? {};
-        assertPrice(body.price);
         return ok(origin, {
-          listing: await updateListingPrice(env.DB, accountId, listingId, body.price),
+          listing: await updateListing(env.DB, accountId, listingId, {
+            ...(body.price !== undefined ? { price: body.price } : {}),
+            ...(body.note !== undefined ? { note: body.note } : {}),
+          }),
         });
       }
       if (method === 'DELETE') {
@@ -143,7 +172,13 @@ export async function handleMarket(
       if (method === 'POST') {
         const body = (await readJson<Record<string, unknown>>(request)) ?? {};
         const listingId = requiredString(body.listingId, 'listingId', 64);
-        const result = await placeOrder(env.DB, { buyerAccountId: accountId, listingId });
+        const result = await placeOrder(env.DB, {
+          buyerAccountId: accountId,
+          listingId,
+          buyerRole: body.buyerRole as string | undefined,
+          buyerContact: body.buyerContact as string | undefined,
+          buyerNote: body.buyerNote as string | undefined,
+        });
         return ok(origin, { order: result.order, points: result.points });
       }
       throw new MarketError('NOT_FOUND', '没有这个接口');
@@ -162,9 +197,90 @@ export async function handleMarket(
         const result = await cancelOrder(env.DB, accountId, orderId);
         return ok(origin, { order: result.order, points: result.points });
       }
+      if (rest[2] === 'rate') {
+        const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+        const result = await rateOrder(env.DB, accountId, orderId, {
+          rating: body.rating,
+          note: body.note,
+        });
+        return ok(origin, { rating: result.rating, sellerStats: result.sellerStats });
+      }
+      if (rest[2] === 'dispute') {
+        const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+        const result = await openDispute(env.DB, accountId, orderId, {
+          reason: body.reason,
+          statement: body.statement,
+        });
+        return ok(origin, { order: result.order, dispute: result.dispute });
+      }
+      if (rest[2] === 'notes') {
+        const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+        return ok(origin, {
+          note: await addOrderNote(env.DB, accountId, orderId, body.body),
+        });
+      }
       throw new MarketError('NOT_FOUND', '没有这个接口');
     }
 
+    if (rest.length === 2 && rest[0] === 'sellers' && method === 'GET') {
+      const sellerId = requiredString(rest[1], 'sellerId', 64);
+      return ok(origin, { seller: await readSellerProfile(env.DB, sellerId) });
+    }
+
+    if (rest.length === 2 && rest[0] === 'seller' && rest[1] === 'status' && method === 'POST') {
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      return ok(origin, {
+        sellerStatus: await setSellerStatus(env.DB, accountId, {
+          ...(body.available !== undefined ? { available: body.available } : {}),
+          ...(body.scheduleText !== undefined ? { scheduleText: body.scheduleText } : {}),
+        }),
+      });
+    }
+
+    if (rest.length === 1 && rest[0] === 'price-stats' && method === 'GET') {
+      return ok(origin, { stats: await listPriceStats(env.DB) });
+    }
+
+    throw new MarketError('NOT_FOUND', '没有这个接口');
+  } catch (error) {
+    return toErrorResponse(error, origin);
+  }
+}
+
+/** 管理员裁定入口：独立 token，fail closed；普通登录用户拿不到这里的能力。 */
+export async function handleMarketAdmin(
+  request: Request,
+  env: Env,
+  origin: string | null,
+): Promise<Response> {
+  try {
+    const secret = env.MARKET_ADMIN_TOKEN;
+    const provided = request.headers.get('Authorization') ?? '';
+    if (!secret || secret.length < 24 || !timingSafeEqual(provided, `Bearer ${secret}`)) {
+      return fail(origin, 403, 'FORBIDDEN', '管理员凭据无效');
+    }
+    const method = request.method.toUpperCase();
+    const rest = segmentsOf(request);
+    if (
+      method === 'POST' &&
+      rest.length === 4 &&
+      rest[0] === 'admin' &&
+      rest[1] === 'disputes' &&
+      rest[3] === 'resolve'
+    ) {
+      const orderId = requiredString(rest[2], 'orderId', 64);
+      const body = (await readJson<Record<string, unknown>>(request)) ?? {};
+      if (body.resolution !== 'refund' && body.resolution !== 'release') {
+        throw new MarketError('INVALID_INPUT', '裁定结果无效');
+      }
+      const result = await resolveDispute(env.DB, {
+        orderId,
+        resolution: body.resolution,
+        resolver: 'admin',
+        resolutionNote: typeof body.resolutionNote === 'string' ? body.resolutionNote : '',
+      });
+      return ok(origin, { order: result.order, dispute: result.dispute });
+    }
     throw new MarketError('NOT_FOUND', '没有这个接口');
   } catch (error) {
     return toErrorResponse(error, origin);

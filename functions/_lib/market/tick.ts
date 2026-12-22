@@ -95,6 +95,9 @@ export async function runMarketTick(
        FROM market_orders o
        JOIN market_listings l ON l.id = o.listing_id
       WHERE o.status IN ('settling', 'shipped')
+        AND NOT EXISTS (
+          SELECT 1 FROM market_disputes d WHERE d.order_id = o.id AND d.status = 'open'
+        )
       ORDER BY o.created_at ASC, o.id ASC
       LIMIT 500`,
   ).all<OpenOrderRow>();
@@ -120,7 +123,10 @@ export async function runMarketTick(
           targetAccountId: order.buyerAccountId,
           otherAccountId: order.sellerAccountId,
           autoConfirmAt: shippedAt + AUTO_CONFIRM_HOURS * HOUR,
-          message: `订单超过 ${AUTO_CONFIRM_HOURS} 小时未确认，系统已自动确认收货；${order.price} 积分已结算给卖家，如未收到请尽快申诉`,
+          message:
+            row.price > 0
+              ? `订单超过 ${AUTO_CONFIRM_HOURS} 小时未确认，系统已自动确认收货；${order.price} 积分已结算给卖家，如未收到请尽快申诉`
+              : `订单超过 ${AUTO_CONFIRM_HOURS} 小时未确认，系统已自动确认收货；免费赠送不涉及积分，如未收到请尽快申诉`,
           now,
         });
         const confirmed = await confirmOrder(env.DB, order.buyerAccountId, order.id, now);
@@ -135,8 +141,11 @@ export async function runMarketTick(
           kind: 'market.ship.timeout',
           targetAccountId: order.sellerAccountId,
           otherAccountId: order.buyerAccountId,
-          refundAmount: order.price,
-          message: `订单超时未发货，已自动取消并退款 ${order.price} 积分`,
+          ...(row.price > 0 ? { refundAmount: order.price } : {}),
+          message:
+            row.price > 0
+              ? `订单超时未发货，已自动取消并退款 ${order.price} 积分`
+              : '订单超时未发货，已自动取消；免费赠送不涉及积分',
           now,
         });
         const cancelled = await cancelOrder(env.DB, order.sellerAccountId, order.id, now);

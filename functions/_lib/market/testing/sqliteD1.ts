@@ -19,6 +19,14 @@ export const MARKET_MIGRATION_SQL = readFileSync(
   'utf8',
 );
 
+export const MARKET_UPGRADE_MIGRATION_SQL = readFileSync(
+  path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../migrations/2026-12-23-market-upgrade.sql',
+  ),
+  'utf8',
+);
+
 const FULL_SCHEMA_SQL = readFileSync(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../schema.sql'),
   'utf8',
@@ -31,8 +39,9 @@ export function openMarketDb(): SqliteDatabase {
   db.exec('PRAGMA foreign_keys = OFF;');
   db.exec(`
     CREATE TABLE accounts (
-      id       TEXT PRIMARY KEY,
-      username TEXT
+      id         TEXT PRIMARY KEY,
+      username   TEXT,
+      created_at INTEGER
     );
     CREATE TABLE tokens (
       token_hash   TEXT PRIMARY KEY,
@@ -81,6 +90,8 @@ export function openMarketDb(): SqliteDatabase {
     );
   `);
   db.exec(MARKET_MIGRATION_SQL);
+  // 2026-12-23 升级：挂单备注/免费赠送、订单交付信息、评价/争议/统计表。
+  db.exec(MARKET_UPGRADE_MIGRATION_SQL);
   const account = db.prepare('INSERT INTO accounts (id, username) VALUES (?, ?)');
   account.run('acc-seller', '卖家阿甲');
   account.run('acc-buyer', '买家阿乙');

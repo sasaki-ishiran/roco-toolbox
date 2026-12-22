@@ -57,6 +57,12 @@ export class SqliteD1 {
     return new SqliteD1Statement(this.db, sql);
   }
 
+  /** D1 `exec`：多语句一次执行（迁移脚本用）。 */
+  exec(sql: string): Promise<{ count: number; duration: number }> {
+    this.db.exec(sql);
+    return Promise.resolve({ count: 1, duration: 0 });
+  }
+
   batch(statements: SqliteD1Statement[]): Promise<{ meta: { changes: number } }[]> {
     const work = this.queue.then(
       () => this.runBatch(statements),
