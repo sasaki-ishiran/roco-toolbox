@@ -182,6 +182,8 @@ CREATE TABLE IF NOT EXISTS market_price_stats (
 );
 CREATE INDEX IF NOT EXISTS idx_market_price_stats_egg_time
   ON market_price_stats(egg_game_id, completed_at);
+CREATE INDEX IF NOT EXISTS idx_market_price_stats_completed
+  ON market_price_stats(completed_at);
 
 -- ---------- 卖家自报可交付状态 ----------
 CREATE TABLE IF NOT EXISTS market_seller_status (

@@ -4,9 +4,13 @@
  */
 export interface MarketIntent {
   query?: string;
+  species?: readonly string[];
   natures?: readonly string[];
   bodies?: readonly string[];
   voices?: readonly string[];
+  greenNest?: boolean;
+  /** true = 先清空其它筛选再应用（计划收集匹配入口用，保证结果集合与卡上计数一致）。 */
+  replace?: boolean;
 }
 
 let pending: MarketIntent | null = null;

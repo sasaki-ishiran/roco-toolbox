@@ -5,6 +5,7 @@ import {
   PRICE_MAX,
   PRICE_MIN,
   SIGN_IN_POINTS,
+  type MarketOrder,
 } from '../../domain/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
 import type { PetTag } from '../../domain/petFilters';
@@ -38,6 +39,8 @@ import { useLayoutFlip } from '../primitives/useLayoutFlip';
 import { marketErrorText } from './marketServerModel';
 import { ShelfV4 } from './ShelfV4';
 import { MarketBuyerP1 } from './MarketBuyerP1';
+import { MarketOrderExtras } from './MarketOrderExtras';
+import { orderProgressOf, orderTodoCounts } from './marketUpgradeModel';
 import {
   BODY_OPTIONS,
   VOICE_OPTIONS,
@@ -52,7 +55,6 @@ import {
   myListingRows,
   myOrderRows,
   nameOf,
-  orderStatusText,
   priceOf,
   sortRows,
   stateOf,
@@ -83,14 +85,25 @@ type SheetState =
 
 /** 服务端动作（2026-12-08）：由 `MarketPane` 调 `/api/market/*`，成功后刷新共享快照。 */
 export interface MarketActions {
-  list: (egg: WorkflowEgg, price: number) => Promise<void>;
-  reprice: (egg: WorkflowEgg, price: number) => Promise<void>;
+  list: (
+    egg: WorkflowEgg,
+    price: number,
+    options?: { kind?: 'points' | 'free'; note?: string },
+  ) => Promise<void>;
+  reprice: (egg: WorkflowEgg, price: number, note?: string) => Promise<void>;
   unlist: (egg: WorkflowEgg) => Promise<void>;
-  buy: (egg: WorkflowEgg) => Promise<void>;
+  buy: (
+    egg: WorkflowEgg,
+    delivery?: { buyerRole: string; buyerContact?: string; buyerNote?: string },
+  ) => Promise<void>;
   cancel: (orderId: string) => Promise<void>;
   ship: (orderId: string) => Promise<void>;
   confirm: (orderId: string) => Promise<void>;
   signIn: () => Promise<void>;
+  rate?: (orderId: string, rating: 'good' | 'neutral' | 'bad', note?: string) => Promise<void>;
+  dispute?: (orderId: string, reason: 'not_received' | 'wrong_egg' | 'other', statement?: string) => Promise<void>;
+  orderNote?: (orderId: string, body: string) => Promise<void>;
+  setDeliverable?: (input: { available?: boolean; scheduleText?: string }) => Promise<void>;
 }
 
 export interface MarketServerNotice {
@@ -170,6 +183,11 @@ const timeTextOf = (at?: number): string => {
   const pad = (value: number): string => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
+
+const isFreeOrder = (order: Pick<MarketOrder, 'kind' | 'price'>): boolean =>
+  order.kind === 'free' || order.price === 0;
+
+type OrderTodoKey = 'toDeliver' | 'toConfirm' | 'disputed';
 
 /**
  * 获取时间：优先蛋仓采集时间，其次最近确认时间；都没有写「—」。
@@ -260,6 +278,8 @@ export function MarketPage({
   const [ordersQuery, setOrdersQuery] = useState('');
   /** 订单筛选：全部 / 待确定（placed）/ 待交付（delivered）/ 已完成（done）/ 已取消（cancelled）（2026-12-08 / 12-09） */
   const [orderFilter, setOrderFilter] = useState<'all' | 'placed' | 'delivered' | 'done' | 'cancelled'>('all');
+  /** 2026-12-23 待办分组：待我送出 / 等买家确认 / 申诉争议，再点同一项恢复全部。 */
+  const [orderTodoFilter, setOrderTodoFilter] = useState<'all' | OrderTodoKey>('all');
   /**
    * 2026-12-10 用户口径「保持外观，只加动画」：货架 / 订单筛选的选中底色改由滑块滑过去。
    * 用 state 存元素（不是 ref）：state 变化会再提交一次，`useLayoutEffect` 才能量到真实尺寸；
@@ -270,33 +290,25 @@ export function MarketPage({
   const [orderFilterEl, setOrderFilterEl] = useState<HTMLButtonElement | null>(null);
   const orderFilterBox = useSlidingHighlight(orderFilterEl);
   /** 点订单卡打开的弹窗：交付 / 确认收货 / 撤单都在里面（2026-12-08） */
-  const [orderSheet, setOrderSheet] = useState<{
-    id: string;
-    name: string;
-    price: number;
-    status: string;
-    statusShort: string;
-    egg: WorkflowEgg | undefined;
-    times: { created?: number; delivered?: number; confirmed?: number; cancelled?: number };
-    canShip: boolean;
-    canConfirm: boolean;
-    canCancel: boolean;
-    onShip: () => void;
-    onConfirm: () => void;
-    onCancel: () => void;
-  } | null>(null);
+  const [orderSheet, setOrderSheet] = useState<{ id: string } | null>(null);
   // 「去集市筛选」带过来的搜索词：一次性消费（2026-12-08）
   useEffect(() => {
+    if (buyerP1) return;
     const intent = takeMarketIntent();
     if (!intent) return;
-    setFilters((current) => ({
-      ...current,
-      query: intent.query ?? current.query,
-      natures: intent.natures?.length ? [...intent.natures] : current.natures,
-      bodies: intent.bodies?.length ? [...intent.bodies] : current.bodies,
-      voices: intent.voices?.length ? [...intent.voices] : current.voices,
-    }));
-  }, []);
+    setFilters((current) => {
+      const base = intent.replace ? emptyFilters() : current;
+      return {
+        ...base,
+        query: intent.query ?? base.query,
+        species: intent.species?.length ? [...intent.species] : base.species,
+        natures: intent.natures?.length ? [...intent.natures] : base.natures,
+        bodies: intent.bodies?.length ? [...intent.bodies] : base.bodies,
+        voices: intent.voices?.length ? [...intent.voices] : base.voices,
+        greenNest: intent.greenNest ?? base.greenNest,
+      };
+    });
+  }, [buyerP1]);
   const [filters, setFilters] = useState<MarketFilters>(emptyFilters);
   const [sort, setSort] = useState<MarketSort>('price');
   /** 2026-12-08 用户要求：排序行最右侧加正序 / 倒序。 */
@@ -326,16 +338,33 @@ export function MarketPage({
   }, [groups, uncollectedOnly, eggs]);
   const myListings = useMemo(() => myListingRows(data, eggs, me), [data, eggs, me]);
   const myOrders = useMemo(() => myOrderRows(data, eggs, me), [data, eggs, me]);
+  const orderTodo = useMemo(
+    () => orderTodoCounts(myOrders.map((row) => row.order), me),
+    [myOrders, me],
+  );
   const visibleOrders = useMemo(
     () => {
       const keyword = ordersQuery.trim();
+      const bucketOf = (order: MarketOrder): 'disputed' | 'toDeliver' | 'toConfirm' | 'other' => {
+        if (order.dispute?.status === 'open') return 'disputed';
+        if (order.sellerAccountId === me && order.status === 'placed') return 'toDeliver';
+        if (order.buyerAccountId === me && (order.status === 'placed' || order.status === 'delivered')) {
+          return 'toConfirm';
+        }
+        return 'other';
+      };
+      const priority = { disputed: 0, toDeliver: 1, toConfirm: 2, other: 3 } as const;
       return myOrders.filter((row) => {
         if (orderFilter !== 'all' && row.order.status !== orderFilter) return false;
+        if (orderTodoFilter !== 'all' && bucketOf(row.order) !== orderTodoFilter) return false;
         if (!keyword) return true;
         return row.egg ? nameOf(row.egg.eggGameId).includes(keyword) : false;
-      });
+      }).sort((a, b) =>
+        priority[bucketOf(a.order)] - priority[bucketOf(b.order)] ||
+        b.order.createdAt - a.order.createdAt,
+      );
     },
-    [myOrders, orderFilter, ordersQuery],
+    [myOrders, orderFilter, orderTodoFilter, ordersQuery, me],
   );
   const shelfRows = useMemo(() => {
     const base = myListingRows(data, eggs, me).filter((row) =>
@@ -889,6 +918,28 @@ export function MarketPage({
 
   const orderControls = myOrders.length ? (
     <>
+      <div className="mb-1 flex flex-wrap items-center gap-1" data-testid="market-order-todo">
+        {([
+          ['toDeliver', `待我送出（${orderTodo.toDeliver}）`],
+          ['toConfirm', `等买家确认（${orderTodo.toConfirm}）`],
+          ['disputed', `申诉/争议（${orderTodo.disputed}）`],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            data-testid={`market-order-todo-${value}`}
+            aria-pressed={orderTodoFilter === value}
+            onClick={() => setOrderTodoFilter((current) => (current === value ? 'all' : value))}
+            className={`min-h-[24px] rounded-md border px-1.5 text-[10.5px] ${
+              orderTodoFilter === value
+                ? 'border-emerald-500 bg-emerald-50 font-semibold text-emerald-700'
+                : 'border-slate-200 bg-white text-slate-600'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className={`relative flex items-center gap-1 border-b border-slate-200 pb-1 ${sideMode ? '' : 'mb-1'}`} data-testid="order-filter">
         <span
           aria-hidden="true"
@@ -928,6 +979,12 @@ export function MarketPage({
     ) : (
       <>
         {!sideMode ? orderControls : null}
+        {visibleOrders.length === 0 ? (
+          <div data-testid="market-order-group-empty" className="py-8 text-center">
+            <strong className="block text-sm text-slate-700">这个分组暂时没有订单</strong>
+            <p className="mt-1 text-xs text-slate-600">再点一次选中的分组可恢复全部订单。</p>
+          </div>
+        ) : null}
         <div
           className={`market-card-grid grid grid-cols-4 gap-1${visibleOrders.length <= 4 ? ' is-sparse-cards' : ''}`}
           data-stagger-grid
@@ -936,29 +993,10 @@ export function MarketPage({
         >
           {visibleOrders.map(({ order, egg, sellerName }) => {
             const side = order.buyerAccountId === me ? 'buy' : 'sell';
-            const statusText = order.status === 'placed'
-              ? '待确认'
-              : order.status === 'delivered'
-                ? '待交付'
-                : order.status === 'done'
-                  ? '已完成'
-                  : '已取消';
-            const statusFull = side === 'sell' && order.status === 'placed'
-              ? '已下单，等你交付'
-              : orderStatusText(order);
-            const canCancel = !!actions && (side === 'buy'
-              ? order.status === 'placed'
-              : order.status === 'placed' || order.status === 'delivered');
-            const canShip = !!actions && side === 'sell' && order.status === 'placed';
-            const canConfirm = !!actions && side === 'buy' &&
-              (order.status === 'placed' || order.status === 'delivered');
-            const cancel = () => {
-              if (!actions) {
-                setError('登录后才能撤单');
-                return;
-              }
-              perform(() => actions.cancel(order.id), `已撤单：${order.price} 分退回，已重新上架。`);
-            };
+            const progress = orderProgressOf(order, side, now);
+            const free = isFreeOrder(order);
+            const disputedOpen = order.dispute?.status === 'open';
+            const statusText = progress.label;
             return (
               <div key={order.id} className="egg-card-slot">
               <button
@@ -967,26 +1005,7 @@ export function MarketPage({
                 data-order-id={order.id}
                 data-status={order.status}
                 data-side={side}
-                onClick={() => setOrderSheet({
-                  id: order.id,
-                  name: egg ? nameOf(egg.eggGameId) : '蛋',
-                  price: order.price,
-                  status: statusFull,
-                  statusShort: statusText,
-                  egg,
-                  times: {
-                    created: order.createdAt,
-                    delivered: order.deliveredAt,
-                    confirmed: order.confirmedAt,
-                    cancelled: order.cancelledAt,
-                  },
-                  canShip,
-                  canConfirm,
-                  canCancel,
-                  onShip: () => { setOrderSheet(null); perform(() => actions!.ship(order.id), '已交付，等买家确认收货。'); },
-                  onConfirm: () => { setOrderSheet(null); perform(() => actions!.confirm(order.id), '已确认收货，积分已结算给卖家。'); },
-                  onCancel: () => { setOrderSheet(null); cancel(); },
-                })}
+                onClick={() => setOrderSheet({ id: order.id })}
                 className="relative flex h-[119px] w-full flex-col rounded-xl border border-slate-200 bg-white px-1 pb-1 pt-1 text-center active:bg-slate-50"
               >
                 {/* 2026-12-09 标注：与货架卡一致——价格左上、状态缩成蛋图角标 */}
@@ -995,7 +1014,7 @@ export function MarketPage({
                     className="min-w-0 truncate text-[9px] font-semibold leading-[11px] text-slate-700"
                     data-testid="market-order-price"
                   >
-                    {`${order.price} 积分`}
+                    {free ? '免费送' : `${order.price} 积分`}
                   </span>
                   <span className="max-w-[3.4rem] shrink-0 truncate text-[9px] leading-[13px] text-slate-500">
                     {egg?.nature || '—'}
@@ -1025,7 +1044,9 @@ export function MarketPage({
                 </span>
                 <div className="relative flex flex-1 items-center justify-center">
                   <span
-                    className="absolute left-0 top-0 z-10 rounded bg-emerald-50 px-0.5 text-[8px] leading-[11px] text-emerald-700"
+                    className={`absolute left-0 top-0 z-10 rounded px-0.5 text-[8px] leading-[11px] ${
+                      disputedOpen ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                    }`}
                     data-testid="market-order-status"
                   >
                     {statusText}
@@ -1257,7 +1278,10 @@ export function MarketPage({
   const sheetVoiceIcon = sheet?.kind === 'price' ? voiceMedalIconByLabel(sheet.egg.voice) : null;
   /** 改价浮窗 / 订单浮窗的蛋重百分比（2026-12-10 修正）；查不到物种或没 eggSize 就是 null，不显示百分比行。 */
   const sheetWeightPercent = sheet?.kind === 'price' ? eggPercentsOf(sheet.egg) : null;
-  const orderWeightPercent = orderSheet?.egg ? eggPercentsOf(orderSheet.egg) : null;
+  const orderSheetRowForEgg = orderSheet
+    ? myOrders.find(({ order }) => order.id === orderSheet.id)
+    : undefined;
+  const orderWeightPercent = orderSheetRowForEgg?.egg ? eggPercentsOf(orderSheetRowForEgg.egg) : null;
   /** 蛋详情里的实际父母：复用家园配窝卡（带个体三维），没有亲本记录时才写「未记录」 */
   const sheetParentCards: Array<{ key: string; pet: PairCardPet }> = [];
   if (sheet?.kind === 'price') {
@@ -1473,6 +1497,20 @@ export function MarketPage({
       ? (shelfV4 ? null : shelfControls)
       : orderControls;
   const showSide = sideMode && sideContent != null;
+  const activeOrderRow = orderSheetRowForEgg;
+  const activeOrder = activeOrderRow?.order;
+  const activeOrderSide: 'buy' | 'sell' = activeOrder && activeOrder.buyerAccountId === me ? 'buy' : 'sell';
+  const activeOrderProgress = activeOrder ? orderProgressOf(activeOrder, activeOrderSide, now) : null;
+  const activeOrderFree = activeOrder ? isFreeOrder(activeOrder) : false;
+  const activeOrderDisputedOpen = activeOrder?.dispute?.status === 'open';
+  const activeOrderCanShip = !!actions && !!activeOrder && activeOrderSide === 'sell' &&
+    activeOrder.status === 'placed' && !activeOrderDisputedOpen;
+  const activeOrderCanConfirm = !!actions && !!activeOrder && activeOrderSide === 'buy' &&
+    (activeOrder.status === 'placed' || activeOrder.status === 'delivered') && !activeOrderDisputedOpen;
+  const activeOrderCanCancel = !!actions && !!activeOrder && !activeOrderDisputedOpen &&
+    (activeOrderSide === 'buy'
+      ? activeOrder.status === 'placed'
+      : activeOrder.status === 'placed' || activeOrder.status === 'delivered');
 
   if (buyerP1 && tab === 'browse') {
     return (
@@ -1825,7 +1863,7 @@ export function MarketPage({
         </ModalSurface>
       ) : null}
 
-      {orderSheet ? (
+      {orderSheet && activeOrderRow && activeOrder && activeOrderProgress ? (
         <ModalSurface
           open
           title="订单"
@@ -1833,18 +1871,52 @@ export function MarketPage({
           testId="market-order-dialog"
           footer={
             <div className="flex w-full flex-wrap gap-2">
-              {orderSheet.canShip ? (
-                <Button size="sm" className="flex-1" data-testid="market-ship-order" disabled={actionBusy} onClick={orderSheet.onShip}>
+              {activeOrderCanShip ? (
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  data-testid="market-ship-order"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    setOrderSheet(null);
+                    perform(() => actions!.ship(activeOrder.id), '已交付，等买家确认收货。');
+                  }}
+                >
                   已交付
                 </Button>
               ) : null}
-              {orderSheet.canConfirm ? (
-                <Button size="sm" className="flex-1" data-testid="market-confirm-order" disabled={actionBusy} onClick={orderSheet.onConfirm}>
+              {activeOrderCanConfirm ? (
+                <Button
+                  size="sm"
+                  className="flex-1"
+                  data-testid="market-confirm-order"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    setOrderSheet(null);
+                    perform(
+                      () => actions!.confirm(activeOrder.id),
+                      activeOrderFree ? '已确认收货，免费赠送已完成。' : '已确认收货，积分已结算给卖家。',
+                    );
+                  }}
+                >
                   确认收货
                 </Button>
               ) : null}
-              {orderSheet.canCancel ? (
-                <Button size="sm" variant="secondary" className="flex-1" data-testid="market-cancel-order" disabled={actionBusy} onClick={orderSheet.onCancel}>
+              {activeOrderCanCancel ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="flex-1"
+                  data-testid="market-cancel-order"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    setOrderSheet(null);
+                    perform(
+                      () => actions!.cancel(activeOrder.id),
+                      activeOrderFree ? '已撤单，已重新上架。' : `已撤单：${activeOrder.price} 分退回，已重新上架。`,
+                    );
+                  }}
+                >
                   撤单
                 </Button>
               ) : null}
@@ -1854,73 +1926,114 @@ export function MarketPage({
             </div>
           }
         >
-          <div className="flex items-start gap-2 p-3 text-sm">
-            {/* 2026-12-08 标注：左侧复用蛋卡，右侧四行时间 */}
-            <div className="relative flex h-[119px] w-[95px] shrink-0 flex-col rounded-xl border border-slate-200 bg-white px-1 pb-1 pt-1 text-center">
-              <header className="flex items-start justify-between gap-1">
-                <span className="max-w-[4.4rem] truncate text-[9px] leading-[13px] text-slate-500">{orderSheet.statusShort}</span>
-                <span className="max-w-[4.4rem] truncate text-[9px] leading-[13px] text-slate-500">
-                  {orderSheet.egg?.nature || '—'}
+          <div className="flex flex-col gap-2 p-3 text-sm">
+            <div className="flex items-start gap-2">
+              {/* 2026-12-08 标注：左侧复用蛋卡，右侧时间只列已经发生的节点 */}
+              <div className="relative flex h-[119px] w-[95px] shrink-0 flex-col rounded-xl border border-slate-200 bg-white px-1 pb-1 pt-1 text-center">
+                <header className="flex items-start justify-between gap-1">
+                  <span className="max-w-[4.4rem] truncate text-[9px] leading-[13px] text-slate-500">{activeOrderProgress.label}</span>
+                  <span className="max-w-[4.4rem] truncate text-[9px] leading-[13px] text-slate-500">
+                    {activeOrderRow.egg?.nature || '—'}
+                  </span>
+                </header>
+                <span className="absolute right-0.5 top-[15px] z-10 flex flex-col items-end gap-0.5">
+                  {activeOrderRow.egg && bodyMedalIconByLabel(activeOrderRow.egg.body) ? (
+                    <img src={bodyMedalIconByLabel(activeOrderRow.egg.body) as string} alt={activeOrderRow.egg.body} className="size-3.5 object-contain" />
+                  ) : null}
+                  {activeOrderRow.egg && voiceMedalIconByLabel(activeOrderRow.egg.voice) ? (
+                    <img src={voiceMedalIconByLabel(activeOrderRow.egg.voice) as string} alt={activeOrderRow.egg.voice} className="size-3.5 object-contain" />
+                  ) : null}
                 </span>
-              </header>
-              <span className="absolute right-0.5 top-[15px] z-10 flex flex-col items-end gap-0.5">
-                {orderSheet.egg && bodyMedalIconByLabel(orderSheet.egg.body) ? (
-                  <img src={bodyMedalIconByLabel(orderSheet.egg.body) as string} alt={orderSheet.egg.body} className="size-3.5 object-contain" />
-                ) : null}
-                {orderSheet.egg && voiceMedalIconByLabel(orderSheet.egg.voice) ? (
-                  <img src={voiceMedalIconByLabel(orderSheet.egg.voice) as string} alt={orderSheet.egg.voice} className="size-3.5 object-contain" />
-                ) : null}
-              </span>
-              <div className="flex flex-1 items-center justify-center">
-                {orderSheet.egg ? (
-                  <EggArt
-                    eggGameId={orderSheet.egg.eggGameId}
-                    name={orderSheet.name}
-                    size={43}
-                    kind={orderSheet.egg.kind}
-                    itemConfId={orderSheet.egg.itemConfId}
+                <div className="flex flex-1 items-center justify-center">
+                  {activeOrderRow.egg ? (
+                    <EggArt
+                      eggGameId={activeOrderRow.egg.eggGameId}
+                      name={nameOf(activeOrderRow.egg.eggGameId)}
+                      size={43}
+                      kind={activeOrderRow.egg.kind}
+                      itemConfId={activeOrderRow.egg.itemConfId}
+                    />
+                  ) : null}
+                </div>
+                <strong className="block truncate text-[10.5px] text-slate-800">
+                  {activeOrderRow.egg ? nameOf(activeOrderRow.egg.eggGameId) : '蛋'}
+                </strong>
+                <span className="mt-0.5 block truncate text-[10.5px] leading-[13px] text-slate-600">
+                  {activeOrderFree ? '免费送' : `${activeOrder.price} 积分`}
+                </span>
+              </div>
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                {/* 2026-12-09 标注：蛋详情（三格 + 获取时间）放到时间上方；蛋已删就不占位 */}
+                {activeOrderRow.egg ? (
+                  <EggFacts
+                    heightCm={activeOrderRow.egg.heightCm}
+                    weightGrams={activeOrderRow.egg.weightGrams}
+                    weightPercent={orderWeightPercent}
+                    voice={activeOrderRow.egg.voice}
+                    voiceDb={eggDetails?.[activeOrderRow.egg.id]?.voiceDb}
+                    obtainedAt={activeOrderRow.egg.obtainedAt}
+                    lastConfirmedAt={activeOrderRow.egg.lastConfirmedAt}
+                    blockTestId="market-order-facts"
+                    obtainedTestId="market-order-obtained"
                   />
                 ) : null}
+                <dl className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] leading-[16px]" data-testid="order-times">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="shrink-0 text-slate-500">下单时间</dt>
+                    <dd className="truncate tabular-nums text-slate-700">{timeTextOf(activeOrder.createdAt)}</dd>
+                  </div>
+                  {activeOrder.deliveredAt ? (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="shrink-0 text-slate-500">交付时间</dt>
+                      <dd className="truncate tabular-nums text-slate-700">{timeTextOf(activeOrder.deliveredAt)}</dd>
+                    </div>
+                  ) : null}
+                  {activeOrder.confirmedAt ? (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="shrink-0 text-slate-500">确认时间</dt>
+                      <dd className="truncate tabular-nums text-slate-700">{timeTextOf(activeOrder.confirmedAt)}</dd>
+                    </div>
+                  ) : null}
+                  {activeOrder.cancelledAt ? (
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="shrink-0 text-slate-500">取消时间</dt>
+                      <dd className="truncate tabular-nums text-slate-700">{timeTextOf(activeOrder.cancelledAt)}</dd>
+                    </div>
+                  ) : null}
+                </dl>
               </div>
-              <strong className="block truncate text-[10.5px] text-slate-800">{orderSheet.name}</strong>
-              <span className="mt-0.5 block truncate text-[10.5px] leading-[13px] text-slate-600">{`${orderSheet.price} 积分`}</span>
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              {/* 2026-12-09 标注：蛋详情（三格 + 获取时间）放到「下单时间」上方；蛋已删就不占位 */}
-              {orderSheet.egg ? (
-                <EggFacts
-                  heightCm={orderSheet.egg.heightCm}
-                  weightGrams={orderSheet.egg.weightGrams}
-                  weightPercent={orderWeightPercent}
-                  voice={orderSheet.egg.voice}
-                  voiceDb={eggDetails?.[orderSheet.egg.id]?.voiceDb}
-                  obtainedAt={orderSheet.egg.obtainedAt}
-                  lastConfirmedAt={orderSheet.egg.lastConfirmedAt}
-                  blockTestId="market-order-facts"
-                  obtainedTestId="market-order-obtained"
-                />
-              ) : null}
-              <dl className="flex min-w-0 flex-1 flex-col gap-1 text-[11px] leading-[16px]" data-testid="order-times">
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="shrink-0 text-slate-400">下单时间</dt>
-                  <dd className="truncate tabular-nums text-slate-700">{timeTextOf(orderSheet.times.created)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="shrink-0 text-slate-400">确认时间</dt>
-                  <dd className="truncate tabular-nums text-slate-700">{timeTextOf(orderSheet.times.confirmed)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="shrink-0 text-slate-400">交付时间</dt>
-                  <dd className="truncate tabular-nums text-slate-700">{timeTextOf(orderSheet.times.delivered)}</dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <dt className="shrink-0 text-slate-400">完成时间</dt>
-                  <dd className="truncate tabular-nums text-slate-700">
-                    {timeTextOf(orderSheet.times.cancelled ?? orderSheet.times.confirmed)}
-                  </dd>
-                </div>
-              </dl>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5" data-testid="market-order-progress">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`rounded px-1 text-[10px] font-medium leading-4 ${
+                    activeOrderProgress.disputed ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                  data-testid="market-order-progress-label"
+                >
+                  {activeOrderProgress.label}
+                </span>
+                {activeOrderProgress.deadlineText ? (
+                  <span className="text-[10px] text-slate-600" data-testid="market-order-deadline">
+                    {activeOrderProgress.deadlineText}
+                  </span>
+                ) : null}
+                {activeOrderProgress.deadlineAt ? (
+                  <span className="text-[10px] tabular-nums text-slate-600" data-testid="market-order-deadline-at">
+                    {`截止 ${timeTextOf(activeOrderProgress.deadlineAt)}`}
+                  </span>
+                ) : null}
+              </div>
+              <p className="mt-1 text-[11px] leading-4 text-slate-700" data-testid="market-order-next">
+                {activeOrderProgress.nextText}
+              </p>
             </div>
+            <MarketOrderExtras
+              key={activeOrder.id}
+              order={activeOrder}
+              side={activeOrderSide}
+              actions={actions}
+            />
           </div>
         </ModalSurface>
       ) : null}

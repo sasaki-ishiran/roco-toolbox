@@ -1,13 +1,18 @@
 import { useMemo } from 'react';
 import {
+  addMarketOrderNote,
   cancelMarketOrder,
   confirmMarketOrder,
   createMarketListing,
   createMarketOrder,
   deleteMarketListing,
+  openMarketDispute,
+  rateMarketOrder,
   shipMarketOrder,
   signInMarketPoints,
+  updateMarketListing,
   updateMarketListingPrice,
+  updateSellerStatus,
 } from '../../api/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
 import { MarketPage, type MarketActions } from './MarketPage';
@@ -77,12 +82,24 @@ export function MarketPane({
       return id;
     };
     return {
-      list: async (egg, price) => {
-        await createMarketListing({ eggKey: egg.id, eggSnapshot: egg, price });
+      list: async (egg, price, options) => {
+        const kind = options?.kind ?? 'points';
+        await createMarketListing({
+          eggKey: egg.id,
+          eggSnapshot: egg,
+          price: kind === 'free' ? 0 : price,
+          kind,
+          ...(options?.note !== undefined ? { note: options.note } : {}),
+        });
         await after();
       },
-      reprice: async (egg, price) => {
-        await updateMarketListingPrice(listingIdOfEgg(egg), price);
+      reprice: async (egg, price, note) => {
+        const listingId = listingIdOfEgg(egg);
+        if (note !== undefined) {
+          await updateMarketListing(listingId, { price, note });
+        } else {
+          await updateMarketListingPrice(listingId, price);
+        }
         await after();
       },
       unlist: async (egg) => {
@@ -90,10 +107,10 @@ export function MarketPane({
         marketStore.set(clearPrice(local, egg.id));
         await after();
       },
-      buy: async (egg) => {
+      buy: async (egg, delivery) => {
         const listing = server.listings.find((item) => item.eggKey === egg.id);
         if (!listing) throw new Error('这个蛋已经不在售，请刷新后重试');
-        await createMarketOrder(listing.id);
+        await createMarketOrder(listing.id, delivery);
         await after();
       },
       cancel: async (orderId) => {
@@ -110,6 +127,22 @@ export function MarketPane({
       },
       signIn: async () => {
         await signInMarketPoints();
+        await after();
+      },
+      rate: async (orderId, rating, note) => {
+        await rateMarketOrder(orderId, { rating, ...(note !== undefined ? { note } : {}) });
+        await after();
+      },
+      dispute: async (orderId, reason, statement) => {
+        await openMarketDispute(orderId, { reason, ...(statement !== undefined ? { statement } : {}) });
+        await after();
+      },
+      orderNote: async (orderId, body) => {
+        await addMarketOrderNote(orderId, body);
+        await after();
+      },
+      setDeliverable: async (input) => {
+        await updateSellerStatus(input);
         await after();
       },
     };

@@ -1,5 +1,6 @@
 import type { MarketListing, MarketOrder, MarketState } from '../../domain/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
+import type { MarketListing as ApiMarketListing } from '../../api/market';
 import { species } from '../../data/catalog';
 import { groupEggStock, type EggGroup, type EggGroupFacts } from '../plan/eggStockGroups';
 import { isEggOnShelf, isTradableEgg } from './tradable';
@@ -29,6 +30,8 @@ export interface MarketData {
   points?: { available: number; settling: number };
   /** true = 本份数据来自服务端（我的货架可列出全部自己的背包蛋）。 */
   serverMode?: boolean;
+  /** 2026-12-23：服务端原始挂单（含 kind / note / sellerStats / priceStats），UI 展示用。 */
+  listings?: ApiMarketListing[];
   /**
    * 服务端积分表落地前的预留同步字段（2026-12-07）：
    * 本地账本版本，用作 PUT 的乐观锁 baseVersion；每次积分变动 +1。

@@ -600,6 +600,52 @@ describe('卖家可交付状态', () => {
   });
 });
 
+describe('卖家统计与订单聚合一致', () => {
+  test('付费成交/取消/免费送出/评价计数与订单、评价原始行一致', async () => {
+    const db = openMarketDb();
+    const d1 = asD1(db);
+    // 付费完成 2 笔（1 好 1 一般）、付费取消 1 笔、免费完成 1 笔
+    const paid1 = await paidShipped(db, 20);
+    await confirmOrder(d1, 'acc-buyer', paid1.order.id, NOW + 2 * HOUR);
+    await rateOrder(d1, 'acc-buyer', paid1.order.id, { rating: 'good', note: '好' }, NOW + 3 * HOUR);
+    const paid2 = await paidShipped(db, 30);
+    await confirmOrder(d1, 'acc-buyer', paid2.order.id, NOW + 2 * HOUR);
+    await rateOrder(d1, 'acc-buyer', paid2.order.id, { rating: 'neutral', note: '一般' }, NOW + 3 * HOUR);
+    const paid3Listing = await createListing(d1, listingInput({ price: 15 }));
+    const paid3 = (
+      await placeOrder(d1, { buyerAccountId: 'acc-buyer', listingId: paid3Listing.id, buyerRole: '角色', now: NOW })
+    ).order;
+    await cancelOrder(d1, 'acc-buyer', paid3.id, NOW + HOUR);
+    const free = await freeOrder(db);
+    await confirmOrder(d1, 'acc-buyer', free.order.id, NOW + 2 * HOUR);
+
+    const stats = await readSellerStats(d1, 'acc-seller');
+    const agg = db
+      .prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM market_orders WHERE seller_account_id='acc-seller' AND status='completed' AND price>0) AS completed,
+           (SELECT COUNT(*) FROM market_orders WHERE seller_account_id='acc-seller' AND status='cancelled') AS cancelled,
+           (SELECT COUNT(*) FROM market_orders WHERE seller_account_id='acc-seller' AND status='completed' AND price=0) AS free,
+           (SELECT COUNT(*) FROM market_ratings WHERE seller_account_id='acc-seller') AS rated,
+           (SELECT COUNT(*) FROM market_ratings WHERE seller_account_id='acc-seller' AND rating='good') AS good,
+           (SELECT COUNT(*) FROM market_ratings WHERE seller_account_id='acc-seller' AND rating='neutral') AS neutral,
+           (SELECT COUNT(*) FROM market_ratings WHERE seller_account_id='acc-seller' AND rating='bad') AS bad`,
+      )
+      .get() as Record<string, number>;
+    expect(stats).toMatchObject({
+      completedCount: agg.completed,
+      cancelledCount: agg.cancelled,
+      freeGivenCount: agg.free,
+      ratedCount: agg.rated,
+      goodCount: agg.good,
+      neutralCount: agg.neutral,
+      badCount: agg.bad,
+      goodRate: 50,
+    });
+    db.close();
+  });
+});
+
 describe('申诉 / 争议 / 管理员裁定', () => {
   test('买家仅 shipped 可申诉；重复幂等；tick 跳过；双方自行确认/取消被冻结', async () => {
     const db = openMarketDb();

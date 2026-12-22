@@ -16,13 +16,80 @@ export interface MarketListing {
   eggKey: string;
   eggSnapshot: unknown;
   price: number;
+  /** 2026-12-23 升级：points = 积分出售（1..999），free = 0 积分免费赠送。旧数据缺省按 points。 */
+  kind?: 'points' | 'free';
+  /** 挂单说明（纯文本 ≤80，可空）。 */
+  note?: string;
   status: 'active' | 'ordered' | 'sold' | 'cancelled';
   createdAt: number;
   updatedAt: number;
   sellerName: string | null;
+  sellerStats?: SellerStatsView;
+  sellerStatus?: SellerStatusView | null;
+  priceStats?: PriceStatsView | null;
 }
 
 export type MarketOrderStatus = 'settling' | 'shipped' | 'completed' | 'cancelled';
+
+export interface SellerStatsView {
+  completedCount: number;
+  ratedCount: number;
+  goodCount: number;
+  neutralCount: number;
+  badCount: number;
+  cancelledCount: number;
+  freeGivenCount: number;
+  /** 无评价为 null（UI 显示「新卖家 · 暂无评价」，不显示 0%）。 */
+  goodRate: number | null;
+}
+
+export interface SellerStatusView {
+  available: boolean;
+  expiresAt: number | null;
+  scheduleText: string;
+  updatedAt: number;
+}
+
+export interface PriceStatsView {
+  eggGameId: number;
+  sampleCount: number;
+  minPrice: number;
+  maxPrice: number;
+  medianPrice: number;
+  lowSample: boolean;
+  windowDays: number;
+}
+
+export type MarketDisputeReason = 'not_received' | 'wrong_egg' | 'other';
+export type MarketDisputeStatus = 'open' | 'resolved_refund' | 'resolved_release';
+
+export interface DisputeView {
+  reason: MarketDisputeReason;
+  statement: string;
+  status: MarketDisputeStatus;
+  createdAt: number;
+  resolvedAt: number | null;
+  resolver: string | null;
+  resolutionNote: string | null;
+  openedBy: string;
+}
+
+export interface OrderNoteView {
+  id: string;
+  body: string;
+  createdAt: number;
+  authorSide: 'buy' | 'sell';
+}
+
+export interface SellerProfile {
+  accountId: string;
+  name: string | null;
+  joinedAt: number | null;
+  stats: SellerStatsView;
+  status: SellerStatusView | null;
+  activeListingCount: number;
+  recentRatings: { rating: 'good' | 'neutral' | 'bad'; note: string; createdAt: number }[];
+}
 
 export interface MarketOrderView {
   id: string;
@@ -42,6 +109,14 @@ export interface MarketOrderView {
   buyerName: string | null;
   sellerName: string | null;
   side: 'buy' | 'sell';
+  kind?: 'points' | 'free';
+  listingNote?: string;
+  buyerRole?: string;
+  buyerContact?: string;
+  buyerNote?: string;
+  dispute?: DisputeView | null;
+  notes?: OrderNoteView[];
+  rated?: boolean;
 }
 
 export interface MarketPoints {
@@ -124,9 +199,23 @@ export async function fetchMarketListings(): Promise<MarketListing[]> {
 export async function createMarketListing(input: {
   eggKey: string;
   eggSnapshot: unknown;
-  price: number;
+  price?: number;
+  kind?: 'points' | 'free';
+  note?: string;
 }): Promise<MarketListing> {
   const data = await request<{ listing: MarketListing }>('/api/market/listings', json('POST', input));
+  return data.listing;
+}
+
+/** PATCH /api/market/listings/:id：改价 / 改挂单说明（免费单不能改价）。 */
+export async function updateMarketListing(
+  listingId: string,
+  patch: { price?: number; note?: string },
+): Promise<MarketListing> {
+  const data = await request<{ listing: MarketListing }>(
+    `/api/market/listings/${encodeURIComponent(listingId)}`,
+    json('PATCH', patch),
+  );
   return data.listing;
 }
 
@@ -155,10 +244,19 @@ export async function fetchMarketOrders(): Promise<MarketOrderView[]> {
 }
 
 /** POST /api/market/orders：下单，进入 settling。 */
-export async function createMarketOrder(listingId: string): Promise<{ order: MarketOrderView; points: MarketPoints }> {
+export interface OrderDeliveryInfo {
+  buyerRole: string;
+  buyerContact?: string;
+  buyerNote?: string;
+}
+
+export async function createMarketOrder(
+  listingId: string,
+  delivery?: OrderDeliveryInfo,
+): Promise<{ order: MarketOrderView; points: MarketPoints }> {
   return request<{ order: MarketOrderView; points: MarketPoints }>(
     '/api/market/orders',
-    json('POST', { listingId }),
+    json('POST', { listingId, ...(delivery ?? {}) }),
   );
 }
 
@@ -185,6 +283,63 @@ export async function cancelMarketOrder(orderId: string): Promise<{ order: Marke
     `/api/market/orders/${encodeURIComponent(orderId)}/cancel`,
     json('POST'),
   );
+}
+
+/** POST /api/market/orders/:id/rate：已完成付费单评价一次（好/一般/差 + ≤60 字）。 */
+export async function rateMarketOrder(
+  orderId: string,
+  input: { rating: 'good' | 'neutral' | 'bad'; note?: string },
+): Promise<{ rating: { rating: 'good' | 'neutral' | 'bad'; note: string; createdAt: number }; sellerStats: SellerStatsView }> {
+  return request<{
+    rating: { rating: 'good' | 'neutral' | 'bad'; note: string; createdAt: number };
+    sellerStats: SellerStatsView;
+  }>(`/api/market/orders/${encodeURIComponent(orderId)}/rate`, json('POST', input));
+}
+
+/** POST /api/market/orders/:id/dispute：买家在 shipped 阶段申诉（原因 + ≤200 字陈述）。 */
+export async function openMarketDispute(
+  orderId: string,
+  input: { reason: MarketDisputeReason; statement?: string },
+): Promise<{ order: MarketOrderView; dispute: DisputeView }> {
+  return request<{ order: MarketOrderView; dispute: DisputeView }>(
+    `/api/market/orders/${encodeURIComponent(orderId)}/dispute`,
+    json('POST', input),
+  );
+}
+
+/** POST /api/market/orders/:id/notes：卖家快捷交付备注（≤80 字，仅双方可见）。 */
+export async function addMarketOrderNote(orderId: string, body: string): Promise<OrderNoteView> {
+  const data = await request<{ note: OrderNoteView }>(
+    `/api/market/orders/${encodeURIComponent(orderId)}/notes`,
+    json('POST', { body }),
+  );
+  return data.note;
+}
+
+/** GET /api/market/sellers/:id：卖家公开名片（展示名 / 聚合统计 / 自报状态 / 匿名评价）。 */
+export async function fetchSellerProfile(sellerId: string): Promise<SellerProfile> {
+  const data = await request<{ seller: SellerProfile }>(
+    `/api/market/sellers/${encodeURIComponent(sellerId)}`,
+  );
+  return data.seller;
+}
+
+/** POST /api/market/seller/status：卖家自报「现在可交付」（2h 过期）与常在时段。 */
+export async function updateSellerStatus(input: {
+  available?: boolean;
+  scheduleText?: string;
+}): Promise<SellerStatusView | null> {
+  const data = await request<{ sellerStatus: SellerStatusView | null }>(
+    '/api/market/seller/status',
+    json('POST', input),
+  );
+  return data.sellerStatus;
+}
+
+/** GET /api/market/price-stats：近 30 天 completed 付费单按物种聚合（不含身份）。 */
+export async function fetchMarketPriceStats(): Promise<PriceStatsView[]> {
+  const data = await request<{ stats: PriceStatsView[] }>('/api/market/price-stats');
+  return Array.isArray(data.stats) ? data.stats : [];
 }
 
 /** GET /api/points：可用 / 结算中。 */

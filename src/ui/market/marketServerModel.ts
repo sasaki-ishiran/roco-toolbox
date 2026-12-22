@@ -125,6 +125,14 @@ export function serverOrderToDomain(order: MarketOrderView): MarketOrder {
     ...(order.shippedAt ? { deliveredAt: order.shippedAt } : {}),
     ...(order.completedAt ? { confirmedAt: order.completedAt } : {}),
     ...(order.cancelledAt ? { cancelledAt: order.cancelledAt } : {}),
+    ...(order.kind ? { kind: order.kind } : {}),
+    listingNote: order.listingNote ?? '',
+    buyerRole: order.buyerRole ?? '',
+    buyerContact: order.buyerContact ?? '',
+    buyerNote: order.buyerNote ?? '',
+    dispute: order.dispute ?? null,
+    notes: order.notes ?? [],
+    rated: order.rated ?? false,
   };
 }
 
@@ -167,6 +175,7 @@ export function serverMarketData(snapshot: ServerMarketSnapshot, accountId: stri
       : { available: 0, settling: 0 },
     serverMode: true,
     syncedAt: Date.now(),
+    listings: snapshot.listings ?? [],
   };
 }
 

@@ -1852,6 +1852,9 @@ export async function openDispute(
 
   const existing = await readDispute();
   if (existing) {
+    if (existing.status !== 'open') {
+      throw new MarketError('DISPUTE_NOT_ALLOWED', '这笔订单的申诉已处理，不能再次申诉');
+    }
     // 重复提交幂等：同一单只保留一条 open（或不重复产生第二条）
     const { orderId: _orderId, ...dispute } = existing;
     void _orderId;

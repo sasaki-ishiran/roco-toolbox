@@ -56,6 +56,24 @@ export interface MarketOrder {
   deliveredAt?: number;
   confirmedAt?: number;
   cancelledAt?: number;
+  /** 2026-12-23 升级：服务端订单投影带下来的新字段（旧数据/本地演示可缺省）。 */
+  kind?: 'points' | 'free';
+  listingNote?: string;
+  buyerRole?: string;
+  buyerContact?: string;
+  buyerNote?: string;
+  dispute?: {
+    reason: 'not_received' | 'wrong_egg' | 'other';
+    statement: string;
+    status: 'open' | 'resolved_refund' | 'resolved_release';
+    createdAt: number;
+    resolvedAt: number | null;
+    resolver: string | null;
+    resolutionNote: string | null;
+    openedBy: string;
+  } | null;
+  notes?: { id: string; body: string; createdAt: number; authorSide: 'buy' | 'sell' }[];
+  rated?: boolean;
 }
 
 export interface MarketState {
