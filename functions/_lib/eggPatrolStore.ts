@@ -1,4 +1,4 @@
-import type { WorkflowTrade } from '../../src/shared/eggWorkflow';
+import type { EggWorkflowState, WorkflowTrade } from '../../src/shared/eggWorkflow';
 import { tradeLines } from '../../src/shared/eggWorkflow';
 import { patrolWindowOpen, type PatrolTask, type PatrolTaskStatus } from '../../src/shared/eggPatrol';
 import { loadGroupStates } from './eggGroupState';
@@ -79,8 +79,54 @@ export async function activePatrolTasks(db: D1Database, groupIds?: readonly stri
   return tasks;
 }
 
-export async function readPatrolStatus(db: D1Database, groupId: string, accountId: string, now: number): Promise<PatrolTaskStatus[]> {
-  const tasks = (await activePatrolTasks(db, [groupId])).filter(task => [task.producerAccountId, task.recipientAccountId].includes(accountId));
+export interface PatrolReadContext {
+  /** 调用方已读到的 meta state（仅需 trades）与成员集合，避免 GET 再次读组/成员。 */
+  state: EggWorkflowState;
+  members: ReadonlySet<string>;
+}
+
+export async function readPatrolStatus(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  now: number,
+  context?: PatrolReadContext,
+): Promise<PatrolTaskStatus[]> {
+  let tasks: ActivePatrolTask[];
+  if (context) {
+    // 先用手里已有的 meta/members 过滤出与该账号有关的候选任务；没有候选时连绑定表都不查。
+    const candidates: ActivePatrolTask[] = [];
+    for (const trade of context.state.trades) {
+      if (trade.status !== 'accepted' || !context.members.has(trade.supplierAccountId) || !context.members.has(trade.demanderAccountId)) continue;
+      for (const entry of patrolEntries(trade)) {
+        if (entry.side === 'give' ? !!trade.giveEggId : !!trade.returnEggId) continue;
+        const match = /^uid:(\d{6,24})$/.exec(entry.line.gameAccountKey);
+        if (!match) continue;
+        const recipientAccountId = entry.side === 'give' ? trade.demanderAccountId : trade.supplierAccountId;
+        if (![entry.accountId, recipientAccountId].includes(accountId)) continue;
+        candidates.push({
+          groupId, tradeId: trade.id, side: entry.side, uid: match[1],
+          producerAccountId: entry.accountId, recipientAccountId,
+          motherId: entry.line.motherId, fatherId: entry.line.fatherId,
+          eggGameId: entry.line.eggGameId, nature: entry.line.nature, body: entry.line.body, voice: entry.line.voice,
+          bindingVersion: '', qqGroupId: '', botId: '', recipientName: '', eggName: '',
+        });
+      }
+    }
+    if (!candidates.length) return [];
+    const binding = await db.prepare(`SELECT b.binding_version, b.qq_group_id, b.bot_id
+      FROM egg_matching_groups e JOIN egg_bot_bindings b ON b.group_id=e.group_id AND b.enabled=1
+      WHERE e.group_id=?`).bind(groupId).first<{ binding_version: string; qq_group_id: string; bot_id: string }>();
+    if (!binding) return [];
+    tasks = candidates.map((task) => ({
+      ...task,
+      bindingVersion: binding.binding_version,
+      qqGroupId: binding.qq_group_id,
+      botId: binding.bot_id,
+    }));
+  } else {
+    tasks = (await activePatrolTasks(db, [groupId])).filter(task => [task.producerAccountId, task.recipientAccountId].includes(accountId));
+  }
   const result: PatrolTaskStatus[] = [];
   for (const task of tasks) {
     const cache = await db.prepare('SELECT success_at,status FROM egg_patrol_cache WHERE uid=?').bind(task.uid).first<{success_at:number|null;status:PatrolTaskStatus['status']}>();

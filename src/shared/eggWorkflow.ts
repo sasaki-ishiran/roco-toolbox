@@ -498,6 +498,174 @@ function grantChances(state: EggWorkflowState, trade: WorkflowTrade, now: number
   trade.chanceGrantedAt = now;
 }
 
+/**
+ * `stock-sync` 的纯规则：原地改 `state.eggs` / `state.watermarks`，返回最终状态；
+ * 水位未推进（空操作）返回 null。调用方负责提供隔离副本（旧路径 structuredClone，
+ * 轻路径只装配 meta + actor 该 gameAccountKey 的蛋行）。
+ */
+export interface StockSyncActionTrace {
+  /** 旧的同 key 行被本次 accepted 快照接手（旧行删除、新行追加），供轻量写路径决定 ord。 */
+  replacedKeys?: string[];
+  /** 本次可能改动的 actor/key 蛋 key（accepted、missing/listed 被改、autoList 新增挂出）；写库只需序列化这些行。 */
+  touchedKeys?: string[];
+}
+
+export function applyStockSyncAction(
+  state: EggWorkflowState,
+  actor: string,
+  input: unknown,
+  trace?: StockSyncActionTrace,
+): EggWorkflowState | null {
+  const action = record(input);
+  const key = str(action.gameAccountKey);
+  const timestamp = Number(action.capturedAt);
+  if (!Number.isFinite(timestamp) || timestamp < 0 || typeof action.complete !== 'boolean' ||
+      typeof action.homeComplete !== 'undefined' && typeof action.homeComplete !== 'boolean' ||
+      !Array.isArray(action.eggs) || action.eggs.length > 2000) throw new Error('库存快照无效');
+  const watermark = JSON.stringify([actor, key]);
+  const incoming = action.eggs.map(e => normalizeEgg(e, actor, key, true));
+  if (new Set(incoming.map(e => e.id)).size !== incoming.length) throw new Error('库存实例重复');
+  const old = state.eggs.filter(e => e.accountId === actor && e.gameAccountKey === key);
+  const completeBag = action.complete === true;
+  const completeHome = action.homeComplete === true;
+  // 背包与家园来自不同抓包，各自只和上一次比：一侧旧快照不能把另一侧整批丢掉（R1-M03）
+  const sideKey = (side: 'bag' | 'home') => JSON.stringify([actor, key, side]);
+  const isHome = (egg: EggRecord) => (egg.location ?? 'bag') === 'home';
+  const sideTime = (egg: EggRecord) => egg.lastConfirmedAt ?? timestamp;
+  const bagIncoming = incoming.filter(egg => !isHome(egg));
+  const homeIncoming = incoming.filter(isHome);
+  const bagTime = bagIncoming.length ? Math.max(...bagIncoming.map(sideTime)) : completeBag ? timestamp : -1;
+  const homeTime = homeIncoming.length ? Math.max(...homeIncoming.map(sideTime)) : completeHome ? timestamp : -1;
+  // 旧版只有 [账号, 游戏账号] 一个水印：作为两侧兜底读一次，避免升级后重放旧快照
+  const appliedBag = bagTime > (state.watermarks[sideKey('bag')] ?? state.watermarks[watermark] ?? -1);
+  const appliedHome = homeTime > (state.watermarks[sideKey('home')] ?? state.watermarks[watermark] ?? -1);
+  if (!appliedBag && !appliedHome) return null;
+  const accepted = [...(appliedBag ? bagIncoming : []), ...(appliedHome ? homeIncoming : [])];
+  if (trace) {
+    const acceptedIds = new Set(accepted.map(egg => egg.id));
+    trace.replacedKeys = old
+      .filter(egg => acceptedIds.has(egg.id))
+      .map(egg => JSON.stringify([egg.accountId, egg.id]));
+    trace.touchedKeys = accepted.map(egg => JSON.stringify([egg.accountId, egg.id]));
+  }
+  const sideApplied = (egg: EggRecord) => (isHome(egg) ? appliedHome : appliedBag);
+  const sideComplete = (egg: EggRecord) => (isHome(egg) ? appliedHome && completeHome : appliedBag && completeBag);
+  for (const egg of incoming) {
+    const before = old.find(e => e.id === egg.id);
+    if (before) {
+      egg.status = before.status;
+      if (before.kind === 'special' || before.kind === 'shiny') egg.kind = before.kind;
+      if (egg.provenance === 'unknown' || before.provenance === 'self-bred') egg.provenance = before.provenance;
+      if (!egg.specialCategory && (before.kind === 'special' || before.kind === 'shiny')) {
+        egg.specialCategory = before.specialCategory;
+      }
+      if (before.labelSource === 'manual') {
+        // 用户改过的属性不能被下一次采集覆盖，来源保持 manual。
+        egg.nature = before.nature; egg.body = before.body; egg.voice = before.voice;
+        egg.greenNest = before.greenNest;
+        // 手动写回的父母 / 串窝标记同样是用户标注，后续采集不能把它们清掉。
+        if (before.parents) egg.parents = before.parents;
+        if (before.chuanwo === true) egg.chuanwo = true;
+        egg.labelSource = 'manual'; egg.confidence = 'manual';
+      } else {
+        // Missing captured attributes do not erase the user's label.
+        if (!egg.nature) egg.nature = before.nature;
+        if (egg.body === 'unknown') egg.body = before.body;
+        if (egg.voice === 'unknown') egg.voice = before.voice;
+        if (egg.greenNest === undefined) egg.greenNest = before.greenNest;
+      }
+      // 新抓包偶尔缺时间时，保留已经记录过的获得时间。
+      if (!egg.obtainedAt) egg.obtainedAt = before.obtainedAt;
+      // 首次巡查到 / 已离开家园只有巡查能写：采集快照不带这两个字段，不能把记录刷掉。
+      if (before.firstSeenAt !== undefined) egg.firstSeenAt = before.firstSeenAt;
+      if (before.leftHomeAt !== undefined) egg.leftHomeAt = before.leftHomeAt;
+      if (!egg.capturedEggId) egg.capturedEggId = before.capturedEggId;
+      if (egg.listingOptOut === undefined && before.listingOptOut === true) egg.listingOptOut = true;
+      // 自动挂出资格跟行走：老行没有这个字段就永远没有（历史数据 = 撤下过，R4-01）。
+      if (before.autoListEligible === true) egg.autoListEligible = true;
+      if (!egg.parents) egg.parents = before.parents;
+      if (egg.heightCm === undefined) egg.heightCm = before.heightCm;
+      if (egg.weightGrams === undefined) egg.weightGrams = before.weightGrams;
+      if (egg.itemConfId === undefined) egg.itemConfId = before.itemConfId;
+      const confirmed = Math.max(egg.lastConfirmedAt ?? 0, before.lastConfirmedAt ?? 0);
+      if (confirmed > 0) egg.lastConfirmedAt = confirmed;
+      egg.listed = before.listed && canCirculateEgg(egg);
+    } else {
+      // 本次采集第一次出现的蛋：从这一刻起允许自动挂出；历史行没有这个标记，永不自动挂出。
+      egg.autoListEligible = true;
+    }
+  }
+  // 历史蛋可能只写了父母、漏了绿窝标记（rc 入库早期 / 抓包把绿窝绑在性格上）：
+  // 按父母回填 true；已有值（含用户手动取消的 false）一律不动。
+  for (const egg of accepted) {
+    if (egg.greenNest === undefined && hasAcademyParent(egg.parents)) egg.greenNest = true;
+  }
+  for (const egg of old) {
+    if (sideApplied(egg) && sideComplete(egg) && !accepted.some(n => n.id === egg.id)) {
+      const wasMissing = egg.missingFromCapture;
+      const wasListed = egg.listed;
+      egg.missingFromCapture = true; egg.listed = false;
+      if (trace && (wasMissing !== egg.missingFromCapture || wasListed !== egg.listed)) {
+        trace.touchedKeys?.push(JSON.stringify([egg.accountId, egg.id]));
+      }
+    }
+  }
+  state.eggs = state.eggs.filter(e => {
+    if (!(e.accountId === actor && e.gameAccountKey === key)) return true;
+    // 同一实例被本次快照明确接手（家园蛋收进背包后仍用原 id）：旧行不能再留第二份。
+    if (accepted.some(n => n.id === e.id)) return false;
+    if (!sideApplied(e)) return true;
+    return !sideComplete(e) || e.status === 'reserved' || e.status === 'transferred';
+  });
+  state.eggs.push(...accepted);
+  if (appliedBag) state.watermarks[sideKey('bag')] = timestamp;
+  if (appliedHome) state.watermarks[sideKey('home')] = timestamp;
+  // 合并/状态继承之后才自动挂出：保留 reserved/transferred 的 listed=false，也只补 true。
+  const beforeAutoList = state.eggs;
+  const result = autoListStock(state, actor, key);
+  if (trace && result !== state) {
+    for (let index = 0; index < result.eggs.length; index += 1) {
+      const egg = result.eggs[index];
+      if (egg !== beforeAutoList[index]) {
+        trace.touchedKeys?.push(JSON.stringify([egg.accountId, egg.id]));
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * `stock-backfill` 的纯规则：只补「本账号 + 本角色」已存在背包蛋的空 obtainedAt。
+ * 原地改 `state.eggs`；无变化返回 null。不碰家园蛋、其它字段与水位。
+ */
+export function applyStockBackfillAction(
+  state: EggWorkflowState,
+  actor: string,
+  input: unknown,
+  trace?: StockSyncActionTrace,
+): EggWorkflowState | null {
+  const action = record(input);
+  const key = str(action.gameAccountKey);
+  if (!Array.isArray(action.eggs) || action.eggs.length > 2000) throw new Error('回填数量无效');
+  if (trace) trace.touchedKeys ??= [];
+  let changed = false;
+  for (const value of action.eggs) {
+    // 坏条目跳过，不阻塞整批：回填是尽力而为，客户端可能来自旧缓存。
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const item = value as Record<string, unknown>;
+    const id = typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 1024 ? item.id : '';
+    const obtainedAt = obtainedAtOf(item.obtainedAt);
+    if (!id || !obtainedAt) continue;
+    const egg = state.eggs.find(e => e.accountId === actor && e.gameAccountKey === key && e.id === id);
+    // 家园蛋协议本来就没有获得时间；只补背包蛋，且只补空。
+    if (!egg || egg.obtainedAt || (egg.location ?? 'bag') === 'home') continue;
+    egg.obtainedAt = obtainedAt;
+    changed = true;
+    trace?.touchedKeys?.push(JSON.stringify([egg.accountId, egg.id]));
+  }
+  return changed ? state : null;
+}
+
 /** All identity arguments come from authenticated API; rejects raw field/role spoofing. */
 export function applyEggAction(previous: EggWorkflowState, groupId: string, actor: string, input: unknown, now: number): EggWorkflowState {
   const action = record(input);
@@ -523,99 +691,7 @@ export function applyEggAction(previous: EggWorkflowState, groupId: string, acto
     return demand;
   };
   if (action.type === 'stock-sync') {
-    const key = str(action.gameAccountKey);
-    const timestamp = Number(action.capturedAt);
-    if (!Number.isFinite(timestamp) || timestamp < 0 || typeof action.complete !== 'boolean' ||
-        typeof action.homeComplete !== 'undefined' && typeof action.homeComplete !== 'boolean' ||
-        !Array.isArray(action.eggs) || action.eggs.length > 2000) throw new Error('库存快照无效');
-    const watermark = JSON.stringify([actor, key]);
-    const incoming = action.eggs.map(e => normalizeEgg(e, actor, key, true));
-    if (new Set(incoming.map(e => e.id)).size !== incoming.length) throw new Error('库存实例重复');
-    const old = state.eggs.filter(e => e.accountId === actor && e.gameAccountKey === key);
-    const completeBag = action.complete === true;
-    const completeHome = action.homeComplete === true;
-    // 背包与家园来自不同抓包，各自只和上一次比：一侧旧快照不能把另一侧整批丢掉（R1-M03）
-    const sideKey = (side: 'bag' | 'home') => JSON.stringify([actor, key, side]);
-    const isHome = (egg: EggRecord) => (egg.location ?? 'bag') === 'home';
-    const sideTime = (egg: EggRecord) => egg.lastConfirmedAt ?? timestamp;
-    const bagIncoming = incoming.filter(egg => !isHome(egg));
-    const homeIncoming = incoming.filter(isHome);
-    const bagTime = bagIncoming.length ? Math.max(...bagIncoming.map(sideTime)) : completeBag ? timestamp : -1;
-    const homeTime = homeIncoming.length ? Math.max(...homeIncoming.map(sideTime)) : completeHome ? timestamp : -1;
-    // 旧版只有 [账号, 游戏账号] 一个水印：作为两侧兜底读一次，避免升级后重放旧快照
-    const appliedBag = bagTime > (state.watermarks[sideKey('bag')] ?? state.watermarks[watermark] ?? -1);
-    const appliedHome = homeTime > (state.watermarks[sideKey('home')] ?? state.watermarks[watermark] ?? -1);
-    if (!appliedBag && !appliedHome) return previous;
-    const accepted = [...(appliedBag ? bagIncoming : []), ...(appliedHome ? homeIncoming : [])];
-    const sideApplied = (egg: EggRecord) => (isHome(egg) ? appliedHome : appliedBag);
-    const sideComplete = (egg: EggRecord) => (isHome(egg) ? appliedHome && completeHome : appliedBag && completeBag);
-    for (const egg of incoming) {
-      const before = old.find(e => e.id === egg.id);
-      if (before) {
-        egg.status = before.status;
-        if (before.kind === 'special' || before.kind === 'shiny') egg.kind = before.kind;
-        if (egg.provenance === 'unknown' || before.provenance === 'self-bred') egg.provenance = before.provenance;
-        if (!egg.specialCategory && (before.kind === 'special' || before.kind === 'shiny')) {
-          egg.specialCategory = before.specialCategory;
-        }
-        if (before.labelSource === 'manual') {
-          // 用户改过的属性不能被下一次采集覆盖，来源保持 manual。
-          egg.nature = before.nature; egg.body = before.body; egg.voice = before.voice;
-          egg.greenNest = before.greenNest;
-          // 手动写回的父母 / 串窝标记同样是用户标注，后续采集不能把它们清掉。
-          if (before.parents) egg.parents = before.parents;
-          if (before.chuanwo === true) egg.chuanwo = true;
-          egg.labelSource = 'manual'; egg.confidence = 'manual';
-        } else {
-          // Missing captured attributes do not erase the user's label.
-          if (!egg.nature) egg.nature = before.nature;
-          if (egg.body === 'unknown') egg.body = before.body;
-          if (egg.voice === 'unknown') egg.voice = before.voice;
-          if (egg.greenNest === undefined) egg.greenNest = before.greenNest;
-        }
-        // 新抓包偶尔缺时间时，保留已经记录过的获得时间。
-        if (!egg.obtainedAt) egg.obtainedAt = before.obtainedAt;
-        // 首次巡查到 / 已离开家园只有巡查能写：采集快照不带这两个字段，不能把记录刷掉。
-        if (before.firstSeenAt !== undefined) egg.firstSeenAt = before.firstSeenAt;
-        if (before.leftHomeAt !== undefined) egg.leftHomeAt = before.leftHomeAt;
-        if (!egg.capturedEggId) egg.capturedEggId = before.capturedEggId;
-        if (egg.listingOptOut === undefined && before.listingOptOut === true) egg.listingOptOut = true;
-        // 自动挂出资格跟行走：老行没有这个字段就永远没有（历史数据 = 撤下过，R4-01）。
-        if (before.autoListEligible === true) egg.autoListEligible = true;
-        if (!egg.parents) egg.parents = before.parents;
-        if (egg.heightCm === undefined) egg.heightCm = before.heightCm;
-        if (egg.weightGrams === undefined) egg.weightGrams = before.weightGrams;
-        if (egg.itemConfId === undefined) egg.itemConfId = before.itemConfId;
-        const confirmed = Math.max(egg.lastConfirmedAt ?? 0, before.lastConfirmedAt ?? 0);
-        if (confirmed > 0) egg.lastConfirmedAt = confirmed;
-        egg.listed = before.listed && canCirculateEgg(egg);
-      } else {
-        // 本次采集第一次出现的蛋：从这一刻起允许自动挂出；历史行没有这个标记，永不自动挂出。
-        egg.autoListEligible = true;
-      }
-    }
-    // 历史蛋可能只写了父母、漏了绿窝标记（rc 入库早期 / 抓包把绿窝绑在性格上）：
-    // 按父母回填 true；已有值（含用户手动取消的 false）一律不动。
-    for (const egg of accepted) {
-      if (egg.greenNest === undefined && hasAcademyParent(egg.parents)) egg.greenNest = true;
-    }
-    for (const egg of old) {
-      if (sideApplied(egg) && sideComplete(egg) && !accepted.some(n => n.id === egg.id)) {
-        egg.missingFromCapture = true; egg.listed = false;
-      }
-    }
-    state.eggs = state.eggs.filter(e => {
-      if (!(e.accountId === actor && e.gameAccountKey === key)) return true;
-      // 同一实例被本次快照明确接手（家园蛋收进背包后仍用原 id）：旧行不能再留第二份。
-      if (accepted.some(n => n.id === e.id)) return false;
-      if (!sideApplied(e)) return true;
-      return !sideComplete(e) || e.status === 'reserved' || e.status === 'transferred';
-    });
-    state.eggs.push(...accepted);
-    if (appliedBag) state.watermarks[sideKey('bag')] = timestamp;
-    if (appliedHome) state.watermarks[sideKey('home')] = timestamp;
-    // 合并/状态继承之后才自动挂出：保留 reserved/transferred 的 listed=false，也只补 true。
-    return autoListStock(state, actor, key);
+    return applyStockSyncAction(state, actor, action) ?? previous;
   }
   /**
    * 获得时间回填（2026-12-02，S7）。
@@ -629,23 +705,7 @@ export function applyEggAction(previous: EggWorkflowState, groupId: string, acto
    * 收窄到「一个空字段」，不会让其它字段绕过保护。
    */
   if (action.type === 'stock-backfill') {
-    const key = str(action.gameAccountKey);
-    if (!Array.isArray(action.eggs) || action.eggs.length > 2000) throw new Error('回填数量无效');
-    let changed = false;
-    for (const value of action.eggs) {
-      // 坏条目跳过，不阻塞整批：回填是尽力而为，客户端可能来自旧缓存。
-      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-      const item = value as Record<string, unknown>;
-      const id = typeof item.id === 'string' && item.id.length > 0 && item.id.length <= 1024 ? item.id : '';
-      const obtainedAt = obtainedAtOf(item.obtainedAt);
-      if (!id || !obtainedAt) continue;
-      const egg = state.eggs.find(e => e.accountId === actor && e.gameAccountKey === key && e.id === id);
-      // 家园蛋协议本来就没有获得时间；只补背包蛋，且只补空。
-      if (!egg || egg.obtainedAt || (egg.location ?? 'bag') === 'home') continue;
-      egg.obtainedAt = obtainedAt;
-      changed = true;
-    }
-    return changed ? state : previous;
+    return applyStockBackfillAction(state, actor, action) ?? previous;
   }
   /**
    * F5（2026-11-25）：待认领家蛋的四个出口——认领 / 作废 / 拆开 / 手动标注父母本。

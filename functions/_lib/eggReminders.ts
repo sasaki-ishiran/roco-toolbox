@@ -114,8 +114,19 @@ export async function readReminderStatus(db: D1Database, groupId: string, state:
   const rows = await db.prepare(`SELECT trade_id,created_at,status,error_code,lease_until FROM egg_patrol_notifications
     WHERE group_id=? AND side='reminder' ORDER BY created_at DESC`).bind(groupId)
     .all<{ trade_id: string; created_at: number; status: string; error_code: string | null; lease_until: number }>();
+  // 与旧 rows.find(r => r.trade_id===trade.id && r.created_at===trade.reminderAt) 等价：
+  // 按 SQL 返回顺序保留每个 (trade_id, created_at) 的第一行，查询从 O(trades×rows) 降为 O(trades+rows)。
+  const byTrade = new Map<string, Map<number, (typeof rows.results)[number]>>();
+  for (const row of rows.results) {
+    let byCreatedAt = byTrade.get(row.trade_id);
+    if (!byCreatedAt) {
+      byCreatedAt = new Map();
+      byTrade.set(row.trade_id, byCreatedAt);
+    }
+    if (!byCreatedAt.has(row.created_at)) byCreatedAt.set(row.created_at, row);
+  }
   return state.trades.flatMap(trade => {
-    const row = rows.results.find(r => r.trade_id === trade.id && r.created_at === trade.reminderAt);
+    const row = byTrade.get(trade.id)?.get(trade.reminderAt as number);
     if (!row) return [];
     const status = row.status === 'sent' ? 'sent' : row.error_code === 'unbound' ? 'unbound' :
       row.status === 'failed' || row.status === 'leased' && row.lease_until < Date.now() ? 'failed' : 'pending';
