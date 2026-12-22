@@ -16,6 +16,7 @@ import type {
   GroupTargetConfig,
 } from '../../shared/collectionGroups';
 import type { MotherResourceDraft } from '../../shared/motherGroups';
+import { EGG_PAGE_LIMIT_DEFAULT, EGG_PAGE_LIMIT_MAX, buildEggChanges, emptyEggChanges } from '../../shared/eggPages';
 import {
   MOCK_INVITE,
   MOCK_ME,
@@ -144,12 +145,16 @@ function publishResource(state: MockGroupState, draft: MotherResourceDraft): Moc
 }
 
 export function handleMockApi(
-  pathname: string,
+  rawPath: string,
   method: string,
   rawBody: unknown,
   state: MockGroupState,
 ): MockReply | null {
   const body = asRecord(rawBody);
+  const queryIndex = rawPath.indexOf('?');
+  const pathname = queryIndex >= 0 ? rawPath.slice(0, queryIndex) : rawPath;
+  const search = new URLSearchParams(queryIndex >= 0 ? rawPath.slice(queryIndex + 1) : '');
+  const view = search.get('view');
 
   if (pathname === '/api/market/listings' && method === 'GET') {
     const now = Date.now();
@@ -424,8 +429,55 @@ export function handleMockApi(
   }
 
   /* ---------- 换蛋（需求中心 / 广场 / 蛋仓 / 我的换蛋） ---------- */
+  const visibleEggs = (eggState: EggWorkflowState) => {
+    const members = new Set(state.group.members.map((member) => member.accountId));
+    return eggState.eggs.filter((egg) => egg.accountId === state.me
+      || (members.has(egg.accountId) && egg.listed && egg.status === 'available'));
+  };
   if (rest === 'egg-matching' && method === 'GET') {
+    if (view === 'meta') {
+      return ok({
+        ok: true,
+        version: state.eggVersion,
+        state: { ...state.egg, eggs: [] },
+        eggPaging: { limit: EGG_PAGE_LIMIT_DEFAULT, maxLimit: EGG_PAGE_LIMIT_MAX, total: visibleEggs(state.egg).length },
+      });
+    }
     return ok({ version: state.eggVersion, state: state.egg });
+  }
+  if (rest === 'egg-matching/eggs' && method === 'GET') {
+    const rawLimit = search.get('limit');
+    let limit = EGG_PAGE_LIMIT_DEFAULT;
+    if (rawLimit !== null) {
+      if (!/^\d+$/.test(rawLimit)) return fail(400, '分页大小无效', 'INVALID_LIMIT');
+      const parsed = Number(rawLimit);
+      if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > EGG_PAGE_LIMIT_MAX) return fail(400, '分页大小无效', 'INVALID_LIMIT');
+      limit = parsed;
+    }
+    const rawVersion = search.get('version');
+    let expected: number | null = null;
+    if (rawVersion !== null) {
+      if (!/^(0|[1-9]\d*)$/.test(rawVersion)) return fail(400, '版本参数无效', 'INVALID_VERSION');
+      expected = Number(rawVersion);
+    }
+    let offset = 0;
+    const rawCursor = search.get('cursor');
+    if (rawCursor !== null) {
+      const match = rawCursor.match(/^mock:(\d+):(\d+)$/);
+      if (!match) return fail(400, '分页游标无效', 'INVALID_CURSOR');
+      const cursorVersion = Number(match[1]);
+      if (expected !== null && expected !== cursorVersion) return fail(400, '分页游标无效', 'INVALID_CURSOR');
+      expected = cursorVersion;
+      offset = Number(match[2]);
+    }
+    if (expected !== null && expected !== state.eggVersion) {
+      return { status: 409, body: { ok: false, code: 'EGG_PAGE_STALE', error: '蛋仓数据已更新，请重新读取', version: state.eggVersion } };
+    }
+    const visible = visibleEggs(state.egg);
+    const eggs = visible.slice(offset, offset + limit);
+    const nextOffset = offset + eggs.length;
+    const nextCursor = nextOffset < visible.length ? `mock:${state.eggVersion}:${nextOffset}` : null;
+    return ok({ ok: true, version: state.eggVersion, eggs, nextCursor, limit });
   }
   if (rest === 'egg-matching' && method === 'POST') {
     const action = body.action as { type?: string } | undefined;
@@ -439,11 +491,21 @@ export function handleMockApi(
       return { status: 409, body: { error: '换蛋数据已变化，正在刷新', code: 'REVISION_CONFLICT', version: state.eggVersion } };
     }
     try {
+      const beforeEggs = view === 'patch' ? visibleEggs(state.egg) : [];
       const next = applyEggAction(state.egg, groupId, state.me, body.action, Date.now());
       // 空操作（同一份采集重发 / 重复接受）不写库、不推进版本，与线上一致。
-      if (next === state.egg) return ok({ version: state.eggVersion, state: state.egg });
+      if (next === state.egg) {
+        if (view === 'patch') {
+          return ok({ ok: true, version: state.eggVersion, state: { ...state.egg, eggs: [] }, eggChanges: emptyEggChanges() });
+        }
+        return ok({ version: state.eggVersion, state: state.egg });
+      }
       state.egg = next;
       state.eggVersion += 1;
+      if (view === 'patch') {
+        const changes = buildEggChanges(beforeEggs, visibleEggs(state.egg));
+        return ok({ ok: true, version: state.eggVersion, state: { ...state.egg, eggs: [] }, eggChanges: changes });
+      }
       return ok({ version: state.eggVersion, state: state.egg });
     } catch (error) {
       return fail(400, error instanceof Error ? error.message : '操作失败');

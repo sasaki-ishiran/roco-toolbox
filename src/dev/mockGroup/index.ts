@@ -113,7 +113,7 @@ export async function installGroupMock(): Promise<MockGroupState> {
               body = null;
             }
           }
-          const reply = handleMockApi(url.pathname, method, body, state);
+          const reply = handleMockApi(url.pathname + url.search, method, body, state);
           // 没实现的接口也**不放行到网络**：开发环境的 API_BASE 指向正式站，
           // 假令牌打过去至少会 401 把你踢下线，不该让预览污染线上。
           if (reply) return Promise.resolve(jsonResponse(reply));

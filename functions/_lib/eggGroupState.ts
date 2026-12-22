@@ -327,37 +327,42 @@ export type VisibleGroupStateRecord =
  * - 其他成员仅 listed truthy（旧 JS 真值语义，非只认布尔 true）+ status==='available'；
  * - 非成员永不因 listed 泄露。
  */
-const visibleEggRowsQuery = `
-  SELECT data_json
-    FROM egg_matching_group_eggs
-   WHERE group_id = ?
-     AND CASE WHEN json_valid(data_json) THEN
-       json_type(data_json) = 'object'
+const visibleEggCondition = (alias: string): string => {
+  const col = (name: string): string => `${alias}.${name}`;
+  return `${col('group_id')} = ?
+     AND CASE WHEN json_valid(${col('data_json')}) THEN
+       json_type(${col('data_json')}) = 'object'
        AND (
          (
-           json_type(data_json, '$.accountId') = 'text'
-           AND json_extract(data_json, '$.accountId') = ?
+           json_type(${col('data_json')}, '$.accountId') = 'text'
+           AND json_extract(${col('data_json')}, '$.accountId') = ?
          )
          OR (
-           json_type(data_json, '$.accountId') = 'text'
-           AND json_extract(data_json, '$.accountId') IN (SELECT value FROM json_each(?))
-           AND json_type(data_json, '$.status') = 'text'
-           AND json_extract(data_json, '$.status') = 'available'
-           AND CASE json_type(data_json, '$.listed')
+           json_type(${col('data_json')}, '$.accountId') = 'text'
+           AND json_extract(${col('data_json')}, '$.accountId') IN (SELECT value FROM json_each(?))
+           AND json_type(${col('data_json')}, '$.status') = 'text'
+           AND json_extract(${col('data_json')}, '$.status') = 'available'
+           AND CASE json_type(${col('data_json')}, '$.listed')
              WHEN 'true' THEN 1
              WHEN 'false' THEN 0
              WHEN 'null' THEN 0
-             WHEN 'integer' THEN CASE WHEN json_extract(data_json, '$.listed') <> 0 THEN 1 ELSE 0 END
-             WHEN 'real' THEN CASE WHEN json_extract(data_json, '$.listed') <> 0 THEN 1 ELSE 0 END
-             WHEN 'text' THEN CASE WHEN length(json_extract(data_json, '$.listed')) > 0 THEN 1 ELSE 0 END
+             WHEN 'integer' THEN CASE WHEN json_extract(${col('data_json')}, '$.listed') <> 0 THEN 1 ELSE 0 END
+             WHEN 'real' THEN CASE WHEN json_extract(${col('data_json')}, '$.listed') <> 0 THEN 1 ELSE 0 END
+             WHEN 'text' THEN CASE WHEN length(json_extract(${col('data_json')}, '$.listed')) > 0 THEN 1 ELSE 0 END
              WHEN 'array' THEN 1
              WHEN 'object' THEN 1
              ELSE 0
            END = 1
          )
        )
-     ELSE 0 END
-   ORDER BY ord ASC, account_id ASC, egg_id ASC`;
+     ELSE 0 END`;
+};
+
+const visibleEggRowsQuery = `
+  SELECT e.data_json AS data_json
+    FROM egg_matching_group_eggs e
+   WHERE ${visibleEggCondition('e')}
+   ORDER BY e.ord ASC, e.account_id ASC, e.egg_id ASC`;
 
 /** 只返回可见蛋行的原始 data_json（不 parse、不 stringify 往返）。 */
 export async function loadVisibleEggDataJsons(
@@ -406,6 +411,151 @@ export async function loadVisibleGroupState(
     updatedAt: row.updated_at,
     state: stateFromParsed(parsed, [], true),
     rawEggs,
+  };
+}
+
+/** 轻量 meta 读：正常/已拆表 meta 只返回 meta 行（不查蛋子表）；旧结构仍含 $.eggs 时回退完整读。 */
+export type VisibleGroupMetaRecord =
+  | {
+    kind: 'meta';
+    version: number;
+    mutationId: string;
+    updatedAt: number;
+    /** meta 字段 + eggs=[]（蛋数据不在 meta 路径里读取）。 */
+    state: EggWorkflowState;
+  }
+  | {
+    kind: 'full';
+    version: number;
+    mutationId: string;
+    updatedAt: number;
+    state: EggWorkflowState;
+  };
+
+export async function loadVisibleGroupMeta(
+  db: D1Database,
+  groupId: string,
+): Promise<VisibleGroupMetaRecord | null> {
+  const row = await db
+    .prepare('SELECT version, state_json, mutation_id, updated_at FROM egg_matching_groups WHERE group_id = ?')
+    .bind(groupId)
+    .first<MetaRow>();
+  if (!row) return null;
+  const parsed = parseMeta(row.state_json);
+  if (legacyEggsOf(parsed).length > 0) {
+    const full = await loadGroupState(db, groupId);
+    if (!full) return null;
+    return {
+      kind: 'full',
+      version: full.version,
+      mutationId: full.mutationId,
+      updatedAt: full.updatedAt,
+      state: full.state,
+    };
+  }
+  return {
+    kind: 'meta',
+    version: row.version,
+    mutationId: row.mutation_id ?? '',
+    updatedAt: row.updated_at,
+    state: stateFromParsed(parsed, [], true),
+  };
+}
+
+/** 当前 viewer 可见蛋总数（SQL 聚合，不把蛋行读进 Worker JS）。 */
+export async function countVisibleEggs(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  members: ReadonlySet<string>,
+): Promise<number> {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM egg_matching_group_eggs e WHERE ${visibleEggCondition('e')}`)
+    .bind(groupId, accountId, JSON.stringify([...members]))
+    .first<{ n: number }>();
+  return Number(row?.n ?? 0);
+}
+
+export interface VisibleEggPageRow {
+  dataJson: string;
+  ord: number;
+  accountId: string;
+  eggId: string;
+}
+
+export interface VisibleEggPageResult {
+  version: number;
+  /** 至多 options.limit 行；顺序 ord, account_id, egg_id。 */
+  rows: VisibleEggPageRow[];
+  hasMore: boolean;
+  /** >0 = 旧结构 meta 仍含 $.eggs（需调用方走完整状态兜底分页）。 */
+  legacyEggCount: number;
+}
+
+/**
+ * keyset 分页：单条 SQL 同时读 g.version 与该页可见蛋（同一 SQLite 语句快照内自洽）；
+ * 可见性谓词与 loadVisibleEggDataJsons 完全一致；内部 limit+1 判断是否还有下一页。
+ * 返回 null = 小组还没有 egg_matching_groups 行（未迁移/未初始化）。
+ */
+export async function readVisibleEggPage(
+  db: D1Database,
+  groupId: string,
+  accountId: string,
+  members: ReadonlySet<string>,
+  options: {
+    limit: number;
+    cursor?: { ord: number; accountId: string; eggId: string } | null;
+  },
+): Promise<VisibleEggPageResult | null> {
+  const cursor = options.cursor ?? null;
+  const cursorClause = cursor
+    ? ` AND (e.ord > ? OR (e.ord = ? AND (e.account_id > ? OR (e.account_id = ? AND e.egg_id > ?))))`
+    : '';
+  const legacyExpr = `CASE WHEN json_valid(g.state_json) THEN
+      CASE WHEN json_type(g.state_json, '$.eggs') = 'array' THEN json_array_length(g.state_json, '$.eggs') ELSE 0 END
+    ELSE 0 END`;
+  const bindings: unknown[] = [groupId, accountId, JSON.stringify([...members])];
+  if (cursor) bindings.push(cursor.ord, cursor.ord, cursor.accountId, cursor.accountId, cursor.eggId);
+  bindings.push(groupId, options.limit + 1);
+  const result = await db
+    .prepare(
+      `SELECT g.version AS version, ${legacyExpr} AS legacy_eggs,
+              e.data_json AS data_json, e.account_id AS account_id, e.egg_id AS egg_id, e.ord AS ord
+         FROM egg_matching_groups g
+         LEFT JOIN egg_matching_group_eggs e
+           ON e.group_id = g.group_id
+          AND ${visibleEggCondition('e')}${cursorClause}
+        WHERE g.group_id = ?
+        ORDER BY e.ord ASC, e.account_id ASC, e.egg_id ASC
+        LIMIT ?`,
+    )
+    .bind(...bindings)
+    .all<{
+      version: number;
+      legacy_eggs: number;
+      data_json: string | null;
+      account_id: string | null;
+      egg_id: string | null;
+      ord: number | null;
+    }>();
+  if (!result.results.length) return null;
+  const first = result.results[0];
+  const rows: VisibleEggPageRow[] = [];
+  for (const row of result.results) {
+    if (row.data_json === null || row.data_json === undefined) continue;
+    rows.push({
+      dataJson: row.data_json,
+      ord: Number(row.ord),
+      accountId: String(row.account_id),
+      eggId: String(row.egg_id),
+    });
+  }
+  const hasMore = rows.length > options.limit;
+  return {
+    version: Number(first.version),
+    rows: hasMore ? rows.slice(0, options.limit) : rows,
+    hasMore,
+    legacyEggCount: Number(first.legacy_eggs ?? 0),
   };
 }
 

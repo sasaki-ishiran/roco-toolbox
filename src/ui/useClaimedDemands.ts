@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getCollectionGroup, listCollectionGroups } from '../api/collectionGroups';
-import { getEggMatching } from '../api/eggMatching';
+import { getEggMatchingMeta } from '../api/eggMatching';
 import type { EggLine, EggWorkflowState, WorkflowTrade } from '../shared/eggWorkflow';
 import { readAccountId, subscribeSession } from '../api/session';
 import type { CollectionDemand } from '../shared/collectionGroups';
@@ -158,7 +158,8 @@ export function useClaimedDemands(): ClaimedDemandsState {
         const results = await Promise.allSettled(
           groups.map(async (group) => {
             const [data, detail] = await Promise.all([
-              getEggMatching(group.id, controller.signal),
+              // 二期：接单列表只依赖 trades/version，走轻量 meta；不再拉全量蛋。
+              getEggMatchingMeta(group.id, controller.signal),
               // 成员昵称用于给需求方一个可读名字；这组读不到不影响接单列表
               getCollectionGroup(group.id, controller.signal).catch(() => null),
             ]);

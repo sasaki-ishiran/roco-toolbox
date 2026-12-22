@@ -6,6 +6,7 @@ import {
   tradeLines,
   type EggWorkflowState,
   type StockSyncActionTrace,
+  type WorkflowEgg,
 } from '../../src/shared/eggWorkflow';
 import { chanceOf } from '../../src/shared/eggGift';
 import { migrateEggDemands, type LegacyDemandRow, type LegacyPlanRow, type LegacyCompletionRow } from '../../src/shared/eggMigration';
@@ -18,14 +19,29 @@ import { prepareReminder, readReminderStatus } from './eggReminders';
 import { prepareExchangeNotification } from './eggExchangeNotifications';
 import { StockCapacityError } from './eggStateCapacity';
 import {
+  EGG_PAGE_LIMIT_DEFAULT,
+  EGG_PAGE_LIMIT_MAX,
+  buildEggChanges,
+  decodeEggPageCursor,
+  diffEggFields,
+  eggIdentityKey,
+  emptyEggChanges,
+  encodeEggPageCursor,
+  type EggChanges,
+  type EggPageCursor,
+} from '../../src/shared/eggPages';
+import {
+  countVisibleEggs,
   createGroupState,
   eggRowKey,
   loadActorStockState,
   loadGroupState,
   loadVisibleEggDataJsons,
+  loadVisibleGroupMeta,
   loadVisibleGroupState,
   planActorStockStateSave,
   planGroupStateSave,
+  readVisibleEggPage,
   type EggGroupStateRecord,
   type VisibleGroupStateRecord,
 } from './eggGroupState';
@@ -139,6 +155,135 @@ function visibleState(state: EggWorkflowState, accountId: string, members: Set<s
   };
 }
 
+const isVisibleEgg = (egg: WorkflowEgg, accountId: string, members: ReadonlySet<string>): boolean =>
+  egg.accountId === accountId || (members.has(egg.accountId) && Boolean(egg.listed) && egg.status === 'available');
+
+const visibleEggsOfState = (state: EggWorkflowState, accountId: string, members: ReadonlySet<string>): WorkflowEgg[] =>
+  state.eggs.filter((egg) => isVisibleEgg(egg, accountId, members));
+
+function visiblePatchChanges(
+  beforeState: EggWorkflowState,
+  afterState: EggWorkflowState,
+  accountId: string,
+  members: ReadonlySet<string>,
+): EggChanges {
+  return buildEggChanges(
+    visibleEggsOfState(beforeState, accountId, members),
+    visibleEggsOfState(afterState, accountId, members),
+  );
+}
+
+/**
+ * 库存轻写路径的补丁：applyStockSyncAction/applyStockBackfillAction 会原地改 actor 已加载的蛋，
+ * 所以「变更前」必须从写前快照（raw data_json + ord）还原；「变更后」顺序按实际写入的 ord：
+ * 未换位的旧行保持旧 ord 顺序，新行/被接手换位（appendedKeys）的行按 next.eggs 顺序追加在末尾。
+ */
+function stockLightPatchChanges(
+  beforeEggs: readonly WorkflowEgg[],
+  snapshots: ReadonlyMap<string, { dataJson: string; ord: number }>,
+  nextState: EggWorkflowState,
+  appendedKeys: ReadonlySet<string> | undefined,
+  touchedKeys: readonly string[] | undefined,
+  accountId: string,
+  members: ReadonlySet<string>,
+): EggChanges {
+  const oldRows: Array<{ key: string; egg: WorkflowEgg; ord: number }> = [];
+  const nextObjects = new Set<WorkflowEgg>(nextState.eggs);
+  const touched = new Set<string>(touchedKeys ?? []);
+  const seen = new Set<string>();
+  for (const egg of beforeEggs) {
+    const key = eggIdentityKey(egg);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const snapshot = snapshots.get(key);
+    let oldEgg: WorkflowEgg = egg;
+    if (nextObjects.has(egg) && touched.has(key)) {
+      // 同一对象被原地改写（missing 标记 / backfill 等）：只能从写前快照还原旧值；只解析这些少数行。
+      if (snapshot) {
+        try {
+          const parsed: unknown = JSON.parse(snapshot.dataJson);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) oldEgg = parsed as WorkflowEgg;
+        } catch {
+          // 坏行不在 state.eggs 里；保持原值
+        }
+      }
+    }
+    oldRows.push({ key, egg: oldEgg, ord: snapshot?.ord ?? oldRows.length });
+  }
+  oldRows.sort((a, b) => a.ord - b.ord
+    || a.egg.accountId.localeCompare(b.egg.accountId)
+    || a.egg.id.localeCompare(b.egg.id));
+  const beforeByKey = new Map<string, WorkflowEgg>();
+  for (const row of oldRows) {
+    if (isVisibleEgg(row.egg, accountId, members)) beforeByKey.set(row.key, row.egg);
+  }
+  const oldKeySet = new Set(oldRows.map((row) => row.key));
+  const appendMoved = appendedKeys ?? new Set<string>();
+  const nextVisible = new Map<string, WorkflowEgg>();
+  for (const egg of nextState.eggs) nextVisible.set(eggIdentityKey(egg), egg);
+
+  const appendedList: string[] = [];
+  for (const egg of nextState.eggs) {
+    const key = eggIdentityKey(egg);
+    if (!isVisibleEgg(egg, accountId, members)) continue;
+    if (!oldKeySet.has(key) || appendMoved.has(key)) appendedList.push(key);
+  }
+  const appendedSet = new Set(appendedList);
+
+  // 实际落库顺序：旧行未换位的保持旧 ord 顺序；新行/被接手换位行按 next.eggs 顺序追加在末尾。
+  const afterOrder: string[] = [];
+  for (const row of oldRows) {
+    if (!beforeByKey.has(row.key)) continue;
+    if (!nextVisible.has(row.key) || appendedSet.has(row.key)) continue;
+    afterOrder.push(row.key);
+  }
+  for (const key of appendedList) afterOrder.push(key);
+  const afterSet = new Set(afterOrder);
+
+  const deleted: EggChanges['deleted'] = [];
+  for (const [key, egg] of beforeByKey) {
+    if (!afterSet.has(key)) deleted.push({ accountId: egg.accountId, eggId: egg.id });
+  }
+  const upserted: WorkflowEgg[] = [];
+  for (const key of appendedList) {
+    if (oldKeySet.has(key)) continue;
+    const egg = nextVisible.get(key);
+    if (egg) upserted.push(egg);
+  }
+  const patched: NonNullable<EggChanges['patched']> = [];
+  for (const key of afterOrder) {
+    if (!oldKeySet.has(key)) continue; // 新蛋走 upserted 完整对象
+    const oldEgg = beforeByKey.get(key);
+    const newEgg = nextVisible.get(key);
+    if (!oldEgg || !newEgg) continue;
+    const diff = diffEggFields(oldEgg, newEgg);
+    if (!diff) continue;
+    patched.push({
+      accountId: newEgg.accountId,
+      id: newEgg.id,
+      set: diff.set,
+      ...(diff.unset?.length ? { unset: diff.unset } : {}),
+    });
+  }
+  return { upserted, patched, deleted, appended: appendedList };
+}
+
+/** patch 模式写响应：轻量 meta（eggs 固定 []）+ 蛋变更补丁；不带全量蛋。 */
+async function respondEggPatch(
+  db: D1Database,
+  origin: string | null,
+  groupId: string,
+  accountId: string,
+  members: ReadonlySet<string>,
+  metaState: EggWorkflowState,
+  version: number,
+  eggChanges: EggChanges,
+): Promise<Response> {
+  const visible = visibleStateFields(metaState, accountId, members);
+  const reminders = await readReminderStatus(db, groupId, { ...visible, eggs: [] } as EggWorkflowState);
+  return okJson(origin, { version, state: { ...visible, eggs: [], reminders }, eggChanges });
+}
+
 /**
  * 轻量响应：state 其余字段正常 JSON.stringify，eggs 直接拼 SQL 返回的可见 data_json，
  * 不对可见蛋逐颗 JSON.parse → JSON.stringify（AC-CPU-02）。响应体仍是合法 JSON 对象。
@@ -216,6 +361,193 @@ async function readEggMatchingGet(
   return okJson(origin, { version: current.version, state: { ...state, patrol, reminders } });
 }
 
+/** 二期 meta 模式：只回 version + 可见 meta state（eggs=[]）+ 可见蛋总数；不读取蛋行数据。 */
+async function readEggMatchingGetMeta(
+  env: Env,
+  origin: string | null,
+  groupId: string,
+  accountId: string,
+  now: number,
+  members: Set<string>,
+): Promise<Response> {
+  const eggPaging = (total: number) => ({
+    limit: EGG_PAGE_LIMIT_DEFAULT,
+    maxLimit: EGG_PAGE_LIMIT_MAX,
+    total,
+  });
+  const loaded = await loadVisibleGroupMeta(env.DB, groupId);
+  if (!loaded) {
+    // 组还没初始化（legacy 迁移）：沿用 readState 一次性初始化，再按 meta 形状返回。
+    const current = await readState(env.DB, groupId);
+    const visibleFull = visibleState(current.state, accountId, members);
+    const visible = visibleStateFields(current.state, accountId, members);
+    const patrol = await readPatrolStatus(env.DB, groupId, accountId, now);
+    const reminders = await readReminderStatus(env.DB, groupId, visibleFull);
+    return okJson(origin, {
+      version: current.version,
+      state: { ...visible, eggs: [], patrol, reminders },
+      eggPaging: eggPaging(visibleFull.eggs.length),
+    });
+  }
+  if (loaded.kind === 'full') {
+    // 旧结构 meta 仍含 $.eggs：回退完整读，但仍只返回 meta 形状。
+    const visibleFull = visibleState(loaded.state, accountId, members);
+    const visible = visibleStateFields(loaded.state, accountId, members);
+    const patrol = await readPatrolStatus(env.DB, groupId, accountId, now);
+    const reminders = await readReminderStatus(env.DB, groupId, visibleFull);
+    return okJson(origin, {
+      version: loaded.version,
+      state: { ...visible, eggs: [], patrol, reminders },
+      eggPaging: eggPaging(visibleFull.eggs.length),
+    });
+  }
+  const visible = visibleStateFields(loaded.state, accountId, members);
+  const total = await countVisibleEggs(env.DB, groupId, accountId, members);
+  const patrol = await readPatrolStatus(env.DB, groupId, accountId, now, { state: loaded.state, members });
+  const reminders = await readReminderStatus(env.DB, groupId, { ...visible, eggs: [] } as EggWorkflowState);
+  return okJson(origin, {
+    version: loaded.version,
+    state: { ...visible, eggs: [], patrol, reminders },
+    eggPaging: eggPaging(total),
+  });
+}
+
+function okJsonRawEggPage(
+  origin: string | null,
+  version: number,
+  rawEggs: readonly string[],
+  nextCursor: string | null,
+  limit: number,
+): Response {
+  const body = `{"ok":true,"version":${JSON.stringify(version)},"eggs":[${rawEggs.join(',')}],"nextCursor":${JSON.stringify(nextCursor)},"limit":${limit}}`;
+  const response = new Response(body, {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) },
+  });
+  response.headers.set('Cache-Control', 'no-store');
+  return response;
+}
+
+/** 旧结构 meta（$.eggs 仍在、子表可能为空）时的分页兜底：按完整读出的可见蛋顺序，用合成 ord=索引做 keyset。 */
+function paginateLegacyVisibleEggs(
+  record: EggGroupStateRecord,
+  accountId: string,
+  members: ReadonlySet<string>,
+  limit: number,
+  cursor: EggPageCursor | null,
+  groupId: string,
+): { rawEggs: string[]; nextCursor: string | null; version: number } {
+  const visible = visibleState(record.state, accountId, new Set(members)).eggs;
+  const rows = visible.map((egg, ord) => ({ egg, ord }));
+  const filtered = cursor
+    ? rows.filter((row) => row.ord > cursor.o
+      || (row.ord === cursor.o && (row.egg.accountId > cursor.a
+        || (row.egg.accountId === cursor.a && row.egg.id > cursor.i))))
+    : rows;
+  const page = filtered.slice(0, limit);
+  const hasMore = filtered.length > limit;
+  const last = page[page.length - 1];
+  const nextCursor = hasMore && last
+    ? encodeEggPageCursor({ g: groupId, v: record.version, o: last.ord, a: last.egg.accountId, i: last.egg.id })
+    : null;
+  return { rawEggs: page.map((row) => JSON.stringify(row.egg)), nextCursor, version: record.version };
+}
+
+async function readEggMatchingEggs(
+  env: Env,
+  origin: string | null,
+  groupId: string,
+  accountId: string,
+  members: Set<string>,
+  request: Request,
+): Promise<Response> {
+  const params = new URL(request.url).searchParams;
+  const rawLimit = params.get('limit');
+  let limit = EGG_PAGE_LIMIT_DEFAULT;
+  if (rawLimit !== null) {
+    if (!/^\d+$/.test(rawLimit)) return failCode(origin, 400, 'INVALID_LIMIT', '分页大小无效');
+    const parsed = Number(rawLimit);
+    if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > EGG_PAGE_LIMIT_MAX) {
+      return failCode(origin, 400, 'INVALID_LIMIT', '分页大小无效');
+    }
+    limit = parsed;
+  }
+  const rawVersion = params.get('version');
+  let versionParam: number | undefined;
+  if (rawVersion !== null) {
+    if (!/^(0|[1-9]\d*)$/.test(rawVersion)) return failCode(origin, 400, 'INVALID_VERSION', '版本参数无效');
+    const parsed = Number(rawVersion);
+    if (!Number.isSafeInteger(parsed) || parsed < 0) return failCode(origin, 400, 'INVALID_VERSION', '版本参数无效');
+    versionParam = parsed;
+  }
+  const rawCursor = params.get('cursor');
+  let cursor: EggPageCursor | null = null;
+  if (rawCursor !== null) {
+    const decoded = decodeEggPageCursor(rawCursor);
+    if (!decoded || decoded.g !== groupId) return failCode(origin, 400, 'INVALID_CURSOR', '分页游标无效');
+    if (versionParam !== undefined && decoded.v !== versionParam) {
+      return failCode(origin, 400, 'INVALID_CURSOR', '分页游标无效');
+    }
+    cursor = decoded;
+  }
+  const expectedVersion = cursor ? cursor.v : versionParam;
+  const pageCursor = cursor ? { ord: cursor.o, accountId: cursor.a, eggId: cursor.i } : null;
+  let page = await readVisibleEggPage(env.DB, groupId, accountId, members, { limit, cursor: pageCursor });
+  if (!page) {
+    await readState(env.DB, groupId);
+    page = await readVisibleEggPage(env.DB, groupId, accountId, members, { limit, cursor: pageCursor });
+  }
+  if (!page) throw new Error('换蛋数据初始化失败');
+  if (expectedVersion !== undefined && page.version !== expectedVersion) {
+    return revisionConflict(origin, '蛋仓数据已更新，请重新读取', page.version, 'EGG_PAGE_STALE');
+  }
+  if (page.legacyEggCount > 0) {
+    const full = await loadGroupState(env.DB, groupId);
+    if (!full) throw new Error('换蛋数据初始化失败');
+    if (expectedVersion !== undefined && full.version !== expectedVersion) {
+      return revisionConflict(origin, '蛋仓数据已更新，请重新读取', full.version, 'EGG_PAGE_STALE');
+    }
+    const legacy = paginateLegacyVisibleEggs(full, accountId, members, limit, cursor, groupId);
+    return okJsonRawEggPage(origin, legacy.version, legacy.rawEggs, legacy.nextCursor, limit);
+  }
+  const last = page.rows[page.rows.length - 1];
+  const nextCursor = page.hasMore && last
+    ? encodeEggPageCursor({ g: groupId, v: page.version, o: last.ord, a: last.accountId, i: last.eggId })
+    : null;
+  return okJsonRawEggPage(origin, page.version, page.rows.map((row) => row.dataJson), nextCursor, limit);
+}
+
+/**
+ * `GET /api/collection-groups/:id/egg-matching/eggs?limit=&cursor=&version=`
+ * 独立分页接口：鉴权/成员/限流与主接口一致；未初始化旧组沿用 readState 一次性迁移。
+ */
+export async function handleEggMatchingEggs(
+  request: Request,
+  env: Env,
+  origin: string | null,
+  accountId: string,
+  groupId: string,
+): Promise<Response> {
+  if (!(await isMember(env.DB, groupId, accountId))) return failCode(origin, 403, 'NOT_MEMBER', '不是该组成员');
+  if (request.method.toUpperCase() !== 'GET') return failCode(origin, 405, 'METHOD_NOT_ALLOWED', '不支持的请求');
+  try {
+    if (!(await rateLimit(env, `egg:${accountId}:GET`, 1800, 3_600_000))) {
+      return failCode(origin, 429, 'RATE_LIMIT', '操作太快，请稍后重试');
+    }
+    const memberRows = await env.DB.prepare('SELECT account_id FROM mother_group_members WHERE group_id=?')
+      .bind(groupId).all<{ account_id: string }>();
+    const members = new Set(memberRows.results.map((m) => m.account_id));
+    return await readEggMatchingEggs(env, origin, groupId, accountId, members, request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '操作失败';
+    if (/no such table|SQLITE|D1_ERROR/i.test(message)) {
+      console.error('egg-matching storage:', error);
+      return failCode(origin, 503, 'STORAGE_UNAVAILABLE', '换蛋服务暂不可用，请稍后重试');
+    }
+    return failCode(origin, 400, 'INVALID_ACTION', message);
+  }
+}
+
 /**
  * 蛋仓同步 / 获得时间回填（`stock-sync` / `stock-backfill`）走合并写入：
  * 读最新 → 只改自己账号 + 角色的库存与水印 → CAS 重试。
@@ -264,13 +596,17 @@ async function writeStockSyncMergeFull(input: {
   members: Set<string>;
   current: EggGroupStateRecord;
   startAttempt?: number;
+  patchMode: boolean;
 }): Promise<Response> {
-  const { env, origin, groupId, accountId, action, now, members } = input;
+  const { env, origin, groupId, accountId, action, now, members, patchMode } = input;
   let latest = input.current;
   for (let attempt = input.startAttempt ?? 0; attempt < MAX_STOCK_SYNC_ATTEMPTS; attempt += 1) {
     const next = applyEggAction(latest.state, groupId, accountId, action, now);
     if (next === latest.state) {
       // 水印没推进 = 这份采集早就同步过：不写库、不推进 version（R2 空操作不 +1）。
+      if (patchMode) {
+        return respondEggPatch(env.DB, origin, groupId, accountId, members, latest.state, latest.version, emptyEggChanges());
+      }
       const visible = visibleState(latest.state, accountId, members);
       return okJson(origin, { version: latest.version,
         state: { ...visible, reminders: await readReminderStatus(env.DB, groupId, visible) } });
@@ -295,6 +631,10 @@ async function writeStockSyncMergeFull(input: {
     }
     const result = await env.DB.batch(plan.statements);
     if (result[0]?.meta.changes) {
+      if (patchMode) {
+        const changes = visiblePatchChanges(latest.state, next, accountId, members);
+        return respondEggPatch(env.DB, origin, groupId, accountId, members, next, plan.version, changes);
+      }
       const visible = visibleState(next, accountId, members);
       return okJson(origin, { version: plan.version,
         state: { ...visible, reminders: await readReminderStatus(env.DB, groupId, visible) } });
@@ -313,8 +653,9 @@ async function writeStockSyncMerge(input: {
   action: unknown;
   now: number;
   members: Set<string>;
+  patchMode: boolean;
 }): Promise<Response> {
-  const { env, origin, groupId, accountId, action, now, members } = input;
+  const { env, origin, groupId, accountId, action, now, members, patchMode } = input;
   const key = stockAccountKey(action);
   const actionType = (action as { type?: unknown }).type;
   const loadOptions = actionType === 'stock-sync'
@@ -341,14 +682,19 @@ async function writeStockSyncMerge(input: {
         env, origin, groupId, accountId, action, now, members,
         current: latest.record,
         startAttempt: attempt,
+        patchMode,
       });
     }
     const current = latest;
+    const beforeEggs = current.state.eggs.slice();
     const trace: StockSyncActionTrace = {};
     const next = actionType === 'stock-sync'
       ? applyStockSyncAction(current.state, accountId, action, trace)
       : applyStockBackfillAction(current.state, accountId, action, trace);
     if (!next) {
+      if (patchMode) {
+        return respondEggPatch(env.DB, origin, groupId, accountId, members, current.state, current.version, emptyEggChanges());
+      }
       return respondStockFromRaw(env.DB, origin, groupId, accountId, members, current.state, current.version);
     }
 
@@ -399,6 +745,10 @@ async function writeStockSyncMerge(input: {
     }
     const result = await env.DB.batch(plan.statements);
     if (result[0]?.meta.changes) {
+      if (patchMode) {
+        const changes = stockLightPatchChanges(beforeEggs, current.eggSnapshots, next, appendedKeys, trace.touchedKeys, accountId, members);
+        return respondEggPatch(env.DB, origin, groupId, accountId, members, next, plan.version, changes);
+      }
       return respondStockFromRaw(env.DB, origin, groupId, accountId, members, next, plan.version);
     }
     latest = await loadLatest();
@@ -421,7 +771,12 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
     if (!(await rateLimit(env, `egg:${accountId}:${method}`, method === 'GET' ? 1800 : 240, 3_600_000))) return failCode(origin, 429, 'RATE_LIMIT', '操作太快，请稍后重试');
     const memberRows = await env.DB.prepare('SELECT account_id FROM mother_group_members WHERE group_id=?').bind(groupId).all<{ account_id: string }>();
     const members = new Set(memberRows.results.map(m => m.account_id));
+    const view = new URL(request.url).searchParams.get('view');
+    const patchMode = view === 'patch';
     if (method === 'GET') {
+      if (view === 'meta') {
+        return await readEggMatchingGetMeta(env, origin, groupId, accountId, now, members);
+      }
       return await readEggMatchingGet(env, origin, groupId, accountId, now, members);
     }
     const raw = await request.text();
@@ -436,7 +791,7 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
      * 其他 action 仍然走下面的 version 乐观锁，别一起放宽。
      */
     if (action.type === 'stock-sync' || action.type === 'stock-backfill') {
-      return await writeStockSyncMerge({ env, origin, groupId, accountId, action: body.action, now, members });
+      return await writeStockSyncMerge({ env, origin, groupId, accountId, action: body.action, now, members, patchMode });
     }
     const current = await readState(env.DB, groupId);
     if (!Number.isSafeInteger(body.baseVersion)) return failCode(origin, 400, 'INVALID_INPUT', '缺少数据版本或操作');
@@ -455,6 +810,9 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
      * 以前这类请求也会 +1，把别的通道手里的版本白白作废（R2）。
      */
     if (next === current.state) {
+      if (patchMode) {
+        return respondEggPatch(env.DB, origin, groupId, accountId, members, current.state, current.version, emptyEggChanges());
+      }
       const visible = visibleState(current.state, accountId, members);
       return okJson(origin, { version: current.version,
         state: { ...visible, reminders: await readReminderStatus(env.DB, groupId, visible) } });
@@ -522,6 +880,10 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
       // CAS 落空 = 读和写之间又被别人写了一次；回带最新 version，客户端不用再补拉（R2）。
       const latest = await readState(env.DB, groupId);
       return revisionConflict(origin, '小组数据已变化或成员权限失效，请刷新', latest.version);
+    }
+    if (patchMode) {
+      const changes = visiblePatchChanges(current.state, next, accountId, members);
+      return respondEggPatch(env.DB, origin, groupId, accountId, members, next, version, changes);
     }
     const visible = visibleState(next, accountId, members);
     return okJson(origin, { version, state: {...visible,reminders:await readReminderStatus(env.DB,groupId,visible)} });

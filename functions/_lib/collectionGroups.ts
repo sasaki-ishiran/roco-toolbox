@@ -1,4 +1,4 @@
-import { handleEggMatching, readMigratedDemandFeed } from './eggMatching';
+import { handleEggMatching, handleEggMatchingEggs, readMigratedDemandFeed } from './eggMatching';
 import { handleEggBotSettings } from './eggBotBridge';
 /**
  * 小组收集二期：统一接口 `/api/collection-groups`。
@@ -128,6 +128,7 @@ export async function handleCollectionGroups(
     }
 
     if(rest.length===2&&rest[1]==='egg-matching')return await handleEggMatching(request,env,origin,accountId,groupId);
+    if(rest.length===3&&rest[1]==='egg-matching'&&rest[2]==='eggs')return await handleEggMatchingEggs(request,env,origin,accountId,groupId);
     if(rest.length===2&&rest[1]==='egg-bot')return await handleEggBotSettings(request,env,origin,accountId,groupId);
     if(['demands','plans'].includes(rest[1])&&method!=='GET'){
       const migrated=await env.DB.prepare('SELECT 1 AS ready FROM egg_matching_groups WHERE group_id=?').bind(groupId).first();

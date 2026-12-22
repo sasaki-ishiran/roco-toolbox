@@ -4,7 +4,7 @@ import type { CollectionDemand, CollectionGroupSummary } from '../shared/collect
 import { getCollectionDemands, getCollectionGroup, listCollectionGroups } from '../api/collectionGroups';
 import { markSynced } from '../api/session';
 import { useClaimedDemands } from './useClaimedDemands';
-import { getEggMatching, type EggMatchingResponse } from '../api/eggMatching';
+import { getEggMatchingMeta, type EggMatchingMetaResponse } from '../api/eggMatching';
 import { emptyEggWorkflow } from '../shared/eggWorkflow';
 
 vi.mock('../api/collectionGroups', () => ({
@@ -12,8 +12,8 @@ vi.mock('../api/collectionGroups', () => ({
   getCollectionDemands: vi.fn(),
   getCollectionGroup: vi.fn(),
 }));
-vi.mock('../api/eggMatching',()=>({getEggMatching:vi.fn()}));
-const matchingMock=vi.mocked(getEggMatching);
+vi.mock('../api/eggMatching',()=>({getEggMatchingMeta:vi.fn()}));
+const matchingMock=vi.mocked(getEggMatchingMeta);
 
 const listMock = vi.mocked(listCollectionGroups);
 const demandMock = vi.mocked(getCollectionDemands);
@@ -44,7 +44,7 @@ const claimed = (over: Partial<CollectionDemand> = {}): CollectionDemand => ({
   updatedAt: 2,
   ...over,
 });
-const workflow=(rows:CollectionDemand[]):EggMatchingResponse=>({version:1,state:{...emptyEggWorkflow(),trades:rows.map((d,i)=>({id:'t'+i,groupId:d.groupId,demandId:'d',supplierAccountId:d.claimerAccountId!,demanderAccountId:d.demanderAccountId,give:{id:'planned'+i,accountId:d.claimerAccountId!,eggGameId:d.eggGameId,nature:d.nature,body:d.body,voice:d.voice,status:'available',confidence:'manual',provenance:'unknown'},receive:null,type:'custom',status:'accepted',placed:false,createdAt:d.createdAt}))}});
+const workflow=(rows:CollectionDemand[]):EggMatchingMetaResponse=>({version:1,state:{...emptyEggWorkflow(),eggs:[],trades:rows.map((d,i)=>({id:'t'+i,groupId:d.groupId,demandId:'d',supplierAccountId:d.claimerAccountId!,demanderAccountId:d.demanderAccountId,give:{id:'planned'+i,accountId:d.claimerAccountId!,eggGameId:d.eggGameId,nature:d.nature,body:d.body,voice:d.voice,status:'available',confidence:'manual',provenance:'unknown'},receive:null,type:'custom',status:'accepted',placed:false,createdAt:d.createdAt}))},eggPaging:{limit:100,maxLimit:200,total:0}});
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -52,7 +52,7 @@ beforeEach(() => {
   demandMock.mockReset();
   matchingMock.mockReset();
   groupMock.mockReset();
-  matchingMock.mockResolvedValue({version:0,state:emptyEggWorkflow()});
+  matchingMock.mockResolvedValue({version:0,state:{...emptyEggWorkflow(),eggs:[]},eggPaging:{limit:100,maxLimit:200,total:0}});
   groupMock.mockResolvedValue({ members: [] } as never);
 });
 
@@ -98,7 +98,7 @@ describe('useClaimedDemands', () => {
   test('reads accepted custom tasks from the new state and never old demand rows',async()=>{
     window.localStorage.setItem('roco.accountId','new-user');
     listMock.mockResolvedValue([group('g1')]);
-    matchingMock.mockResolvedValue({version:3,state:{...emptyEggWorkflow(),trades:[{id:'new-task',groupId:'g1',demandId:'d',supplierAccountId:'new-user',demanderAccountId:'a',give:{id:'planned',accountId:'new-user',eggGameId:100,nature:'固执',body:'',voice:'',status:'available',confidence:'manual',provenance:'unknown'},receive:null,type:'custom',status:'accepted',placed:false,createdAt:1}]}});
+    matchingMock.mockResolvedValue({version:3,state:{...emptyEggWorkflow(),trades:[{id:'new-task',groupId:'g1',demandId:'d',supplierAccountId:'new-user',demanderAccountId:'a',give:{id:'planned',accountId:'new-user',eggGameId:100,nature:'固执',body:'',voice:'',status:'available',confidence:'manual',provenance:'unknown'},receive:null,type:'custom',status:'accepted',placed:false,createdAt:1}]},eggPaging:{limit:100,maxLimit:200,total:0}});
     const view=renderHook(()=>useClaimedDemands());
     await waitFor(()=>expect(view.result.current.items).toHaveLength(1));
     expect(view.result.current.items[0]).toMatchObject({workflowTaskId:'new-task',workflowVersion:3,gender:''});
@@ -126,9 +126,9 @@ describe('useClaimedDemands', () => {
   test('换身份后旧请求晚回来也不回写，列表不会串到新身份', async () => {
     window.localStorage.setItem('roco.accountId', 'me');
     listMock.mockResolvedValue([group('g1')]);
-    let releaseOld: (value: EggMatchingResponse) => void = () => {};
+    let releaseOld: (value: EggMatchingMetaResponse) => void = () => {};
     matchingMock.mockImplementationOnce(
-      () => new Promise<EggMatchingResponse>((resolve) => (releaseOld = resolve)),
+      () => new Promise<EggMatchingMetaResponse>((resolve) => (releaseOld = resolve)),
     );
     matchingMock.mockResolvedValue(workflow([]));
 

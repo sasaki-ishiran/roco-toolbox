@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { eggTaskActionable } from '../../shared/eggTaskActions';
-import { getEggMatching } from '../../api/eggMatching';
+import { getEggMatchingMeta } from '../../api/eggMatching';
 import { readAccountId, subscribeSession } from '../../api/session';
 import { readLastGroupId, subscribeLastGroupId } from '../collectionGroupStore';
 import {
@@ -47,7 +47,8 @@ export function usePlanBadge(): void {
       controller?.abort();
       controller = new AbortController();
       try {
-        const data = await getEggMatching(groupId, controller.signal);
+        // 二期：红点只需要 trades 计数，走轻量 meta；不再拉全量蛋/分页蛋。
+        const data = await getEggMatchingMeta(groupId, controller.signal);
         if (!alive) return;
         publishPlanAlertBadge(data.state.trades.filter(t=>eggTaskActionable(t,accountId)).length);
       } catch {

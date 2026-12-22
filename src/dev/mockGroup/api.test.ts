@@ -27,7 +27,7 @@ beforeEach(() => {
       const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       const url = new URL(raw, 'http://127.0.0.1:5199');
       const reply = handleMockApi(
-        url.pathname,
+        url.pathname + url.search,
         (init?.method ?? 'GET').toUpperCase(),
         typeof init?.body === 'string' ? JSON.parse(init.body) : null,
         state,

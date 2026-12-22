@@ -108,7 +108,9 @@ export function useProfileTodos(
     setEggState(eggStateCache.get(key) ?? null);
     let alive = true;
     setLoading(true);
-    void getEggMatching(groupId)
+    // 二期：这里依赖完整蛋列表（待认领/总数/待标注），走新分页聚合 + 共享快照；
+    // 5s 内其他 hook/页面刚拉到的完整快照直接复用，避免重复拉全页。
+    void getEggMatching(groupId, undefined, { maxAgeMs: 5000 })
       .then(({ state }) => {
         if (!alive) return;
         eggStateCache.set(key, state);
