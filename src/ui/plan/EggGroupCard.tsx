@@ -32,6 +32,7 @@ export function EggGroupCard({ group, total, name, expanded, onToggle, footerTex
     : '';
   return <button
     type="button"
+    data-mat="egg"
     data-testid="stock-group-card"
     data-group-key={group.key}
     data-egg-count={group.count}

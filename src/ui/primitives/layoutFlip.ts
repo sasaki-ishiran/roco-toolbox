@@ -32,6 +32,8 @@
  *   `[hidden] { display: none !important; }`。
  */
 
+import { isMotionComponentOn } from '../theme/themeStore';
+
 export interface LayoutFlipOptions {
   /** 时长（ms），默认 100 */
   duration?: number;
@@ -386,7 +388,8 @@ export function playFlip(
   const last = captureBoxes(container);
   lastStates.set(container, last);
 
-  const reduce = !ignoreReducedMotion && prefersReducedMotion();
+  const reduce =
+    !ignoreReducedMotion && (prefersReducedMotion() || !isMotionComponentOn('flip'));
   if (reduce || !canAnimate(container)) return Promise.resolve();
 
   // 起点 = 上一次的快照（若中间滚动过，按滚动差换算回当前视口坐标）；

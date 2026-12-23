@@ -32,6 +32,7 @@ export function EggDemandCard({ demand, name, ownerLabel, statusLabel, onOpen }:
   return (
     <button
       type="button"
+      data-mat="egg"
       onClick={() => onOpen(demand)}
       className="pet-card-portrait text-left"
       data-gender="未知"
