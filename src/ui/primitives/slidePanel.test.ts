@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 describe('slidePanel 控制器', () => {
-  it('装上前是普通内容；装上后关着：固定前的初始态推到屏幕外并带 inert，参数写到行内变量', () => {
+  it('装上前是普通内容；装上后关着：固定前的初始态推到屏幕外并带 inert，参数写到行内变量', async () => {
     const trigger = document.createElement('button');
     const panel = document.createElement('aside');
     panel.innerHTML = '<button type="button">第一个</button>';
@@ -55,7 +55,8 @@ describe('slidePanel 控制器', () => {
     expect(panel.style.getPropertyValue('--sp-easing')).toBe(SLIDE_PANEL_EASING);
     expect(SLIDE_PANEL_DURATION).toBe(320);
     expect(SLIDE_PANEL_EASING).toBe('cubic-bezier(0.32, 0.72, 0, 1)');
-    // 初始化那一下的过渡已还原，之后由 CSS 的 translate 过渡接管。
+    // 初始化那一下的过渡在下一帧还原（不再同步读 offsetWidth 强制回流），之后由 CSS 的 translate 过渡接管。
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     expect(panel.style.transition).toBe('');
   });
 

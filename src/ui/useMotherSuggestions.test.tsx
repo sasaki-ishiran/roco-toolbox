@@ -1,11 +1,25 @@
 import { renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { species } from '../data/catalog';
 import { eggNatures } from '../domain/recommendedNatures';
+import type * as MotherNestModule from '../domain/motherNest';
 import type { OwnedPet } from '../domain/types';
 import { setTargetGrade } from './coverageFilterStore';
 import { setTargetMode } from './targetModeStore';
 import { useMotherSuggestions } from './useMotherSuggestions';
+
+const builderCalls = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('../domain/motherNest', async (importOriginal) => {
+  const actual = await importOriginal<typeof MotherNestModule>();
+  return {
+    ...actual,
+    buildMotherNestSuggestions: (...args: Parameters<typeof actual.buildMotherNestSuggestions>) => {
+      builderCalls.count += 1;
+      return actual.buildMotherNestSuggestions(...args);
+    },
+  };
+});
 
 const NATURE = eggNatures(species, 3001, {})[0] ?? '固执';
 
@@ -26,6 +40,7 @@ const pet = (
 });
 
 beforeEach(() => {
+  builderCalls.count = 0;
   setTargetMode('perfect');
   setTargetGrade('大婉');
 });
@@ -78,5 +93,37 @@ describe('母本建议的账号范围', () => {
         .get('甲')!
         .tasks.find((item) => item.eggGameId === 3001),
     ).toBeUndefined();
+  });
+
+  test('enabled=false 不算母本建议，首次开启只算一次，关闭后不重算', () => {
+    const allOwned = [pet('公', '甲'), pet('母', '乙'), pet('公', '乙')];
+    const summary = {
+      owned: allOwned.filter((item) => item.account === '甲'),
+      allOwned,
+      mode: 'perfect' as const,
+      coverageByAccount: new Map(),
+      plans: [],
+    };
+
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useMotherSuggestions(summary, ['甲'], { enabled }),
+      { initialProps: { enabled: false } },
+    );
+    expect(builderCalls.count).toBe(0);
+    expect(result.current.suggestions.size).toBe(0);
+
+    rerender({ enabled: true });
+    expect(builderCalls.count).toBe(1);
+    expect(
+      result.current.suggestions.get('甲')!.tasks.find((item) => item.eggGameId === 3001)?.sourceAccount,
+    ).toBe('乙');
+
+    rerender({ enabled: true });
+    expect(builderCalls.count).toBe(1);
+    expect(result.current.suggestions.size).toBe(1);
+
+    rerender({ enabled: false });
+    expect(builderCalls.count).toBe(1);
+    expect(result.current.suggestions.size).toBe(0);
   });
 });
