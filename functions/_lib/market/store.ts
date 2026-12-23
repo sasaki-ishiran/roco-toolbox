@@ -22,6 +22,7 @@ import type { WorkflowEgg } from '../../../src/shared/eggWorkflow';
 import { newId } from '../util';
 import { enqueueMarketEvent, marketEggName } from './events';
 import { notifyDemandWatchesForListing } from './demandWatch';
+import { consumeMarketFreeRateLimit, FREE_RATE_LIMIT_MESSAGE } from './freeGuard';
 
 export const INITIAL_POINTS = 100;
 export const SIGNIN_POINTS = 50;
@@ -69,6 +70,7 @@ export type MarketErrorCode =
   | 'LISTING_KIND_LOCKED'
   | 'FREE_LISTING_LIMIT'
   | 'FREE_ORDER_LIMIT'
+  | 'FREE_RATE_LIMITED'
   | 'INSUFFICIENT_POINTS'
   /** 保留未用：2026-12-07 22:5x 起允许 settling 直接确认；S30 仍可识别该 code。 */
   | 'ORDER_NOT_SHIPPED'
@@ -944,6 +946,12 @@ export async function createListing(
         `每人同时最多 ${FREE_LISTING_LIMIT} 条免费赠送挂单，请先下架或等成交`,
       );
     }
+    // 免费上架频控：放在输入/在售/active 上限校验之后、实际 INSERT 之前；
+    // 被拒时不产生挂单/事件/通知等任何副作用；付费上架不经过这里。
+    const guarded = await consumeMarketFreeRateLimit(db, 'list', input.accountId, now);
+    if (guarded !== 'ok') {
+      throw new MarketError('FREE_RATE_LIMITED', FREE_RATE_LIMIT_MESSAGE);
+    }
   }
 
   const id = newId();
@@ -1162,6 +1170,11 @@ export async function placeOrder(
         'FREE_ORDER_LIMIT',
         `每人同时最多 ${FREE_ORDER_LIMIT} 笔进行中的免费订单，请先完成或取消`,
       );
+    }
+    // 免费领取频控：只消费买家操作账号；放在原有进行中上限校验之后、实际 INSERT 之前。
+    const guarded = await consumeMarketFreeRateLimit(db, 'order', input.buyerAccountId, now);
+    if (guarded !== 'ok') {
+      throw new MarketError('FREE_RATE_LIMITED', FREE_RATE_LIMIT_MESSAGE);
     }
   } else {
     await ensurePointsAccount(db, input.buyerAccountId, now);
