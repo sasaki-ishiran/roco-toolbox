@@ -1,16 +1,12 @@
 /**
- * 母本链清单「行级虚拟化」纯函数与测量工具（2026-12-19 PERF3，#129 正向增量，按最新 test 适配）。
+ * 母本链清单「行级虚拟化」纯函数与测量工具（2026-12-19 PERF3）。
  *
- * 背景：已收集 198 条母本链。旧实现「首帧 2 组 + 空闲补齐 + 骨架」最终仍把 198 行全部挂进 DOM，
- * 按图鉴号更是一次性把 198 行塞进一个分区一起挂出。现在只挂视口附近的行，
+ * 背景：已收集 198 条母本链。旧实现把 198 行全部挂进 DOM（按图鉴号更是一次性
+ * 把 198 行塞进一个分区一起挂出），并且每个分区用 `content-visibility:auto` +
+ * 固定 180px 占位导致滚动高度随挂载漂移。
+ *
+ * 这里按 **grid 行** 开窗：只挂视口附近的行（可见行上下各加 overscan 行），
  * 其余行用分区内 `<ul>` 的 padding-top / padding-bottom 等高占位撑住。
- *
- * 最新 test 的现行口径（不能回退）：
- * - RV-107：每组独立一行分区外壳 / 标题；不按旧的 `packEggGroupsIntoRows` 合并小组；
- * - RV-97 / RV-102：卡片网格 `repeat(auto-fit, minmax(44px, 1fr))`，实际列数随分区宽度变化；
- * - 横屏 ≥1000px 时 `.mother-chain-list` 自己排 2 列（收起筛选且够宽时 3 列）。
- * 所以虚拟窗口是**每个分区各自的局部行窗口**，不是把所有分区假设成单列线性串起来。
- *
  * 记 T = 分区总行数、W = 窗口内行数、stride = 行高 + 行距（gap）：
  *
  *   非空窗口（localStart..localEnd，W = localEnd - localStart > 0）：
@@ -22,24 +18,32 @@
  *   空窗口（整个分区在视口上方或下方）：
  *     整段占位 = T * stride - gap（不能写 T * stride，否则多一个 gap）
  *
- * 行高：现行母本卡固定 104px（PetCardLayout h-[104px]）+ gap-1(4px) = 108。
+ * 行高：竖屏 / 普通横屏母本卡固定 104px + gap-1(4px) = 108；
+ * ≥1200px 大横屏 `mother-chain-row` 高 156px + 4px = 160。
+ * 真实浏览器挂载后用 `measureMotherRowMetrics` 实测首行高度与 computed rowGap，
+ * jsdom / 首帧无布局时用确定性 fallback。
  */
 
-/** 母本卡行高（`PetCardLayout` 的 `h-[104px]`，2026-12-16 现行口径；不再有旧 156px 大卡） */
+/** 母本卡行高（`PetCardLayout` 的 `h-[104px]`） */
 export const MOTHER_ROW_HEIGHT_PX = 104;
+/** ≥1200px 大横屏行高（`src/index.css` 的 `mother-chain-row { height: 156px }`） */
+export const MOTHER_ROW_HEIGHT_BIG_WIDE_PX = 156;
 /** 卡片网格行距（`ul.grid.gap-1` = 0.25rem = 4px） */
 export const MOTHER_ROW_GAP_PX = 4;
-/** 可见行上下各多挂的 grid 行数（母本卡一行是 4~7 张真卡，取 1 控制挂载成本） */
+/**
+ * 可见行上下各多挂的 grid 行数。
+ * 取 1 而不是 2：母本卡一行就是 4~8 张真卡，多挂一行就多一份挂载成本；
+ * 配合 edgeBuffer=1，可见范围逼近窗口边缘时即提前一帧平移窗口（一帧一行，批量更小）。
+ */
 export const MOTHER_OVERSCAN_ROWS = 1;
-/** jsdom（无布局）滚动定位估算用：分区标题行高度、分区间距（`gap-2` / `space-y-2`）。 */
+/** 可见范围离窗口上下边缘不足 1 行才平移窗口（避免每滚一行就 setState） */
+export const MOTHER_EDGE_BUFFER_ROWS = 1;
+/**
+ * jsdom（无布局）滚动定位估算用：分区标题行高度、分区间距（`space-y-2`）。
+ * 只影响无布局环境下的可见行估算，真实浏览器一律以 DOM 实测坐标为准。
+ */
 export const MOTHER_TITLE_FALLBACK_PX = 28;
 export const MOTHER_SECTION_GAP_PX = 8;
-/** 单张母本卡的 CSS 最小列宽（`minmax(44px, 1fr)`，RV-97/102） */
-export const MOTHER_CARD_MIN_TRACK_PX = 44;
-/** `ul.grid.gap-1` 的列间距 */
-export const MOTHER_CARD_GRID_GAP_PX = 4;
-/** 母本网格左右 `px-2`（各 8px） */
-export const MOTHER_CARD_GRID_PADDING_X_PX = 16;
 
 export interface MotherRowMetrics {
   height: number;
@@ -48,83 +52,68 @@ export interface MotherRowMetrics {
 }
 
 export interface MotherSectionLayout {
-  /** 该分区第一行在整张链清单里的全局行号（分区独立开窗后固定为 0，保留给占位公式） */
+  /** 该分区第一行在整张链清单里的全局行号 */
   startRow: number;
-  /** 该分区的 grid 行数 = ceil(条数 / 实际列数) */
+  /** 该分区的 grid 行数 = ceil(条数 / 列数) */
   rows: number;
 }
 
 export interface MotherRowWindow {
-  /** 窗口起始局部行（含） */
+  /** 窗口起始全局行（含） */
   startRow: number;
-  /** 窗口结束局部行（不含）；startRow === endRow 表示空窗口（整段在视口上方/下方） */
+  /** 窗口结束全局行（不含） */
   endRow: number;
 }
 
-/** 分区内容区（ul 盒子）的纵向范围；top/bottom 与 viewTop/viewBottom 同一坐标系。 */
-export interface MotherSectionBounds {
-  top: number;
-  bottom: number;
+export interface MotherVisibleRows {
+  start: number;
+  end: number;
 }
 
 /** jsdom / 首帧无布局时的确定性行高回退 */
-export function fallbackMotherRowMetrics(): MotherRowMetrics {
-  return {
-    height: MOTHER_ROW_HEIGHT_PX,
-    gap: MOTHER_ROW_GAP_PX,
-    stride: MOTHER_ROW_HEIGHT_PX + MOTHER_ROW_GAP_PX,
-  };
+export function fallbackMotherRowMetrics(bigWide: boolean): MotherRowMetrics {
+  const height = bigWide ? MOTHER_ROW_HEIGHT_BIG_WIDE_PX : MOTHER_ROW_HEIGHT_PX;
+  return { height, gap: MOTHER_ROW_GAP_PX, stride: height + MOTHER_ROW_GAP_PX };
 }
 
-function autoFitColumnCount(contentWidth: number, gap: number, minTrack: number): number {
-  if (!Number.isFinite(contentWidth) || contentWidth <= 0) return 1;
-  const safeGap = Number.isFinite(gap) && gap >= 0 ? gap : MOTHER_CARD_GRID_GAP_PX;
-  const safeTrack = Number.isFinite(minTrack) && minTrack > 0 ? minTrack : MOTHER_CARD_MIN_TRACK_PX;
-  return Math.max(1, Math.floor((contentWidth + safeGap) / (safeTrack + safeGap)));
+/** 按各分区命中链数切分 grid 行：行号连续，startRow 用于把全局窗口折算到分区内 */
+export function layoutMotherSections(
+  sectionGroupCounts: readonly number[],
+  columns: number,
+): { sections: MotherSectionLayout[]; totalRows: number } {
+  const safeColumns = Math.max(1, Math.floor(columns) || 1);
+  let startRow = 0;
+  const sections = sectionGroupCounts.map((count) => {
+    const rows = count > 0 ? Math.ceil(count / safeColumns) : 0;
+    const layout: MotherSectionLayout = { startRow, rows };
+    startRow += rows;
+    return layout;
+  });
+  return { sections, totalRows: startRow };
+}
+
+/** 把窗口夹到 [0, totalRows]；空列表返回 0..0 */
+export function clampMotherRowWindow(window: MotherRowWindow, totalRows: number): MotherRowWindow {
+  if (totalRows <= 0) return { startRow: 0, endRow: 0 };
+  const startRow = Math.max(0, Math.min(window.startRow, totalRows - 1));
+  const endRow = Math.max(startRow + 1, Math.min(window.endRow, totalRows));
+  return { startRow, endRow };
+}
+
+/** 窗口内要挂的分区局部行范围（localStartRow..localEndRow，均为 0 基行号） */
+export function sectionRowWindow(
+  layout: MotherSectionLayout,
+  window: MotherRowWindow,
+): { localStartRow: number; localEndRow: number } {
+  const localStartRow = Math.max(0, Math.min(layout.rows, window.startRow - layout.startRow));
+  const localEndRow = Math.max(localStartRow, Math.min(layout.rows, window.endRow - layout.startRow));
+  return { localStartRow, localEndRow };
 }
 
 /**
- * 现行 auto-fit 模板的实际列数估算：n 列需要 n*minTrack + (n-1)*gap ≤ contentWidth。
- * jsdom / 首帧无布局时可确定性估算；真实浏览器挂载后用 `measureAutoFitColumns` 实测覆盖。
+ * 分区 `<ul>` 的上下占位（px）：
+ * 非空窗口 top/bottom 见文件头守恒式；空窗口整段占位为 T*stride - gap。
  */
-export function estimateAutoFitColumns(
-  sectionWidth: number,
-  options: { minTrackPx?: number; gapPx?: number; horizontalPaddingPx?: number } = {},
-): number {
-  const padding = options.horizontalPaddingPx ?? MOTHER_CARD_GRID_PADDING_X_PX;
-  const contentWidth = (Number.isFinite(sectionWidth) ? sectionWidth : 0) - padding;
-  return autoFitColumnCount(
-    contentWidth,
-    options.gapPx ?? MOTHER_CARD_GRID_GAP_PX,
-    options.minTrackPx ?? MOTHER_CARD_MIN_TRACK_PX,
-  );
-}
-
-/** 实测一个分区 ul 的 auto-fit 实际列数；jsdom / 无宽度返回 null（调用方保留 fallback） */
-export function measureAutoFitColumns(list: HTMLElement | null): number | null {
-  if (!list || typeof window === 'undefined') return null;
-  const rect = list.getBoundingClientRect();
-  if (!(rect.width > 0)) return null;
-  let gap = MOTHER_CARD_GRID_GAP_PX;
-  let paddingLeft = 8;
-  let paddingRight = 8;
-  try {
-    const style = window.getComputedStyle(list);
-    const columnGap = parseFloat(style.columnGap || '');
-    const gapValue = parseFloat(style.gap || '');
-    if (Number.isFinite(columnGap) && columnGap >= 0) gap = columnGap;
-    else if (Number.isFinite(gapValue) && gapValue >= 0) gap = gapValue;
-    const left = parseFloat(style.paddingLeft || '');
-    const right = parseFloat(style.paddingRight || '');
-    if (Number.isFinite(left) && left >= 0) paddingLeft = left;
-    if (Number.isFinite(right) && right >= 0) paddingRight = right;
-  } catch {
-    /* 保留 px-2 / gap-1 的确定值 */
-  }
-  return autoFitColumnCount(rect.width - paddingLeft - paddingRight, gap, MOTHER_CARD_MIN_TRACK_PX);
-}
-
-/** 分区 `<ul>` 的上下占位（px）。layout.startRow 为 0 时 window 就是局部行窗口。 */
 export function sectionWindowPadding(
   layout: MotherSectionLayout,
   window: MotherRowWindow,
@@ -132,11 +121,7 @@ export function sectionWindowPadding(
   gap: number,
 ): { top: number; bottom: number } {
   if (layout.rows <= 0) return { top: 0, bottom: 0 };
-  const localStartRow = Math.max(0, Math.min(layout.rows, window.startRow - layout.startRow));
-  const localEndRow = Math.max(
-    localStartRow,
-    Math.min(layout.rows, window.endRow - layout.startRow),
-  );
+  const { localStartRow, localEndRow } = sectionRowWindow(layout, window);
   if (localEndRow <= localStartRow) {
     const fullHeight = Math.max(0, layout.rows * stride - gap);
     return localStartRow >= layout.rows
@@ -149,81 +134,109 @@ export function sectionWindowPadding(
   };
 }
 
-/**
- * 无布局环境（jsdom / 首帧）用的分区内容框估算坐标：
- * 分区按 `sectionColumns` 列网格流式摆放（1 列竖屏 / 2 列横屏 / 3 列收起筛选够宽），
- * 每个分区高度 = 标题行 + 全量内容高，行/分区间 gap 与现行 CSS 一致（4 / 8px）。
- * 只用于 jsdom 滚动定位，真实浏览器一律以 DOM 实测 rect 为准。
- */
-export function fallbackMotherSectionBounds(
-  sectionGroupCounts: readonly number[],
-  cardColumns: number,
-  stride: number,
-  gap: number,
-  sectionColumns = 1,
-  titleHeight = MOTHER_TITLE_FALLBACK_PX,
-  sectionGap = MOTHER_SECTION_GAP_PX,
-): MotherSectionBounds[] {
-  const safeCardColumns = Math.max(1, Math.floor(cardColumns) || 1);
-  const safeSectionColumns = Math.max(1, Math.floor(sectionColumns) || 1);
-  const heights = sectionGroupCounts.map((count) => {
-    const rows = count > 0 ? Math.ceil(count / safeCardColumns) : 0;
-    const contentHeight = rows > 0 ? Math.max(0, rows * stride - gap) : 0;
-    return { height: titleHeight + contentHeight, contentHeight };
-  });
-  const bounds: MotherSectionBounds[] = new Array(sectionGroupCounts.length);
-  let y = 0;
-  for (let start = 0; start < heights.length; start += safeSectionColumns) {
-    const end = Math.min(heights.length, start + safeSectionColumns);
-    let rowHeight = 0;
-    for (let index = start; index < end; index += 1) {
-      rowHeight = Math.max(rowHeight, heights[index].height);
-    }
-    for (let index = start; index < end; index += 1) {
-      const top = y + titleHeight;
-      bounds[index] = { top, bottom: top + heights[index].contentHeight };
-    }
-    y += rowHeight + sectionGap;
-  }
-  return bounds;
+export interface ComputeNextMotherRowWindowOptions {
+  overscan?: number;
+  edgeBuffer?: number;
+  /** true：布局变化 / resize 后强制按可见范围重新开窗；false：滚动时仅在可见范围逼近窗口边缘才平移 */
+  force?: boolean;
 }
 
 /**
- * 单个分区在给定可见纵向范围内的局部行窗口（含上下 overscan 行）。
- * 分区完全在视口下方 → 0..0（整段占位在底部）；完全在上方 → rows..rows（整段占位在顶部）。
- * 注意：空窗口必须保留在 0..0 或 rows..rows，不能套用「至少一行」的全局 clamp。
+ * 滚动 / 布局变化后的窗口：
+ * - 非 force 且可见范围在窗口内、离上下边缘都 ≥ edgeBuffer 行（或已贴列表端点）→ 返回原窗口，不 setState；
+ * - 否则按可见行上下各扩 overscan 行重新开窗，并夹到 [0, totalRows]。
  */
-export function localMotherRowWindow(
-  contentTop: number,
-  contentBottom: number,
-  viewTop: number,
-  viewBottom: number,
+export function computeNextMotherRowWindow(
+  current: MotherRowWindow,
+  visible: MotherVisibleRows,
   totalRows: number,
-  stride: number,
-  gap: number,
-  overscan = MOTHER_OVERSCAN_ROWS,
+  options: ComputeNextMotherRowWindowOptions = {},
 ): MotherRowWindow {
-  if (totalRows <= 0 || stride <= 0) return { startRow: 0, endRow: 0 };
-  const expanded = Math.max(0, overscan) * stride;
-  const paddedTop = viewTop - expanded;
-  const paddedBottom = viewBottom + expanded;
-  if (paddedBottom <= contentTop) return { startRow: 0, endRow: 0 };
-  const contentEnd = Number.isFinite(contentBottom)
-    ? contentBottom
-    : contentTop + Math.max(0, totalRows * stride - gap);
-  if (paddedTop >= contentEnd) return { startRow: totalRows, endRow: totalRows };
-  const startRow = Math.max(
-    0,
-    Math.min(totalRows - 1, Math.floor((Math.max(paddedTop, contentTop) - contentTop) / stride)),
-  );
-  const endRow = Math.max(
-    startRow + 1,
-    Math.min(totalRows, Math.ceil((Math.min(paddedBottom, contentEnd) - contentTop) / stride)),
-  );
+  if (totalRows <= 0) return { startRow: 0, endRow: 0 };
+  const overscan = options.overscan ?? MOTHER_OVERSCAN_ROWS;
+  const edgeBuffer = options.edgeBuffer ?? MOTHER_EDGE_BUFFER_ROWS;
+  const force = options.force ?? false;
+  const clamped = clampMotherRowWindow(current, totalRows);
+  const visibleStart = Math.max(0, Math.min(totalRows - 1, visible.start));
+  const visibleEnd = Math.max(visibleStart + 1, Math.min(totalRows, visible.end));
+  if (!force) {
+    const topOk = clamped.startRow === 0 ? visibleStart === 0 : visibleStart >= clamped.startRow + edgeBuffer;
+    const bottomOk = clamped.endRow === totalRows ? visibleEnd === totalRows : visibleEnd <= clamped.endRow - edgeBuffer;
+    if (topOk && bottomOk) {
+      return current.startRow === clamped.startRow && current.endRow === clamped.endRow
+        ? current
+        : clamped;
+    }
+  }
+  const startRow = Math.max(0, visibleStart - overscan);
+  const endRow = Math.min(totalRows, Math.max(visibleEnd + overscan, startRow + 1));
   return { startRow, endRow };
 }
 
-/** 横屏 / 竖屏收集页真正的滚动容器是 `.collection-main`；判定与 PetList 同一口径。 */
+/**
+ * 无布局环境（jsdom / 首帧）用的分区内容顶边估算坐标：
+ * 每个分区 = 标题行（28）+ 全量内容高（T*stride - gap）+ 分区间距（8）。
+ * 只用于 jsdom 滚动定位，与真实布局无关。
+ */
+export function fallbackSectionContentTops(
+  layouts: readonly MotherSectionLayout[],
+  stride: number,
+  gap: number,
+  titleHeight = MOTHER_TITLE_FALLBACK_PX,
+  sectionGap = MOTHER_SECTION_GAP_PX,
+): number[] {
+  let y = 0;
+  const tops: number[] = [];
+  for (const layout of layouts) {
+    const contentTop = y + titleHeight;
+    tops.push(contentTop);
+    const contentHeight = Math.max(0, layout.rows * stride - gap);
+    y = contentTop + contentHeight + sectionGap;
+  }
+  return tops;
+}
+
+/**
+ * 由各分区「第一行内容顶边」的坐标（与 viewTop/viewBottom 同一坐标系，内容坐标）
+ * 求当前视口可见的全局行范围。只统计与视口相交的分区；完全不相交返回 null。
+ */
+export function visibleMotherRowRangeFromTops(
+  tops: readonly number[],
+  layouts: readonly MotherSectionLayout[],
+  viewTop: number,
+  viewBottom: number,
+  stride: number,
+  gap: number,
+  totalRows: number,
+): MotherVisibleRows | null {
+  if (totalRows <= 0 || stride <= 0 || viewBottom <= viewTop) return null;
+  let minRow = Number.POSITIVE_INFINITY;
+  let maxRow = Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < layouts.length; index += 1) {
+    const layout = layouts[index];
+    const contentTop = tops[index];
+    if (layout.rows <= 0 || !Number.isFinite(contentTop)) continue;
+    const contentBottom = contentTop + layout.rows * stride - gap;
+    if (viewBottom <= contentTop || viewTop >= contentBottom) continue;
+    const localStart = Math.max(
+      0,
+      Math.min(layout.rows, Math.floor((viewTop - contentTop) / stride)),
+    );
+    const localEnd = Math.max(
+      localStart + 1,
+      Math.min(layout.rows, Math.ceil((viewBottom - contentTop) / stride)),
+    );
+    minRow = Math.min(minRow, layout.startRow + localStart);
+    maxRow = Math.max(maxRow, layout.startRow + localEnd);
+  }
+  if (!Number.isFinite(minRow) || !Number.isFinite(maxRow)) return null;
+  return {
+    start: Math.max(0, Math.min(totalRows - 1, minRow)),
+    end: Math.max(1, Math.min(totalRows, maxRow)),
+  };
+}
+
+/** 横屏收集页真正的滚动容器是 `.collection-main`；竖屏走 window（与 PetList 同一判定）。 */
 export function findMotherScrollContainer(start: HTMLElement): HTMLElement | null {
   if (typeof window === 'undefined') return null;
   let node = start.parentElement;
@@ -246,4 +259,35 @@ export function readWindowScrollY(): number {
   if (typeof window === 'undefined') return 0;
   const value = window.scrollY ?? window.pageYOffset;
   return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * 实测首行 li 的高度 + 所在 ul 的 computed rowGap。
+ * jsdom 无布局（高度 0）返回 null，调用方保留 fallback 常量。
+ */
+export function measureMotherRowMetrics(
+  listRoot: HTMLElement | null,
+  bigWide: boolean,
+): MotherRowMetrics | null {
+  if (!listRoot) return null;
+  const row = listRoot.querySelector<HTMLElement>('[data-testid="mother-chain-row"]');
+  if (!row) return null;
+  const rect = row.getBoundingClientRect();
+  if (!(rect.height > 0)) return null;
+  const fallback = fallbackMotherRowMetrics(bigWide);
+  let gap = fallback.gap;
+  const list = row.closest('ul');
+  if (list) {
+    try {
+      const style = window.getComputedStyle(list);
+      const rowGap = parseFloat(style.rowGap || '');
+      const gapValue = parseFloat((style as CSSStyleDeclaration & { gap?: string }).gap || '');
+      if (Number.isFinite(rowGap) && rowGap >= 0) gap = rowGap;
+      else if (Number.isFinite(gapValue) && gapValue >= 0) gap = gapValue;
+    } catch {
+      gap = fallback.gap;
+    }
+  }
+  const height = rect.height;
+  return { height, gap, stride: height + gap };
 }
