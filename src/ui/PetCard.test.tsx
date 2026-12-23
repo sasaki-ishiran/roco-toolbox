@@ -194,6 +194,35 @@ describe('PetCard 横屏卡：蛋组 / 编号开关与声音贴合', () => {
     expect(container).toHaveTextContent('动物组');
   });
 
+  test('标签切到蛋组时，蛋组占据图鉴号所在的左列第一行位置（不留占位空行）', () => {
+    const { container, rerender } = render(
+      <PetCard
+        pet={pet}
+        species={species}
+        eggGroupNames={{ 6: '动物组', 9: '植物组' }}
+        labelUnit="eggGroup"
+      />,
+    );
+    const header = screen.getByTestId('pet-card-header');
+    const leftColumn = header.firstElementChild;
+    expect(container).not.toHaveTextContent('No.002');
+    expect(screen.queryByTestId('pet-card-number-placeholder')).toBeNull();
+    expect(leftColumn?.firstElementChild).toBe(screen.getByTestId('pet-card-egg-groups'));
+    expect(leftColumn).toHaveTextContent('动物组');
+    expect(leftColumn).toHaveTextContent('植物组');
+
+    rerender(
+      <PetCard
+        pet={pet}
+        species={species}
+        eggGroupNames={{ 6: '动物组', 9: '植物组' }}
+        labelUnit="number"
+      />,
+    );
+    expect(leftColumn?.firstElementChild).toHaveTextContent('No.002');
+    expect(screen.getByTestId('pet-card-egg-groups')).toBeEmptyDOMElement();
+  });
+
   test('没有体型 / 声音奖牌时不留空行，分贝直接跟在性格下', () => {
     render(
       <PetCard
@@ -214,11 +243,11 @@ describe('PetCard 横屏卡：蛋组 / 编号开关与声音贴合', () => {
  */
 describe('PetCard 盒位显示：几行几列（AC-FP-01）', () => {
   const cases: Array<[number, string]> = [
-    [1, '盒子01·1行1列'],
-    [5, '盒子01·1行5列'],
-    [6, '盒子01·1行6列'],
-    [7, '盒子01·2行1列'],
-    [30, '盒子01·5行6列'],
+    [1, '1盒1行1列'],
+    [5, '1盒1行5列'],
+    [6, '1盒1行6列'],
+    [7, '1盒2行1列'],
+    [30, '1盒5行6列'],
   ];
 
   for (const [slotOrder, expected] of cases) {
@@ -238,13 +267,13 @@ describe('PetCard 盒位显示：几行几列（AC-FP-01）', () => {
     });
   }
 
-  test('slotOrder 缺失只显示盒名', () => {
+  test('slotOrder 缺失只显示盒号', () => {
     render(<PetCard pet={{ ...pet, boxGroup: '盒子01', boxNumber: 1 }} species={species} eggGroupNames={{}} />);
-    expect(screen.getByTestId('pet-card-position')).toHaveTextContent('盒子01');
+    expect(screen.getByTestId('pet-card-position')).toHaveTextContent('1盒');
     expect(screen.getByTestId('pet-card-position')).not.toHaveTextContent('行');
   });
 
-  test.each([0, 31, -1, 1.5, Number.NaN])('非法 / 越界 slotOrder=%s 安全降级为只显示盒名', (slotOrder) => {
+  test.each([0, 31, -1, 1.5, Number.NaN])('非法 / 越界 slotOrder=%s 安全降级为只显示盒号', (slotOrder) => {
     render(
       <PetCard
         pet={{ ...pet, boxGroup: '盒子01', boxNumber: 1, slotOrder }}
@@ -253,10 +282,10 @@ describe('PetCard 盒位显示：几行几列（AC-FP-01）', () => {
       />,
     );
     const position = screen.getByTestId('pet-card-position');
-    expect(position).toHaveTextContent('盒子01');
+    expect(position).toHaveTextContent('1盒');
     expect(position).not.toHaveTextContent('行');
-    // 只显示盒名：不追加格号 / 负数 / 小数 / NaN
-    expect(position.textContent).toBe('账号甲盒子01');
+    // 只显示盒号：不追加格号 / 负数 / 小数 / NaN
+    expect(position.textContent).toBe('账号甲1盒');
   });
 
   test('没有 boxGroup 时只显示账号', () => {
