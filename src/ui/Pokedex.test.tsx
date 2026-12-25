@@ -2,7 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OwnedPet } from '../domain/types';
 import { POKEDEX_ENTRIES, filterPokedex } from '../domain/pokedex';
+import { eggGroupNames } from '../data/catalog';
 import { Pokedex } from './Pokedex';
+import { PokedexTypeIcon } from './PokedexTypeIcon';
 
 const hoisted = vi.hoisted(() => ({
   owned: [] as OwnedPet[],
@@ -73,10 +75,10 @@ describe('S0 无数据 / 空输入 / 空结果', () => {
       expect(item).toHaveTextContent('未拥有');
       expect(item).not.toHaveTextContent('已拥有');
     }
-    // 列表按编号升序：第一条是 #001 迪莫（pet_000004）
+    // 列表按编号升序：第一条是 No.001 迪莫（pet_000004）
     expect(cardKeys()[0]).toBe('pet_000004');
     expect(card('pet_000004')).toHaveTextContent('迪莫');
-    expect(card('pet_000004')).toHaveTextContent('#001');
+    expect(card('pet_000004')).toHaveTextContent('No.001');
   });
 
   test('S0-2 空结果：无结果的搜索展示空态 + 清除筛选按钮，卡片数为 0', () => {
@@ -109,6 +111,67 @@ describe('S0 无数据 / 空输入 / 空结果', () => {
   });
 });
 
+describe('S2 图鉴小卡（手机竖屏一行三张 · 四要素 · 不显示蛋组）', () => {
+  beforeEach(() => {
+    hoisted.owned = [];
+    hoisted.excluded = new Set<string>();
+  });
+
+  test('S2-1 卡内左上 No.编号、右上系别图标、中间头像、底部名字', () => {
+    setup();
+    const first = card('pet_000001');
+    expect(first.querySelector('.pokedex-card-no')).toHaveTextContent('No.002');
+    const icon = within(first).getByTestId('pokedex-type-icon-草系');
+    expect(icon.querySelector('img')).toHaveAttribute('src', '/ui/types/icon-type-1.png');
+    expect(within(first).getByTestId('stub-avatar')).toBeTruthy();
+    expect(first.querySelector('.pokedex-card-name')).toHaveTextContent('喵喵');
+  });
+
+  test('S2-2 蛋组、阶数、拥有状态只留在 sr-only 读屏文本，不占可见版面', () => {
+    setup();
+    const first = card('pet_000001');
+    const meta = within(first).getByTestId('pokedex-mini-meta');
+    expect(meta.className).toContain('sr-only');
+    expect(meta).toHaveTextContent('1阶');
+    expect(meta).toHaveTextContent('草系');
+    expect(meta).toHaveTextContent('未拥有');
+    const eggLabels = Object.values(eggGroupNames).filter((name) => name && meta.textContent?.includes(name));
+    expect(eggLabels.length).toBeGreaterThan(0);
+
+    const visibleText = Array.from(first.children)
+      .filter((child) => child !== meta)
+      .map((child) => child.textContent ?? '')
+      .join('');
+    expect(visibleText).not.toContain('未拥有');
+    expect(visibleText).not.toContain('已拥有');
+    expect(visibleText).not.toContain('1阶');
+    for (const label of eggLabels) expect(visibleText).not.toContain(label);
+  });
+
+  test('S2-3 十八系别各有独立图标，未知系别不崩', () => {
+    const types = ['地系', '草系', '水系', '翼系', '火系', '普通系', '萌系', '毒系', '冰系',
+      '幽系', '虫系', '光系', '恶系', '武系', '幻系', '机械系', '电系', '龙系'];
+    const { container } = render(
+      <div>
+        {types.map((type) => (
+          <PokedexTypeIcon key={type} type={type} />
+        ))}
+        <PokedexTypeIcon type="未知系" />
+      </div>,
+    );
+    const icons = Array.from(container.querySelectorAll('[data-type-icon]'));
+    expect(icons).toHaveLength(types.length + 1);
+    const known = icons.filter((icon) => icon.getAttribute('data-type-icon') !== '未知系');
+    const srcs = known.map((icon) => icon.querySelector('img')?.getAttribute('src') ?? '');
+    expect(new Set(srcs).size).toBe(types.length);
+    expect(srcs.every((src) => /^\/ui\/types\/icon-type-(?:[1-9]|1[0-8])\.png$/.test(src))).toBe(true);
+    expect(new Set(srcs).size).toBe(18);
+    const unknown = within(container).getByTestId('pokedex-type-icon-未知系');
+    expect(unknown.querySelector('img')).toBeNull();
+    expect(unknown).toHaveTextContent('?');
+  });
+});
+
 describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () => {
   test('S1-1 喵喵本来的样子已拥有：进度 1/674，该卡「已拥有 ×1」，其他形态未拥有', () => {
     hoisted.owned = [pet({ form: '本来的样子' })];
@@ -138,7 +201,7 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
     typeQuery('002');
     expect(cardKeys()).toEqual(['pet_000001', 'pet_000715']);
     expect(card('pet_000001')).toHaveTextContent('喵喵');
-    expect(card('pet_000001')).toHaveTextContent('#002');
+    expect(card('pet_000001')).toHaveTextContent('No.002');
   });
 
   test('S1-4 系别单选 草系：95 条（首屏 48 + 剩余 47），全部卡片含草系；切回全部恢复 626', () => {

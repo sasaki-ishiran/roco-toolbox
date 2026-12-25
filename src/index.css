@@ -5443,6 +5443,41 @@ main.pokedex-page[data-testid="pokedex"] {
   container-name: pokedex;
   --pokedex-gap: 0.5rem;
 }
+/* 图鉴小卡（2026-12-25）：手机竖屏固定一行三张；更宽容器按可用宽度自动增加列数 */
+.pokedex-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.pokedex-card {
+  gap: 0.25rem;
+  padding: 0.5rem 0.45rem 0.55rem;
+  border-radius: 0.8rem;
+}
+.pokedex-card-top {
+  min-height: 1.25rem;
+}
+.pokedex-card-no {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.pokedex-type-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.pokedex-card-avatar-wrap {
+  padding-block: 0.05rem;
+}
+.pokedex-card-avatar-wrap > * {
+  width: 4.5rem;
+  height: 4.5rem;
+  width: clamp(4.5rem, 16.5cqw, 5.25rem);
+  height: clamp(4.5rem, 16.5cqw, 5.25rem);
+}
+.pokedex-card-name {
+  line-height: 1.25;
+}
 .pokedex-detail,
 .pokedex-list-view {
   display: flex;
@@ -5498,6 +5533,10 @@ main.pokedex-page[data-testid="pokedex"] {
 
 /* 工具栏卡片：宽容器或手机横屏（主区内容宽 ≥460px） */
 @container pokedex (min-width: 460px) {
+  .pokedex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+    gap: 0.5rem;
+  }
   .pokedex-search-box {
     max-width: 34rem;
   }
@@ -5551,7 +5590,7 @@ main.pokedex-page[data-testid="pokedex"] {
 /* 宽屏 / 平板：列表多列，详情左信息 + 右生态 */
 @container pokedex (min-width: 600px) {
   .pokedex-grid {
-    grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
     gap: 0.6rem;
   }
   .pokedex-load-more {
@@ -5631,7 +5670,21 @@ main.pokedex-page[data-testid="pokedex"] {
   }
   .pokedex-grid {
     gap: 0.45rem;
-    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+  }
+}
+
+/* 超窄竖屏（≤359px）：收紧卡内留白与图标，保证 No.编号 + 双系图标不换行 */
+@container pokedex (max-width: 359px) {
+  .pokedex-card {
+    padding-inline: 0.3rem;
+  }
+  .pokedex-card-no {
+    font-size: 0.6875rem;
+  }
+  .pokedex-card .pokedex-type-icon {
+    width: 1.05rem;
+    height: 1.05rem;
   }
 }
 

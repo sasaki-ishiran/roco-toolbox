@@ -18,6 +18,7 @@ import {
 } from '../domain/pokedex';
 import type { NavigationIntent } from './navigation';
 import { PetAvatar } from './PetAvatar';
+import { PokedexTypeIcon } from './PokedexTypeIcon';
 import { useOwnedPets } from './useOwnedPets';
 import { useAccountFilter } from './accountFilterStore';
 
@@ -89,43 +90,40 @@ function PokedexCard({
   ownedCount: number;
   onOpen: () => void;
 }) {
+  const metaParts = [
+    entry.stage !== null ? `${entry.stage}阶` : '',
+    entry.form,
+    entry.types.join('、'),
+    entry.eggGroups.map(eggGroupLabel).join('、'),
+    ownedCount > 0 ? `已拥有 ×${ownedCount}` : '未拥有',
+  ].filter(Boolean);
+
   return (
     <button
       type="button"
       data-testid={`pokedex-card-${entry.key}`}
       onClick={onOpen}
-      className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-left shadow-sm active:border-emerald-400"
+      className="pokedex-card flex min-w-0 flex-col items-stretch rounded-xl border border-slate-200 bg-white text-left shadow-sm active:border-emerald-400"
     >
-      <span className="flex min-w-0 items-center gap-2">
-        <PetAvatar gameId={entry.gameId} name={entry.name} size={48} />
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1 text-meta leading-tight text-ink-soft">
-            <span>#{entry.number}</span>
-            {entry.stage !== null ? <span>{entry.stage}阶</span> : null}
-          </span>
-          <span className="block truncate text-sm font-semibold leading-tight text-slate-800">
-            {entry.name}
-          </span>
-          {entry.form ? (
-            <span className="block truncate text-meta leading-tight text-ink-soft">
-              {entry.form}
-            </span>
-          ) : null}
+      <span className="pokedex-card-top flex min-w-0 items-center justify-between gap-1">
+        <span className="pokedex-card-no shrink-0 whitespace-nowrap text-meta leading-none text-ink-soft">
+          No.{entry.number}
+        </span>
+        <span className="pokedex-card-types flex shrink-0 items-center gap-0.5">
+          {entry.types.map((type) => (
+            <PokedexTypeIcon key={type} type={type} />
+          ))}
         </span>
       </span>
-      <span className="flex flex-wrap items-center gap-1">
-        {entry.types.map((type) => (
-          <span key={type} className="rounded bg-emerald-50 px-1.5 py-0.5 text-meta text-emerald-700">
-            {type}
-          </span>
-        ))}
-        {entry.eggGroups.map((id) => (
-          <span key={id} className="rounded bg-slate-100 px-1.5 py-0.5 text-meta text-slate-600">
-            {eggGroupLabel(id)}
-          </span>
-        ))}
+      <span className="pokedex-card-avatar-wrap flex items-center justify-center">
+        <PetAvatar gameId={entry.gameId} name={entry.name} size={72} className="pokedex-card-avatar" />
       </span>
-      <OwnedBadge count={ownedCount} />
+      <span className="pokedex-card-name block w-full truncate text-center text-sm font-semibold leading-tight text-slate-800">
+        {entry.name}
+      </span>
+      <span data-testid="pokedex-mini-meta" className="pokedex-card-meta sr-only">
+        {metaParts.join(' ')}
+      </span>
     </button>
   );
 }

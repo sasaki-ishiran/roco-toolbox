@@ -33,10 +33,19 @@ describe('图鉴响应式合同（宽屏 / 手机横屏）', () => {
   it('列表卡片网格在宽容器与手机横屏下自动多列', () => {
     expect(pokedexSrc).toMatch(/data-testid="pokedex-list"\s+className="[^"]*pokedex-grid/);
     expect(cssNoComments).toMatch(
-      /@container pokedex \(min-width:\s*600px\)[\s\S]*?\.pokedex-grid\s*\{[^}]*repeat\(auto-fill,\s*minmax\(10\.5rem,\s*1fr\)\)/,
+      /@container pokedex \(min-width:\s*600px\)[\s\S]*?\.pokedex-grid\s*\{[^}]*repeat\(auto-fill,\s*minmax\(7\.5rem,\s*1fr\)\)/,
     );
     expect(cssNoComments).toMatch(
-      /@media \(orientation:\s*landscape\) and \(max-height:\s*540px\)[\s\S]*?\.pokedex-grid\s*\{[^}]*repeat\(auto-fill,\s*minmax\(9\.5rem,\s*1fr\)\)/,
+      /@media \(orientation:\s*landscape\) and \(max-height:\s*540px\)[\s\S]*?\.pokedex-grid\s*\{[^}]*repeat\(auto-fill,\s*minmax\(6\.25rem,\s*1fr\)\)/,
+    );
+  });
+
+  it('手机竖屏固定一行三张小卡，更宽容器自动增加列数', () => {
+    expect(cssNoComments).toMatch(
+      /\.pokedex-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/,
+    );
+    expect(cssNoComments).toMatch(
+      /@container pokedex \(min-width:\s*460px\)[\s\S]*?\.pokedex-grid\s*\{[^}]*repeat\(auto-fill,\s*minmax\(6\.25rem,\s*1fr\)\)/,
     );
   });
 
