@@ -58,7 +58,7 @@ export function SegmentedControl({
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeEl, setActiveEl] = useState<HTMLButtonElement | null>(null);
   const box = useSlidingHighlight(activeEl);
-  const durationMs = useSlidingHighlightDuration();
+  const durationMs = useSlidingHighlightDuration('slider');
 
   // 滑块位置只由「当前值在选项里的下标」决定；找不到（值不在选项里）按 0 处理。
   // disabled 只影响能否点击，不参与位置计算，所以这里不看 option.disabled。
