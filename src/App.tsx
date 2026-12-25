@@ -368,6 +368,7 @@ export default function App() {
               onNavigate={navigate}
               expandedGroupId={expandedGroupId}
               onToggleGroup={setExpandedGroupId}
+              tourActive={Boolean(tour)}
             />
           )}
         </div>
