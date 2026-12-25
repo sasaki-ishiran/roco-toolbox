@@ -59,7 +59,7 @@ export interface DashboardProps {
  * 顺序：账号范围 → 目标与进度 → 近期新增 → 推荐与缺口清单。
  * 奖牌目标直接在看板调整；蛋组 / 性格设置保留在目标弹层。
  */
-const LEFT_COLLAPSED_KEY = 'roco.dashboardLeftCollapsed';
+const LEFT_COLLAPSED_KEY = 'roco.dashboardLeftCollapsed.v2';
 
 function readLeftCollapsed(): boolean {
   if (typeof window === 'undefined') return false;
@@ -84,7 +84,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const landscape = useLandscape();
   /** 竖屏看板：滚轮 / 触控板限速 + 惯性自动减速（触屏仍用浏览器原生惯性）。 */
   useInertialScroll(!landscape);
-  /** 右栏（账号 / 目标 / 进度）是否展开；旧键记的是「收起」，这里取反兼容老用户 */
+  /** 右栏（账号 / 目标 / 进度）默认展开；只有新版键里明确收起过才收起 */
   const [accountRailOpen, setAccountRailOpen] = useState(() => !readLeftCollapsed());
   const leftCollapsed = landscape && !accountRailOpen;
   const setLeftCollapsed = (collapsed: boolean) => {
@@ -92,6 +92,15 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     setAccountRailOpen(!collapsed);
   };
   const [actionPanel, setActionPanel] = useState<'mothers' | 'studs'>('studs');
+  /**
+   * 母本缺口按需加载：默认停在种公推荐，首次切到母本缺口才全量计算配窝建议；
+   * 之后保持开启，来回切页签不重复算、也不丢已有结果。
+   */
+  const [motherSuggestionsLoaded, setMotherSuggestionsLoaded] = useState(false);
+  const selectActionPanel = (next: 'mothers' | 'studs') => {
+    setActionPanel(next);
+    if (next === 'mothers') setMotherSuggestionsLoaded(true);
+  };
   /**
    * 母本缺口内层页签（配窝建议 / 一公二母 / 低概率）提到看板持有：
    * 收起/展开右栏时配窝面板会在右栏与主区之间换位置重挂载（2026-12-19 用户反馈：
@@ -172,6 +181,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   } = useMotherSuggestions(
     { owned, allOwned, mode, coverageByAccount, plans },
     selectedAccountNames,
+    { enabled: motherSuggestionsLoaded },
   );
   const motherCriteria = useMotherCriteria();
   /**
@@ -469,6 +479,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       data-account-open={accountRailOpen ? 'true' : 'false'}
     >
       {/* 右侧信息栏：账号 / 目标奖牌 / 进度 / 本次新增。横屏时这一栏自己滚（2026-11-21 用户口径） */}
+      <div className="dashboard-left-slot">
       <div
         className="dashboard-left sp-panel space-y-2"
         ref={accountColumnRef}
@@ -625,6 +636,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       {landscape && !leftCollapsed ? nestPanel : null}
 
       </div>
+      </div>
 
       {/*
         横屏右侧标题栏（2026-11-29 用户口径）：账号 / 种公推荐 / 母本缺口 / 收起右栏。
@@ -670,7 +682,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </div>
           <button
             type="button"
-            onClick={() => setActionPanel('studs')}
+            onClick={() => selectActionPanel('studs')}
             aria-pressed={actionPanel === 'studs'}
             data-testid="dashboard-rail-studs"
             className="dashboard-rail-item"
@@ -679,7 +691,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           </button>
           <button
             type="button"
-            onClick={() => setActionPanel('mothers')}
+            onClick={() => selectActionPanel('mothers')}
             aria-pressed={actionPanel === 'mothers'}
             data-testid="dashboard-rail-mothers"
             className="dashboard-rail-item"
@@ -703,7 +715,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
                 { value: 'studs', label: '种公推荐' },
                 { value: 'mothers', label: '母本缺口' },
               ]}
-              onValueChange={(value) => setActionPanel(value as 'mothers' | 'studs')}
+              onValueChange={(value) => selectActionPanel(value as 'mothers' | 'studs')}
               optionTestId={(value) => `dashboard-action-${value}`}
               sliderTestId="dashboard-action-slider"
               tone="studio"
