@@ -12,15 +12,19 @@ import {
 import { useLandscape, useViewportWidth, useWideLandscape } from './useWideLandscape';
 import { PetAvatar } from './PetAvatar';
 import { PetCardLayout, type PetCardStatus } from './PetCardLayout';
-import { shouldUseThreeColumnsEstimated } from './motherColumnLayout';
 import {
   eggGroupRowCapacity,
+  packEggGroupsIntoRows,
 } from './motherEggGroupPacking';
 import { SearchField } from './primitives/SearchField';
-import { InlineMultiSelect } from './primitives/InlineMultiSelect';
+import { EggGroupTile } from './primitives/EggGroupTile';
 import { useNoScrollThrough } from './primitives/useNoScrollThrough';
-import { SegmentedControl } from './primitives/SegmentedControl';
+import {
+  useCollapsibleRailContext,
+  useCollapsibleRailPanel,
+} from './primitives/collapsibleRail';
 import { useFirstScreenStagger } from './primitives/useStagger';
+import { SegmentedControl } from './primitives/SegmentedControl';
 import { setPersonalQuery, usePersonalList } from './listViewStore';
 import {
   getMotherCriteria,
@@ -41,21 +45,23 @@ import { findMotherGapFill, type GapFill } from '../domain/gapFill';
 import type { MotherNestAccount } from '../domain/motherNest';
 import { GapFillDialog, type GapTargetView } from './GapFillDialog';
 import { setMarketIntent } from './market/marketIntent';
-import { gapMarketIntentOf } from './market/gapMarketIntent';
-import { setDemandDraftIntent } from './market/demandDraftIntent';
 import { MotherCollectingView } from './plan/MotherCollectingView';
 import type { NavigationIntent } from './navigation';
 import {
+  MOTHER_EDGE_BUFFER_ROWS,
   MOTHER_OVERSCAN_ROWS,
-  estimateAutoFitColumns,
+  clampMotherRowWindow,
+  computeNextMotherRowWindow,
   fallbackMotherRowMetrics,
-  fallbackMotherSectionBounds,
+  fallbackSectionContentTops,
   findMotherScrollContainer,
-  localMotherRowWindow,
-  measureAutoFitColumns,
+  layoutMotherSections,
+  measureMotherRowMetrics,
   readWindowScrollY,
+  sectionRowWindow,
   sectionWindowPadding,
-  type MotherRowWindow,
+  visibleMotherRowRangeFromTops,
+  type MotherRowMetrics,
 } from './motherChainVirtual';
 
 /** 未收集母本的跨号/本号补法摘要（卡片角标与顶部统计共用）。 */
@@ -120,7 +126,7 @@ const CHAIN_FILTERS = [
 type ChainFilter = (typeof CHAIN_FILTERS)[number]['value'];
 /** 没有推荐性格时的稳定空数组：避免每次查表都新建（保持引用一致） */
 const EMPTY_NATURES: readonly string[] = [];
-/** 空列表 / 缺省 props 的稳定引用：避免 memo 行被每次新建的 [] / new Map() 打破浅比较 */
+/** 空列表 / 缺省 props 的稳定引用：避免 memo 行被「每次新建的 [] / new Map()」打破浅比较 */
 const EMPTY_ACCOUNT_NAMES: readonly string[] = [];
 const EMPTY_PETS: readonly OwnedPet[] = [];
 const EMPTY_EGG_GROUP_LABELS: readonly string[] = [];
@@ -133,28 +139,19 @@ const SORT_OPTIONS = [
 ] as const;
 type ChainSort = (typeof SORT_OPTIONS)[number]['value'];
 
-/** 母本卡与组标题共用同一套自适应列模板，避免标题 4 列、卡片 7 列错位（RV-97）。 */
-const MOTHER_CARD_GRID_COLUMNS = 'repeat(auto-fit, minmax(44px, 1fr))';
+/** 首帧 / 无布局环境下的视口高度（jsdom 默认 768） */
+function readViewportHeight(): number {
+  if (typeof window === 'undefined') return 768;
+  return window.innerHeight || 768;
+}
 /**
- * 2026-12-19 PERF3：长列表改为按分区局部行窗口挂载（替代旧「首帧 2 组 + 空闲补齐 + 骨架」）。
- * 现行母本卡固定 104px 高 + gap-1(4px)；竖屏 / 横屏一致，不再取已被 RV-97/106 撤掉的旧大卡高度。
+ * 首次提交（及筛选/排序/搜索签名切换的第一次提交）先挂的种子行数：
+ * 只挂 2 行立即有内容，紧接着的 useLayoutEffect 在**绘制前**按实测可见范围 + overscan
+ * 重算窗口。这样竖屏列表起点在筛选栏下方时，不会先按「列表贴顶」多挂几十张又裁掉。
  */
-const MOTHER_ROW_METRICS = fallbackMotherRowMetrics();
+const MOTHER_SEED_ROWS = 2;
 /** 母本整屏 stagger 用连续 delay（0,35,70,…）；不沿用其它页的 12 步封顶 */
 const MOTHER_STAGGER_MAX_DELAY_STEPS = Number.POSITIVE_INFINITY;
-/** 与现行 CSS 一致：.mother-chain-list 横屏 ≥1000px 两列，收起筛选够宽时三列；分区间 gap-2 = 8px */
-const MOTHER_SECTION_GRID_GAP_PX = 8;
-
-/**
- * 分区局部窗口的合法化：允许空窗口（完全在视口上方 / 下方）保留在原位，
- * 不能用全局窗口的 clamp（它会把「上方空窗口 rows..rows」压成最后一行又挂出来）。
- */
-function normalizeSectionWindow(window: MotherRowWindow, totalRows: number): MotherRowWindow {
-  if (totalRows <= 0) return { startRow: 0, endRow: 0 };
-  const startRow = Math.max(0, Math.min(window.startRow, totalRows));
-  const endRow = Math.max(startRow, Math.min(window.endRow, totalRows));
-  return { startRow, endRow };
-}
 
 /**
  * 母本视角：
@@ -182,6 +179,9 @@ export function MotherView({
   onNavigate,
   filterCollapsed = false,
 }: MotherViewProps) {
+  const railPanelRef = useRef<HTMLDivElement>(null);
+  const railSlide = useCollapsibleRailContext();
+  useCollapsibleRailPanel(railPanelRef);
   /** 「未收集母本怎么补」悬浮窗（2026-11-19 用户口径）：与看板共用同一块内容 */
   const [gapDialog, setGapDialog] = useState<{ chainKey: string; target: GapTargetView; fill: GapFill } | null>(
     null,
@@ -208,10 +208,7 @@ export function MotherView({
   const [chainFilter, setChainFilter] = useState<ChainFilter>('uncollected');
   /** 2026-12-02: 排序档位，默认按蛋组（原行为） */
   const [chainSort, setChainSort] = useState<ChainSort>('group');
-  /**
-   * 首屏蛋组数（2026-11-21 用户口径）：宽横屏 10 组；4:3 这类 1000px 起的横屏给 6 组，
-   * 避免只渲染 2 组、半屏空白；竖屏仍是 2 组。
-   */
+  /** 宽横屏：决定筛选栏宽度（右栏 22rem 固定宽度），与行级窗口无关 */
   const wideLandscape = useWideLandscape();
   /** 2026-12-02 整块打包：横屏每行容量按可用宽度反推，竖屏固定 4 */
   const landscape = useLandscape();
@@ -223,8 +220,13 @@ export function MotherView({
   const usableForCards = landscape && !filterCollapsed
     ? Math.max(0, viewportWidth - filterRailWidth)
     : viewportWidth;
-  /** 排版用的容量：按左栏实际宽度算，展开筛选时少排几列，卡片不被压扁。 */
-  const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth: usableForCards });
+  /** 大横屏（≥1200px）：母本卡片整体等比放大 1.5 倍，列数按放大后的卡宽反推。 */
+  const bigWide = landscape && viewportWidth >= 1200;
+  const cardBaseWidth = bigWide ? 135 : 90;
+  /** 排版容量：按左栏实际宽度算，展开筛选时少排几列，卡片不被压扁。
+      分段打包与标题列数也必须用这一份当前容量：展开筛选后若沿用整屏容量，
+      一行会塞进超过左栏容量的蛋组，组标题被挤在一起、与下方卡片列对不齐。 */
+  const eggGroupCapacity = eggGroupRowCapacity({ landscape, viewportWidth: usableForCards, baseCardWidth: cardBaseWidth });
 
   // 收集页的「未收集 / 收集中 / 已收集」直达：同步到本页的状态开关
   useEffect(() => {
@@ -415,7 +417,7 @@ export function MotherView({
 
   /**
    * 归属这颗蛋的合格母本（可能多只，含火神这类已进化形态）。
-   * 预计算成 Map：行组件拿到的数组引用稳定，React.memo 才不会被每次渲染新 filter 数组打破。
+   * 预计算成 Map：行组件拿到的数组引用稳定，React.memo 才不会被「每次渲染新 filter 数组」打破。
    */
   const mothersByChain = useMemo(() => {
     const map = new Map<string, OwnedPet[]>();
@@ -569,10 +571,6 @@ export function MotherView({
        * 容量与计数都按「本档命中多少条」算（已收集时命中 = 已收集条数，
        * 一条都没收集的组不占位）。按图鉴号分支在上面保持原样。
        */
-      /**
-       * 2026-12-16 RV-102：每组自己一行（整行标题 + 卡片 auto-fit），
-       * 不再按旧的 packCapacity=4 合并小组；这样 3 卡组能铺满行、右侧不留空列。
-       */
       const byGroup = new Map<number, MotherGroup[]>();
       for (const group of matchedGroups) {
         const primary = group.eggGroups[0];
@@ -582,298 +580,338 @@ export function MotherView({
         byGroup.set(primary, bucket);
       }
       const orderedGroups = [...byGroup.entries()].sort((a, b) => a[0] - b[0]);
-      const sectionOf = (groupId: number) => {
-        const all = byGroup.get(groupId) ?? [];
-        const matching = rowsOf(all);
-        const groupCollected = all.filter(isChainCollected).length;
-        const part = {
-          groupId,
-          name: eggGroupNames[groupId] ?? `蛋组${groupId}`,
-          collected: groupCollected,
-          total: recommendedOnly ? all.filter(hasNatureTarget).length : all.length,
+      /** 每个蛋组在本档下要显示的条数：未收集 = 未收集条数，已收集 = 已收集条数 */
+      const matchCounts = new Map(
+        orderedGroups.map(([groupId, all]) => [groupId, rowsOf(all).length] as const),
+      );
+      const packedRows = packEggGroupsIntoRows(
+        orderedGroups.map(([groupId]) => ({ groupId, count: matchCounts.get(groupId) ?? 0 })),
+        eggGroupCapacity,
+        // 2026-12-02 用户口径：少数蛋组先凑到一起，不受编号顺序限制，仍守整块规则
+        { preferFewFirst: true },
+      );
+        /**
+         * 构造一个 section：groupIds 为行内出现的蛋组（按首次顺序）。
+         *
+         * 2026-12-02 用户口径（合并行标题）：**不写成「组名 + 组名」**，
+         * 每个蛋组各带自己的计数「组名 x/y」，用「·」连接；
+         * 合并行的计数已经写在标题里，右侧不再重复整行合计。
+         */
+        const sectionOf = (rowGroupIds: number[]) => {
+          const chains: MotherGroup[] = [];
+          const parts = rowGroupIds.map((groupId) => {
+            const all = byGroup.get(groupId) ?? [];
+            const matching = rowsOf(all);
+            const groupCollected = all.filter(isChainCollected).length;
+            // 组内按图鉴号升序；多个蛋组按行内顺序拼接（2026-12-02 口径）
+            chains.push(...[...matching].sort(byNumber));
+            return {
+              groupId,
+              name: eggGroupNames[groupId] ?? `蛋组${groupId}`,
+              collected: groupCollected,
+              total: recommendedOnly ? all.filter(hasNatureTarget).length : all.length,
+            };
+          });
+          return {
+            groupId: rowGroupIds[0],
+            // 2026-12-02 用户口径：合并行**标题**里写每组自己的 x/y；卡片上只留组名
+            label:
+              parts.length > 1
+                ? parts.map((part) => `${part.name} ${part.collected}/${part.total}`).join(' · ')
+                : parts[0].name,
+            merged: parts.length > 1,
+            parts,
+            collected: parts.reduce((sum, part) => sum + part.collected, 0),
+            total: parts.reduce((sum, part) => sum + part.total, 0),
+            groups: chains,
+          };
         };
-        return {
-          groupId,
-          label: part.name,
-          merged: false,
-          parts: [part],
-          collected: part.collected,
-          total: part.total,
-          groups: [...matching].sort(byNumber),
+        // 大组 (>容量) 连续多行合并成一个 section（渲染层再按容量切成 4+1 两行），
+        // 小组合并的单行各自成一个 section。
+        let pending: number[] | null = null;
+        let pendingIds: number[] = [];
+        const flushPending = () => {
+          if (pending) sections.push(sectionOf(pendingIds));
+          pending = null;
+          pendingIds = [];
         };
-      };
-      for (const [groupId] of orderedGroups) {
-        if (rowsOf(byGroup.get(groupId) ?? []).length === 0) continue;
-        sections.push(sectionOf(groupId));
-      }
+        for (const row of packedRows) {
+          if (row.length === 0) continue;
+          const ids = [...new Set(row.map((item) => item.groupId))];
+          const isLargeChunk = ids.length === 1 && (matchCounts.get(ids[0]) ?? 0) > eggGroupCapacity;
+          if (isLargeChunk) {
+            if (pending && pendingIds[0] === ids[0]) {
+              pendingIds.push(...ids.slice(1));
+            } else {
+              flushPending();
+              pending = ids;
+              pendingIds = [...ids];
+            }
+          } else {
+            flushPending();
+            sections.push(sectionOf(ids));
+          }
+        }
+        flushPending();
     }
     return sections;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, natureOverrides, eggGroupNames]);
-  /**
-   * 三列蛋组（2026-11-21 用户口径）：收起筛选且屏幕够宽时，
-   * 只有「两列一屏放不下全部蛋组」才排三列；两列能一屏放下就保持两列大卡。
-   *
-   * P4（2026-11-27）：不再在 useLayoutEffect 里临时改两列、逐个
-   * getBoundingClientRect 量真实高度（≥1200px 宽横屏一次收起筛选要 149.5ms，
-   * 因为测量本身便宜但引起整页重排贵）。改用估算高度：分区高度 = header 30px
-   * + ceil(链数/4) × 108px，gap 固定 8px，列表顶部按视口 15% 估算。
-   *
-   * 仍然留在 useLayoutEffect：估算只是算术，不读 DOM 就不会强制重排；
-   * 放回 layout 阶段才能保持「收起/展开筛选时列数在第一帧就是对的」，不会 2 列闪一下再跳 3 列。
-   */
-  const [threeColumns, setThreeColumns] = useState(false);
-  const [layoutTick, setLayoutTick] = useState(0);
-  const chainListRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const onResize = () => setLayoutTick((tick) => tick + 1);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  useLayoutEffect(() => {
-    if (!filterCollapsed || chainFilter === 'collecting') {
-      setThreeColumns(false);
-      return;
-    }
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      setThreeColumns(false);
-      return;
-    }
-    if (!window.matchMedia('(orientation: landscape) and (min-width: 1200px)').matches) {
-      setThreeColumns(false);
-      return;
-    }
-    // 2026-12-02：不再保留「显示更多蛋组」，所有组都会被挂上，只按估算高度决定三列
-    setThreeColumns(
-      shouldUseThreeColumnsEstimated({
-        sectionGroupCounts: chainSections.map((section) => section.groups.length),
-        viewportHeight: window.innerHeight,
-        listTopRatio: 0.15,
-      }),
-    );
-    // layoutTick 只在 resize 时变化，用于重算；chainListRef 不再需要读 DOM
-  }, [filterCollapsed, chainFilter, chainSections, layoutTick, plan.length]);
+  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, natureOverrides, eggGroupNames, eggGroupCapacity]);
 
   /**
    * 2026-12-19 PERF3：长列表行级虚拟化（替代 2026-11-25 的「首帧 2 组 + 骨架，空闲补齐」）。
    *
-   * 只在**每个分区内部**按局部 grid 行开窗：现行 RV-107「每组独立一行 + auto-fit」不变，
-   * 横屏 ≥1000px 时 `.mother-chain-list` 仍按 2 列（收起够宽时 3 列）摆分区。
-   * 隐藏行用 ul 的 paddingTop/paddingBottom 等高占位；分区标题与外壳全部保留。
-   * 首帧 / 筛选 / 排序 / 列数变化先同步重置为空行窗口（只留占位），useLayoutEffect 在绘制前
-   * 按实测（无布局时按确定性估算）把视口附近的行扩到「可见行 ± overscan」。
+   * - 所有分区外壳/标题照旧渲染（数量 = 蛋组数，量级 10 来个）；
+   * - 每个分区只挂落在全局行窗口内的卡片，其余行用 ul 上下 padding 等高占位；
+   * - 按蛋组 / 按图鉴号两种排序共用同一套窗口（按图鉴号只有一个分区，198 行也只挂窗口行）；
+   * - 筛选/排序/搜索签名一变，渲染期直接重置成首屏窗口（同旧 PERF-01 写法），第一次提交就有界。
    */
   const sectionsKey = `${chainFilter}|${chainSort}|${keyword}|${eggGroupFilter.join(',')}`;
-  const sectionCols = landscape && viewportWidth >= 1000
-    ? (filterCollapsed && threeColumns ? 3 : 2)
-    : 1;
-  const estimatedListWidth = Math.max(0, usableForCards);
-  const estimatedSectionWidth = sectionCols > 1
-    ? (estimatedListWidth - MOTHER_SECTION_GRID_GAP_PX * (sectionCols - 1)) / sectionCols
-    : estimatedListWidth;
-  const columnsKey = `${sectionsKey}|${sectionCols}|${estimatedListWidth}|${chainSections
-    .map((section) => section.groups.length)
-    .join(',')}`;
-  const fallbackCardColumns = estimateAutoFitColumns(estimatedSectionWidth);
-  const [measuredColumns, setMeasuredColumns] = useState<{ key: string; columns: number } | null>(null);
-  const cardColumns = measuredColumns && measuredColumns.key === columnsKey
-    ? measuredColumns.columns
-    : fallbackCardColumns;
-  const layoutKey = `${columnsKey}|${cardColumns}`;
-  const { stride, gap } = MOTHER_ROW_METRICS;
-  const listActive = chainFilter !== 'collecting' && chainSections.length > 0;
-  const sectionTotals = chainSections.map((section) => Math.ceil(section.groups.length / cardColumns));
-  const [gridState, setGridState] = useState<{ key: string; windows: MotherRowWindow[] }>(() => ({
-    key: layoutKey,
-    windows: chainSections.map(() => ({ startRow: 0, endRow: 0 })),
-  }));
-  let activeWindows: MotherRowWindow[];
-  if (gridState.key !== layoutKey || gridState.windows.length !== chainSections.length) {
-    // 渲染期同步重置（同旧 PERF-01 写法）：换筛选 / 搜索 / 列数后的第一次提交就只留占位，
-    // 不会先按旧窗口整屏挂一遍新结果；下一帧绘制前由下面的 layout effect 扩到可见行。
-    activeWindows = chainSections.map(() => ({ startRow: 0, endRow: 0 }));
-    setGridState({ key: layoutKey, windows: activeWindows });
-  } else {
-    activeWindows = gridState.windows.map((window, index) =>
-      normalizeSectionWindow(window, sectionTotals[index] ?? 0),
-    );
-  }
-
+  const chainColumns = Math.max(1, eggGroupCapacity);
+  const { sections: sectionLayouts, totalRows } = useMemo(
+    () => layoutMotherSections(chainSections.map((section) => section.groups.length), chainColumns),
+    [chainSections, chainColumns],
+  );
+  const layoutSignature = `${sectionsKey}|${chainColumns}|${sectionLayouts.map((item) => item.rows).join('.')}`;
   /**
-   * 整屏 stagger：用已合入的 #118 `useFirstScreenStagger`，不另造动效。
-   * trigger 只在列表内容 / 布局换新屏时变化；滚动只平移窗口，不换 epoch，新挂出的行不重播。
-   * 等 layout effect 把窗口从空占位扩到可见行后才结算 epoch，避免在空种子上播放。
+   * 屏幕级 stagger（2026-12-19 PERF3 修复轮）：
+   * - `staggerScreenKey` 只在列表内容/布局换新屏时变（筛选/排序/搜索/列数/数据分布）；
+   *   滚动只平移窗口、点计划只改一行，都不变。
+   * - trigger 用 `staggerSettled.epoch`，不是 screenKey 本身：新屏第一次提交只挂 2 行种子，
+   *   必须等 layout effect 把窗口扩到「可见行 + overscan」并把 rowWindow 与 epoch 一起提交后
+   *   才播放，避免在种子上先播一轮、扩展后的屏内卡片永远不播。
+   * - `enabled` 在当前屏尚未结算时为 false（hook 直接 return，不把种子节点记进 seen）；
+   * - 滚动平移不结算 epoch，所以滚出来新挂的行不播。
    */
-  const staggerScreenKey = `${layoutKey}|${chainSections.map((section) => section.groups[0]?.chainKey ?? '').join(',')}`;
+  const staggerScreenKey = `${layoutSignature}|${totalRows}|${chainSections.reduce(
+    (sum, section) => sum + section.groups.length,
+    0,
+  )}`;
   const [staggerSettled, setStaggerSettled] = useState<{ key: string | null; epoch: number }>({
     key: null,
     epoch: 0,
   });
   const staggerScreenRef = useRef<string | null>(null);
   const staggerRootRef = useFirstScreenStagger<HTMLDivElement>(staggerSettled.epoch, {
+    // 新屏结算（epoch 变化）时清空已播记录，整屏可见卡重播一次；同一 epoch 内已播节点不重播
     replayOnTrigger: true,
     maxDelaySteps: MOTHER_STAGGER_MAX_DELAY_STEPS,
     enabled: staggerSettled.key === staggerScreenKey && staggerSettled.epoch > 0,
   });
 
+  const listActive = chainFilter !== 'collecting' && chainSections.length > 0;
+  const metricsKey = `${bigWide ? 'big' : 'std'}|${chainColumns}`;
+  const fallbackMetrics = fallbackMotherRowMetrics(bigWide);
+  const [measuredMetrics, setMeasuredMetrics] = useState<{ key: string; metrics: MotherRowMetrics } | null>(null);
+  const rowMetrics =
+    measuredMetrics && measuredMetrics.key === metricsKey ? measuredMetrics.metrics : fallbackMetrics;
+  const { stride, gap } = rowMetrics;
+
+  const [rowWindow, setRowWindow] = useState<{ key: string; startRow: number; endRow: number }>(() => ({
+    key: sectionsKey,
+    startRow: 0,
+    endRow: Math.min(totalRows, MOTHER_SEED_ROWS),
+  }));
+  const rowWindowStale = rowWindow.key !== sectionsKey;
+  let activeRowWindow: { startRow: number; endRow: number };
+  if (rowWindowStale) {
+    // 渲染期同步调整 state：这次按旧窗口的渲染结果被丢弃，第一次提交只挂种子行，
+    // 随后 useLayoutEffect 在绘制前按新布局实测展开到「可见行 + overscan」。
+    activeRowWindow = { startRow: 0, endRow: Math.min(totalRows, MOTHER_SEED_ROWS) };
+    setRowWindow({ key: sectionsKey, ...activeRowWindow });
+  } else {
+    activeRowWindow = clampMotherRowWindow(rowWindow, totalRows);
+  }
+
+  const listRef = useRef<HTMLElement | null>(null);
   const sectionElsRef = useRef<Array<HTMLElement | null>>([]);
   const lastScrollEventRef = useRef<Event | null>(null);
+  const geometryRef = useRef<{
+    signature: string;
+    scroller: HTMLElement | null;
+    hasLayout: boolean;
+    tops: number[];
+  } | null>(null);
+  /**
+   * 滚动 rAF 回调读的最新**已提交**渲染参数（回调本身保持稳定，不随每次渲染重建监听）。
+   * 注意只能在 commit 后的 useLayoutEffect 里更新，不能在渲染期直接写：
+   * concurrent 渲染可能被中断/重放，渲染期写 ref 会让滚动回调读到没上屏的窗口。
+   */
   const liveRef = useRef({
     active: listActive,
-    layoutKey,
-    staggerScreenKey,
-    cardColumns,
-    sectionCols,
-    counts: chainSections.map((section) => section.groups.length),
-    rows: sectionTotals,
-    windows: activeWindows,
+    layouts: sectionLayouts,
+    totalRows,
     stride,
     gap,
-    viewportHeight: typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 768,
+    sectionsKey,
+    layoutSignature,
+    screenKey: staggerScreenKey,
+    window: activeRowWindow,
   });
 
   /**
-   * 读当前视口与各分区内容框，按需更新每个分区的局部行窗口。
-   * 真实浏览器用 ul 实测 rect（总高由 padding 守恒，坐标不随窗口平移漂移）；
-   * jsdom / 无布局时按确定性 est 坐标（含当前 2/3 列分区网格）计算。
-   * 窗口没变不 setState；滚动由 rAF 合并。
+   * 读当前滚动位置与分区内容坐标，按需平移窗口。
+   * 分区坐标缓存：窗口变化只改 padding，分区总高守恒 → 坐标不变，滚动时不需要反复量 rect；
+   * 可见范围仍在窗口缓冲内时完全 return（不 setState）。
    */
-  const syncWindows = useCallback(() => {
+  const syncWindow = useCallback((force: boolean) => {
     const live = liveRef.current;
-    const settleScreen = () => {
-      if (staggerScreenRef.current === live.staggerScreenKey) return;
-      staggerScreenRef.current = live.staggerScreenKey;
-      setStaggerSettled((prev) => ({ key: live.staggerScreenKey, epoch: prev.epoch + 1 }));
-    };
-    if (!live.active || live.counts.length === 0) {
-      settleScreen();
-      return;
-    }
-    const listEl = chainListRef.current;
+    if (!live.active || live.totalRows <= 0) return;
+    const listEl = listRef.current;
     if (!listEl) return;
-    const firstUl = sectionElsRef.current[0]?.querySelector('ul') as HTMLElement | null;
-    const hasLayout = !!firstUl && firstUl.getBoundingClientRect().height > 0;
-    let next: MotherRowWindow[];
-    if (hasLayout) {
-      const scroller = findMotherScrollContainer(listEl);
-      let viewTop = 0;
-      let viewBottom = live.viewportHeight;
-      if (scroller) {
-        const scrollerRect = scroller.getBoundingClientRect();
-        viewTop = scrollerRect.top;
-        viewBottom = viewTop + (scroller.clientHeight || live.viewportHeight);
-      }
-      next = live.counts.map((_, index) => {
-        const rows = live.rows[index] ?? 0;
-        const ul = sectionElsRef.current[index]?.querySelector('ul') as HTMLElement | null;
-        const rect = ul?.getBoundingClientRect();
-        if (!rect || !(rect.height > 0)) return { startRow: 0, endRow: rows };
-        return localMotherRowWindow(
-          rect.top,
-          rect.bottom,
-          viewTop,
-          viewBottom,
-          rows,
-          live.stride,
-          live.gap,
-          MOTHER_OVERSCAN_ROWS,
-        );
-      });
+    /** 只在布局强制同步（挂载/换屏/列数变化）时结算屏幕 stagger；滚动 false 不结算 */
+    const screenNeedsStagger = force && staggerScreenRef.current !== live.screenKey;
+    const settleStaggerScreen = () => {
+      if (!screenNeedsStagger) return;
+      staggerScreenRef.current = live.screenKey;
+      setStaggerSettled((prev) => ({ key: live.screenKey, epoch: prev.epoch + 1 }));
+    };
+    const scroller = findMotherScrollContainer(listEl);
+    const hasLayout = listEl.getBoundingClientRect().height > 0;
+    const signature = `${live.layoutSignature}|${live.stride}|${live.gap}|${hasLayout ? 'dom' : 'fallback'}`;
+    const cached = geometryRef.current;
+    let tops: number[];
+    if (cached && cached.signature === signature && cached.scroller === scroller) {
+      tops = cached.tops;
     } else {
-      const scroller = findMotherScrollContainer(listEl);
-      const fallbackViewport = scroller && scroller.clientHeight > 0
-        ? scroller.clientHeight
-        : live.viewportHeight;
-      const bounds = fallbackMotherSectionBounds(
-        live.counts,
-        live.cardColumns,
-        live.stride,
-        live.gap,
-        live.sectionCols,
-      );
-      const contentBottom = bounds.reduce((max, bound) => Math.max(max, bound.bottom), 0);
-      // jsdom 里 window.scrollY 可手动设很大；按浏览器最大滚动量夹一下，避免滚过内容尾部
-      const scrollTop = Math.min(
-        scroller ? scroller.scrollTop : readWindowScrollY(),
-        Math.max(0, contentBottom - fallbackViewport),
-      );
-      const viewTop = scrollTop;
-      const viewBottom = scrollTop + fallbackViewport;
-      next = bounds.map((bound, index) =>
-        localMotherRowWindow(
-          bound.top,
-          bound.bottom,
-          viewTop,
-          viewBottom,
-          live.rows[index] ?? 0,
-          live.stride,
-          live.gap,
-          MOTHER_OVERSCAN_ROWS,
-        ),
-      );
+      if (hasLayout) {
+        // 内容坐标：分区 ul 的顶边（= 该分区第 0 行的理论顶边；padding 只是把窗口首行往下推，
+        // 不会移动 ul 自身顶边）+ 滚动偏移。与当前窗口/padding 无关，所以可跨滚动缓存。
+        const base = scroller
+          ? scroller.scrollTop - scroller.getBoundingClientRect().top
+          : readWindowScrollY();
+        tops = live.layouts.map((_, index) => {
+          const el = sectionElsRef.current[index];
+          const ul = el?.querySelector('ul') as HTMLElement | null;
+          if (!ul) return Number.NaN;
+          return ul.getBoundingClientRect().top + base;
+        });
+        if (tops.some((value) => !Number.isFinite(value))) {
+          tops = fallbackSectionContentTops(live.layouts, live.stride, live.gap);
+        }
+      } else {
+        tops = fallbackSectionContentTops(live.layouts, live.stride, live.gap);
+      }
+      geometryRef.current = { signature, scroller, hasLayout, tops };
     }
-    const changed = next.some(
-      (window, index) =>
-        window.startRow !== live.windows[index]?.startRow ||
-        window.endRow !== live.windows[index]?.endRow,
+    const viewportHeight = scroller ? scroller.clientHeight || readViewportHeight() : readViewportHeight();
+    const viewTop = scroller ? scroller.scrollTop : readWindowScrollY();
+    const viewBottom = viewTop + viewportHeight;
+    let visible = visibleMotherRowRangeFromTops(
+      tops,
+      live.layouts,
+      viewTop,
+      viewBottom,
+      live.stride,
+      live.gap,
+      live.totalRows,
     );
-    if (changed) {
-      setGridState((prev) =>
-        prev.key === live.layoutKey ? { key: prev.key, windows: next } : prev,
+    if (!visible) {
+      // 视口滚过列表末尾（或列表完全在屏外）：只有越过末尾才切到最后一行附近，其余保留当前窗口
+      const lastTop = tops[tops.length - 1];
+      const lastLayout = live.layouts[live.layouts.length - 1];
+      const contentBottom =
+        lastLayout && Number.isFinite(lastTop)
+          ? lastTop + lastLayout.rows * live.stride - live.gap
+          : Number.NaN;
+      if (Number.isFinite(contentBottom) && viewTop >= contentBottom) {
+        visible = { start: Math.max(0, live.totalRows - 1), end: live.totalRows };
+      } else {
+        settleStaggerScreen();
+        return;
+      }
+    }
+    const current = { startRow: live.window.startRow, endRow: live.window.endRow };
+    const next = computeNextMotherRowWindow(current, visible, live.totalRows, {
+      force,
+      overscan: MOTHER_OVERSCAN_ROWS,
+      edgeBuffer: MOTHER_EDGE_BUFFER_ROWS,
+    });
+    if (next.startRow !== current.startRow || next.endRow !== current.endRow) {
+      setRowWindow((prev) =>
+        prev.key === live.sectionsKey ? { ...prev, startRow: next.startRow, endRow: next.endRow } : prev,
       );
     }
-    settleScreen();
+    // 与上面的 setRowWindow 同一批提交：新屏第一次有 DOM 的提交就是最终窗口 + 新 epoch
+    settleStaggerScreen();
   }, []);
 
-  /** 每次 commit 后把已提交的窗口 / 布局参数同步给滚动回调（不在渲染期写 ref） */
+  /** 每次 commit 后把「已提交的窗口/布局参数」同步给滚动/测量回调 */
   useLayoutEffect(() => {
     liveRef.current = {
       active: listActive,
-      layoutKey,
-      staggerScreenKey,
-      cardColumns,
-      sectionCols,
-      counts: chainSections.map((section) => section.groups.length),
-      rows: sectionTotals,
-      windows: activeWindows,
+      layouts: sectionLayouts,
+      totalRows,
       stride,
       gap,
-      viewportHeight: typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 768,
+      sectionsKey,
+      layoutSignature,
+      screenKey: staggerScreenKey,
+      window: activeRowWindow,
     };
   });
 
   /**
-   * 布局 / 数据变化后：真实浏览器先实测一个分区 ul 的 auto-fit 列数（与 RV-97 的 inline
-   * auto-fit 模板一致），列数变了就重渲染再开窗；随后按当前滚动位置同步各分区窗口并结算 stagger。
-   * 依赖只在布局签名 / 列数变化时触发，滚动只走 syncWindows，不重复跑本 effect。
+   * 布局/数据变化后：先实测首行高度与 computed rowGap（与 fallback/当前值不同则更新 stride，
+   * 下一次提交按新 stride 重算 padding 后本 effect 会再跑），再按当前滚动位置强制同步窗口。
+   * 覆盖：首次挂载、筛选/排序/搜索、转屏、筛选栏收起展开改变列数、数据量变化。
    */
   useLayoutEffect(() => {
     if (!listActive) {
+      // 收集中 / 空态没有行窗口扩展：DOM 已是本屏最终形态，直接结算屏幕 stagger
       if (staggerScreenRef.current !== staggerScreenKey) {
         staggerScreenRef.current = staggerScreenKey;
         setStaggerSettled((prev) => ({ key: staggerScreenKey, epoch: prev.epoch + 1 }));
       }
       return;
     }
-    const firstUl = sectionElsRef.current[0]?.querySelector('ul') as HTMLElement | null;
-    const measured = measureAutoFitColumns(firstUl);
-    if (measured !== null && measured !== cardColumns) {
-      setMeasuredColumns({ key: columnsKey, columns: measured });
+    const measured = measureMotherRowMetrics(listRef.current, bigWide);
+    if (
+      measured &&
+      (Math.abs(measured.height - rowMetrics.height) > 0.5 ||
+        Math.abs(measured.gap - rowMetrics.gap) > 0.5)
+    ) {
+      setMeasuredMetrics({ key: metricsKey, metrics: measured });
       return;
     }
-    syncWindows();
-  }, [listActive, columnsKey, cardColumns, sectionCols, staggerScreenKey, syncWindows]);
+    // 布局 / 数据变化后分区坐标可能变（标题换行、字体、列数），强制同步前先让坐标缓存失效
+    geometryRef.current = null;
+    syncWindow(true);
+  }, [
+    listActive,
+    sectionsKey,
+    chainColumns,
+    totalRows,
+    layoutSignature,
+    stride,
+    gap,
+    bigWide,
+    metricsKey,
+    rowMetrics.height,
+    rowMetrics.gap,
+    staggerScreenKey,
+    syncWindow,
+  ]);
 
-  /** 滚动 / resize 监听：竖屏滚 window，横屏滚 .collection-main；document 捕获 + window 兜底去重 */
+  /**
+   * 滚动监听：竖屏滚 window，横屏/桌面滚 `.collection-main`。
+   * scroll 不冒泡但 document 捕获阶段能收到内部滚动；rAF 节流合并滚动事件；
+   * resize / orientationchange / ResizeObserver 强制重算。
+   */
   useEffect(() => {
     if (!listActive) return undefined;
     let frameHandle: number | null = null;
     let frameIsTimeout = false;
+    let pendingForce = false;
     const run = () => {
       frameHandle = null;
-      syncWindows();
+      const force = pendingForce;
+      pendingForce = false;
+      syncWindow(force);
     };
-    const requestSync = () => {
+    const requestSync = (force: boolean) => {
+      pendingForce = pendingForce || force;
+      if (force) geometryRef.current = null;
       if (frameHandle !== null) return;
       if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
         frameIsTimeout = false;
@@ -884,17 +922,18 @@ export function MotherView({
       }
     };
     const handleScroll = (event: Event) => {
+      // document 捕获 + window 兜底可能收到同一个 scroll 事件，去重
       if (event === lastScrollEventRef.current) return;
       lastScrollEventRef.current = event;
-      requestSync();
+      requestSync(false);
     };
-    const handleResize = () => requestSync();
+    const handleResize = () => requestSync(true);
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
     let resizeObserver: ResizeObserver | null = null;
-    const listEl = chainListRef.current;
+    const listEl = listRef.current;
     if (listEl && typeof ResizeObserver !== 'undefined') {
       resizeObserver = new ResizeObserver(handleResize);
       resizeObserver.observe(listEl);
@@ -910,7 +949,7 @@ export function MotherView({
         else window.cancelAnimationFrame(frameHandle);
       }
     };
-  }, [listActive, syncWindows]);
+  }, [listActive, syncWindow]);
 
   /** 打开「未收集母本怎么补」悬浮窗：目标卡用当前目标奖牌，路线按本号优先找 */
   const openGapFor = useCallback((group: MotherGroup) => {
@@ -957,7 +996,12 @@ export function MotherView({
 
   return (
     <div className="collection-layout" data-tour="collection-mothers" ref={staggerRootRef}>
-      <div className="collection-rail space-y-2">
+      <div
+        ref={railPanelRef}
+        className="sp-panel collection-rail space-y-2"
+        data-side="right"
+        data-open={(railSlide ? railSlide.open : !filterCollapsed) ? 'true' : 'false'}
+      >
       {/* 搜索 + 蛋组筛选同一行：蛋组用页内下拉多选，不再单开一段面板（2026-10-25 用户要求） */}
       <div className="flex items-center gap-1.5">
         <SearchField
@@ -968,25 +1012,24 @@ export function MotherView({
           placeholder="搜索母本名称或图鉴号（支持进化链）"
           testId="mother-search"
         />
-        <InlineMultiSelect
+        <EggGroupTile
           label="蛋组筛选"
           values={eggGroupFilter}
           options={eggGroupOptions}
           onValuesChange={setEggGroupFilter}
           allLabel="全部蛋组"
-          unit="个蛋组"
           testId="mother-egg-group-filter"
           menuTestId="mother-egg-group-options"
           optionTestId={(value) => `mother-egg-filter-option-${value || 'all'}`}
-          align="right"
-          className="max-w-[116px] shrink-0"
+          className="shrink-0"
         />
       </div>
 
       {/* 2026-12-02 用户口径：母本与看板共用同一档奖牌，这里换档等于改看板 / 覆盖度的目标档位 */}
       <MotherCriteriaMedals testIdPrefix="mother-criteria" />
         <div className="flex flex-wrap items-center justify-between gap-1 px-1">
-          <span className="text-[11px] text-slate-400" data-testid="mother-chain-summary">
+          {/* 2026-12-14 设计检查：承载正文的统计数字原 slate-400 对比 2.45:1 */}
+          <span className="text-meta text-ink-muted" data-testid="mother-chain-summary">
             共 {matchedGroups.length} 条链 · 已收集 {collectedChainCount}
           </span>
           <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -997,7 +1040,7 @@ export function MotherView({
                 setMotherCriteria({ ...criteria, recommendedNatures: criteria.recommendedNatures !== true })
               }
               data-testid="mother-recommended-only"
-              className={`min-h-[28px] rounded-lg border px-1.5 text-[11px] ${
+              className={`min-h-[28px] rounded-lg border px-1.5 text-meta ${
                 criteria.recommendedNatures
                   ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-700'
                   : 'border-slate-200 bg-white text-slate-500'
@@ -1009,7 +1052,7 @@ export function MotherView({
               type="button"
               onClick={() => setNatureEditorOpen(true)}
               data-testid="mother-nature-editor"
-              className="min-h-[28px] rounded-lg border border-slate-200 bg-white px-1.5 text-[11px] text-slate-500"
+              className="min-h-[28px] rounded-lg border border-slate-200 bg-white px-1.5 text-meta text-slate-500"
             >
               编辑推荐性格
             </button>
@@ -1025,7 +1068,7 @@ export function MotherView({
           {/* 2026-12-02：排序切换，仅未收集/已收集显示；收集中保持现状 */}
           {chainFilter !== 'collecting' ? (
             <div className="flex items-center gap-2 px-1 [&_button]:whitespace-nowrap" data-testid="mother-sort-bar">
-              <span className="text-[11px] text-slate-400">排序</span>
+              <span className="text-meta text-ink-muted">排序</span>
               <SegmentedControl
                 label="母本列表排序"
                 value={chainSort}
@@ -1039,7 +1082,7 @@ export function MotherView({
         </div>
         {otherFillCount > 0 && chainFilter === 'uncollected' ? (
           <p
-            className="mx-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] text-sky-700"
+            className="mx-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-meta text-sky-700"
             data-testid="mother-fill-summary"
           >
             未收集 {matchedGroups.length - collectedChainCount} · 其他号可补 {otherFillCount}
@@ -1050,10 +1093,9 @@ export function MotherView({
       <div className="collection-main space-y-2">
       {/* 链清单按蛋组分区，每行四只；收集中使用同一母本卡但不按蛋组分区 */}
       <section
-        ref={chainListRef}
+        ref={listRef}
         className="space-y-2"
         data-testid={chainFilter === 'collecting' ? 'mother-collecting-shell' : 'mother-chain-list'}
-        data-three-columns={threeColumns ? 'true' : undefined}
       >
         {chainFilter === 'collecting' ? (
           <MotherCollectingView
@@ -1103,72 +1145,101 @@ export function MotherView({
           </div>
         ) : (
           chainSections.map((section, sectionIndex) => {
-            const totalRows = sectionTotals[sectionIndex] ?? 0;
-            const activeWindow = normalizeSectionWindow(
-              activeWindows[sectionIndex] ?? { startRow: 0, endRow: 0 },
-              totalRows,
-            );
-            const pad = sectionWindowPadding(
-              { startRow: 0, rows: totalRows },
-              activeWindow,
-              stride,
-              gap,
-            );
-            const startIndex = activeWindow.startRow * cardColumns;
-            const endIndex = Math.min(section.groups.length, activeWindow.endRow * cardColumns);
+            const layout = sectionLayouts[sectionIndex] ?? { startRow: 0, rows: 0 };
+            const pad = sectionWindowPadding(layout, activeRowWindow, stride, gap);
+            const { localStartRow, localEndRow } = sectionRowWindow(layout, activeRowWindow);
+            const startIndex = localStartRow * chainColumns;
+            const endIndex = Math.min(section.groups.length, localEndRow * chainColumns);
             const windowGroups = section.groups.slice(startIndex, endIndex);
-            // auto-fit 在只挂最后一行且不足一行时会把少数卡拉宽成全宽；补不可见占位格保持原列宽。
-            const fillers = windowGroups.length > 0
-              && windowGroups.length < cardColumns
-              && section.groups.length >= cardColumns
-              ? cardColumns - windowGroups.length
-              : 0;
+            const listTestId = `mother-chain-group-list-${section.groupId === -1 ? 'all' : section.groupId}`;
             return (
             <div
               key={section.groupId}
-              ref={(element) => {
-                sectionElsRef.current[sectionIndex] = element;
+              ref={(el) => {
+                sectionElsRef.current[sectionIndex] = el;
               }}
               className="overflow-hidden rounded-2xl bg-white shadow-sm"
               data-testid={`mother-chain-group-${section.groupId === -1 ? 'all' : section.groupId}`}
             >
-              {/* 2026-12-16 RV-97/102：每组独立一整行标题 + 卡片 auto-fit，标题不占列、不换行错位 */}
+              {/* 2026-12-02 用户口径：每个蛋组一条独立标题，横跨它自己的卡片；左组名、右 x/y */}
               {(() => {
-                const part = section.parts[0];
+                const columns = chainColumns;
+                const spans = new Map<number, { start: number; count: number }>();
+                section.groups.forEach((group, index) => {
+                  const primary = group.eggGroups[0];
+                  if (primary === undefined) return;
+                  const entry = spans.get(primary);
+                  if (entry) entry.count += 1;
+                  else spans.set(primary, { start: index, count: 1 });
+                });
+                const blocks = section.parts
+                  .map((part) => ({ part, info: spans.get(part.groupId) }))
+                  .filter((item): item is { part: (typeof section.parts)[number]; info: { start: number; count: number } } => item.info !== undefined);
+                // 按图鉴号模式只有一个「全部」分区，没有按组的块，回退成整条标题
+                const fallback = blocks.length === 0 && section.parts[0];
                 return (
                   <div
-                    className="mx-2 flex items-center justify-between gap-1 bg-slate-50 py-1 text-[11px] font-medium text-slate-500"
+                    className="grid gap-1 bg-slate-50 px-2 py-1 text-meta font-medium text-slate-500"
+                    style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
                     data-testid="mother-chain-group-title"
                   >
-                    <p
-                      className="flex min-w-0 flex-1 items-center justify-between gap-1"
-                      data-testid={section.groupId === -1 ? 'mother-group-title-all' : `mother-group-title-${part.groupId}`}
-                    >
-                      <span className="min-w-0 truncate">{part.name}</span>
-                      <span className="shrink-0 text-slate-400">
-                        {part.collected}/{part.total}
-                        {part.total === 0 ? (
-                          <span className="ml-1 text-amber-600" data-testid="mother-section-nodata">
-                            本组暂无推荐性格数据
+                    {/* 2026-12-14 设计检查：组名与计数叠字，显式给两者留 gap 并禁止计数换行 */}
+                    {fallback ? (
+                      <p
+                        className="flex min-w-0 flex-nowrap items-center justify-between gap-1 overflow-hidden"
+                        style={{ gridColumn: `1 / span ${columns}` }}
+                        data-testid="mother-group-title-all"
+                      >
+                        {/* REGRESS 2026-12-19：去掉 truncate，组名完整显示（不再出省略号）；N/N 仍靠右不换行 */}
+                        <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap" title={fallback.name}>
+                          {fallback.name}
+                        </span>
+                        <span className="shrink-0 whitespace-nowrap text-ink-muted">
+                          {fallback.collected}/{fallback.total}
+                        </span>
+                      </p>
+                    ) : (
+                      blocks.map(({ part, info }) => (
+                        <p
+                          key={part.groupId}
+                          className="flex min-w-0 flex-nowrap items-center justify-between gap-1 overflow-hidden"
+                          style={{
+                            gridColumn: `${Math.min(info.start + 1, columns)} / span ${Math.max(1, Math.min(info.count, columns - info.start))}`,
+                          }}
+                          data-testid={`mother-group-title-${part.groupId}`}
+                        >
+                          {/* REGRESS 2026-12-19：去掉 truncate，组名完整显示（不再出省略号）；N/N 仍靠右不换行 */}
+                          <span className="min-w-0 flex-1 overflow-hidden whitespace-nowrap" title={part.name}>
+                            {part.name}
                           </span>
-                        ) : null}
-                      </span>
-                    </p>
+                          <span className="shrink-0 whitespace-nowrap text-ink-muted">
+                            {part.collected}/{part.total}
+                            {part.total === 0 ? (
+                              <span className="ml-1 text-amber-600" data-testid="mother-section-nodata">
+                                本组暂无推荐性格数据
+                              </span>
+                            ) : null}
+                          </span>
+                        </p>
+                      ))
+                    )}
                   </div>
                 );
               })()}
               <ul
-                className="grid gap-1 px-2"
+                className="grid gap-1"
+                data-stagger-grid
                 style={{
-                  gridTemplateColumns: MOTHER_CARD_GRID_COLUMNS,
-                  // 行级虚拟化：隐藏行用上下等高 padding 撑住（单分区总高守恒见 motherChainVirtual.ts）
+                  gridTemplateColumns: `repeat(${eggGroupCapacity}, minmax(0, 1fr))`,
+                  // 行级虚拟化：只挂窗口行，隐藏行用上下等高 padding 撑住（总高守恒见 motherChainVirtual.ts）
                   paddingTop: pad.top,
                   paddingBottom: pad.bottom,
                 }}
-                data-stagger-grid
-                data-testid={`mother-chain-group-list-${section.groupId === -1 ? 'all' : section.groupId}`}
+                data-testid={listTestId}
                 data-chain-capacity={chainSort === 'group' ? eggGroupCapacity : undefined}
               >
+                {/* 2026-12-05：卡片平铺，换行交给 CSS grid（grid-template-columns 已按容量设）；
+                    2026-12-19：只渲染窗口切片（windowGroups），同 key 留存卡片复用节点不重挂。 */}
                 {windowGroups.map((group) => (
                   <MotherEggRow
                     key={group.chainKey}
@@ -1186,14 +1257,6 @@ export function MotherView({
                     fill={fillRoutes.get(group.eggGameId) ?? null}
                     onOpenInventory={onOpenInventory}
                     onOpenGap={gapTarget ? handleOpenGap : undefined}
-                  />
-                ))}
-                {Array.from({ length: fillers }, (_, index) => (
-                  <li
-                    key={`__virtual-filler-${index}`}
-                    aria-hidden="true"
-                    data-virtual-filler
-                    data-stagger-skip
                   />
                 ))}
               </ul>
@@ -1217,21 +1280,18 @@ export function MotherView({
         }}
         onGoMarket={() => {
           const gapTarget = gapDialog?.target ?? null;
-          if (gapTarget) setMarketIntent(gapMarketIntentOf(gapTarget));
+          const speciesName = gapTarget?.gameId
+            ? catalogSpecies.find((entry) => entry.gameId === gapTarget.gameId)?.name
+            : undefined;
+          setMarketIntent({
+            query: speciesName ?? gapTarget?.name ?? '',
+            natures: gapTarget?.natures ?? [],
+            bodies: gapTarget?.bodyMedal ? [gapTarget.bodyMedal] : [],
+            voices: gapTarget?.voiceTarget ? [gapTarget.voiceTarget] : [],
+          });
           setGapDialog(null);
           onNavigate?.({ type: 'open-market', view: 'browse' });
         }}
-        onPublishDemand={
-          gapDialog?.target.gameId != null
-            ? () => {
-                const gapTarget = gapDialog?.target;
-                if (!gapTarget || gapTarget.gameId == null) return;
-                setDemandDraftIntent({ eggGameId: gapTarget.gameId });
-                setGapDialog(null);
-                onNavigate?.({ type: 'open-plan-draft' });
-              }
-            : undefined
-        }
       />
 
       <RecommendedNatureEditor open={natureEditorOpen} onClose={() => setNatureEditorOpen(false)} />
@@ -1242,8 +1302,9 @@ export function MotherView({
 /**
  * 母本清单卡片（四列）：已收集点「查看」跳精灵背包，未收集可加入计划。
  *
- * 2026-12-19 PERF3：React.memo 化；推荐性格 / 母本 / 蛋组名都由父级 memo 查表给稳定引用，
- * 行回调统一按 chainKey 传参且父级 useCallback 稳定，所以点「计划」只重渲染被点的行。
+ * 2026-12-19 PERF3：React.memo 化；所有可变数组（推荐性格 / 母本 / 蛋组名）都由父级
+ * memo 查表给出稳定引用，回调统一按 chainKey 传参且父级 useCallback 稳定，
+ * 所以点「计划」只重渲染被点的那一行，不重渲染整个窗口。
  */
 const MotherEggRow = memo(function MotherEggRow({
   chainKey,
@@ -1307,7 +1368,7 @@ const MotherEggRow = memo(function MotherEggRow({
   const gapClick = onOpenGap ? () => onOpenGap(chainKey) : undefined;
 
   return (
-    <li data-testid="mother-chain-row" data-mother-status={cardStatus} className="min-w-0">
+    <li data-testid="mother-chain-row" data-mother-status={cardStatus} className="mother-card-slot min-w-0">
       <PetCardLayout
         name={eggName}
         number={number}
@@ -1322,6 +1383,7 @@ const MotherEggRow = memo(function MotherEggRow({
         naturesTestId="mother-card-natures"
         title={collected || !gapClick ? eggName : `${eggName} · 点卡片看怎么补`}
         onClick={collected ? undefined : gapClick}
+        // 2026-12-14 设计检查：底部按钮触区 44×44（视觉仍由 18px 融合条裁剪，不改变排布）
         footer={
           collected ? (
             <button
@@ -1333,7 +1395,7 @@ const MotherEggRow = memo(function MotherEggRow({
                 })
               }
               data-testid="mother-chain-open"
-              className="h-full w-full truncate bg-emerald-50 px-1 text-center text-[10px] font-medium leading-[18px] text-emerald-700"
+              className="h-full w-full truncate bg-emerald-50 px-1 text-center text-meta font-medium leading-[18px] text-emerald-700"
             >
               查看
             </button>
@@ -1345,7 +1407,7 @@ const MotherEggRow = memo(function MotherEggRow({
                 event.stopPropagation();
                 onTogglePlan(chainKey);
               }}
-              className={`h-full w-full truncate px-1 text-center text-[10px] leading-[18px] ${
+              className={`h-full w-full truncate px-1 text-center text-meta leading-[18px] ${
                 planned
                   ? 'bg-sky-50 font-medium text-sky-700'
                   : 'bg-emerald-50 font-medium text-emerald-700'

@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { eggGroupNames, species, species as catalogSpecies } from '../data/catalog';
 import { buildNestPlans } from '../domain/nestPlan';
 import {
@@ -47,6 +46,32 @@ export interface CollectionSummary {
   recommendations: ReturnType<typeof computeStudRecommendations>;
 }
 
+/**
+ * 2026-12-22：跨挂载缓存重型摘要。收集页三个子视图与看板各自挂载都会调用本 hook，
+ * 以前每次切子页（背包 → 母本 → 种公）都整份重算分组 / 覆盖度 / 配窝计划，切页明显卡顿。
+ * 以输入引用做键：数据或筛选没变就复用同一结果；任何输入换了引用都会重算，不会读到旧数据。
+ */
+const summaryMemo = new Map<string, { key: readonly unknown[]; value: unknown }>();
+/**
+ * 2026-12-22：图鉴物种索引是常量，必须放在模块级。
+ * 以前放在 hook 里的 useMemo 每次挂载都新建一个 Map，导致下游所有以它做键的缓存永远 miss。
+ */
+const SPECIES_BY_GAME_ID = new Map(catalogSpecies.map((entry) => [entry.gameId, entry]));
+
+function cachedByInputs<T>(name: string, key: readonly unknown[], compute: () => T): T {
+  const hit = summaryMemo.get(name);
+  if (hit && hit.key.length === key.length && hit.key.every((item, index) => Object.is(item, key[index]))) {
+    return hit.value as T;
+  }
+  const value = compute();
+  summaryMemo.set(name, { key, value });
+  return value;
+}
+
+export function resetCollectionSummaryMemoForTest(): void {
+  summaryMemo.clear();
+}
+
 export function useCollectionSummary(): CollectionSummary {
   const { loaded } = useSnapshots();
   const { owned, all: allOwned } = useOwnedPets();
@@ -57,23 +82,20 @@ export function useCollectionSummary(): CollectionSummary {
   const natureOverrides = useNatureOverrides();
   const slots = useCoverageSlots();
 
-  const speciesByGameId = useMemo(
-    () => new Map(catalogSpecies.map((entry) => [entry.gameId, entry])),
-    [],
+  const speciesByGameId = SPECIES_BY_GAME_ID;
+
+  /** 推荐性格解析器（与母本页、小组同一口径）：按覆盖表引用跨挂载缓存 */
+  const naturesOf = cachedByInputs('naturesOf', [natureOverrides], () =>
+    createNaturesResolver({ species: catalogSpecies, overrides: natureOverrides }),
   );
 
-  /** 推荐性格解析器（与母本页、小组同一口径） */
-  const naturesOf = useMemo(
-    () => createNaturesResolver({ species: catalogSpecies, overrides: natureOverrides }),
-    [natureOverrides],
+  const motherGroups = cachedByInputs('motherGroups', [owned, speciesByGameId, mode], () =>
+    groupMothersByEgg(owned, speciesByGameId, species, mode),
   );
 
-  const motherGroups = useMemo(
-    () => groupMothersByEgg(owned, speciesByGameId, species, mode),
-    [owned, speciesByGameId, mode],
-  );
-
-  const mother = useMemo(
+  const mother = cachedByInputs(
+    'mother',
+    [motherGroups, owned, motherCriteria, mode, naturesOf, sharedGrade],
     () => ({
       collected: countQualifiedMotherChains(
         motherGroups,
@@ -90,25 +112,23 @@ export function useCollectionSummary(): CollectionSummary {
       ),
       total: motherGroups.length,
     }),
-    [motherGroups, owned, motherCriteria, mode, naturesOf, sharedGrade],
   );
 
-  const stud = useMemo(
-    () => computeStudCoverage(slots, species, owned, eggGroupNames, mode),
-    [owned, slots, mode],
+  const stud = cachedByInputs('stud', [owned, slots, mode], () =>
+    computeStudCoverage(slots, species, owned, eggGroupNames, mode),
   );
 
-  const coverageByAccount = useMemo(
-    () => computeStudCoverageByAccount(slots, species, owned, eggGroupNames, mode),
-    [owned, slots, mode],
+  const coverageByAccount = cachedByInputs('coverageByAccount', [owned, slots, mode], () =>
+    computeStudCoverageByAccount(slots, species, owned, eggGroupNames, mode),
   );
 
   const wishes = useSwapWishes(stud, owned);
-  const recommendations = useMemo(() => computeStudRecommendations(wishes), [wishes]);
+  const recommendations = cachedByInputs('recommendations', [wishes], () =>
+    computeStudRecommendations(wishes),
+  );
 
-  const plans = useMemo(
-    () => buildNestPlans({ species, owned, coverage: stud, coverageByAccount, mode }),
-    [owned, stud, coverageByAccount, mode],
+  const plans = cachedByInputs('plans', [owned, stud, coverageByAccount, mode], () =>
+    buildNestPlans({ species, owned, coverage: stud, coverageByAccount, mode }),
   );
 
   return {
