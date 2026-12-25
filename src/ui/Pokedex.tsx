@@ -1,0 +1,606 @@
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { eggGroupNames } from '../data/catalog';
+import {
+  DEFAULT_POKEDEX_FILTERS,
+  POKEDEX_ATTRIBUTION,
+  POKEDEX_EGG_GROUPS,
+  POKEDEX_ENTRIES,
+  POKEDEX_NATURES,
+  POKEDEX_STAGES,
+  POKEDEX_STAT_LABELS,
+  POKEDEX_TYPES,
+  filterPokedex,
+  formatGenderRatio,
+  ownedCountsByEntry,
+  type PokedexEntry,
+  type PokedexFilters,
+  type PokedexOwnedFilter,
+} from '../domain/pokedex';
+import type { NavigationIntent } from './navigation';
+import { PetAvatar } from './PetAvatar';
+import { useOwnedPets } from './useOwnedPets';
+import { useAccountFilter } from './accountFilterStore';
+
+export interface PokedexProps {
+  onNavigate: (intent: NavigationIntent) => void;
+}
+
+/** 首屏卡片数；「加载更多」每次再露出 48 张。 */
+const PAGE_SIZE = 48;
+
+const OWNED_OPTIONS: ReadonlyArray<{ value: PokedexOwnedFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'owned', label: '已拥有' },
+  { value: 'unowned', label: '未拥有' },
+];
+
+function eggGroupLabel(id: number): string {
+  return eggGroupNames[id] ?? `蛋组${id}`;
+}
+
+function joinOrMissing(names: string[]): string {
+  return names.length > 0 ? names.join('、') : '暂无收录';
+}
+
+function chipClass(active: boolean, compact = false): string {
+  const base = compact
+    ? 'rounded-full border px-2 py-0.5 text-meta'
+    : 'min-h-[32px] rounded-full border px-2.5 text-meta';
+  return `${base} ${
+    active ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-700' : 'border-slate-200 bg-white text-slate-600'
+  }`;
+}
+
+function PokedexAttribution() {
+  return (
+    <p data-testid="pokedex-attribution" className="pt-2 text-center text-meta text-ink-soft">
+      数据来源：
+      <a
+        href={POKEDEX_ATTRIBUTION.sourceUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="text-emerald-700 underline"
+      >
+        {POKEDEX_ATTRIBUTION.sourceName}
+      </a>
+      {' · '}许可协议：{POKEDEX_ATTRIBUTION.license}
+    </p>
+  );
+}
+
+function OwnedBadge({ count }: { count: number }) {
+  return (
+    <span
+      className={`self-start rounded-full px-2 py-0.5 text-meta font-medium ${
+        count > 0 ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-500'
+      }`}
+    >
+      {count > 0 ? `已拥有 ×${count}` : '未拥有'}
+    </span>
+  );
+}
+
+function PokedexCard({
+  entry,
+  ownedCount,
+  onOpen,
+}: {
+  entry: PokedexEntry;
+  ownedCount: number;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`pokedex-card-${entry.key}`}
+      onClick={onOpen}
+      className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-slate-200 bg-white p-2 text-left shadow-sm active:border-emerald-400"
+    >
+      <span className="flex min-w-0 items-center gap-2">
+        <PetAvatar gameId={entry.gameId} name={entry.name} size={48} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1 text-meta leading-tight text-ink-soft">
+            <span>#{entry.number}</span>
+            {entry.stage !== null ? <span>{entry.stage}阶</span> : null}
+          </span>
+          <span className="block truncate text-sm font-semibold leading-tight text-slate-800">
+            {entry.name}
+          </span>
+          {entry.form ? (
+            <span className="block truncate text-meta leading-tight text-ink-soft">
+              {entry.form}
+            </span>
+          ) : null}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1">
+        {entry.types.map((type) => (
+          <span key={type} className="rounded bg-emerald-50 px-1.5 py-0.5 text-meta text-emerald-700">
+            {type}
+          </span>
+        ))}
+        {entry.eggGroups.map((id) => (
+          <span key={id} className="rounded bg-slate-100 px-1.5 py-0.5 text-meta text-slate-600">
+            {eggGroupLabel(id)}
+          </span>
+        ))}
+      </span>
+      <OwnedBadge count={ownedCount} />
+    </button>
+  );
+}
+
+function DetailSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-1 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+      <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function PokedexDetail({
+  entry,
+  ownedCount,
+  onBack,
+  onNavigate,
+}: {
+  entry: PokedexEntry;
+  ownedCount: number;
+  onBack: () => void;
+  onNavigate: (intent: NavigationIntent) => void;
+}) {
+  const ratio = formatGenderRatio(entry.genderRatio);
+  const eggSize = entry.eggSize;
+  const bodySize = entry.bodySize;
+  const heightSize = entry.heightSize;
+
+  return (
+    <div data-testid="pokedex-detail" className="space-y-2">
+      <button
+        type="button"
+        data-testid="pokedex-detail-back"
+        onClick={onBack}
+        className="min-h-[36px] rounded-full border border-slate-200 bg-white px-3 text-meta text-slate-600"
+      >
+        ← 返回图鉴
+      </button>
+
+      <section className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+        <PetAvatar gameId={entry.gameId} name={entry.name} size={64} />
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 className="text-lg font-semibold text-slate-900">{entry.name}</h2>
+            <span className="text-meta text-ink-soft">#{entry.number}</span>
+            {entry.form ? <span className="text-meta text-ink-soft">{entry.form}</span> : null}
+            {entry.stage !== null ? (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-meta text-slate-600">
+                {entry.stage}阶
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-1">
+            {entry.types.map((type) => (
+              <span key={type} className="rounded bg-emerald-50 px-1.5 py-0.5 text-meta text-emerald-700">
+                {type}
+              </span>
+            ))}
+            {entry.className ? <span className="text-meta text-ink-soft">{entry.className}</span> : null}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <OwnedBadge count={ownedCount} />
+            {entry.release ? (
+              <span className="text-meta text-ink-soft">
+                上线 {entry.release.date}
+                {entry.release.version ? ` · ${entry.release.version}` : ''}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <DetailSection title="能力值">
+        {entry.stats ? (
+          <div className="grid grid-cols-3 gap-2">
+            {POKEDEX_STAT_LABELS.map(({ key, label }) => (
+              <div
+                key={key}
+                data-testid={`pokedex-stat-${key}`}
+                className="rounded-lg bg-slate-50 px-2 py-1.5 text-center"
+              >
+                <span className="block text-meta text-ink-soft">{label}</span>
+                <span className="block text-sm font-semibold text-slate-800">{entry.stats?.[key]}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-meta text-ink-soft">暂无收录</p>
+        )}
+        <p data-testid="pokedex-recommended-natures" className="text-meta text-slate-600">
+          推荐性格：{joinOrMissing(entry.recommendedNatures)}
+        </p>
+        <p data-testid="pokedex-egg-recommended-natures" className="text-meta text-slate-600">
+          孵蛋推荐性格：{joinOrMissing(entry.eggRecommendedNatures)}
+        </p>
+      </DetailSection>
+
+      <DetailSection title="繁殖">
+        <p data-testid="pokedex-egg-groups" className="text-meta text-slate-600">
+          蛋组：{entry.eggGroups.length > 0 ? entry.eggGroups.map(eggGroupLabel).join('、') : '暂无收录'}
+        </p>
+        <p data-testid="pokedex-gender-ratio" className="text-meta text-slate-600">
+          {ratio ? `性别比例：公 ${ratio.male}% · 母 ${ratio.female}%` : '性别比例：暂无收录'}
+        </p>
+        <p data-testid="pokedex-egg-size" className="text-meta text-slate-600">
+          {eggSize
+            ? `蛋重区间（克）：${eggSize.min} ~ ${eggSize.max}（小不点 ≤ ${eggSize.miniMax}，大块头 ≥ ${eggSize.hugeMin}）`
+            : '蛋重区间：暂无收录'}
+        </p>
+        <p data-testid="pokedex-body-size" className="text-meta text-slate-600">
+          {bodySize
+            ? `成体体型边界（千克）：小 ${bodySize.small} / 大 ${bodySize.big}`
+            : `成体体型边界：${joinOrMissing(entry.weightText ? [entry.weightText] : [])}`}
+        </p>
+        <p data-testid="pokedex-height-size" className="text-meta text-slate-600">
+          {heightSize
+            ? `成体身高区间（米）：${heightSize.min} ~ ${heightSize.max}${entry.heightText ? `（${entry.heightText}）` : ''}`
+            : `成体身高：${entry.heightText || '暂无收录'}`}
+        </p>
+      </DetailSection>
+
+      <DetailSection title="生态">
+        <p data-testid="pokedex-description" className="text-sm leading-relaxed text-slate-700">
+          {entry.description || '暂无收录'}
+        </p>
+        <div data-testid="pokedex-ecology-fruits" className="space-y-1">
+          <h4 className="text-meta font-medium text-slate-700">果实</h4>
+          {entry.ecology.fruits.length === 0 ? (
+            <p className="text-meta text-ink-soft">暂无收录</p>
+          ) : (
+            entry.ecology.fruits.map((fruit) => (
+              <div key={fruit.name} className="space-y-0.5 rounded-lg bg-slate-50 p-2">
+                <p className="text-meta font-medium text-slate-700">{fruit.name}</p>
+                {fruit.description ? <p className="text-meta text-slate-600">{fruit.description}</p> : null}
+                {fruit.sources.length > 0 ? (
+                  <p className="text-meta text-ink-soft">来源：{fruit.sources.join('；')}</p>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+        <div data-testid="pokedex-ecology-eggs" className="space-y-1">
+          <h4 className="text-meta font-medium text-slate-700">精灵蛋</h4>
+          {entry.ecology.eggs.length === 0 ? (
+            <p className="text-meta text-ink-soft">暂无收录</p>
+          ) : (
+            entry.ecology.eggs.map((egg) => (
+              <div key={egg.name} className="space-y-0.5 rounded-lg bg-slate-50 p-2">
+                <p className="text-meta font-medium text-slate-700">
+                  {egg.name}
+                  {egg.fixedNature ? `（固定性格：${egg.fixedNature}）` : ''}
+                </p>
+                {egg.description ? <p className="text-meta text-slate-600">{egg.description}</p> : null}
+                {egg.sources.length > 0 ? (
+                  <p className="text-meta text-ink-soft">来源：{egg.sources.join('；')}</p>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+        <div data-testid="pokedex-ecology-activities" className="space-y-1">
+          <h4 className="text-meta font-medium text-slate-700">活动获取</h4>
+          {entry.ecology.activities.length === 0 ? (
+            <p className="text-meta text-ink-soft">暂无收录</p>
+          ) : (
+            entry.ecology.activities.map((activity, index) => (
+              <div key={`${activity.name}-${index}`} className="space-y-0.5 rounded-lg bg-slate-50 p-2">
+                <p className="text-meta font-medium text-slate-700">{activity.name}</p>
+                {activity.window ? (
+                  <p className="text-meta text-slate-600">时间：{activity.window}</p>
+                ) : null}
+                {activity.note ? <p className="text-meta text-ink-soft">{activity.note}</p> : null}
+              </div>
+            ))
+          )}
+        </div>
+      </DetailSection>
+
+      <section className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          data-testid="pokedex-go-nest"
+          onClick={() => onNavigate({ type: 'tab', page: 'dashboard' })}
+          className="min-h-[44px] rounded-xl bg-emerald-500 px-3 text-sm font-medium text-white shadow-sm"
+        >
+          去配窝
+        </button>
+        <button
+          type="button"
+          data-testid="pokedex-go-groups"
+          onClick={() => onNavigate({ type: 'tab', page: 'groups' })}
+          className="min-h-[44px] rounded-xl border border-emerald-500 bg-white px-3 text-sm font-medium text-emerald-700 shadow-sm"
+        >
+          看能换什么
+        </button>
+      </section>
+
+      <PokedexAttribution />
+    </div>
+  );
+}
+
+/** 收集 · 图鉴：674 个形态的搜索 / 常驻筛选 / 高级筛选 / 详情。 */
+export function Pokedex({ onNavigate }: PokedexProps) {
+  const { owned } = useOwnedPets();
+  const { excluded } = useAccountFilter();
+  const [filters, setFilters] = useState<PokedexFilters>(DEFAULT_POKEDEX_FILTERS);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+
+  // 拥有统计只算未被账号筛选排除的精灵：与看板 / 收集进度口径一致。
+  const effectiveOwned = useMemo(
+    () => (excluded.size === 0 ? owned : owned.filter((pet) => !excluded.has(pet.account))),
+    [owned, excluded],
+  );
+  const ownedCounts = useMemo(
+    () => ownedCountsByEntry(POKEDEX_ENTRIES, effectiveOwned),
+    [effectiveOwned],
+  );
+  const ownedCount = useCallback((key: string) => ownedCounts.get(key) ?? 0, [ownedCounts]);
+  const collected = ownedCounts.size;
+
+  const filtered = useMemo(
+    () => filterPokedex(POKEDEX_ENTRIES, filters, ownedCount),
+    [filters, ownedCount],
+  );
+  const visibleEntries = filtered.slice(0, visibleCount);
+  const remaining = filtered.length - visibleEntries.length;
+  const advancedCount = (filters.stage !== null ? 1 : 0) + (filters.nature !== null ? 1 : 0);
+  const hasQuery = filters.query.trim().length > 0;
+
+  const updateFilters = (patch: Partial<PokedexFilters>) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+    setVisibleCount(PAGE_SIZE);
+  };
+  const clearFilters = () => {
+    setFilters(DEFAULT_POKEDEX_FILTERS);
+    setVisibleCount(PAGE_SIZE);
+  };
+
+  const selectedEntry = selectedKey
+    ? (POKEDEX_ENTRIES.find((entry) => entry.key === selectedKey) ?? null)
+    : null;
+
+  return (
+    <main data-testid="pokedex" className="mx-auto max-w-md space-y-2 px-3 pb-24 pt-2">
+      {selectedEntry ? (
+        <PokedexDetail
+          entry={selectedEntry}
+          ownedCount={ownedCount(selectedEntry.key)}
+          onBack={() => setSelectedKey(null)}
+          onNavigate={onNavigate}
+        />
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <input
+                type="search"
+                data-testid="pokedex-search"
+                aria-label="搜索图鉴"
+                value={filters.query}
+                onChange={(event) => updateFilters({ query: event.target.value })}
+                placeholder="搜索名称 / 编号 / 形态"
+                className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-800 shadow-sm placeholder:text-slate-400"
+              />
+              {hasQuery ? (
+                <button
+                  type="button"
+                  data-testid="pokedex-search-clear"
+                  aria-label="清空搜索词"
+                  onClick={() => updateFilters({ query: '' })}
+                  className="absolute right-1 top-1/2 min-h-[32px] min-w-[32px] -translate-y-1/2 rounded-full text-meta text-slate-500"
+                >
+                  清空
+                </button>
+              ) : null}
+            </div>
+            <span
+              data-testid="pokedex-progress"
+              className="shrink-0 whitespace-nowrap text-meta font-medium text-emerald-700"
+            >
+              已收集 {collected} / {POKEDEX_ENTRIES.length}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="系别">
+            <button
+              type="button"
+              data-testid="pokedex-type-all"
+              aria-pressed={filters.type === null}
+              onClick={() => updateFilters({ type: null })}
+              className={chipClass(filters.type === null)}
+            >
+              全部
+            </button>
+            {POKEDEX_TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                data-testid={`pokedex-type-${type}`}
+                aria-pressed={filters.type === type}
+                onClick={() => updateFilters({ type: filters.type === type ? null : type })}
+                className={chipClass(filters.type === type)}
+              >
+                {type}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <select
+              data-testid="pokedex-egg-group"
+              aria-label="蛋组"
+              value={filters.eggGroup === null ? '' : String(filters.eggGroup)}
+              onChange={(event) =>
+                updateFilters({
+                  eggGroup: event.target.value === '' ? null : Number(event.target.value),
+                })
+              }
+              className="min-h-[36px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-meta text-slate-700 shadow-sm"
+            >
+              <option value="">全部蛋组</option>
+              {POKEDEX_EGG_GROUPS.map((group) => (
+                <option key={group.id} value={String(group.id)}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+            <div className="flex shrink-0 items-center gap-1" role="group" aria-label="拥有状态">
+              {OWNED_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  data-testid={`pokedex-owned-${option.value}`}
+                  aria-pressed={filters.owned === option.value}
+                  onClick={() => updateFilters({ owned: option.value })}
+                  className={chipClass(filters.owned === option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+            <button
+              type="button"
+              data-testid="pokedex-advanced-toggle"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((open) => !open)}
+              className="flex min-h-[36px] w-full items-center justify-between text-meta font-medium text-slate-700"
+            >
+              <span>更多筛选（已选 {advancedCount}）</span>
+              <span className="text-ink-soft">{advancedOpen ? '收起' : '展开'}</span>
+            </button>
+            {advancedOpen ? (
+              <div data-testid="pokedex-advanced-panel" className="space-y-2 border-t border-slate-100 pt-2">
+                <div className="space-y-1">
+                  <p className="text-meta text-ink-soft">阶数</p>
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="阶数">
+                    <button
+                      type="button"
+                      data-testid="pokedex-stage-all"
+                      aria-pressed={filters.stage === null}
+                      onClick={() => updateFilters({ stage: null })}
+                      className={chipClass(filters.stage === null, true)}
+                    >
+                      全部
+                    </button>
+                    {POKEDEX_STAGES.map((stage) => (
+                      <button
+                        key={stage}
+                        type="button"
+                        data-testid={`pokedex-stage-${stage}`}
+                        aria-pressed={filters.stage === stage}
+                        onClick={() => updateFilters({ stage: filters.stage === stage ? null : stage })}
+                        className={chipClass(filters.stage === stage, true)}
+                      >
+                        {stage}阶
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-meta text-ink-soft">性格（推荐或孵蛋推荐任一命中）</p>
+                  <div className="flex flex-wrap gap-1" role="group" aria-label="性格">
+                    <button
+                      type="button"
+                      data-testid="pokedex-nature-all"
+                      aria-pressed={filters.nature === null}
+                      onClick={() => updateFilters({ nature: null })}
+                      className={chipClass(filters.nature === null, true)}
+                    >
+                      全部
+                    </button>
+                    {POKEDEX_NATURES.map((nature) => (
+                      <button
+                        key={nature}
+                        type="button"
+                        data-testid={`pokedex-nature-${nature}`}
+                        aria-pressed={filters.nature === nature}
+                        onClick={() =>
+                          updateFilters({ nature: filters.nature === nature ? null : nature })
+                        }
+                        className={chipClass(filters.nature === nature, true)}
+                      >
+                        {nature}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="pokedex-advanced-clear"
+                  onClick={() => updateFilters({ stage: null, nature: null })}
+                  className="min-h-[32px] rounded-full border border-slate-200 px-3 text-meta text-slate-600"
+                >
+                  清空高级筛选
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {filtered.length === 0 ? (
+            <div
+              data-testid="pokedex-empty"
+              className="space-y-2 rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center"
+            >
+              <p className="text-sm text-slate-600">没有符合条件的精灵</p>
+              <button
+                type="button"
+                data-testid="pokedex-clear-filters"
+                onClick={clearFilters}
+                className="min-h-[36px] rounded-full border border-emerald-500 px-4 text-meta font-medium text-emerald-700"
+              >
+                清除筛选
+              </button>
+            </div>
+          ) : (
+            <>
+              <div data-testid="pokedex-list" className="grid grid-cols-2 gap-2">
+                {visibleEntries.map((entry) => (
+                  <PokedexCard
+                    key={entry.key}
+                    entry={entry}
+                    ownedCount={ownedCount(entry.key)}
+                    onOpen={() => setSelectedKey(entry.key)}
+                  />
+                ))}
+              </div>
+              {remaining > 0 ? (
+                <button
+                  type="button"
+                  data-testid="pokedex-load-more"
+                  onClick={() => setVisibleCount((count) => count + PAGE_SIZE)}
+                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white text-meta font-medium text-slate-600 shadow-sm"
+                >
+                  加载更多（剩余 {remaining}）
+                </button>
+              ) : null}
+            </>
+          )}
+
+          <PokedexAttribution />
+        </>
+      )}
+    </main>
+  );
+}

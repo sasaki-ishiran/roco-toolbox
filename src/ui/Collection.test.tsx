@@ -52,6 +52,15 @@ vi.mock('./Coverage', () => ({ Coverage: () => <div data-testid="stub-coverage" 
 vi.mock('./useOwnedPets', () => ({
   useOwnedPets: () => ({ owned: [], all: [], accounts: ['账号甲', '账号乙'] }),
 }));
+vi.mock('./Pokedex', () => ({
+  Pokedex: ({ onNavigate }: { onNavigate: (intent: unknown) => void }) => (
+    <div data-testid="stub-pokedex">
+      <button type="button" onClick={() => onNavigate({ type: 'tab', page: 'dashboard' })}>
+        图鉴去配窝
+      </button>
+    </div>
+  ),
+}));
 
 const originalMatchMedia = window.matchMedia;
 
@@ -176,6 +185,39 @@ describe('Collection（收集）', () => {
       type: 'open-collection',
       location: { kind: 'inventory' },
     });
+  });
+
+  test('图鉴入口：点击顶部图鉴卡进入收集页图鉴视图', () => {
+    const onNavigate = vi.fn();
+    render(<Collection location={{ kind: 'mothers', status: 'missing' }} onNavigate={onNavigate} />);
+    const kindGrid = screen.getByTestId('collection-kinds');
+    expect(kindGrid.children[0]).toBe(screen.getByTestId('account-filter'));
+    expect(kindGrid.children[1]).toBe(screen.getByTestId('collection-kind-inventory'));
+    const pokedexTab = screen.getByTestId('collection-kind-pokedex');
+    expect(pokedexTab).toHaveTextContent('图鉴');
+    expect(pokedexTab).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(pokedexTab);
+    expect(onNavigate).toHaveBeenCalledWith({
+      type: 'open-collection',
+      location: { kind: 'pokedex' },
+    });
+  });
+
+  test('图鉴视图：顶部图鉴卡高亮，渲染 Pokedex 并把导航意图透传出去', () => {
+    const onNavigate = vi.fn();
+    render(<Collection location={{ kind: 'pokedex' }} onNavigate={onNavigate} />);
+    const pokedexTab = screen.getByTestId('collection-kind-pokedex');
+    expect(pokedexTab).toHaveTextContent('图鉴');
+    expect(pokedexTab).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('collection-kind-inventory')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('stub-pokedex')).toBeInTheDocument();
+    expect(screen.queryByTestId('stub-mother-view')).toBeNull();
+    expect(screen.queryByTestId('stub-mypets')).toBeNull();
+    expect(screen.getByTestId('collection-kinds').children[0]).toBe(screen.getByTestId('account-filter'));
+
+    fireEvent.click(screen.getByRole('button', { name: '图鉴去配窝' }));
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'tab', page: 'dashboard' });
   });
 
   test('仿真背包收起筛选只隐藏筛选栏，仿真页和顶部 / 分页保留', () => {

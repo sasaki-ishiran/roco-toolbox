@@ -20,7 +20,9 @@ export type CollectionLocation =
   | { kind: 'mothers'; status: 'missing' | 'collecting' | 'collected'; eggGameId?: number }
   | { kind: 'studs'; view: 'coverage' | 'eggs'; groupId?: number }
   /** 精灵背包只剩「全部精灵」（2026-10-29：「合格种公」页取消）。 */
-  | { kind: 'inventory' };
+  | { kind: 'inventory' }
+  /** 图鉴：674 个形态的图鉴列表 / 筛选 / 详情（2026-12-25 收集页新子视图）。 */
+  | { kind: 'pokedex' };
 
 export type ProfileSection = 'identity' | 'data' | 'points';
 
@@ -98,6 +100,7 @@ const BASE: AppNavigation = {
  * - `import` / 空 / 未知值 → 我的 · 游戏数据（首启默认）
  * - `myPets` → 收集 · 精灵库 · 全部
  * - `coverage` → 收集 · 种公 · 覆盖矩阵
+ * - `pokedex` → 收集 · 图鉴
  * - `swap` / `market` → 换蛋页（旧书签里的小组 / 集市都落到这里）
  */
 export function initialNavigation(lastTab: string | null, _swapView: string | null): AppNavigation {
@@ -110,6 +113,8 @@ export function initialNavigation(lastTab: string | null, _swapView: string | nu
       return { ...BASE, page: 'collection', collection: { kind: 'inventory' } };
     case 'coverage':
       return { ...BASE, page: 'collection', collection: { kind: 'studs', view: 'coverage' } };
+    case 'pokedex':
+      return { ...BASE, page: 'collection', collection: { kind: 'pokedex' } };
     case 'swap':
       // 旧「小组 / 求种公」书签统一落到换蛋页（`swapView` 不再影响落点）。
       return { ...BASE, page: 'groups' };
@@ -215,7 +220,15 @@ export function planOpenPending(state: AppNavigation): boolean {
 }
 
 export interface LegacyLocation {
-  lastTab: 'dashboard' | 'home' | 'myPets' | 'coverage' | 'swap' | 'import' | 'market';
+  lastTab:
+    | 'dashboard'
+    | 'home'
+    | 'myPets'
+    | 'coverage'
+    | 'swap'
+    | 'import'
+    | 'market'
+    | 'pokedex';
   swapView: 'eggs' | 'sharing';
 }
 
@@ -234,6 +247,10 @@ export function legacyLocation(state: AppNavigation): LegacyLocation {
   if (state.page === 'nearby') return { lastTab: 'import', swapView: 'eggs' };
   if (state.page === 'home') return { lastTab: 'home', swapView: 'eggs' };
   if (state.page === 'dashboard') return { lastTab: 'dashboard', swapView: 'eggs' };
+  if (state.collection.kind === 'pokedex') {
+    // 2026-12-25 图鉴是收集页第四个入口：单独记 'pokedex'，重开直接回到图鉴。
+    return { lastTab: 'pokedex', swapView: 'eggs' };
+  }
   if (state.collection.kind === 'studs') {
     // 2026-11-01 R2-5-M02：种公页的两个视图都在收集页里，「个人求蛋」下线后
     // 再写回 swap/eggs 会让重开应用落回已删除的小组·求种公，统一记成 coverage。

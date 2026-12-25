@@ -22,6 +22,11 @@ describe('lastTab', () => {
     expect(readLastTab()).toBe('home');
   });
 
+  test('图鉴页签也能记住并读回', () => {
+    saveLastTab('pokedex');
+    expect(readLastTab()).toBe('pokedex');
+  });
+
   test('旧 market 书签仍能读出来（由导航回落到换蛋）', () => {
     window.localStorage.setItem('roco.lastTab', 'market');
     expect(readLastTab()).toBe('market');
