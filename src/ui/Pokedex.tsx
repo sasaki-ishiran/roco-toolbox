@@ -377,6 +377,8 @@ export function Pokedex({ onNavigate }: PokedexProps) {
   const { excluded } = useAccountFilter();
   const [filters, setFilters] = useState<PokedexFilters>(DEFAULT_POKEDEX_FILTERS);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  /** 独立「筛选」页是否打开：仅切换图鉴列表区的呈现，不新建路由、不改导航。 */
+  const [filterOpen, setFilterOpen] = useState(false);
   /** 折叠其他形态（用户偏好）：只影响列表展示，不清筛选；清除筛选也保留此偏好。 */
   const [collapseForms, setCollapseForms] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -440,6 +442,15 @@ export function Pokedex({ onNavigate }: PokedexProps) {
     ? (POKEDEX_ENTRIES.find((entry) => entry.key === selectedKey) ?? null)
     : null;
 
+  /** 列表工具栏「筛选（已选 n）」的 n：搜索词（去空白非空）+ 五类筛选各计 1；折叠偏好不计入。 */
+  const activeFilterCount =
+    (hasQuery ? 1 : 0) +
+    (filters.type !== null ? 1 : 0) +
+    (filters.eggGroup !== null ? 1 : 0) +
+    (filters.owned !== 'all' ? 1 : 0) +
+    (filters.stage !== null ? 1 : 0) +
+    (filters.nature !== null ? 1 : 0);
+
   return (
     <main data-testid="pokedex" className="pokedex-page mx-auto max-w-md space-y-2 px-3 pb-24 pt-2">
       {selectedEntry ? (
@@ -449,38 +460,51 @@ export function Pokedex({ onNavigate }: PokedexProps) {
           onBack={() => setSelectedKey(null)}
           onNavigate={onNavigate}
         />
-      ) : (
-        <>
-          <div className="pokedex-list-view">
-            <div className="pokedex-search-row flex items-center gap-2">
-              <div className="pokedex-search-box relative min-w-0 flex-1">
-                <input
-                  type="search"
-                  data-testid="pokedex-search"
-                  aria-label="搜索图鉴"
-                  value={filters.query}
-                  onChange={(event) => updateFilters({ query: event.target.value })}
-                  placeholder="搜索名称 / 编号 / 形态"
-                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-800 shadow-sm placeholder:text-slate-400"
-                />
-                {hasQuery ? (
-                  <button
-                    type="button"
-                    data-testid="pokedex-search-clear"
-                    aria-label="清空搜索词"
-                    onClick={() => updateFilters({ query: '' })}
-                    className="absolute right-1 top-1/2 min-h-[32px] min-w-[32px] -translate-y-1/2 rounded-full text-meta text-slate-500"
-                  >
-                    清空
-                  </button>
-                ) : null}
-              </div>
-              <span
-                data-testid="pokedex-progress"
-                className="pokedex-progress shrink-0 whitespace-nowrap text-meta font-medium text-emerald-700"
-              >
-                已收集 {collected} / {POKEDEX_ENTRIES.length}
-              </span>
+      ) : filterOpen ? (
+        <div data-testid="pokedex-filter-page" className="pokedex-filter-page">
+          <div data-testid="pokedex-filter-header" className="pokedex-filter-header">
+            <button
+              type="button"
+              data-testid="pokedex-filter-back"
+              aria-label="返回图鉴列表"
+              onClick={() => setFilterOpen(false)}
+              className="pokedex-filter-back"
+            >
+              返回
+            </button>
+            <h2 className="pokedex-filter-title">筛选</h2>
+            <button
+              type="button"
+              data-testid="pokedex-filter-reset"
+              onClick={clearFilters}
+              className="pokedex-filter-reset"
+            >
+              重置
+            </button>
+          </div>
+
+          <div className="pokedex-filter-body">
+            <div className="pokedex-search-box relative min-w-0">
+              <input
+                type="search"
+                data-testid="pokedex-search"
+                aria-label="搜索图鉴"
+                value={filters.query}
+                onChange={(event) => updateFilters({ query: event.target.value })}
+                placeholder="搜索名称 / 编号 / 形态"
+                className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-800 shadow-sm placeholder:text-slate-400"
+              />
+              {hasQuery ? (
+                <button
+                  type="button"
+                  data-testid="pokedex-search-clear"
+                  aria-label="清空搜索词"
+                  onClick={() => updateFilters({ query: '' })}
+                  className="absolute right-1 top-1/2 min-h-[32px] min-w-[32px] -translate-y-1/2 rounded-full text-meta text-slate-500"
+                >
+                  清空
+                </button>
+              ) : null}
             </div>
 
             <div className="pokedex-filters">
@@ -547,16 +571,6 @@ export function Pokedex({ onNavigate }: PokedexProps) {
                       </button>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    data-testid="pokedex-forms-toggle"
-                    aria-pressed={collapseForms}
-                    onClick={toggleCollapseForms}
-                    className={`${chipClass(collapseForms)} pokedex-forms-toggle shrink-0 whitespace-nowrap`}
-                  >
-                    {collapseForms ? '展开其他形态' : '折叠其他形态'}
-                    {hiddenFormCount > 0 ? `（${hiddenFormCount}）` : ''}
-                  </button>
                 </div>
               </div>
 
@@ -611,6 +625,48 @@ export function Pokedex({ onNavigate }: PokedexProps) {
                 ) : null}
               </div>
             </div>
+          </div>
+
+          <div className="pokedex-filter-footer">
+            <button
+              type="button"
+              data-testid="pokedex-filter-done"
+              onClick={() => setFilterOpen(false)}
+              className="pokedex-filter-done"
+            >
+              查看 {displayed.length} 条结果
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="pokedex-list-view">
+          <div data-testid="pokedex-list-toolbar" className="pokedex-list-toolbar">
+            <button
+              type="button"
+              data-testid="pokedex-open-filters"
+              data-active={activeFilterCount > 0 ? 'true' : 'false'}
+              onClick={() => setFilterOpen(true)}
+              className={`pokedex-open-filters${activeFilterCount > 0 ? ' is-active' : ''}`}
+            >
+              筛选{activeFilterCount > 0 ? `（已选 ${activeFilterCount}）` : ''}
+            </button>
+            <button
+              type="button"
+              data-testid="pokedex-forms-toggle"
+              aria-pressed={collapseForms}
+              onClick={toggleCollapseForms}
+              className={`${chipClass(collapseForms)} pokedex-forms-toggle shrink-0 whitespace-nowrap`}
+            >
+              {collapseForms ? '展开其他形态' : '折叠其他形态'}
+              {hiddenFormCount > 0 ? `（${hiddenFormCount}）` : ''}
+            </button>
+            <span
+              data-testid="pokedex-progress"
+              className="pokedex-progress shrink-0 whitespace-nowrap text-meta font-medium text-emerald-700"
+            >
+              已收集 {collected} / {POKEDEX_ENTRIES.length}
+            </span>
+          </div>
 
             {displayed.length === 0 ? (
               <div
@@ -654,7 +710,6 @@ export function Pokedex({ onNavigate }: PokedexProps) {
 
             <PokedexAttribution />
           </div>
-        </>
       )}
     </main>
   );

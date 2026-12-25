@@ -5509,6 +5509,111 @@ main.pokedex-page[data-testid="pokedex"] {
   align-self: flex-start;
 }
 
+/* 图鉴列表工具栏：搜索与全部条件移入独立筛选页后，列表只保留 筛选入口 / 折叠其他形态 / 进度 */
+.pokedex-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+.pokedex-open-filters,
+.pokedex-list-toolbar .pokedex-forms-toggle {
+  min-height: 32px;
+  padding-inline: 0.6rem;
+  font-size: 11px;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--p-slate-200));
+  background: rgb(var(--p-white));
+  color: rgb(var(--p-slate-600));
+}
+.pokedex-open-filters.is-active {
+  border-color: rgb(16 185 129 / 0.55);
+  background: rgb(16 185 129 / 0.1);
+  color: rgb(4 120 87);
+  font-weight: 600;
+}
+.pokedex-list-toolbar .pokedex-progress {
+  margin-left: auto;
+}
+/* 图鉴独立筛选页：同一主区内切换呈现，不改路由；条件全部收进本页，底部常驻结果按钮 */
+.pokedex-filter-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+.pokedex-filter-title {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(var(--p-slate-800));
+}
+.pokedex-filter-back,
+.pokedex-filter-reset {
+  min-height: 34px;
+  min-width: 44px;
+  padding-inline: 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--p-slate-200));
+  background: rgb(var(--p-white));
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(var(--p-slate-600));
+}
+.pokedex-filter-reset {
+  color: rgb(4 120 87);
+  border-color: rgb(16 185 129 / 0.45);
+}
+.pokedex-filter-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-filter-page .pokedex-search-box {
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: none;
+}
+.pokedex-filter-footer {
+  position: sticky;
+  bottom: 0.4rem;
+  z-index: 10;
+  padding: 0.35rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 4px 14px rgb(15 23 42 / 0.08);
+}
+.pokedex-filter-done {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  background: #10b981;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
 .pokedex-search-row {
   display: flex;
   align-items: center;
@@ -5555,8 +5660,7 @@ main.pokedex-page[data-testid="pokedex"] {
 .pokedex-owned-row {
   gap: 0.25rem;
 }
-.pokedex-filter-row .pokedex-owned-row [data-testid^="pokedex-owned-"],
-.pokedex-filter-row .pokedex-forms-toggle {
+.pokedex-filter-row .pokedex-owned-row [data-testid^="pokedex-owned-"] {
   min-height: 28px;
   padding-inline: 0.45rem;
   font-size: 11px;
@@ -5702,6 +5806,34 @@ main.pokedex-page[data-testid="pokedex"] {
   .pokedex-grid {
     gap: 0.45rem;
     grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+  }
+  /* 矮横屏筛选页：标题栏与搜索框并成一行，给瓦片让出纵向空间，性格浮窗（70vh）底边不超出视口 */
+  .pokedex-filter-page {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .pokedex-filter-body {
+    display: contents;
+  }
+  .pokedex-filter-header {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 0.25rem;
+    padding: 0.25rem 0.35rem;
+  }
+  .pokedex-filter-page .pokedex-filter-body > .pokedex-search-box {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+  .pokedex-filter-body > .pokedex-filters {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pokedex-filter-footer {
+    grid-column: 1 / -1;
+    grid-row: 3;
   }
 }
 
