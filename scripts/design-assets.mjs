@@ -6,7 +6,24 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const base = 'docs/设计资产/';
 const statuses = ['已采用','评审中','已被替代','未实现','待核实','评审附件'];
 const releases = ['正式发布有记录','正式线有实现（未实时核验线上）','开发/内测实现','仅原型','待核实','不适用'];
-const hash = p => crypto.createHash('sha256').update(fs.readFileSync(path.join(root,p))).digest('hex');
+// 配套文件也要独立扫描，避免台账漏登时一并消失。
+const companions = new Set([
+  'docs/preview/pairing-2026-12-06/集市确认清单.md',
+  'docs/preview/pairing-2026-12-06/对齐表.md',
+  'docs/preview/pairing-2026-12-06/我的页-对齐表.md',
+  'docs/preview/pairing-tailwind.css',
+  'docs/preview/my-page.full.css',
+  'docs/preview/mobile-annotator.js',
+  'docs/preview/mobile-annotator.css',
+]);
+function hash(p) {
+  const bytes = fs.readFileSync(path.join(root,p));
+  // 与 Git 的文本换行口径一致。压缩包和非 UTF-8 文件逐字节校验。
+  const text = bytes.toString('utf8');
+  const content = !/\.zip$/i.test(p) && Buffer.from(text).equals(bytes)
+    ? text.replaceAll('\r\n', '\n') : bytes;
+  return crypto.createHash('sha256').update(content).digest('hex');
+}
 export function inventoryFiles() {
   const found = new Map();
   const visit = (dir, recursive) => {
@@ -16,11 +33,11 @@ export function inventoryFiles() {
       if(ent.isSymbolicLink()) continue;
       if(ent.isDirectory()) {
         if(recursive && !['node_modules','.git','dist','build','vendor'].includes(ent.name)) visit(p,true);
-      } else if(/\.(html|zip)$/i.test(ent.name)) found.set(p,hash(p));
+      } else if(/\.(html|zip)$/i.test(ent.name) || companions.has(p)) found.set(p,hash(p));
     }
   };
   visit('.',false);
-  for(const dir of ['docs','.preview','.trae-html-share-packages','补充数据','desktop/overlay',...fs.readdirSync(root).filter(n=>/^(?:截图-)?20\d{2}-\d{2}-\d{2}$/.test(n))]) visit(dir,true);
+  for(const dir of ['docs','原型','.preview','.trae-html-share-packages','补充数据','desktop/overlay',...fs.readdirSync(root).filter(n=>/^(?:截图-)?20\d{2}-\d{2}-\d{2}$/.test(n))]) visit(dir,true);
   return new Map([...found].sort(([a],[b])=>a.localeCompare(b,'en')));
 }
 export function validateRegistry(data,{inventory,exists}) {
@@ -63,6 +80,7 @@ function entry(a,data) {
     '- 采用/参考范围：'+a.scope,
     ...(a.remaining?['- 未采用或待办：'+a.remaining]:[]),
     ...a.evidence.map(e=>'- 证据：'+link(e.path)+' — '+e.detail),
+    ...(a.historicalReferences || []).map(e=>'- 历史引用（当前仓库未收录）：`'+e.path+'` — '+e.detail),
     ...(a.supersededBy?.length?['- 后续稿：'+a.supersededBy.map(id=>ref(data.assets.find(x=>x.id===id))).join(' · ')+'。']:[]),
     ...(a.replacedByImplementation?['- 现行替代：'+link(a.replacedByImplementation)+'。']:[]),
     ...(back.length?['- 历史前稿：'+back.map(ref).join(' · ')+'。']:[]),''].join('\n');
@@ -84,13 +102,13 @@ export function renderIndexes(data) {
     '- [朋友改页面-资源清单](朋友改页面-资源清单.md)：可直接修改的原型、共用外壳、参考稿与本轮删除记录。',
     '- [共用外壳接入](../prototypes/shared/README.md)：工具箱全局框架和小组场景适配；换蛋已审稿及实际发布状态查台账。',
     '- [产品交互规范](../产品交互规范.md)：控件与尺寸；[机器可读台账](registry.json)：证据、内容指纹与替代链。','',
-    '本轮登记 **'+data.assets.length+' 项设计 / '+data.assets.reduce((n,a)=>n+a.files.length,0)+' 份 HTML**，另含 '+data.attachments.length+' 份分享附件；'+data.exclusions.length+' 份运行/数据入口明确排除。'+count+'。','',
+    '本轮登记 **'+data.assets.length+' 项设计 / '+data.assets.reduce((n,a)=>n+a.files.length,0)+' 份设计文件**，另含 '+data.attachments.length+' 份分享附件；'+data.exclusions.length+' 份运行/数据入口明确排除。'+count+'。','',
     '## 已采用与当前评审','',...rows,'','## 后续维护','',
     '1. 新 HTML 登记路径与评审状态；确认后补确认记录，落代码后补代码证据与发布范围。',
     '2. 被替代写后续稿 ID 或现行实现；未实现写具体缺项；证据不足留待核实，不据此改业务。',
     '3. 归档只改索引状态，历史 HTML 和附件保留原位。内容变更须经授权并更新 SHA-256。',
     '4. 更新后生成：`node scripts/design-assets.mjs --write`；验收：`node scripts/design-assets.mjs --check`。校验不自动更改指纹。','',
-    '扫描范围：根 HTML，docs/、.preview/、日期目录、截图日期目录、.trae-html-share-packages/，及明确排除的 desktop/overlay/ 与补充数据/ HTML。依赖、构建、worktree、运行时源码内 HTML 不作为项目设计稿。漏登会校验失败。',''].join('\n');
+    '扫描范围：根 HTML，docs/、原型/、.preview/、日期目录、截图日期目录、.trae-html-share-packages/，及明确排除的 desktop/overlay/ 与补充数据/ HTML。依赖、构建、worktree、运行时源码内 HTML 不作为项目设计稿。另扫描配套的样式、脚本与对齐文档。UTF-8 文本按 LF 校验，ZIP 按原字节校验。漏登会校验失败。',''].join('\n');
   const used=['# 已采用与当前设计稿','',intro,'“已采用”仅指明确采用部分；旧稿可曾经落地而现在被替代，见归档索引。不凭“定稿”文件名推定上线。','',...groups.flatMap(([title,select])=>['## '+title,'',...data.assets.filter(select).map(a=>entry(a,data))])].join('\n');
   const archive=['# 历史设计稿归档索引','',intro,'登记在台账中的历史稿按原位归档；本分支获授权删除的页面见[朋友改页面-资源清单](朋友改页面-资源清单.md)。被替代有后续稿/实现；未实现有具体功能缺项，不表示取消；待核实不作为实现依据。','',...['已被替代','未实现','待核实','评审附件'].flatMap(s=>['## '+s,'',...data.assets.filter(a=>a.status===s).map(a=>entry(a,data))]),'## 分享附件','',...data.attachments.map(f=>'- '+link(f.path)+' → '+data.assets.find(a=>a.id===f.relatedTo).title+'（仅包装副本，无独立采用结论）。'),'','## 排除项','',...data.exclusions.map(f=>'- '+link(f.path)+'：'+f.reason),''].join('\n');
   return new Map([['README.md',readme],['已采用与当前稿.md',used],['归档索引.md',archive]]);
@@ -103,8 +121,8 @@ function main() {
   for(const [name,content] of renderIndexes(data)) {
     const target=path.join(root,base,name);
     if(write)fs.writeFileSync(target,content);
-    else if(!fs.existsSync(target)||fs.readFileSync(target,'utf8')!==content)throw new Error('索引未同步：'+name+'，请 --write');
+    else if(!fs.existsSync(target)||fs.readFileSync(target,'utf8').replaceAll('\r\n','\n')!==content)throw new Error('索引未同步：'+name+'，请 --write');
   }
-  console.log('PASS design assets: '+data.assets.length+' designs / '+data.assets.reduce((n,a)=>n+a.files.length,0)+' HTML / '+data.attachments.length+' attachments / '+data.exclusions.length+' exclusions; paths, evidence, hashes, replacement graph and indexes verified');
+  console.log('PASS design assets: '+data.assets.length+' designs / '+data.assets.reduce((n,a)=>n+a.files.length,0)+' files / '+data.attachments.length+' attachments / '+data.exclusions.length+' exclusions; paths, evidence, hashes, replacement graph and indexes verified');
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main();
