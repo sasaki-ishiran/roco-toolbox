@@ -858,7 +858,8 @@ export function MyPets({
   return (
     <main className="mx-auto max-w-md space-y-1 px-4 pb-4 pt-0.5" data-testid="collection-inventory">
       <div className="collection-layout">
-        {phoneLandscape ? (
+        {/* 2026-12-22：宽横屏同样要挂 slidePanel 控制器，否则收起后没有 translate，面板仍盖在主区上 */}
+        {landscape ? (
           <aside
             ref={railPanelRef}
             className="sp-panel inventory-filter-only"

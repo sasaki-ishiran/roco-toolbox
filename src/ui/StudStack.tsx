@@ -118,10 +118,15 @@ export function StudStack({ candidates, selectedGameId, onSelect, aside }: StudS
       .map((id) => eggGroupNames[id] ?? `蛋组${id}`)
       .slice(0, 1)
       .join('') || '这一组';
+  // 右侧没有 aside（离线自持包隐藏了 HelpCard）时单列铺满，不留空的 112px 列；有 aside 时保持原样
+  const gridClass =
+    aside == null
+      ? 'grid grid-cols-1 items-start gap-2'
+      : 'grid grid-cols-[minmax(0,1fr)_112px] items-start gap-2';
 
   return (
     <div className="min-w-0" data-testid="stud-stack" data-open={open ? 'true' : 'false'}>
-      <div className="grid grid-cols-[minmax(0,1fr)_112px] items-start gap-2">
+      <div className={gridClass}>
         <div className="relative min-w-0">
           {open ? (
             <div className="flex flex-col gap-1" data-testid="stud-stack-selected">

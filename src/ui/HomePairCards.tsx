@@ -212,7 +212,7 @@ function TriplePairCard({
       data-testid="home-pair-card"
       data-layout="triple"
     >
-      <div className="mt-0.5 flex flex-wrap items-start gap-1" data-testid="home-pair-triple">
+      <div className="mt-0.5 grid grid-cols-2 items-start gap-1" data-testid="home-pair-triple">
         {[...females, ...males].map((node) => {
           const isMother = node.gender === '母';
           const partners = isMother ? partnerMalesOf(cluster, node) : [];
@@ -220,7 +220,7 @@ function TriplePairCard({
           const voiceDb = isMother && missing.length === 0 ? voiceOfPair(node, partners) : null;
           const femaleIndex = isMother ? females.indexOf(node) : -1;
           return (
-            <div key={node.actorId} className="flex w-[10rem] min-w-0 flex-col gap-1">
+            <div key={node.actorId} className="flex min-w-0 flex-col gap-1">
               <div
                 className="flex h-4 flex-wrap items-center gap-1 overflow-hidden"
                 data-testid={
@@ -288,7 +288,7 @@ function VerticalPairCard({
       data-testid="home-pair-card"
       data-layout="vertical"
     >
-      <div className="mt-0.5 flex w-[10rem] flex-col gap-1" data-testid="home-pair-vertical">
+      <div className="mt-0.5 flex min-w-0 flex-col gap-1" data-testid="home-pair-vertical">
         {missing.length === 0 ? (
           <div
             className="flex min-h-4 flex-wrap items-center gap-1 overflow-hidden"
