@@ -17,6 +17,8 @@ import {
   type PokedexOwnedFilter,
 } from '../domain/pokedex';
 import type { NavigationIntent } from './navigation';
+import { FilterAccordion } from './FilterAccordion';
+import { EggGroupTile } from './primitives/EggGroupTile';
 import { PetAvatar } from './PetAvatar';
 import { PokedexTypeIcon } from './PokedexTypeIcon';
 import { useOwnedPets } from './useOwnedPets';
@@ -37,6 +39,29 @@ const OWNED_OPTIONS: ReadonlyArray<{ value: PokedexOwnedFilter; label: string }>
 
 function eggGroupLabel(id: number): string {
   return eggGroupNames[id] ?? `蛋组${id}`;
+}
+
+/**
+ * 图鉴列表筛选区的系别短名：去掉末尾「系」（草系 → 草、普通系 → 普通）。
+ * 详情页与卡片仍用领域完整名；仅瓦片/浮窗选项展示用短名。未知系同样只去尾字，不猜图标。
+ */
+export function pokedexTypeLabel(type: string): string {
+  const short = type.endsWith('系') ? type.slice(0, -1) : type;
+  return short.length > 0 ? short : type;
+}
+
+const TYPE_OPTIONS = POKEDEX_TYPES.map((type) => ({ value: type, label: pokedexTypeLabel(type) }));
+const EGG_GROUP_OPTIONS = POKEDEX_EGG_GROUPS.map((group) => ({ value: String(group.id), label: group.name }));
+const NATURE_OPTIONS = POKEDEX_NATURES.map((nature) => ({ value: nature, label: nature }));
+
+/** 折叠其他形态：只保留当前筛选结果里同编号的第一项（原始顺序第一项即默认展示形态）。 */
+function keepFirstFormPerNumber(entries: PokedexEntry[]): PokedexEntry[] {
+  const seen = new Set<string>();
+  return entries.filter((entry) => {
+    if (seen.has(entry.number)) return false;
+    seen.add(entry.number);
+    return true;
+  });
 }
 
 function joinOrMissing(names: string[]): string {
@@ -352,6 +377,8 @@ export function Pokedex({ onNavigate }: PokedexProps) {
   const { excluded } = useAccountFilter();
   const [filters, setFilters] = useState<PokedexFilters>(DEFAULT_POKEDEX_FILTERS);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  /** 折叠其他形态（用户偏好）：只影响列表展示，不清筛选；清除筛选也保留此偏好。 */
+  const [collapseForms, setCollapseForms] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
@@ -371,9 +398,13 @@ export function Pokedex({ onNavigate }: PokedexProps) {
     () => filterPokedex(POKEDEX_ENTRIES, filters, ownedCount),
     [filters, ownedCount],
   );
-  const visibleEntries = filtered.slice(0, visibleCount);
-  const remaining = filtered.length - visibleEntries.length;
-  const advancedCount = (filters.stage !== null ? 1 : 0) + (filters.nature !== null ? 1 : 0);
+  /** 折叠只作用于当前筛选结果：搜索只剩某异形态时，它就是该编号第一条，不会被误折叠。 */
+  const canonicalEntries = useMemo(() => keepFirstFormPerNumber(filtered), [filtered]);
+  const displayed = collapseForms ? canonicalEntries : filtered;
+  const hiddenFormCount = filtered.length - canonicalEntries.length;
+  const visibleEntries = displayed.slice(0, visibleCount);
+  const remaining = displayed.length - visibleEntries.length;
+  const advancedCount = filters.stage !== null ? 1 : 0;
   const hasQuery = filters.query.trim().length > 0;
 
   const updateFilters = (patch: Partial<PokedexFilters>) => {
@@ -383,6 +414,26 @@ export function Pokedex({ onNavigate }: PokedexProps) {
   const clearFilters = () => {
     setFilters(DEFAULT_POKEDEX_FILTERS);
     setVisibleCount(PAGE_SIZE);
+  };
+  const toggleCollapseForms = () => {
+    setCollapseForms((prev) => !prev);
+    setVisibleCount(PAGE_SIZE);
+  };
+  /**
+   * EggGroupTile 原语是多选回传（点未选项时会把已选项与新项一起回传）；
+   * 图鉴系别 / 蛋组沿用互斥单选：取新增项替换旧值，点已选项（回传为空）或「清除 / 全部」→ null。
+   */
+  const pickSingle = (values: string[], previous: string | null): string | null => {
+    if (values.length === 1) return values[0] === previous ? null : values[0];
+    return values.find((value) => value !== previous) ?? null;
+  };
+  const handleTypeChange = (values: string[]) => {
+    updateFilters({ type: pickSingle(values, filters.type) });
+  };
+  const handleEggGroupChange = (values: string[]) => {
+    const previous = filters.eggGroup === null ? null : String(filters.eggGroup);
+    const next = pickSingle(values, previous);
+    updateFilters({ eggGroup: next ? Number(next) : null });
   };
 
   const selectedEntry = selectedKey
@@ -433,62 +484,79 @@ export function Pokedex({ onNavigate }: PokedexProps) {
             </div>
 
             <div className="pokedex-filters">
-              <div className="pokedex-type-row flex flex-wrap items-center gap-1.5" role="group" aria-label="系别">
-                <button
-                  type="button"
-                  data-testid="pokedex-type-all"
-                  aria-pressed={filters.type === null}
-                  onClick={() => updateFilters({ type: null })}
-                  className={chipClass(filters.type === null)}
-                >
-                  全部
-                </button>
-                {POKEDEX_TYPES.map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    data-testid={`pokedex-type-${type}`}
-                    aria-pressed={filters.type === type}
-                    onClick={() => updateFilters({ type: filters.type === type ? null : type })}
-                    className={chipClass(filters.type === type)}
+              <div className="pokedex-filter-row flex min-w-0 flex-wrap items-center gap-1.5">
+                <div className="pokedex-tile-row flex min-w-0 flex-wrap items-center gap-1.5">
+                  <EggGroupTile
+                    label="系别筛选"
+                    values={filters.type ? [filters.type] : []}
+                    options={TYPE_OPTIONS}
+                    onValuesChange={handleTypeChange}
+                    allLabel="全部系别"
+                    testId="pokedex-type-filter"
+                    menuTestId="pokedex-type-options"
+                    optionTestId={(value) => `pokedex-type-option-${value || 'all'}`}
+                    renderOptionIcon={(option) => <PokedexTypeIcon type={option.value} />}
+                    className="pokedex-type-tile shrink-0"
+                  />
+                  <EggGroupTile
+                    label="蛋组筛选"
+                    values={filters.eggGroup === null ? [] : [String(filters.eggGroup)]}
+                    options={EGG_GROUP_OPTIONS}
+                    onValuesChange={handleEggGroupChange}
+                    allLabel="全部蛋组"
+                    testId="pokedex-egg-filter"
+                    menuTestId="pokedex-egg-options"
+                    optionTestId={(value) => `pokedex-egg-option-${value || 'all'}`}
+                    className="pokedex-egg-tile shrink-0"
+                  />
+                  <FilterAccordion
+                    inline
+                    compact
+                    popover
+                    panelPortal
+                    dimensions={[
+                      {
+                        id: 'nature',
+                        label: '性格',
+                        options: NATURE_OPTIONS,
+                        selected: filters.nature ? [filters.nature] : [],
+                        onToggle: (value) =>
+                          updateFilters({ nature: filters.nature === value ? null : value }),
+                        onClear: () => updateFilters({ nature: null }),
+                        columns: 4,
+                      },
+                    ]}
+                  />
+                </div>
+                <div className="pokedex-owned-row-wrap flex min-w-0 flex-wrap items-center gap-1.5">
+                  <div
+                    className="pokedex-owned-row flex min-w-0 flex-wrap items-center gap-1"
+                    role="group"
+                    aria-label="拥有状态"
                   >
-                    {type}
+                    {OWNED_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        data-testid={`pokedex-owned-${option.value}`}
+                        aria-pressed={filters.owned === option.value}
+                        onClick={() => updateFilters({ owned: option.value })}
+                        className={chipClass(filters.owned === option.value)}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="pokedex-forms-toggle"
+                    aria-pressed={collapseForms}
+                    onClick={toggleCollapseForms}
+                    className={`${chipClass(collapseForms)} pokedex-forms-toggle shrink-0 whitespace-nowrap`}
+                  >
+                    {collapseForms ? '展开其他形态' : '折叠其他形态'}
+                    {hiddenFormCount > 0 ? `（${hiddenFormCount}）` : ''}
                   </button>
-                ))}
-              </div>
-
-              <div className="pokedex-owned-row flex items-center gap-2">
-                <select
-                  data-testid="pokedex-egg-group"
-                  aria-label="蛋组"
-                  value={filters.eggGroup === null ? '' : String(filters.eggGroup)}
-                  onChange={(event) =>
-                    updateFilters({
-                      eggGroup: event.target.value === '' ? null : Number(event.target.value),
-                    })
-                  }
-                  className="min-h-[36px] min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-meta text-slate-700 shadow-sm"
-                >
-                  <option value="">全部蛋组</option>
-                  {POKEDEX_EGG_GROUPS.map((group) => (
-                    <option key={group.id} value={String(group.id)}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-                <div className="flex shrink-0 items-center gap-1" role="group" aria-label="拥有状态">
-                  {OWNED_OPTIONS.map((option) => (
-                    <button
-                      key={option.value}
-                      type="button"
-                      data-testid={`pokedex-owned-${option.value}`}
-                      aria-pressed={filters.owned === option.value}
-                      onClick={() => updateFilters({ owned: option.value })}
-                      className={chipClass(filters.owned === option.value)}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
                 </div>
               </div>
 
@@ -531,38 +599,10 @@ export function Pokedex({ onNavigate }: PokedexProps) {
                         ))}
                       </div>
                     </div>
-                    <div className="space-y-1">
-                      <p className="text-meta text-ink-soft">性格（推荐或孵蛋推荐任一命中）</p>
-                      <div className="flex flex-wrap gap-1" role="group" aria-label="性格">
-                        <button
-                          type="button"
-                          data-testid="pokedex-nature-all"
-                          aria-pressed={filters.nature === null}
-                          onClick={() => updateFilters({ nature: null })}
-                          className={chipClass(filters.nature === null, true)}
-                        >
-                          全部
-                        </button>
-                        {POKEDEX_NATURES.map((nature) => (
-                          <button
-                            key={nature}
-                            type="button"
-                            data-testid={`pokedex-nature-${nature}`}
-                            aria-pressed={filters.nature === nature}
-                            onClick={() =>
-                              updateFilters({ nature: filters.nature === nature ? null : nature })
-                            }
-                            className={chipClass(filters.nature === nature, true)}
-                          >
-                            {nature}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
                     <button
                       type="button"
                       data-testid="pokedex-advanced-clear"
-                      onClick={() => updateFilters({ stage: null, nature: null })}
+                      onClick={() => updateFilters({ stage: null })}
                       className="pokedex-advanced-clear min-h-[32px] rounded-full border border-slate-200 px-3 text-meta text-slate-600"
                     >
                       清空高级筛选
@@ -572,7 +612,7 @@ export function Pokedex({ onNavigate }: PokedexProps) {
               </div>
             </div>
 
-            {filtered.length === 0 ? (
+            {displayed.length === 0 ? (
               <div
                 data-testid="pokedex-empty"
                 className="pokedex-empty space-y-2 rounded-xl border border-dashed border-slate-200 bg-white p-6 text-center"

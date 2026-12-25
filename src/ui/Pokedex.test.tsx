@@ -1,9 +1,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OwnedPet } from '../domain/types';
-import { POKEDEX_ENTRIES, filterPokedex } from '../domain/pokedex';
+import {
+  POKEDEX_EGG_GROUPS,
+  POKEDEX_ENTRIES,
+  POKEDEX_NATURES,
+  POKEDEX_TYPES,
+  filterPokedex,
+  type PokedexFilters,
+} from '../domain/pokedex';
 import { eggGroupNames } from '../data/catalog';
-import { Pokedex } from './Pokedex';
+import { Pokedex, pokedexTypeLabel } from './Pokedex';
 import { PokedexTypeIcon } from './PokedexTypeIcon';
 
 const hoisted = vi.hoisted(() => ({
@@ -57,6 +64,49 @@ const cardKeys = () => cards().map((el) => el.getAttribute('data-testid')?.repla
 const typeQuery = (value: string) =>
   fireEvent.change(search(), { target: { value } });
 
+/** 打开系别浮窗（portal 到 body）；若已打开则直接返回。 */
+const openTypePanel = (): HTMLElement => {
+  if (!screen.queryByTestId('pokedex-type-options')) {
+    fireEvent.click(screen.getByTestId('pokedex-type-filter'));
+  }
+  return screen.getByTestId('pokedex-type-options');
+};
+
+const chooseTypeOption = (type: string) => {
+  openTypePanel();
+  fireEvent.click(screen.getByTestId(`pokedex-type-option-${type}`));
+};
+
+const openEggPanel = (): HTMLElement => {
+  if (!screen.queryByTestId('pokedex-egg-options')) {
+    fireEvent.click(screen.getByTestId('pokedex-egg-filter'));
+  }
+  return screen.getByTestId('pokedex-egg-options');
+};
+
+const chooseEggOption = (value: string) => {
+  openEggPanel();
+  fireEvent.click(screen.getByTestId(`pokedex-egg-option-${value || 'all'}`));
+};
+
+const openNaturePanel = (): HTMLElement => {
+  if (!screen.queryByTestId('filter-panel-nature')) {
+    fireEvent.click(screen.getByTestId('filter-tile-nature'));
+  }
+  return screen.getByTestId('filter-panel-nature');
+};
+
+const chooseNatureOption = (nature: string) => {
+  openNaturePanel();
+  fireEvent.click(screen.getByTestId(`filter-opt-nature-${nature}`));
+};
+
+/** 当前列表可见卡片数 + 「加载更多」剩余数 = 过滤后总命中数。 */
+const shownPlusRemaining = (): number => {
+  const text = screen.queryByTestId('pokedex-load-more')?.textContent ?? '';
+  return cards().length + (text ? Number(text.replace(/\D+/g, '')) : 0);
+};
+
 beforeEach(() => {
   hoisted.owned = [];
   hoisted.excluded = new Set<string>();
@@ -108,6 +158,86 @@ describe('S0 无数据 / 空输入 / 空结果', () => {
     expect(search()).toHaveValue('');
     expect(cards()).toHaveLength(48);
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+  });
+
+  test('S0-4 默认筛选区：三枚瓦片空态摘要，无旧系别 chips / 原生蛋组 select / 性格 chips，高级默认收起', () => {
+    setup();
+    const typeTile = screen.getByTestId('pokedex-type-filter');
+    const eggTile = screen.getByTestId('pokedex-egg-filter');
+    const natureTile = screen.getByTestId('filter-tile-nature');
+    expect(typeTile).toHaveTextContent('全部系别');
+    expect(eggTile).toHaveTextContent('全部蛋组');
+    expect(natureTile).toHaveTextContent('性格');
+    expect(natureTile).toHaveTextContent('不限');
+    for (const tile of [typeTile, eggTile, natureTile]) {
+      expect(tile).toHaveAttribute('aria-expanded', 'false');
+    }
+    expect(screen.queryByTestId('pokedex-type-options')).toBeNull();
+    expect(screen.queryByTestId('pokedex-egg-options')).toBeNull();
+    expect(screen.queryByTestId('filter-panel-nature')).toBeNull();
+    // 旧控件不再渲染
+    expect(screen.queryByTestId('pokedex-type-all')).toBeNull();
+    for (const type of POKEDEX_TYPES) {
+      expect(screen.queryByTestId(`pokedex-type-${type}`)).toBeNull();
+    }
+    expect(screen.queryByTestId('pokedex-egg-group')).toBeNull();
+    expect(screen.queryByTestId('pokedex-nature-all')).toBeNull();
+    for (const nature of POKEDEX_NATURES) {
+      expect(screen.queryByTestId(`pokedex-nature-${nature}`)).toBeNull();
+    }
+    expect(screen.queryByTestId('pokedex-advanced-panel')).toBeNull();
+    // 三枚瓦片与拥有状态 chips 位于同一筛选行，不再使用旧 type-row
+    const filters = document.querySelector('.pokedex-filters');
+    expect(filters?.querySelector('.pokedex-type-row')).toBeNull();
+    const row = filters?.querySelector('.pokedex-filter-row');
+    expect(row).toBeTruthy();
+    expect(row).toContainElement(typeTile);
+    expect(row).toContainElement(eggTile);
+    expect(row).toContainElement(natureTile);
+    expect(row).toContainElement(screen.getByTestId('pokedex-owned-all'));
+  });
+
+  test('S0-5 系别浮窗：全部 + 18 系，选项文本去「系」且各带官方图标，未知系兜底不崩', () => {
+    setup();
+    const panel = openTypePanel();
+    const buttons = within(panel)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    // 标题栏「清除」沿用母本页原语，始终渲染；选项仍为 全部 + 18 系
+    expect(within(panel).getByRole('button', { name: '清除' })).toBeTruthy();
+    expect(buttons).toHaveLength(1 + POKEDEX_TYPES.length);
+    expect(buttons).toHaveLength(19);
+    expect(buttons[0]).toHaveAttribute('data-testid', 'pokedex-type-option-all');
+    expect(buttons[0]).toHaveTextContent('全部');
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+
+    const iconSrcs = new Set<string>();
+    for (const type of POKEDEX_TYPES) {
+      const short = pokedexTypeLabel(type);
+      expect(short).not.toBe(type);
+      expect(short.endsWith('系')).toBe(false);
+      const option = screen.getByTestId(`pokedex-type-option-${type}`);
+      expect(option.textContent).toBe(short);
+      expect(option.textContent?.endsWith('系')).toBe(false);
+      expect(option).toHaveAccessibleName(short);
+      expect(option).toHaveAttribute('aria-pressed', 'false');
+      const icon = within(option).getByTestId(`pokedex-type-icon-${type}`);
+      expect(icon).toHaveAttribute('data-type-icon', type);
+      const img = icon.querySelector('img');
+      expect(img).not.toBeNull();
+      const src = img?.getAttribute('src') ?? '';
+      expect(src).toMatch(/^\/ui\/types\/icon-type-(?:[1-9]|1[0-8])\.png$/);
+      iconSrcs.add(src);
+    }
+    expect(iconSrcs.size).toBe(18);
+    for (const option of buttons) {
+      expect(option.textContent?.endsWith('系')).toBe(false);
+    }
+    // 未知系兜底：去系文本仍可用，PokedexTypeIcon 显示 ? 不崩
+    expect(pokedexTypeLabel('未知系')).toBe('未知');
+    expect(pokedexTypeLabel('草系')).toBe('草');
+    const { container } = render(<PokedexTypeIcon type="未知系" />);
+    expect(within(container).getByTestId('pokedex-type-icon-未知系')).toHaveTextContent('?');
   });
 });
 
@@ -204,31 +334,61 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
     expect(card('pet_000001')).toHaveTextContent('No.002');
   });
 
-  test('S1-4 系别单选 草系：95 条（首屏 48 + 剩余 47），全部卡片含草系；切回全部恢复 626', () => {
+  test('S1-4 系别瓦片单选 草系：浮窗选项去「系」带图标；95 条（首屏 48 + 剩余 47），全部卡片含草系；切回全部恢复 626', () => {
     setup();
-    const chip = screen.getByTestId('pokedex-type-草系');
-    fireEvent.click(chip);
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('pokedex-type-all')).toHaveAttribute('aria-pressed', 'false');
+    const panel = openTypePanel();
+    // 标题栏「清除」沿用母本页原语，始终渲染；带 aria-pressed 的选项仍为 全部 + 18 系
+    expect(within(panel).getByRole('button', { name: '清除' })).toBeTruthy();
+    const optionButtons = within(panel)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(optionButtons).toHaveLength(1 + POKEDEX_TYPES.length);
+    const grass = screen.getByTestId('pokedex-type-option-草系');
+    expect(grass).toHaveAccessibleName('草');
+    expect(grass.textContent).toBe('草');
+    expect(grass.textContent?.endsWith('系')).toBe(false);
+    expect(within(grass).getByTestId('pokedex-type-icon-草系')).toHaveAttribute('data-type-icon', '草系');
+    fireEvent.click(grass);
+    expect(grass).toHaveAttribute('aria-pressed', 'true');
+    const all = screen.getByTestId('pokedex-type-option-all');
+    expect(all).toHaveAttribute('aria-pressed', 'false');
+    const tile = screen.getByTestId('pokedex-type-filter');
+    expect(tile).toHaveAttribute('aria-expanded', 'true');
+    expect(tile.textContent).toContain('草');
+    expect(tile.textContent).not.toContain('系');
+    expect(within(tile).getByTestId('pokedex-type-icon-草系')).toBeTruthy();
     expect(cards()).toHaveLength(48);
     for (const item of cards()) expect(item.textContent).toContain('草系');
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 47');
     // 进度与筛选无关
     expect(screen.getByTestId('pokedex-progress')).toHaveTextContent('已收集 0 / 674');
-    fireEvent.click(screen.getByTestId('pokedex-type-all'));
+    fireEvent.click(all);
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
-    expect(screen.getByTestId('pokedex-type-草系')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-type-filter').textContent).toContain('全部系别');
+    expect(within(screen.getByTestId('pokedex-type-filter')).queryByTestId(/^pokedex-type-icon-/)).toBeNull();
   });
 
-  test('S1-5 蛋组单选 巨灵组（id=2）：97 条（剩余 49），卡片带蛋组名；选回全部恢复 626', () => {
+  test('S1-5 蛋组瓦片单选 巨灵组（id=2）：97 条（剩余 49），卡片带蛋组名；选回全部恢复 626', () => {
     setup();
-    const select = screen.getByTestId('pokedex-egg-group');
-    fireEvent.change(select, { target: { value: '2' } });
+    const panel = openEggPanel();
+    // 标题栏「清除」沿用母本页原语，始终渲染；带 aria-pressed 的选项仍为 全部 + 15 蛋组
+    expect(within(panel).getByRole('button', { name: '清除' })).toBeTruthy();
+    const optionButtons = within(panel)
+      .getAllByRole('button')
+      .filter((button) => button.hasAttribute('aria-pressed'));
+    expect(optionButtons).toHaveLength(1 + POKEDEX_EGG_GROUPS.length);
+    const target = screen.getByTestId('pokedex-egg-option-2');
+    fireEvent.click(target);
+    expect(target).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain('巨灵组');
     expect(cards()).toHaveLength(48);
     for (const item of cards()) expect(item.textContent).toContain('巨灵组');
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 49');
-    fireEvent.change(select, { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('pokedex-egg-option-all'));
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain('全部蛋组');
   });
 
   test('S1-6 拥有状态三段：已拥有 / 未拥有 / 全部 互斥且过滤正确', () => {
@@ -259,7 +419,7 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
     expect(card('pet_000715')).toHaveTextContent('未拥有');
   });
 
-  test('S1-7 高级筛选：折叠默认隐藏，展开后阶数 + 性格 AND，计数「已选 n」；再次点击取消单项', () => {
+  test('S1-7 高级筛选：折叠默认隐藏，展开后仅阶数；性格独立瓦片单选并与阶数 AND；清空高级筛选只清阶数', () => {
     setup();
     expect(screen.queryByTestId('pokedex-advanced-panel')).toBeNull();
     const toggle = screen.getByTestId('pokedex-advanced-toggle');
@@ -268,6 +428,10 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('pokedex-advanced-panel')).toBeTruthy();
+    // 性格已移出高级面板：不再渲染为 chips
+    expect(screen.queryByTestId('pokedex-nature-all')).toBeNull();
+    expect(screen.queryByTestId('pokedex-nature-踏实')).toBeNull();
+    expect(screen.queryByTestId('pokedex-nature-开朗')).toBeNull();
 
     const stage1 = screen.getByTestId('pokedex-stage-1');
     fireEvent.click(stage1);
@@ -277,10 +441,18 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
     for (const item of cards()) expect(item.textContent).toContain('1阶');
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 194');
 
-    const steady = screen.getByTestId('pokedex-nature-踏实');
+    // 性格来自独立 FilterAccordion 瓦片（4 列浮窗）
+    const natureTile = screen.getByTestId('filter-tile-nature');
+    expect(natureTile).toHaveTextContent('不限');
+    const naturePanel = openNaturePanel();
+    expect(naturePanel.querySelector('.grid')?.className).toContain('grid-cols-4');
+    const steady = screen.getByTestId('filter-opt-nature-踏实');
     fireEvent.click(steady);
     expect(steady).toHaveAttribute('aria-pressed', 'true');
-    expect(toggle).toHaveTextContent('已选 2');
+    expect(natureTile).toHaveTextContent('踏实');
+    expect(natureTile).not.toHaveTextContent('不限');
+    // 性格不再计入「更多筛选」的已选数
+    expect(toggle).toHaveTextContent('已选 1');
     const expected = filterPokedex(POKEDEX_ENTRIES, {
       query: '',
       type: null,
@@ -289,31 +461,30 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
       stage: 1,
       nature: '踏实',
     }, () => 0);
-    const shown = cards().length;
-    const remainingText = screen.queryByTestId('pokedex-load-more')?.textContent ?? '';
-    const remaining = remainingText ? Number(remainingText.replace(/\D+/g, '')) : 0;
-    expect(shown + remaining).toBe(expected.length);
+    expect(shownPlusRemaining()).toBe(expected.length);
     expect(expected.length).toBeGreaterThan(0);
     expect(expected.length).toBeLessThan(242);
 
     // 再点一次性格取消单项 → 回到 1 阶的 242 条
     fireEvent.click(steady);
     expect(steady).toHaveAttribute('aria-pressed', 'false');
+    expect(natureTile).toHaveTextContent('不限');
     expect(toggle).toHaveTextContent('已选 1');
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 194');
 
-    // 收起面板后筛选仍生效
+    // 收起高级面板后阶数仍生效
     fireEvent.click(toggle);
     expect(screen.queryByTestId('pokedex-advanced-panel')).toBeNull();
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 194');
 
-    // 只选性格（先取消阶数）：数量与领域层一致
+    // 重新展开，取消阶数 → 已选 0
     fireEvent.click(toggle);
-    // 面板收起会卸载按钮，重新展开后需重新取节点
     fireEvent.click(screen.getByTestId('pokedex-stage-1'));
     expect(toggle).toHaveTextContent('已选 0');
-    fireEvent.click(screen.getByTestId('pokedex-nature-踏实'));
-    expect(toggle).toHaveTextContent('已选 1');
+    // 只选性格：数量与领域层一致，高级计数仍为 0
+    chooseNatureOption('踏实');
+    expect(toggle).toHaveTextContent('已选 0');
+    expect(natureTile).toHaveTextContent('踏实');
     const natureExpected = filterPokedex(POKEDEX_ENTRIES, {
       query: '',
       type: null,
@@ -322,15 +493,25 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
       stage: null,
       nature: '踏实',
     }, () => 0);
-    const natureRemainingText = screen.queryByTestId('pokedex-load-more')?.textContent ?? '';
-    const natureRemaining = natureRemainingText ? Number(natureRemainingText.replace(/\D+/g, '')) : 0;
-    expect(cards().length + natureRemaining).toBe(natureExpected.length);
+    expect(shownPlusRemaining()).toBe(natureExpected.length);
     expect(natureExpected.length).toBeGreaterThanOrEqual(48);
 
-    // 高级清空按钮只清高级筛选
+    // 阶数 + 性格同时存在时，清空高级筛选只清阶数，性格仍保留
+    fireEvent.click(screen.getByTestId('pokedex-stage-1'));
+    expect(toggle).toHaveTextContent('已选 1');
+    expect(shownPlusRemaining()).toBeLessThan(natureExpected.length);
     fireEvent.click(screen.getByTestId('pokedex-advanced-clear'));
-    expect(screen.getByTestId('pokedex-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-stage-all')).toHaveAttribute('aria-pressed', 'true');
     expect(toggle).toHaveTextContent('已选 0');
+    expect(openNaturePanel()).toBeTruthy();
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'true');
+    expect(natureTile).toHaveTextContent('踏实');
+    expect(shownPlusRemaining()).toBe(natureExpected.length);
+
+    // 性格用瓦片浮窗的「清除」取消 → 回到全量 626
+    fireEvent.click(screen.getByTestId('filter-clear-nature'));
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
+    expect(natureTile).toHaveTextContent('不限');
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
   });
 
@@ -472,6 +653,498 @@ describe('S1 有数据：拥有状态 / 搜索 / 筛选 / 详情 / 分页', () =
   });
 });
 
+describe('筛选区瓦片（系别带图标去系字 / 蛋组 / 性格复用）', () => {
+  test('S1-12 系别单选：选第二个替换第一个；再点已选取消 → 全部；清除 → 全部', () => {
+    setup();
+    chooseTypeOption('草系');
+    const tile = screen.getByTestId('pokedex-type-filter');
+    expect(tile.textContent).toContain('草');
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'true');
+
+    chooseTypeOption('水系');
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-type-option-水系')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile.textContent).toContain('水');
+    expect(tile.textContent).not.toContain('草');
+    expect(within(tile).getByTestId('pokedex-type-icon-水系')).toBeTruthy();
+    expect(within(tile).queryByTestId('pokedex-type-icon-草系')).toBeNull();
+    const pressed = within(screen.getByTestId('pokedex-type-options'))
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toBe(screen.getByTestId('pokedex-type-option-水系'));
+    const waterExpected = filterPokedex(POKEDEX_ENTRIES, {
+      query: '',
+      type: '水系',
+      eggGroup: null,
+      owned: 'all',
+      stage: null,
+      nature: null,
+    }, () => 0);
+    expect(waterExpected.length).toBeGreaterThan(0);
+    expect(shownPlusRemaining()).toBe(waterExpected.length);
+
+    // 再点已选项 → 取消回全部
+    chooseTypeOption('水系');
+    expect(screen.getByTestId('pokedex-type-option-水系')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('pokedex-type-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile.textContent).toContain('全部系别');
+    expect(within(tile).queryByTestId(/^pokedex-type-icon-/)).toBeNull();
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+
+    // 浮窗「清除」按钮也回到全部
+    chooseTypeOption('光系');
+    expect(tile.textContent).toContain('光');
+    const panel = openTypePanel();
+    fireEvent.click(within(panel).getByRole('button', { name: '清除' }));
+    expect(screen.getByTestId('pokedex-type-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile.textContent).toContain('全部系别');
+    expect(within(tile).queryByTestId(/^pokedex-type-icon-/)).toBeNull();
+  });
+
+  test('S1-13 蛋组单选：选第二个替换第一个；再点取消；清除 → 全部', () => {
+    setup();
+    const groups = POKEDEX_EGG_GROUPS;
+    expect(groups.length).toBeGreaterThanOrEqual(2);
+    const first = groups[0];
+    const second = groups[1];
+    chooseEggOption(String(first.id));
+    expect(screen.getByTestId(`pokedex-egg-option-${first.id}`)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain(first.name);
+
+    chooseEggOption(String(second.id));
+    expect(screen.getByTestId(`pokedex-egg-option-${first.id}`)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId(`pokedex-egg-option-${second.id}`)).toHaveAttribute('aria-pressed', 'true');
+    const tile = screen.getByTestId('pokedex-egg-filter');
+    expect(tile.textContent).toContain(second.name);
+    expect(tile.textContent).not.toContain(first.name);
+    const pressed = within(screen.getByTestId('pokedex-egg-options'))
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toBe(screen.getByTestId(`pokedex-egg-option-${second.id}`));
+    const expected = filterPokedex(POKEDEX_ENTRIES, {
+      query: '',
+      type: null,
+      eggGroup: second.id,
+      owned: 'all',
+      stage: null,
+      nature: null,
+    }, () => 0);
+    expect(expected.length).toBeGreaterThan(0);
+    expect(shownPlusRemaining()).toBe(expected.length);
+
+    // 再点已选项 → 取消
+    chooseEggOption(String(second.id));
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId(`pokedex-egg-option-${second.id}`)).toHaveAttribute('aria-pressed', 'false');
+    expect(tile.textContent).toContain('全部蛋组');
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+
+    // 浮窗「清除」按钮
+    chooseEggOption(String(first.id));
+    expect(tile.textContent).toContain(first.name);
+    const panel = openEggPanel();
+    fireEvent.click(within(panel).getByRole('button', { name: '清除' }));
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile.textContent).toContain('全部蛋组');
+  });
+
+  test('S1-14 性格单选：替换与取消、清除；瓦片摘要与浮窗选中态同步', () => {
+    setup();
+    const tile = screen.getByTestId('filter-tile-nature');
+    const panel = openNaturePanel();
+    expect(panel.querySelector('.grid')?.className).toContain('grid-cols-4');
+    expect(tile).toHaveTextContent('不限');
+
+    chooseNatureOption('踏实');
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'true');
+    expect(tile).toHaveTextContent('踏实');
+    expect(tile).not.toHaveTextContent('不限');
+
+    // 选另一个性格 → 替换，不会同时选中两个
+    const secondNature = POKEDEX_NATURES.find((n) => n !== '踏实')!;
+    expect(secondNature).toBeTruthy();
+    chooseNatureOption(secondNature);
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId(`filter-opt-nature-${secondNature}`)).toHaveAttribute('aria-pressed', 'true');
+    expect(tile).toHaveTextContent(secondNature);
+    const pressed = within(screen.getByTestId('filter-panel-nature'))
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true');
+    expect(pressed).toHaveLength(1);
+    expect(pressed[0]).toBe(screen.getByTestId(`filter-opt-nature-${secondNature}`));
+
+    // 再点已选 → 取消
+    chooseNatureOption(secondNature);
+    expect(screen.getByTestId(`filter-opt-nature-${secondNature}`)).toHaveAttribute('aria-pressed', 'false');
+    expect(tile).toHaveTextContent('不限');
+
+    // 清除按钮
+    chooseNatureOption('踏实');
+    expect(tile).toHaveTextContent('踏实');
+    fireEvent.click(openNaturePanel().querySelector('[data-testid="filter-clear-nature"]') as HTMLElement);
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
+    expect(tile).toHaveTextContent('不限');
+  });
+
+  test('S1-15 拥有 + 系别 + 蛋组 + 阶数 + 性格 AND：命中数与领域层一致', () => {
+    hoisted.owned = [pet({ form: '本来的样子' })];
+    setup();
+    const entry = POKEDEX_ENTRIES.find((e) => e.key === 'pet_000001');
+    expect(entry).toBeTruthy();
+    const eggGroupId = entry!.eggGroups[0];
+    const groupName = POKEDEX_EGG_GROUPS.find((g) => g.id === eggGroupId)!.name;
+
+    fireEvent.click(screen.getByTestId('pokedex-owned-owned'));
+    chooseTypeOption('草系');
+    chooseEggOption(String(eggGroupId));
+    chooseNatureOption('踏实');
+    fireEvent.click(screen.getByTestId('pokedex-advanced-toggle'));
+    fireEvent.click(screen.getByTestId('pokedex-stage-1'));
+
+    // 瓦片摘要显示每个维度当前选择
+    expect(screen.getByTestId('pokedex-type-filter').textContent).toContain('草');
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain(groupName);
+    expect(screen.getByTestId('filter-tile-nature')).toHaveTextContent('踏实');
+    expect(screen.getByTestId('pokedex-advanced-toggle')).toHaveTextContent('已选 1');
+
+    const expected = filterPokedex(POKEDEX_ENTRIES, {
+      query: '',
+      type: '草系',
+      eggGroup: eggGroupId,
+      owned: 'owned',
+      stage: 1,
+      nature: '踏实',
+    }, (key) => (key === 'pet_000001' ? 1 : 0));
+    expect(expected.length).toBeGreaterThan(0);
+    expect(expected.map((e) => e.key)).toContain('pet_000001');
+    expect(shownPlusRemaining()).toBe(expected.length);
+    expect(cards()).toHaveLength(expected.length);
+    for (const item of cards()) {
+      expect(item.textContent).toContain('草系');
+      expect(item.textContent).toContain(groupName);
+      expect(item.textContent).toContain('1阶');
+      expect(item.textContent).toContain('已拥有');
+    }
+  });
+
+  test('S1-16 清除全部筛选：三枚瓦片回空态摘要与选项取消，恢复全量 626', () => {
+    setup();
+    chooseTypeOption('草系');
+    chooseEggOption('2');
+    chooseNatureOption('踏实');
+    fireEvent.click(screen.getByTestId('pokedex-advanced-toggle'));
+    fireEvent.click(screen.getByTestId('pokedex-stage-1'));
+    // 无拥有数据时选「已拥有」→ 空态，出现清除筛选按钮
+    fireEvent.click(screen.getByTestId('pokedex-owned-owned'));
+    expect(screen.getByTestId('pokedex-empty')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('pokedex-clear-filters'));
+
+    expect(screen.queryByTestId('pokedex-empty')).toBeNull();
+    const typeTile = screen.getByTestId('pokedex-type-filter');
+    expect(typeTile.textContent).toContain('全部系别');
+    expect(within(typeTile).queryByTestId(/^pokedex-type-icon-/)).toBeNull();
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain('全部蛋组');
+    expect(screen.getByTestId('filter-tile-nature')).toHaveTextContent('不限');
+    expect(screen.getByTestId('pokedex-owned-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-advanced-toggle')).toHaveTextContent('已选 0');
+    expect(screen.getByTestId('pokedex-stage-all')).toHaveAttribute('aria-pressed', 'true');
+
+    expect(openTypePanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-type-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'false');
+    expect(openEggPanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-egg-option-2')).toHaveAttribute('aria-pressed', 'false');
+    expect(openNaturePanel()).toBeTruthy();
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+  });
+
+  test('S1-17 详情返回后：三枚瓦片摘要与浮窗选项选中态保持', () => {
+    const { onNavigate } = setup();
+    const entry = POKEDEX_ENTRIES.find((e) => e.key === 'pet_000001')!;
+    const eggGroupId = entry.eggGroups[0];
+    const groupName = POKEDEX_EGG_GROUPS.find((g) => g.id === eggGroupId)!.name;
+    typeQuery('喵');
+    chooseTypeOption('草系');
+    chooseEggOption(String(eggGroupId));
+    chooseNatureOption('踏实');
+    const expected = filterPokedex(POKEDEX_ENTRIES, {
+      query: '喵',
+      type: '草系',
+      eggGroup: eggGroupId,
+      owned: 'all',
+      stage: null,
+      nature: '踏实',
+    }, () => 0);
+    expect(expected.map((e) => e.key)).toContain('pet_000001');
+    expect(cards().map((el) => el.getAttribute('data-testid'))).toEqual(
+      expected.map((e) => `pokedex-card-${e.key}`),
+    );
+
+    fireEvent.click(card('pet_000001'));
+    expect(screen.getByTestId('pokedex-detail')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('pokedex-detail-back'));
+
+    const typeTile = screen.getByTestId('pokedex-type-filter');
+    expect(typeTile.textContent).toContain('草');
+    expect(typeTile.textContent).not.toContain('系');
+    expect(within(typeTile).getByTestId('pokedex-type-icon-草系')).toBeTruthy();
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain(groupName);
+    expect(screen.getByTestId('filter-tile-nature')).toHaveTextContent('踏实');
+    // 返回后浮窗默认收起，重新打开时选中态仍保留
+    expect(screen.queryByTestId('pokedex-type-options')).toBeNull();
+    expect(screen.queryByTestId('pokedex-egg-options')).toBeNull();
+    expect(screen.queryByTestId('filter-panel-nature')).toBeNull();
+    expect(openTypePanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'true');
+    expect(openEggPanel()).toBeTruthy();
+    expect(screen.getByTestId(`pokedex-egg-option-${eggGroupId}`)).toHaveAttribute('aria-pressed', 'true');
+    expect(openNaturePanel()).toBeTruthy();
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'true');
+    expect(cards().map((el) => el.getAttribute('data-testid'))).toEqual(
+      expected.map((e) => `pokedex-card-${e.key}`),
+    );
+    expect(onNavigate).not.toHaveBeenCalled();
+  });
+
+  test('S1-18 浮窗点外关闭：系别 / 蛋组 / 性格', async () => {
+    setup();
+    fireEvent.click(screen.getByTestId('pokedex-type-filter'));
+    expect(screen.getByTestId('pokedex-type-options')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('pokedex-type-options')).toBeNull();
+    expect(screen.getByTestId('pokedex-type-filter')).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(screen.getByTestId('pokedex-egg-filter'));
+    expect(screen.getByTestId('pokedex-egg-options')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('pokedex-egg-options')).toBeNull();
+    expect(screen.getByTestId('pokedex-egg-filter')).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(screen.getByTestId('filter-tile-nature'));
+    expect(screen.getByTestId('filter-panel-nature')).toBeTruthy();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('filter-panel-nature')).toBeNull();
+    expect(screen.getByTestId('filter-tile-nature')).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('形态折叠（同编号只留当前筛选结果的第一项）', () => {
+  /** 测试侧独立按口径计算期望：按 POKEDEX_ENTRIES 原始顺序，同编号只留第一条。 */
+  const dedupeByNumber = (entries: typeof POKEDEX_ENTRIES) => {
+    const seen = new Set<string>();
+    return entries.filter((entry) => {
+      if (seen.has(entry.number)) return false;
+      seen.add(entry.number);
+      return true;
+    });
+  };
+  const defaultFiltered = (patch: Partial<PokedexFilters> = {}) =>
+    filterPokedex(
+      POKEDEX_ENTRIES,
+      { query: '', type: null, eggGroup: null, owned: 'all', stage: null, nature: null, ...patch },
+      () => 0,
+    );
+
+  test('S1-19 默认展开：按钮 aria-pressed=false「折叠其他形态（178）」，全量 48+626，异形态可见', () => {
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('折叠其他形态');
+    expect(toggle).toHaveTextContent('（178）');
+    expect(shownPlusRemaining()).toBe(674);
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+    const keys = cardKeys();
+    expect(keys).toContain('pet_000004');
+    expect(card('pet_000004')).toHaveTextContent('迪莫');
+    expect(card('pet_000558')).toHaveTextContent('圣光迪莫');
+    for (const hiddenKey of ['pet_000559', 'pet_000560', 'pet_000561', 'pet_000717', 'pet_000536', 'pet_000033']) {
+      expect(keys).toContain(hiddenKey);
+    }
+    // 178 = 674 − 按编号去重后的 canonical 496
+    const canonical = dedupeByNumber(POKEDEX_ENTRIES);
+    expect(canonical).toHaveLength(496);
+    expect(POKEDEX_ENTRIES.length - canonical.length).toBe(178);
+  });
+
+  test('S1-20 点击折叠：aria-pressed=true「展开其他形态（178）」，首屏 48/剩余 448/总数 496，同编号只留第一项', () => {
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent('展开其他形态');
+    expect(toggle).toHaveTextContent('（178）');
+    const canonical = dedupeByNumber(POKEDEX_ENTRIES);
+    const canonicalKeys = canonical.map((entry) => entry.key);
+    expect(canonical).toHaveLength(496);
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 448');
+    expect(shownPlusRemaining()).toBe(496);
+    expect(cardKeys()).toEqual(canonicalKeys.slice(0, 48));
+
+    // 001：迪莫保留，圣光 / 圣草 / 圣火 / 圣水迪莫折叠
+    expect(card('pet_000004')).toHaveTextContent('迪莫');
+    for (const key of ['pet_000558', 'pet_000559', 'pet_000560', 'pet_000561']) {
+      expect(screen.queryByTestId(`pokedex-card-${key}`)).toBeNull();
+    }
+    // 004：魔力猫保留；陪伴阿布 / 叶冕 / 武斗酷猫折叠
+    expect(card('pet_000007')).toHaveTextContent('魔力猫');
+    for (const key of ['pet_000717', 'pet_000536', 'pet_000593']) {
+      expect(screen.queryByTestId(`pokedex-card-${key}`)).toBeNull();
+    }
+    // 011：保留原始顺序第一条「蓬松的样子」，其余 11 个同编号形态（含鸭吉吉国王）折叠
+    expect(card('pet_000011')).toHaveTextContent('蓬松的样子');
+    for (const key of ['pet_000033', 'pet_000353', 'pet_000539', 'pet_000585']) {
+      expect(screen.queryByTestId(`pokedex-card-${key}`)).toBeNull();
+    }
+
+    // 加载更多基于折叠后的列表：96 张、剩余 400
+    fireEvent.click(screen.getByTestId('pokedex-load-more'));
+    expect(cardKeys()).toEqual(canonicalKeys.slice(0, 96));
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 400');
+    // 进度口径不变
+    expect(screen.getByTestId('pokedex-progress')).toHaveTextContent('已收集 0 / 674');
+  });
+
+  test('S1-21 再点展开：恢复 48+626 与异形态；切换折叠重置于首屏 48；筛选项变化也重置于 48', () => {
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId('pokedex-load-more'));
+    expect(cards()).toHaveLength(96);
+
+    // 98 张后再折叠 → visibleCount 重置，首屏 48
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle).toHaveTextContent('折叠其他形态');
+    expect(toggle).toHaveTextContent('（178）');
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
+    expect(shownPlusRemaining()).toBe(674);
+    expect(card('pet_000558')).toHaveTextContent('圣光迪莫');
+    expect(card('pet_000033')).toHaveTextContent('紧实的样子');
+    expect(card('pet_000717')).toHaveTextContent('陪伴阿布的样子');
+
+    // 折叠 → 加载更多 96 → 修改筛选项 → 重置首屏 48（草系去重后 64 条，剩余 16）
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId('pokedex-load-more'));
+    expect(cards()).toHaveLength(96);
+    chooseTypeOption('草系');
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 16');
+  });
+
+  test('S1-22 折叠 + 草系：先领域过滤再按编号去重；圣草迪莫保留，数量与独立计算一致', () => {
+    setup();
+    fireEvent.click(screen.getByTestId('pokedex-forms-toggle'));
+    chooseTypeOption('草系');
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    const grass = defaultFiltered({ type: '草系' });
+    const deduped = dedupeByNumber(grass);
+    expect(grass).toHaveLength(95);
+    expect(deduped).toHaveLength(64);
+    expect(grass.length - deduped.length).toBe(31);
+    // 当前筛选中可折叠数为 31，按钮文案实时更新
+    expect(toggle).toHaveTextContent('展开其他形态');
+    expect(toggle).toHaveTextContent('（31）');
+    expect(shownPlusRemaining()).toBe(64);
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 16');
+    expect(cardKeys()).toEqual(deduped.slice(0, 48).map((entry) => entry.key));
+    // 草系筛选后 001 只剩圣草迪莫 → 它是该编号第一条，折叠后必须保留；普通迪莫不是草系不出现
+    expect(card('pet_000559')).toHaveTextContent('圣草迪莫');
+    expect(screen.queryByTestId('pokedex-card-pet_000004')).toBeNull();
+    expect(screen.queryByTestId('pokedex-card-pet_000558')).toBeNull();
+    for (const item of cards()) expect(item.textContent).toContain('草系');
+
+    // 加载更多后覆盖全部 64 条，与独立计算逐项一致
+    fireEvent.click(screen.getByTestId('pokedex-load-more'));
+    expect(cardKeys()).toEqual(deduped.map((entry) => entry.key));
+    expect(screen.queryByTestId('pokedex-load-more')).toBeNull();
+  });
+
+  test('S1-23 折叠状态下搜索仍命中异形态：搜「圣光迪莫」显示 pet_000558，可折叠数归零', () => {
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    fireEvent.click(toggle);
+    typeQuery('圣光迪莫');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent('展开其他形态');
+    expect(toggle).not.toHaveTextContent('178');
+    expect(cards()).toHaveLength(1);
+    expect(card('pet_000558')).toHaveTextContent('圣光迪莫');
+    expect(card('pet_000558')).toHaveTextContent('光系');
+    expect(screen.queryByTestId('pokedex-load-more')).toBeNull();
+
+    // 搜「迪莫」：领域命中 5 条（迪莫 + 4 首领形态）→ 折叠后只剩原始顺序第一条 迪莫
+    typeQuery('迪莫');
+    expect(defaultFiltered({ query: '迪莫' })).toHaveLength(5);
+    expect(cards()).toHaveLength(1);
+    expect(card('pet_000004')).toHaveTextContent('迪莫');
+    expect(toggle).toHaveTextContent('展开其他形态');
+    expect(toggle).toHaveTextContent('（4）');
+
+    // 清空搜索词 → 折叠仍保持，回到 496
+    typeQuery('');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(shownPlusRemaining()).toBe(496);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 448');
+  });
+
+  test('S1-24 拥有状态 + 折叠：筛选与折叠叠加，折叠状态保持', () => {
+    hoisted.owned = [pet({ form: '本来的样子' })];
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId('pokedex-owned-owned'));
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle).toHaveTextContent('展开其他形态');
+    expect(cardKeys()).toEqual(['pet_000001']);
+    expect(card('pet_000001')).toHaveTextContent('已拥有 ×1');
+    expect(screen.queryByTestId('pokedex-load-more')).toBeNull();
+
+    // 切到未拥有：领域未拥有 673 条（002 组只剩 pet_000715，仍占一个展示位）→ 折叠后仍 496 条（首屏 48 + 剩余 448）
+    fireEvent.click(screen.getByTestId('pokedex-owned-unowned'));
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(shownPlusRemaining()).toBe(496);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 448');
+    expect(cards()).toHaveLength(48);
+    for (const item of cards()) expect(item.textContent).not.toContain('已拥有');
+
+    // 切回全部：折叠状态仍保持
+    fireEvent.click(screen.getByTestId('pokedex-owned-all'));
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(shownPlusRemaining()).toBe(496);
+  });
+
+  test('S1-25 进入详情再返回：折叠状态、数量、首屏保持；折叠中打开迪莫详情正常', () => {
+    setup();
+    const toggle = screen.getByTestId('pokedex-forms-toggle');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(card('pet_000004'));
+    expect(screen.getByTestId('pokedex-detail')).toHaveTextContent('迪莫');
+    expect(screen.queryByTestId('pokedex-forms-toggle')).toBeNull();
+    fireEvent.click(screen.getByTestId('pokedex-detail-back'));
+    const backToggle = screen.getByTestId('pokedex-forms-toggle');
+    expect(backToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(backToggle).toHaveTextContent('展开其他形态');
+    expect(backToggle).toHaveTextContent('（178）');
+    expect(cards()).toHaveLength(48);
+    expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 448');
+    expect(shownPlusRemaining()).toBe(496);
+    expect(card('pet_000004')).toBeTruthy();
+    expect(screen.queryByTestId('pokedex-card-pet_000558')).toBeNull();
+  });
+});
+
 describe('反向断言', () => {
   test('反向-1 被账号筛选排除的拥有精灵不计入进度 / 卡片状态', () => {
     hoisted.owned = [
@@ -493,10 +1166,12 @@ describe('反向断言', () => {
     expect(card('pet_000001')).toHaveTextContent('未拥有');
   });
 
-  test('反向-2 多重条件无结果 → 清除筛选 一次清空搜索词、常驻与高级筛选并恢复 674', () => {
+  test('反向-2 多重条件无结果 → 清除筛选 一次清空搜索词、三枚瓦片与高级筛选并恢复 674', () => {
     setup();
     typeQuery('zzz不存在');
-    fireEvent.click(screen.getByTestId('pokedex-type-草系'));
+    chooseTypeOption('草系');
+    chooseEggOption('2');
+    chooseNatureOption('踏实');
     fireEvent.click(screen.getByTestId('pokedex-advanced-toggle'));
     fireEvent.click(screen.getByTestId('pokedex-stage-1'));
     expect(cards()).toHaveLength(0);
@@ -507,13 +1182,23 @@ describe('反向断言', () => {
     expect(screen.queryByTestId('pokedex-empty')).toBeNull();
     expect(search()).toHaveValue('');
     expect(screen.queryByTestId('pokedex-search-clear')).toBeNull();
-    expect(screen.getByTestId('pokedex-type-all')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('pokedex-type-草系')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('pokedex-egg-group')).toHaveValue('');
+    const typeTile = screen.getByTestId('pokedex-type-filter');
+    expect(typeTile.textContent).toContain('全部系别');
+    expect(typeTile.textContent).not.toContain('草');
+    expect(within(typeTile).queryByTestId(/^pokedex-type-icon-/)).toBeNull();
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain('全部蛋组');
+    expect(screen.getByTestId('filter-tile-nature')).toHaveTextContent('不限');
+    expect(openTypePanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-type-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'false');
+    expect(openEggPanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-egg-option-2')).toHaveAttribute('aria-pressed', 'false');
+    expect(openNaturePanel()).toBeTruthy();
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByTestId('pokedex-owned-all')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('pokedex-advanced-toggle')).toHaveTextContent('已选 0');
     expect(screen.getByTestId('pokedex-stage-1')).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('pokedex-nature-踏实')).toHaveAttribute('aria-pressed', 'false');
     expect(cards()).toHaveLength(48);
     expect(screen.getByTestId('pokedex-load-more')).toHaveTextContent('剩余 626');
     expect(card('pet_000004')).toHaveTextContent('未拥有');
@@ -530,21 +1215,22 @@ describe('反向断言', () => {
     expect(screen.getByTestId('pokedex-owned-all')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('反向-4 打开详情再返回：搜索词、系别单选、高级筛选、分页位置全部保留', () => {
+  test('反向-4 打开详情再返回：搜索词、系别单选、性格瓦片、高级筛选、分页位置全部保留', () => {
     const { onNavigate } = setup();
     fireEvent.click(screen.getByTestId('pokedex-load-more'));
     expect(cards()).toHaveLength(96);
 
     typeQuery('喵');
-    fireEvent.click(screen.getByTestId('pokedex-type-草系'));
+    chooseTypeOption('草系');
+    chooseNatureOption('踏实');
     fireEvent.click(screen.getByTestId('pokedex-advanced-toggle'));
-    fireEvent.click(screen.getByTestId('pokedex-nature-踏实'));
+    fireEvent.click(screen.getByTestId('pokedex-stage-1'));
     const expected = filterPokedex(POKEDEX_ENTRIES, {
       query: '喵',
       type: '草系',
       eggGroup: null,
       owned: 'all',
-      stage: null,
+      stage: 1,
       nature: '踏实',
     }, () => 0);
     expect(cards().length).toBe(expected.length);
@@ -557,9 +1243,20 @@ describe('反向断言', () => {
 
     expect(screen.getByTestId('pokedex-list')).toBeTruthy();
     expect(search()).toHaveValue('喵');
-    expect(screen.getByTestId('pokedex-type-草系')).toHaveAttribute('aria-pressed', 'true');
+    const typeTile = screen.getByTestId('pokedex-type-filter');
+    expect(typeTile.textContent).toContain('草');
+    expect(typeTile.textContent).not.toContain('系');
+    expect(within(typeTile).getByTestId('pokedex-type-icon-草系')).toBeTruthy();
+    expect(screen.getByTestId('pokedex-egg-filter').textContent).toContain('全部蛋组');
+    expect(screen.getByTestId('filter-tile-nature')).toHaveTextContent('踏实');
     expect(screen.getByTestId('pokedex-advanced-toggle')).toHaveTextContent('已选 1');
-    expect(screen.getByTestId('pokedex-nature-踏实')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('pokedex-stage-1')).toHaveAttribute('aria-pressed', 'true');
+    expect(openTypePanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-type-option-草系')).toHaveAttribute('aria-pressed', 'true');
+    expect(openEggPanel()).toBeTruthy();
+    expect(screen.getByTestId('pokedex-egg-option-all')).toHaveAttribute('aria-pressed', 'true');
+    expect(openNaturePanel()).toBeTruthy();
+    expect(screen.getByTestId('filter-opt-nature-踏实')).toHaveAttribute('aria-pressed', 'true');
     expect(cardKeys()).toEqual(expected.map((entry) => entry.key));
     expect(onNavigate).not.toHaveBeenCalled();
   });
