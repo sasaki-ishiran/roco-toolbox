@@ -666,7 +666,7 @@ function StockTab({
 
   const cardOf = (egg: WorkflowEgg) => (
     <div key={egg.id} className="egg-card-slot">
-      <StockCard egg={egg} species={species} onOpen={onOpen} />
+      <StockCard egg={egg} species={species} onOpen={onOpen} deriveBody={egg.kind === 'special'} />
     </div>
   );
 
@@ -894,8 +894,8 @@ function GroupEggCard({
  * - 默认渲染成 `<button>`（列表里点一下开详情）；
  * - `interactive={false}` 时渲染成 `<div>`，不带 onClick / role / tabIndex，供蛋详情左侧的只读小卡使用；
  * - `testId` 默认 `egg-stock-card`，蛋详情传 `egg-detail-mini-card`，避免同一页面出现两个同 testid 的元素。
- * - `deriveBody` 只有蛋详情小卡传（2026-12-10 用户口径）：蛋没标体型时按物种蛋重区间推算奖牌；
- *   列表卡默认 false，行为完全不变。
+ * - `deriveBody`：蛋没标体型时按物种蛋重区间推算奖牌（2026-12-10 详情小卡口径；2026-12-25
+ *   蛋仓列表对 `kind === 'special'` 也启用，普通蛋列表保持 false）。
  */
 export function StockCard({
   egg,
@@ -923,11 +923,11 @@ export function StockCard({
 }) {
   /**
    * 体型奖牌（2026-12-10）：蛋自己标了合法档位就用它；`deriveBody` 时没标注就按蛋重推算，
-   * 推得出来才画（推不出来的名字是空串，仍走下面的「—」）。列表卡不传，保持只看 `egg.body`。
+   * 推得出来才画（推不出来的名字是空串，仍走下面的「—」）。蛋重缺失 / 0 视为未采集，不推算。
    */
   const bodyLabel = bodyMedalIconByLabel(egg.body)
     ? egg.body
-    : deriveBody
+    : deriveBody && typeof egg.weightGrams === 'number' && egg.weightGrams > 0
       ? eggBodyMedalOf(species.find((entry) => entry.gameId === egg.eggGameId)?.eggSize, egg.weightGrams)
       : '';
   const bodyIcon = bodyMedalIconByLabel(bodyLabel);

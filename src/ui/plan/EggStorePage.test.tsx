@@ -121,7 +121,7 @@ function stateS1(): EggWorkflowState {
   };
 }
 
-function Harness({ initial, listedEggIds, hiddenEggIds, initialSelectedId, parentPool, manualPairs, onSaveManualPair, onChange, hideBirthTab, birthOnly }: {
+function Harness({ initial, listedEggIds, hiddenEggIds, initialSelectedId, parentPool, manualPairs, onSaveManualPair, onChange, hideBirthTab, birthOnly, species: speciesOverride }: {
   initial: EggWorkflowState;
   listedEggIds?: ReadonlySet<string>;
   hiddenEggIds?: ReadonlySet<string>;
@@ -132,6 +132,7 @@ function Harness({ initial, listedEggIds, hiddenEggIds, initialSelectedId, paren
   onChange?: (next: EggWorkflowState) => void;
   hideBirthTab?: boolean;
   birthOnly?: boolean;
+  species?: readonly SpeciesEntry[];
 }) {
   const [state, setState] = useState(initial);
   return (
@@ -139,7 +140,7 @@ function Harness({ initial, listedEggIds, hiddenEggIds, initialSelectedId, paren
       state={state}
       accountId="A"
       gameAccountKey="uid:1"
-      species={species}
+      species={speciesOverride ?? species}
       parentPool={parentPool}
       listedEggIds={listedEggIds}
       hiddenEggIds={hiddenEggIds}
@@ -502,6 +503,158 @@ test('列表卡回归：未标注体型的蛋在蛋仓列表里仍然显示「�
   const listCard = cardOf('list-unlabeled');
   expect(within(listCard).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
   expect(within(listCard).queryByTestId('egg-body-medal')).toBeNull();
+});
+
+/* ─────────── 特殊蛋列表按蛋重推算体型奖牌（T-20261225-01 / AC-E25-01..07） ─────────── */
+
+/** 反馈示例「卡波」的蛋重区间（克）：miniMax=922 / hugeMin=1496。 */
+const specialSpecies: SpeciesEntry[] = [
+  ...species,
+  {
+    key: 'kappo', gameId: 3264, name: '卡波', number: '3264', eggGroups: [1],
+    eggSize: { min: 910, miniMax: 922, hugeMin: 1496, max: 1508 },
+  },
+  { key: 'no-egg-size', gameId: 3265, name: '无区间蛋', number: '3265', eggGroups: [1] },
+];
+
+const specialEgg = (id: string, overrides: Partial<WorkflowEgg> = {}): WorkflowEgg => egg(id, {
+  kind: 'special', specialCategory: 'rare', eggGameId: 3264, body: 'unknown', voice: 'unknown',
+  weightGrams: 917, provenance: 'external',
+  ...overrides,
+});
+
+const renderSpecialPage = (initial: EggWorkflowState) => {
+  render(<Harness initial={initial} species={specialSpecies} />);
+  const onlyTradable = screen.getByTestId('egg-stock-only-tradable');
+  if (onlyTradable.getAttribute('aria-checked') === 'true') fireEvent.click(onlyTradable);
+};
+
+const bodyMedalOfCard = (card: HTMLElement): { alt: string | null; src: string | null } | null => {
+  const medal = within(card).queryByTestId('egg-body-medal');
+  return medal ? { alt: medal.getAttribute('alt'), src: medal.getAttribute('src') } : null;
+};
+
+test('AC-E25-01/07：特殊蛋卡波在「特殊」筛选并关闭只看可上架后，蛋仓列表显示小不点奖牌', () => {
+  render(<Harness initial={{ ...emptyEggWorkflow(), eggs: [specialEgg('kappo')] }} species={specialSpecies} />);
+  const onlyTradable = screen.getByTestId('egg-stock-only-tradable');
+  expect(onlyTradable).toHaveAttribute('aria-checked', 'true');
+  fireEvent.click(screen.getByTestId('egg-store-tab-stock-special'));
+  expect(screen.getByTestId('egg-store-tab-stock-special')).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryAllByTestId('egg-stock-card')).toHaveLength(0);
+
+  fireEvent.click(onlyTradable);
+  expect(onlyTradable).toHaveAttribute('aria-checked', 'false');
+  const listCard = cardOf('kappo');
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('alt', '小不点');
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1002.png');
+  expect(within(listCard).queryByTestId('egg-body-unlabeled')).toBeNull();
+  expect(within(listCard).getByTestId('egg-voice-unlabeled')).toHaveTextContent('—');
+});
+
+test('AC-E25-02：特殊蛋列表与详情小卡奖牌一致；重到 hugeMin 列表与详情都是大块头', () => {
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [specialEgg('kappo'), specialEgg('kappo-huge', { weightGrams: 1500, specialCategory: 'boss' })],
+  });
+  const smallList = cardOf('kappo');
+  expect(bodyMedalOfCard(smallList)).toEqual({ alt: '小不点', src: '/ui/medals/1002.png' });
+  const hugeList = cardOf('kappo-huge');
+  expect(bodyMedalOfCard(hugeList)).toEqual({ alt: '大块头', src: '/ui/medals/1001.png' });
+
+  fireEvent.click(smallList);
+  const smallMini = screen.getByTestId('egg-detail-mini-card');
+  expect(bodyMedalOfCard(smallMini)).toEqual(bodyMedalOfCard(cardOf('kappo')));
+  expect(bodyMedalOfCard(smallMini)).toEqual({ alt: '小不点', src: '/ui/medals/1002.png' });
+
+  cleanup();
+  renderSpecialPage({ ...emptyEggWorkflow(), eggs: [specialEgg('kappo-huge', { weightGrams: 1500 })] });
+  fireEvent.click(cardOf('kappo-huge'));
+  const hugeMini = screen.getByTestId('egg-detail-mini-card');
+  expect(bodyMedalOfCard(hugeMini)).toEqual(bodyMedalOfCard(cardOf('kappo-huge')));
+  expect(bodyMedalOfCard(hugeMini)).toEqual({ alt: '大块头', src: '/ui/medals/1001.png' });
+});
+
+test('AC-E25-03：特殊蛋有合法显式体型标注时列表优先，不被蛋重推算覆盖', () => {
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [
+      specialEgg('explicit-full', { body: '满体重', weightGrams: 917 }),
+      specialEgg('explicit-big', { body: '大块头', weightGrams: 917 }),
+      specialEgg('explicit-zero', { body: '零体重', weightGrams: 1500 }),
+    ],
+  });
+  const full = cardOf('explicit-full');
+  expect(within(full).getByTestId('egg-body-medal')).toHaveAttribute('alt', '满体重');
+  expect(within(full).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1001-max.png');
+  const big = cardOf('explicit-big');
+  expect(within(big).getByTestId('egg-body-medal')).toHaveAttribute('alt', '大块头');
+  expect(within(big).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1001.png');
+  const zero = cardOf('explicit-zero');
+  expect(within(zero).getByTestId('egg-body-medal')).toHaveAttribute('alt', '零体重');
+  expect(within(zero).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1002-min.png');
+});
+
+test('AC-E25-04：特殊蛋重量落在中间档，列表与详情都显示 —，不强行推算奖牌', () => {
+  renderSpecialPage({ ...emptyEggWorkflow(), eggs: [specialEgg('mid', { weightGrams: 1200 })] });
+  const listCard = cardOf('mid');
+  expect(within(listCard).queryByTestId('egg-body-medal')).toBeNull();
+  expect(within(listCard).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
+  fireEvent.click(listCard);
+  const mini = screen.getByTestId('egg-detail-mini-card');
+  expect(within(mini).queryByTestId('egg-body-medal')).toBeNull();
+  expect(within(mini).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
+});
+
+test('AC-E25-05：特殊蛋缺蛋重 / 蛋重 0 / 无 eggSize / 未收录物种时列表与详情仍显示 —，不抛错', () => {
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [
+      specialEgg('zero-weight', { weightGrams: 0 }),
+      specialEgg('no-weight', { weightGrams: undefined }),
+      specialEgg('no-size', { eggGameId: 3265 }),
+      specialEgg('no-species', { eggGameId: 99999 }),
+    ],
+  });
+  for (const id of ['zero-weight', 'no-weight', 'no-size', 'no-species']) {
+    const listCard = cardOf(id);
+    expect(within(listCard).queryByTestId('egg-body-medal')).toBeNull();
+    expect(within(listCard).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
+  }
+  for (const id of ['zero-weight', 'no-weight', 'no-size', 'no-species']) {
+    fireEvent.click(cardOf(id));
+    const mini = screen.getByTestId('egg-detail-mini-card');
+    expect(within(mini).queryByTestId('egg-body-medal')).toBeNull();
+    expect(within(mini).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
+  }
+});
+
+test('AC-E25-06：普通蛋未标注体型，同重量在蛋仓列表仍显示 —（不随特殊蛋推算）', () => {
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [egg('ordinary-unlabeled', {
+      kind: 'ordinary', eggGameId: 3264, body: 'unknown', voice: 'unknown', weightGrams: 917,
+    })],
+  });
+  const listCard = cardOf('ordinary-unlabeled');
+  expect(within(listCard).queryByTestId('egg-body-medal')).toBeNull();
+  expect(within(listCard).getByTestId('egg-body-unlabeled')).toHaveTextContent('—');
+});
+
+test('AC-E25-07：kind=special 的活动 / 首领 / 特殊 / 稀有蛋在列表统一按蛋重推算', () => {
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [
+      specialEgg('cat-activity', { specialCategory: 'activity' }),
+      specialEgg('cat-boss', { specialCategory: 'boss' }),
+      specialEgg('cat-special', { specialCategory: 'special' }),
+      specialEgg('cat-rare', { specialCategory: 'rare' }),
+    ],
+  });
+  for (const id of ['cat-activity', 'cat-boss', 'cat-special', 'cat-rare']) {
+    const listCard = cardOf(id);
+    expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('alt', '小不点');
+    expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1002.png');
+  }
 });
 
 test('特殊蛋（kind=special）：蛋详情不显示「声音未标注」提示与所有标注按钮', () => {
