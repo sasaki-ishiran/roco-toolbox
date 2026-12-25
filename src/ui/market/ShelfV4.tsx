@@ -38,6 +38,8 @@ export interface ShelfV4Props {
   onToggleListed: (eggId: string, listed: boolean) => Promise<void>;
   onGoOrders?: () => void;
   onGoStock?: () => void;
+  serverBlocked?: 'unauthorized' | 'error' | null;
+  onRefreshServer?: () => void;
 }
 
 type ShelfView = 'onsale' | 'warehouse';
@@ -49,6 +51,100 @@ interface SheetState {
   value: string;
   kind: ListingKind;
   note: string;
+}
+
+/** 逐颗上架结果四态（T-20261224-01，已确认 Q-A = A1）。 */
+type ShelfListStatus = 'success' | 'failed' | 'unverified' | 'untried';
+
+interface ShelfListResult {
+  eggId: string;
+  name: string;
+  status: ShelfListStatus;
+  message: string;
+}
+
+const LIST_STATUS_TEXT: Record<ShelfListStatus, string> = {
+  success: '已成功',
+  failed: '已失败',
+  unverified: '待核对',
+  untried: '未尝试',
+};
+
+const LIST_STATUS_STYLE: Record<ShelfListStatus, { background: string; color: string }> = {
+  success: { background: '#ecfdf5', color: '#047857' },
+  failed: { background: '#fff1f2', color: '#be123c' },
+  unverified: { background: '#fffbeb', color: '#b45309' },
+  untried: { background: '#f1f5f9', color: '#64748b' },
+};
+
+const TIMEOUT_TEXT = /超时|timeout|timed[\s-]?out/i;
+const NETWORK_TEXT = /断网|断线|网络|network|offline|failed to fetch|fetch failed|connection|连接失败|连接中断/i;
+
+interface ClassifiedListFailure {
+  status: 'failed' | 'unverified';
+  message: string;
+}
+
+/**
+ * 把上架失败分成「已失败」（明确拒绝）与「待核对」（结果未知）：
+ * - MarketApiError：status 401 = 登录失效；>=400 = 明确失败；0（NETWORK）= 待核对；
+ * - 普通 Error：超时 / 断网 / 网络类 = 待核对；其余（第二颗拒绝、重复提交、蛋仓拒绝写入）= 已失败。
+ */
+function classifyListFailure(failure: unknown): ClassifiedListFailure {
+  const raw = failure instanceof Error && failure.message ? failure.message : '';
+  const text = raw || '操作失败，请稍后再试';
+  let code: number | undefined;
+  if (failure && typeof failure === 'object' && 'status' in failure) {
+    const value = (failure as { status?: unknown }).status;
+    if (typeof value === 'number' && Number.isFinite(value)) code = value;
+  }
+  if (code === 0) {
+    return TIMEOUT_TEXT.test(text)
+      ? { status: 'unverified', message: '请求超时，结果待核对，请刷新在售列表确认' }
+      : { status: 'unverified', message: '网络中断，结果待核对，请刷新在售列表确认' };
+  }
+  if (code !== undefined && code >= 400) {
+    if (code === 401) {
+      return { status: 'failed', message: '登录状态已失效，本次未上架' };
+    }
+    return { status: 'failed', message: text };
+  }
+  if (TIMEOUT_TEXT.test(text)) {
+    return { status: 'unverified', message: '请求超时，结果待核对，请刷新在售列表确认' };
+  }
+  if (NETWORK_TEXT.test(text)) {
+    return { status: 'unverified', message: '网络中断，结果待核对，请刷新在售列表确认' };
+  }
+  return { status: 'failed', message: text };
+}
+
+/** 允许重试的项：仅「已失败 + 未尝试」；已成功、待核对绝不重发。 */
+function retryTargetsOf(rows: readonly ShelfListResult[]): string[] {
+  return rows
+    .filter((row) => row.status === 'failed' || row.status === 'untried')
+    .map((row) => row.eggId);
+}
+
+/** 汇总本批次所有结果，包括此前已成功或待核对的项。 */
+function summarizeListResults(rows: readonly ShelfListResult[]): string {
+  const count = (status: ShelfListStatus): number => rows.filter((row) => row.status === status).length;
+  const success = count('success');
+  const failed = count('failed');
+  const unverified = count('unverified');
+  const untried = count('untried');
+  let summary = `本次上架：成功 ${success} 颗 · 失败 ${failed} 颗 · 未尝试 ${untried} 颗`;
+  if (unverified > 0) summary += ` · 待核对 ${unverified} 颗`;
+  const notes: string[] = [];
+  if (unverified > 0) {
+    const row = rows.find((item) => item.status === 'unverified');
+    if (row) notes.push(row.message);
+  }
+  if (failed > 0) {
+    const row = rows.find((item) => item.status === 'failed');
+    if (row) notes.push(row.message);
+  }
+  if (notes.length > 0) summary += `。${notes.join('；')}`;
+  return summary;
 }
 
 const LAST_PRICE_KEY = 'roco.shelfV4.lastPrice';
@@ -246,6 +342,8 @@ export function ShelfV4({
   onToggleListed,
   onGoOrders,
   onGoStock,
+  serverBlocked,
+  onRefreshServer,
 }: ShelfV4Props) {
   const [view, setView] = useState<ShelfView>('onsale');
   const [query, setQuery] = useState('');
@@ -253,6 +351,8 @@ export function ShelfV4({
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
+  const [results, setResults] = useState<ShelfListResult[]>([]);
+  const resultRef = useRef<HTMLDivElement | null>(null);
   const [sheetError, setSheetError] = useState('');
   const [sheetNoteError, setSheetNoteError] = useState('');
   const [error, setError] = useState('');
@@ -382,6 +482,11 @@ export function ShelfV4({
     });
   }, [visibleSet]);
 
+  useEffect(() => {
+    // 短屏下失败后露出逐颗结果，弹层自身可继续滚动查看操作。
+    if (results.length) resultRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [results]);
+
   const lastPriceOf = (eggId: string): number | undefined => {
     const stored = data.prices[eggId]?.price;
     if (typeof stored === 'number') return stored;
@@ -404,6 +509,7 @@ export function ShelfV4({
       if (sheet) {
         event.preventDefault();
         setSheet(null);
+        setResults([]);
         setSheetError('');
         setSheetNoteError('');
       } else if (detailId) {
@@ -425,6 +531,7 @@ export function ShelfV4({
     const listing = firstId ? listingOf(data, firstId) : undefined;
     const kind = options?.kind ?? (mode === 'edit' ? listingKindOf(listing) : 'points');
     const note = options?.note ?? (mode === 'batch' || !firstId ? '' : noteOf(firstId));
+    setResults([]);
     setSheet({ mode, ids, value, kind, note });
     setSheetError('');
     setSheetNoteError('');
@@ -433,6 +540,7 @@ export function ShelfV4({
   };
   const closeSheet = (): void => {
     setSheet(null);
+    setResults([]);
     setSheetError('');
     setSheetNoteError('');
   };
@@ -440,6 +548,7 @@ export function ShelfV4({
     if (!activeById.has(id)) return;
     setDetailId(id);
     setSheet(null);
+    setResults([]);
     setSheetError('');
     setSheetNoteError('');
     setError('');
@@ -457,40 +566,64 @@ export function ShelfV4({
     rememberPrices([{ id: egg.id, price }]);
     rememberNotes([{ id: egg.id, note }]);
   };
+  /** 每轮只提交明确失败及未尝试的蛋。已成功、结果未知的项保留原记录。 */
   const listEggs = async (
-    entries: Array<{ egg: WorkflowEgg; price: number; kind: ListingKind; note: string }>,
-  ): Promise<void> => {
-    if (actions) {
-      for (const entry of entries) {
-        const price = entry.kind === 'free' ? 0 : entry.price;
-        await actions.list(entry.egg, price, { kind: entry.kind, note: entry.note });
+    ids: string[],
+    price: number,
+    kind: ListingKind,
+    note: string,
+  ): Promise<ShelfListResult[]> => {
+    const previous = new Map(results.map((row) => [row.eggId, row]));
+    const rows: ShelfListResult[] = ids.map((eggId) => {
+      const row = previous.get(eggId);
+      if (row && (row.status === 'success' || row.status === 'unverified')) return row;
+      const egg = eggById.get(eggId);
+      return {
+        eggId,
+        name: egg ? nameOf(egg.eggGameId) : row?.name ?? '—',
+        status: 'untried',
+        message: '本轮中止，尚未提交',
+      };
+    });
+    let next = data;
+    const succeeded: string[] = [];
+    for (const row of rows) {
+      if (row.status !== 'untried') continue;
+      const egg = eggById.get(row.eggId);
+      if (serverBlocked || !egg) {
+        row.status = 'failed';
+        row.message = serverBlocked === 'unauthorized'
+          ? '登录状态已失效，本次未上架'
+          : serverBlocked === 'error' ? '集市数据读取失败，本次未上架' : '这颗蛋已不在货架';
+        break;
       }
-    } else {
-      let next = data;
-      for (const entry of entries) {
-        const price = entry.kind === 'free' ? 0 : entry.price;
-        if (entry.kind === 'free') {
-          // 本地演示没有服务端 kind 字段：直接写 0 价并带 kind='free'，不走 1~999 的 setPrice。
-          next = { ...next, prices: { ...next.prices, [entry.egg.id]: { price: 0, at: now } } };
+      try {
+        if (actions) {
+          await actions.list(egg, price, { kind, note });
         } else {
-          next = setPrice(next, entry.egg.id, price, now);
+          // 仅在未被服务端阻断的演示环境写入，成功后再更新本地价格和备注。
+          const priced = kind === 'free'
+            ? { ...next, prices: { ...next.prices, [egg.id]: { price: 0, at: now } } }
+            : setPrice(next, egg.id, price, now);
+          await onToggleListed(egg.id, true);
+          next = withLocalListing(priced, egg, { price, kind, note, status: 'active' }, now);
         }
-        next = withLocalListing(
-          next,
-          entry.egg,
-          { price, kind: entry.kind, note: entry.note, status: 'active' },
-          now,
-        );
+        row.status = 'success';
+        row.message = kind === 'free' ? '免费赠送' : `售价 ${price} 分`;
+        succeeded.push(egg.id);
+      } catch (failure) {
+        const classified = classifyListFailure(failure);
+        row.status = classified.status;
+        row.message = classified.message;
+        break;
       }
-      for (const entry of entries) await onToggleListed(entry.egg.id, true);
-      onChange(next);
     }
-    rememberPrices(
-      entries
-        .filter((entry) => entry.kind === 'points')
-        .map((entry) => ({ id: entry.egg.id, price: entry.price })),
-    );
-    rememberNotes(entries.map((entry) => ({ id: entry.egg.id, note: entry.note })));
+    if (succeeded.length) {
+      if (!actions) onChange(next);
+      if (kind === 'points') rememberPrices(succeeded.map((id) => ({ id, price })));
+      rememberNotes(succeeded.map((id) => ({ id, note })));
+    }
+    return rows;
   };
   const unlistEgg = async (egg: WorkflowEgg, price: number | undefined): Promise<void> => {
     if (actions) {
@@ -600,28 +733,32 @@ export function ShelfV4({
           if (free) throw new Error('免费赠送挂单不能改价，可下架后重新上架');
           await repriceEgg(egg, value, note);
           setSheet(null);
+          setResults([]);
           setNotice(`已改价为 ${value} 分`);
           return;
         }
-        const entries = ids
-          .map((id) => eggById.get(id))
-          .filter((egg): egg is WorkflowEgg => Boolean(egg))
-          .map((egg) => ({ egg, price: value, kind, note }));
-        if (!entries.length) throw new Error('没有可上架的蛋');
-        await listEggs(entries);
+        if (results.length && !retryTargetsOf(results).length) return;
+        const rows = await listEggs(ids, value, kind, note);
+        if (rows.some((row) => row.status !== 'success')) {
+          setResults(rows);
+          const singleBlocked = rows.length === 1 && (serverBlocked || rows[0].message === '登录状态已失效，本次未上架');
+          setSheetError(singleBlocked ? rows[0].message : summarizeListResults(rows));
+          return;
+        }
         setSheet(null);
+        setResults([]);
         setSelected(new Set());
         setQuery('');
         setFilter('all');
         setView('onsale');
         setNotice(
           free
-            ? entries.length === 1
+            ? rows.length === 1
               ? '已上架：1 颗，免费赠送'
-              : `已上架 ${entries.length} 颗，免费赠送`
-            : entries.length === 1
+              : `已上架 ${rows.length} 颗，免费赠送`
+            : rows.length === 1
               ? `已上架：1 颗，售价 ${value} 分`
-              : `已上架 ${entries.length} 颗，售价 ${value} 分`,
+              : `已上架 ${rows.length} 颗，售价 ${value} 分`,
         );
       } catch (failure) {
         setSheetError(errorText(failure));
@@ -641,6 +778,7 @@ export function ShelfV4({
         await unlistEgg(egg, price);
         setDetailId(null);
         setSheet(null);
+        setResults([]);
         setView('warehouse');
         setQuery('');
         setFilter('all');
@@ -699,8 +837,22 @@ export function ShelfV4({
         : sheet?.kind === 'free'
           ? '免费赠送，确认后买家可领取'
           : '填好售价后买家可见';
+  const sheetHasResults = Boolean(sheet) && sheet?.mode !== 'edit' && results.length > 0;
+  const sheetRetryCount = sheetHasResults ? retryTargetsOf(results).length : 0;
+  const sheetHasUnverified = sheetHasResults && results.some((row) => row.status === 'unverified');
+  /** 仅剩待核对：主按钮换成「刷新在售」，不提供自动/手动重试。 */
+  const sheetRefreshOnly = sheetHasUnverified && sheetRetryCount === 0;
   const sheetConfirmText =
-    sheet?.mode === 'edit' ? '保存价格' : sheet?.mode === 'batch' ? `上架 ${sheet.ids.length} 颗` : '确认上架';
+    sheet?.mode === 'edit'
+      ? '保存价格'
+      : sheetHasResults && sheetRetryCount > 0
+        ? `重试未成功（${sheetRetryCount} 颗）`
+        : sheet?.mode === 'batch'
+          ? `上架 ${sheet.ids.length} 颗`
+          : '确认上架';
+  const handleRefreshServer = (): void => {
+    onRefreshServer?.();
+  };
 
   const priceReferenceRows = useMemo(() => {
     if (!sheet || sheet.kind === 'free') return [];
@@ -1271,6 +1423,7 @@ export function ShelfV4({
           onClick={() => {
             setView('onsale');
             setSheet(null);
+            setResults([]);
             setSheetError('');
             setError('');
           }}
@@ -1286,6 +1439,7 @@ export function ShelfV4({
           onClick={() => {
             setView('warehouse');
             setSheet(null);
+            setResults([]);
             setSheetError('');
             setError('');
           }}
@@ -1671,6 +1825,53 @@ export function ShelfV4({
                 {sheetNoteError}
               </p>
             ) : null}
+            {sheetHasResults ? (
+              <div ref={resultRef} data-testid="price-results-wrap" style={{ marginTop: 8 }}>
+                <ul
+                  data-testid="price-results"
+                  aria-label="逐颗上架结果"
+                  style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}
+                >
+                  {results.map((row) => (
+                    <li
+                      key={row.eggId}
+                      data-testid={`price-result-${row.eggId}`}
+                      data-status={row.status}
+                      style={{ display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: 11, lineHeight: 1.45 }}
+                    >
+                      <span style={{ flex: '0 0 auto', fontWeight: 600, color: '#334155' }}>{row.name}</span>
+                      <span
+                        data-testid={`price-result-badge-${row.eggId}`}
+                        style={{
+                          flex: '0 0 auto',
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          fontSize: 10.5,
+                          fontWeight: 600,
+                          ...LIST_STATUS_STYLE[row.status],
+                        }}
+                      >
+                        {LIST_STATUS_TEXT[row.status]}
+                      </span>
+                      <span
+                        data-testid={`price-result-msg-${row.eggId}`}
+                        style={{ minWidth: 0, overflowWrap: 'anywhere', color: '#64748b' }}
+                      >
+                        {row.message}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {sheetHasUnverified ? (
+                  <p
+                    data-testid="price-unverified-guide"
+                    style={{ margin: '6px 0 0', fontSize: 10.5, lineHeight: 1.45, color: '#b45309' }}
+                  >
+                    有待核对的蛋：请刷新在售列表确认；确认不在售后，再重新上架（不会自动重试）。
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {sheetError ? (
               <p className="sv4-price-error" id="shelf-v4-price-error" data-testid="price-error" role="alert">
                 {sheetError}
@@ -1680,15 +1881,31 @@ export function ShelfV4({
               <button type="button" className="sv4-btn" data-testid="price-cancel" onClick={closeSheet}>
                 取消
               </button>
-              <button
-                type="button"
-                className="sv4-btn primary"
-                data-testid="price-confirm"
-                disabled={actionBusy}
-                onClick={confirmSheet}
-              >
-                {sheetConfirmText}
-              </button>
+              {sheetHasUnverified && !sheetRefreshOnly ? (
+                <button type="button" className="sv4-btn" data-testid="price-refresh" onClick={handleRefreshServer}>
+                  刷新在售
+                </button>
+              ) : null}
+              {sheetRefreshOnly ? (
+                <button
+                  type="button"
+                  className="sv4-btn primary"
+                  data-testid="price-refresh"
+                  onClick={handleRefreshServer}
+                >
+                  刷新在售
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="sv4-btn primary"
+                  data-testid="price-confirm"
+                  disabled={actionBusy}
+                  onClick={confirmSheet}
+                >
+                  {sheetConfirmText}
+                </button>
+              )}
             </div>
           </section>
         </div>
