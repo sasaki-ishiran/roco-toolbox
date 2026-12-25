@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { AccountSnapshot } from '../domain/parseBackup';
@@ -256,14 +258,15 @@ describe('家园页', () => {
     expect(switcher.className).toContain('max-w-[60%]');
   });
 
-  test('账号和刷新家园中间有生蛋记录入口，接单上窝入口不存在，点开只现生蛋记录（不弹窗）', () => {
+  test('账号后面跟生蛋记录入口，刷新家园在账号卡标题行右侧，接单上窝入口不存在', () => {
     h.snapshots = [snapshotWithHome()];
     render(<HomeLand />);
 
     const entry = screen.getByTestId('home-egg-stock');
-    // 位置：账号胶囊之后、「刷新家园」之前；「接单上窝」入口已隐藏
+    // 位置：账号胶囊之后；刷新家园已从页头移到账号卡标题行右侧（2026-12-21 用户口径）
     expect(entry.previousElementSibling).toBe(screen.getByTestId('home-account-switcher'));
-    expect(entry.nextElementSibling?.contains(screen.getByTestId('home-refresh'))).toBe(true);
+    expect(screen.getByTestId('home-header').contains(screen.getByTestId('home-refresh'))).toBe(false);
+    expect(within(screen.getByTestId(`home-account-${snapshotWithHome().gameId}`)).getByTestId('home-refresh')).toBeTruthy();
     expect(screen.queryByTestId('home-view-demands')).toBeNull();
     expect(screen.queryByRole('button', { name: /接单上窝/ })).toBeNull();
     expect(entry).toHaveTextContent('生蛋记录');
@@ -289,6 +292,19 @@ describe('家园页', () => {
 
     fireEvent.click(screen.getByTestId('home-view-nests'));
     expect(screen.getByTestId('home-account-switcher')).toBeTruthy();
+  });
+
+  test('生蛋记录二级屏单独挂入场动画，家园主内容不挂', () => {
+    h.snapshots = [snapshotWithHome()];
+    render(<HomeLand />);
+
+    // 家园主内容不加入场动画，避免整页重播 / 影响已挂载的浮层
+    expect(screen.getByTestId('home-page').querySelector('.roco-page-in')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('home-egg-stock'));
+    const stockPage = screen.getByTestId('home-stock-page');
+    expect(stockPage.className).toContain('roco-page-in');
+    expect(within(stockPage).getByTestId('home-egg-stock-view')).toBeTruthy();
   });
 
   test('账号切换器按数字排序：没数字的号在前，2号在6号前', () => {
@@ -364,10 +380,11 @@ describe('家园页', () => {
     expect(screen.queryByRole('note')).toBeNull();
     expect(hint).toHaveAttribute('data-open', 'false');
 
-    // 2026-12-20「第7条先隐藏入口」：页头不再渲染接单上窝入口，刷新家园仍在页头
+    // 2026-12-20「第7条先隐藏入口」：页头不再渲染接单上窝入口；刷新家园 2026-12-21 移到账号卡标题行
     expect(screen.queryByTestId('home-view-demands')).toBeNull();
     const header = screen.getByTestId('home-header');
-    expect(header.contains(screen.getByTestId('home-refresh'))).toBe(true);
+    expect(header.contains(screen.getByTestId('home-refresh'))).toBe(false);
+    expect(within(screen.getByTestId(`home-account-${snapshotWithHome().gameId}`)).getByTestId('home-refresh')).toBeTruthy();
     expect(header).not.toHaveTextContent('接单上窝');
   });
 
@@ -514,7 +531,7 @@ describe('家园横屏（2026-11-24 右侧纵向标题栏）', () => {
     window.localStorage.removeItem('roco.homeView');
   });
 
-  test('账号 / 刷新家园都在右侧标题栏，接单上窝入口不存在，主区账号卡不重复刷新（蛋仓入口已移除）', () => {
+  test('账号 / 生蛋记录在右侧标题栏，刷新家园移到主区账号卡标题行右侧，接单上窝入口不存在', () => {
     setOrientation(true);
     h.snapshots = [snapshotWithHome()];
     render(<HomeLand />);
@@ -531,16 +548,50 @@ describe('家园横屏（2026-11-24 右侧纵向标题栏）', () => {
     expect(screen.queryByTestId('home-view-demands')).toBeNull();
     expect(screen.queryByRole('button', { name: /接单上窝/ })).toBeNull();
     expect(screen.queryByText('接单上窝')).toBeNull();
-    expect(within(rail).queryByTestId('home-rail-stock')).toBeNull();
-    // 2026-12-19 用户标注：刷新家园放进右侧栏；2026-12-20「第7条先隐藏入口」移除接单上窝入口（不删功能代码）
-    const refresh = within(rail).getByTestId('home-refresh');
+    // 2026-12-21：生蛋记录入口放在右侧栏账号下方，点击切到生蛋记录
+    const stock = within(rail).getByTestId('home-rail-stock');
+    expect(stock).toHaveTextContent('生蛋记录');
+    expect(stock.previousElementSibling).toBe(within(rail).getByTestId('home-account-switcher'));
+    // 2026-12-21：刷新家园从右侧栏移到主区账号卡「{label} 的家园」标题行右侧
+    const card = screen.getByTestId(`home-account-${snapshotWithHome().gameId}`);
+    const refresh = within(card).getByTestId('home-refresh');
     expect(within(refresh).getByTestId('home-refresh-start')).toHaveTextContent('刷新家园');
     expect(within(refresh).getByTestId('home-refresh-help')).toBeTruthy();
-    // 刷新入口只在右侧栏出现一次；主区账号卡的标题行不再重复一份
+    // 刷新入口只出现一次；右侧栏不再重复一份
     expect(screen.getAllByTestId('home-refresh')).toHaveLength(1);
-    const card = screen.getByTestId(`home-account-${snapshotWithHome().gameId}`);
-    expect(within(card).queryByTestId('home-refresh')).toBeNull();
+    expect(within(rail).queryByTestId('home-refresh')).toBeNull();
     expect(screen.getByTestId('home-pair-cards')).toBeTruthy();
+
+    fireEvent.click(stock);
+    expect(screen.getByTestId('home-page')).toHaveAttribute('data-view', 'stock');
+    expect(screen.getByTestId('home-title')).toHaveTextContent('生蛋记录');
+  });
+
+  test('右侧标题栏的生蛋记录是按钮样式（白底描边圆角），不再是纯文本项', () => {
+    setOrientation(true);
+    h.snapshots = [snapshotWithHome()];
+    render(<HomeLand />);
+
+    const stock = within(screen.getByTestId('home-rail')).getByTestId('home-rail-stock');
+    expect(stock.className).toContain('home-rail-stock');
+    expect(stock.className).not.toContain('rail-nav-item');
+  });
+
+  test('生蛋记录按钮带入场动画与 hover / 按下反馈，减少动态时关掉', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src', 'ui', 'primitives', 'rail.css'), 'utf8');
+    const base = /\.rail-aside\s*>\s*\.home-rail-stock\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(base).toMatch(/border:\s*1px solid/);
+    expect(base).toMatch(/border-radius:/);
+    expect(base).toMatch(/background:/);
+    expect(base).toMatch(/box-shadow:/);
+    expect(base).toMatch(/animation:\s*home-rail-stock-in\b/);
+    expect(css).toMatch(/@keyframes\s+home-rail-stock-in\s*\{/);
+    const hover = /\.rail-aside\s*>\s*\.home-rail-stock:hover\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(hover).toMatch(/transform:\s*translateY\(-1px\)/);
+    expect(hover).toMatch(/border-color:/);
+    const reduced = /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.rail-aside\s*>\s*\.home-rail-stock\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(reduced).toMatch(/animation:\s*none/);
+    expect(reduced).toMatch(/transform:\s*none/);
   });
 
   test('横屏 + 旧本地状态 demands：仍落家园现状，右栏没有接单上窝入口', () => {
@@ -558,7 +609,7 @@ describe('家园横屏（2026-11-24 右侧纵向标题栏）', () => {
     expect(screen.queryByText('接单上窝')).toBeNull();
   });
 
-  test('横屏 + 这份数据里没有家园记录：右侧标题栏仍留可点的刷新入口，卡里不重复', () => {
+  test('横屏 + 这份数据里没有家园记录：刷新入口仍可点，挂在提示卡标题行右侧', () => {
     setOrientation(true);
     const snapshot = snapshotWithHome();
     snapshot.home = undefined;
@@ -568,14 +619,14 @@ describe('家园横屏（2026-11-24 右侧纵向标题栏）', () => {
     try {
       render(<HomeLand />);
 
-      // 横屏不渲染顶栏，刷新入口固定在右侧标题栏
+      // 横屏不渲染顶栏，刷新入口 2026-12-21 移到提示卡标题行右侧
       expect(screen.queryByTestId('home-header')).toBeNull();
       const rail = screen.getByTestId('home-rail');
-      const refresh = within(rail).getByTestId('home-refresh-start');
+      expect(within(rail).queryByTestId('home-refresh')).toBeNull();
+      const card = screen.getByTestId('home-no-capture');
+      const refresh = within(card).getByTestId('home-refresh-start');
       expect(refresh).toBeEnabled();
       expect(refresh).toHaveTextContent('刷新家园');
-      const card = screen.getByTestId('home-no-capture');
-      expect(within(card).queryByTestId('home-refresh')).toBeNull();
     } finally {
       delete (window as unknown as { RocoCapture?: unknown }).RocoCapture;
     }

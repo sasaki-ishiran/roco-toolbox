@@ -40,7 +40,7 @@
   /* 标题一行两个字：我的 / 蛋仓 / 换蛋 */
   .rail-title {
     width: 100%; margin: 0; padding: 0.35rem 0; text-align: center;
-    font-size: 12px; font-weight: 600; color: #1e293b;
+    font-size: clamp(6.6px, 3.077cqw, 13.2px); font-weight: 600; color: #1e293b;
     line-height: 1.3; word-break: break-all; white-space: normal;
   }
   /* 返回 / 视角 / 页面入口：纯文本，一行两个字，靠颜色和字重表达当前项 */
@@ -49,10 +49,10 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     width: 100%; padding: 0.45rem 0; text-align: center;
     line-height: 1.35; word-break: break-all; white-space: normal;
-    border: 0; background: transparent; font-size: 11px; color: #475569;
+    border: 0; background: transparent; font-size: clamp(6.05px, 2.821cqw, 12.1px); color: #475569;
   }
   .rail-nav-item[aria-pressed="true"] { color: #047857; font-weight: 700; }
-  .rail-nav-count { font-size: 10px; font-weight: 400; line-height: 1.2; color: #64748b; }
+  .rail-nav-count { font-size: clamp(5.5px, 2.564cqw, 11px); font-weight: 400; line-height: 1.2; color: #64748b; }
   .rail-nav { display: flex; width: 100%; flex-direction: column; align-items: stretch; gap: 0; }
   .rail-nav-item + .rail-nav-item { border-top: 1px solid #e2e8f0; }
   /* 筛选开关是标题栏里唯一保留按钮样式的项 */
@@ -61,11 +61,38 @@
     width: calc(100% - 0.15rem); margin: 0.25rem auto; padding: 0.4rem 0;
     text-align: center; line-height: 1.35; word-break: break-all; white-space: normal;
     border: 1px solid #e2e8f0; border-radius: 0.5rem;
-    background: #f8fafc; font-size: 11px; color: #475569;
+    background: #f8fafc; font-size: clamp(6.05px, 2.821cqw, 12.1px); color: #475569;
   }
   .rail-toggle[aria-expanded="false"] {
     color: #047857; border-color: #a7f3d0; background: #ecfdf5;
     font-weight: 600;
+  }
+  /* 家园「生蛋记录」入口（2026-12-21 用户口径）：账号卡下方要真按钮 + 按钮动画。
+     白底描边圆角与账号卡同一套；进场从账号卡下方滑入，hover 抬升变主题色，
+     按下交给全局点按回弹（scale .93 / opacity .85）。 */
+  .rail-aside > .home-rail-stock {
+    display: flex; align-items: center; justify-content: center;
+    width: 100%; min-height: 2.9rem; margin-top: 0.35rem; padding: 0.2rem 0.15rem;
+    border: 1px solid rgb(var(--p-slate-200)); border-radius: 0.75rem;
+    background: rgb(var(--p-white));
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    font-size: clamp(6.05px, 2.821cqw, 12.1px); font-weight: 600; line-height: 1.2;
+    color: rgb(var(--p-slate-700)); text-align: center;
+    white-space: nowrap; word-break: normal;
+    animation: home-rail-stock-in 340ms var(--ease) 90ms backwards;
+  }
+  .rail-aside > .home-rail-stock:hover {
+    transform: translateY(-1px);
+    border-color: rgb(var(--p-emerald-300));
+    background: rgb(var(--p-emerald-50));
+    color: rgb(var(--p-emerald-700));
+    box-shadow: 0 2px 4px 0 rgb(0 0 0 / 0.08);
+  }
+  .rail-aside > .home-rail-stock:active {
+    transform: translateY(0);
+    border-color: rgb(var(--p-emerald-300));
+    background: rgb(var(--p-emerald-50));
+    color: rgb(var(--p-emerald-700));
   }
   .rail-layout[data-has-filters="false"],
   .rail-layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr) 3.4rem; }
@@ -85,6 +112,16 @@
 
   .rail-layout[data-has-filters="false"],
   .rail-layout[data-collapsed="true"] { grid-template-columns: minmax(0, 1fr) 3.4rem; }
+}
+
+@keyframes home-rail-stock-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.94); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-aside > .home-rail-stock { animation: none; transform: none; }
+  .rail-aside > .home-rail-stock:hover { transform: none; }
 }
 
 @media (orientation: landscape) and (min-width: 1000px) {
