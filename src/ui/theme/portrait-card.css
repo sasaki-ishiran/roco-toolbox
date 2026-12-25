@@ -298,3 +298,123 @@
 
 /* 极简工作室皮肤（2026-12-02）：看板挂着时整屏浅灰，内容短也不会露出白底。
    只认 data-testid，不靠类名；页面切走后自动失效。 */
+
+/* ==========================================================================
+   精灵背包竖屏四列（2026-12-20）：参考画布 390 宽，卡 86.5×121，圆角 14、
+   描边 1、内边距 4，故绝对定位的百分比基准是 84.5 × 119。
+   宽度跟着四列网格铺满，高度和卡内位置、字号随卡宽等比缩放；
+   行高与容器查询都挂在 li 上，卡本身仍是 inline-size 容器供旧规则查询。
+   只命中背包列表的竖屏卡，不影响复用同款外观的换蛋需求卡等其它页面。
+   ========================================================================== */
+[data-testid="pet-list-items"][data-card-mode="portrait"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+ul[data-testid="pet-list-items"][data-card-mode="portrait"] > li.pet-list-item {
+  height: auto;
+  container-type: inline-size;
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+ul[data-testid="pet-list-items"][data-card-mode="portrait"] > li.pet-list-item > .pet-list-skeleton {
+  height: auto;
+  aspect-ratio: 86.5 / 121;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  aspect-ratio: 86.5 / 121;
+  border-width: calc(100cqw / 86.5);
+  border-radius: calc(100cqw * 14 / 86.5);
+  padding: calc(100cqw * 4 / 86.5);
+  box-shadow: 0 calc(100cqw / 86.5) calc(100cqw * 2 / 86.5) rgba(15, 23, 42, 0.05);
+  font-size: calc(100cqw / 8.65);
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-head {
+  left: 4.733728%;
+  right: 4.733728%;
+  top: 3.361345%;
+  max-height: 60.504202%;
+  font-size: 75%;
+  line-height: 115%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-left,
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-eggs {
+  gap: 0.133333em;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-egg {
+  padding: 0 0.266667em;
+  border-radius: 0.266667em;
+  font-size: 100%;
+  line-height: 125%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-voice {
+  padding: 0 0.1em;
+  border-radius: 0.3em;
+  font-size: 133.333333%;
+  line-height: 125%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-gender {
+  font-size: 113.333333%;
+  line-height: 100%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-nature {
+  padding: 0.2em 0;
+  border-radius: 0.3em;
+  font-size: 133.333333%;
+  line-height: 140%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-rarity {
+  padding: 0.133333em;
+  border-radius: 0.533333em;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-medal,
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-rarity img {
+  width: 1.734em;
+  height: 1.734em;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-avatar {
+  left: 50%;
+  top: 8.403361%;
+  width: 68.639053%;
+  height: 48.739496%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-name {
+  left: 4.733728%;
+  right: 4.733728%;
+  top: 52.941176%;
+  height: 12.605042%;
+  line-height: 125%;
+  font-size: 120%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-detail {
+  left: 4.733728%;
+  right: 4.733728%;
+  top: 68.067227%;
+  height: 10.084034%;
+  line-height: 120%;
+  font-size: 100%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-detail-text {
+  font-size: 100%;
+  line-height: 120%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-footer {
+  height: 23.529412%;
+  padding-left: 4.733728%;
+  padding-right: 4.733728%;
+  font-size: 100%;
+  line-height: 130%;
+}
+[data-testid="pet-list-items"][data-card-mode="portrait"] > li > article.pet-card-portrait .pc-footer-inner {
+  font-size: 100%;
+  line-height: 130%;
+}
+
+@media (max-width: 359px) {
+  ul[data-testid="pet-list-items"][data-card-mode="portrait"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
