@@ -175,23 +175,26 @@ export function PetCardLayout({
             <span className="truncate font-semibold text-slate-500" data-testid="pet-card-label-metric">
               {labelText}
             </span>
-          ) : number ? (
-            <span className="truncate font-semibold text-slate-500">No.{number}</span>
           ) : (
-            <span className="h-2" aria-hidden data-testid="pet-card-number-placeholder" />
-          )}
-          {labelText ? null : (
-            <span className="flex min-w-0 flex-col items-start gap-px" data-testid={eggGroupsTestId}>
-              {eggGroups.map((group) => (
-                <span
-                  key={group}
-                  className="max-w-full truncate rounded bg-sky-100 px-0.5 py-0 text-sky-800"
-                  title={group}
-                >
-                  {group}
-                </span>
-              ))}
-            </span>
+            <>
+              {number ? (
+                <span className="truncate font-semibold text-slate-500">No.{number}</span>
+              ) : eggGroups.length > 0 ? null : (
+                /* 只显示蛋组时不再占位图鉴号那一行：蛋组标签直接顶到编号的位置（2026-12-22 用户口径）。 */
+                <span className="h-2" aria-hidden data-testid="pet-card-number-placeholder" />
+              )}
+              <span className="flex min-w-0 flex-col items-start gap-px" data-testid={eggGroupsTestId}>
+                {eggGroups.map((group) => (
+                  <span
+                    key={group}
+                    className="max-w-full truncate rounded bg-sky-100 px-0.5 py-0 text-sky-800"
+                    title={group}
+                  >
+                    {group}
+                  </span>
+                ))}
+              </span>
+            </>
           )}
           {badge ? <span className="flex min-w-0 items-start">{badge}</span> : null}
         </div>

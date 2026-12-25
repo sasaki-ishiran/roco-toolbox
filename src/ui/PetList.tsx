@@ -13,12 +13,12 @@ import { heightMetersOf, weightKgOf } from '../domain/petFilters';
 import { petBodyMedalIcon, petVoiceMedalIcon, rarityIcon, voiceMedalName } from '../domain/petIcons';
 import { speciesDisplayName } from '../domain/speciesName';
 import { formatPercent } from './formatPercent';
-import { getMyPetsCardDetail, getMyPetsShowEggGroups, getMyPetsCardLabel, getMyPetsCardLabelMetric, getMyPetsSizeUnit } from './myPetsFilterStore';
+import { getMyPetsCardDetail, getMyPetsShowEggGroups, getMyPetsCardLabel, getMyPetsSizeUnit } from './myPetsFilterStore';
 import { PetCard } from './PetCard';
 import { PetCardPortrait } from './PetCardPortrait';
 import { useLandscape } from './useWideLandscape';
 import { useLayoutFlip } from './primitives/useLayoutFlip';
-import { formatPetBoxLine } from './simBackpackLayout';
+import { boxNumberFromPet, formatBoxPosition } from './boxPosition';
 
 export interface PetListProps {
   pets: OwnedPet[];
@@ -222,12 +222,10 @@ export function PetList({
   /** 蛋组 / 图鉴号开关（默认关）：横屏与竖屏卡共用同一个筛选区开关 */
   const showEggGroups = getMyPetsShowEggGroups();
   const cardLabel = getMyPetsCardLabel();
-  /** 2026-12-14（#104）：横屏卡左列显示身高还是体重（竖屏卡仍用 cardLabel 的编号/蛋组语义） */
-  const cardLabelMetric = getMyPetsCardLabelMetric();
   const cardDetail = getMyPetsCardDetail();
   const sizeUnit = getMyPetsSizeUnit();
   /** 卡片显示偏好并入 props：memo 卡片在偏好切换时也会重渲染（PetCard / PortraitPetCard 内部读 store） */
-  const cardPrefsKey = `${cardLabel}|${cardLabelMetric}|${showEggGroups}|${sizeUnit}|${cardDetail}`;
+  const cardPrefsKey = `${cardLabel}|${showEggGroups}|${sizeUnit}|${cardDetail}`;
 
   const listRef = useRef<HTMLUListElement | null>(null);
   const viewportRef = useRef<HTMLDivElement | null>(null);
@@ -426,7 +424,6 @@ export function PetList({
                 portraitMode={portraitMode}
                 showEggGroups={showEggGroups}
                 cardLabel={cardLabel}
-                cardLabelMetric={landscape ? cardLabelMetric : undefined}
                 zoom={zoom}
                 index={index}
                 cardPrefsKey={cardPrefsKey}
@@ -451,8 +448,6 @@ interface PetListItemProps {
   portraitMode: boolean;
   showEggGroups: boolean;
   cardLabel: 'number' | 'eggGroup';
-  /** 只在横屏传；竖屏卡（含竖屏三列）保持原有编号/蛋组写法 */
-  cardLabelMetric: 'height' | 'weight' | undefined;
   zoom: number | undefined;
   /** 绝对下标（相对于 pets 全量列表），窗口平移后留下来的卡 index 不变 */
   index: number;
@@ -471,7 +466,6 @@ const PetListItem = memo(function PetListItem({
   portraitMode,
   showEggGroups,
   cardLabel,
-  cardLabelMetric,
   zoom,
   index,
 }: PetListItemProps) {
@@ -498,7 +492,6 @@ const PetListItem = memo(function PetListItem({
           eggGroupNames={eggGroupNames}
           showEggGroups={showEggGroups}
           labelUnit={cardLabel}
-          labelMetric={cardLabelMetric}
         />
       )}
     </li>
@@ -558,7 +551,10 @@ function PortraitPetCard({
   /** 原型：详情行只显示一个成长数据，默认体重，顶部可切身高。 */
   const detailText = detailMetric === 'height' ? `高${heightText}` : `重${weightText}`;
   const accountLine = pet.account ?? '—';
-  const boxLine = formatPetBoxLine(pet.boxGroup, pet.slotOrder);
+  const hasBoxInfo = Boolean(pet.boxGroup) || pet.boxNumber != null;
+  const boxLine = hasBoxInfo
+    ? formatBoxPosition(boxNumberFromPet(pet), pet.slotOrder)
+    : '';
   const position = boxLine ? `${accountLine}·${boxLine}` : accountLine;
 
   return (

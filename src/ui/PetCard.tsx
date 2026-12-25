@@ -7,7 +7,7 @@ import { PetAvatar } from './PetAvatar';
 import { PetCardLayout } from './PetCardLayout';
 import { formatPercent } from './formatPercent';
 import { getMyPetsSizeUnit } from './myPetsFilterStore';
-import { formatPetBoxLine } from './simBackpackLayout';
+import { boxNumberFromPet, formatBoxPosition } from './boxPosition';
 
 /** 稀有度名字：图标的 title / alt 用。 */
 const RARITY_TEXT: Record<string, string> = {
@@ -59,7 +59,10 @@ export function PetCard({
     .map((group) => eggGroupNames[group] ?? `蛋组${group}`);
   /** 账号与背包位置分两行（2026-11-21 用户口径），放不下时各自截断。 */
   const accountLine = pet.account ?? '—';
-  const boxLine = formatPetBoxLine(pet.boxGroup, pet.slotOrder);
+  const hasBoxInfo = Boolean(pet.boxGroup) || pet.boxNumber != null;
+  const boxLine = hasBoxInfo
+    ? formatBoxPosition(boxNumberFromPet(pet), pet.slotOrder)
+    : '';
   const position = boxLine ? `${accountLine}·${boxLine}` : accountLine;
   const bodyIcon = petBodyMedalIcon(pet.medalBody, pet.weightPercent);
   const voiceIcon = petVoiceMedalIcon(pet.voiceDb);
