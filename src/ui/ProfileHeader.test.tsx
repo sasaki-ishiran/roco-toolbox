@@ -122,4 +122,12 @@ describe('身份卡（原型 identity-card）', () => {
     expect(screen.getByTestId('profile-header')).toHaveTextContent('本机模式 · 未登录');
     expect(screen.getByTestId('profile-header-roles')).toHaveTextContent('暂无角色');
   });
+  test('账号名按钮保持原始内联布局并补 24px 最小触区', () => {
+    renderHeader({ accountId: 'acc-1', accountName: '训练家小明' });
+    const identity = screen.getByTestId('profile-header-identity');
+    expect(identity.className).toContain('inline-flex');
+    expect(identity.className).toContain('min-h-6');
+    expect(identity.className).toContain('min-w-0');
+    expect(identity).toHaveTextContent('训练家小明');
+  });
 });

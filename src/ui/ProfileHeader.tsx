@@ -102,7 +102,7 @@ export function ProfileHeader({
           data-testid="profile-header-identity"
           aria-label="我的身份"
           // 2026-12-16：账号名按钮恢复原始内联尺寸（撤销 12-14 的 44×44 触区增高）
-          className="min-w-0 flex-1 text-left"
+          className="inline-flex min-h-6 min-w-0 flex-1 items-center text-left"
         >
           <span
             className="block truncate text-body font-semibold leading-tight text-ink-strong"
