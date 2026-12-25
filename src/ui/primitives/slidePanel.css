@@ -18,8 +18,11 @@
   translate: -100% 0;
 }
 
+/* 展开态回到原位。必须是 none 而不是 0 0：translate 非 none 会让侧栏成为
+   fixed 后代的 containing block，筛选浮层按视口算的 left/top 会被再加一次侧栏 x。
+   关闭态到 none 仍沿上面的 translate 过渡滑入（FIXRAIL1）。 */
 .sp-panel[data-sp-ready][data-open='true'] {
-  translate: 0 0;
+  translate: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
