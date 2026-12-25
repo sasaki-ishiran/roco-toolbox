@@ -2,7 +2,7 @@
 id: T-20261225-01
 title: 蛋仓列表：珍贵精灵蛋显示按蛋重推算的体型奖牌图标
 type: S
-state: running
+state: done
 priority: P1
 owner: lead
 executor: egg-special-medal-impl（opencode-go/deepseek-v4.1-flash 子代理）
@@ -52,7 +52,7 @@ next_check: 2026-12-26
 
 ## 下一步
 
-实现方读卡/验收→复现根因→补测试→最小实现→跑命令→写 strict 回执→推分支并回报；lead 独立复跑/复核后按已验证口径（需过代码门禁与回读）处理合入 test/测试站；不自动正式发布。
+已完成：实现分支 `fix/egg-special-medal-2026-12-25@e4b64b8a` → lead 复核 103/103、tsc0、lint0、receipt strict → 合入 `origin/test@caf6e580` → 代码/发布闸门 + strict 回执 + dry-run → CF test `c4a9ff8a` + HK `/test/` `ok-caf6e580` 部署并回读通过；真实浏览器 390/375 两视口列表/详情一致、无横向溢出、console 干净。详见 `docs/汇报/回执-发测试站-蛋仓特殊蛋体型奖牌-2026-12-25.md`。不自动正式发布/打包。
 
 ## 停止条件
 
