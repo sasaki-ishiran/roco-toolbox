@@ -31,9 +31,22 @@ describe('图鉴数据', () => {
     const missing = species.filter(
       (entry) => entry.eggGroups.some((group) => group >= 2 && group <= 15) && entry.eggGameId == null,
     );
-    // 例外：阿瓦鲨（3806 / 3807）是成熟形态，2026-11-17 用户拍板「彻底不计入任何蛋」，
-    // 所以它虽然可孵蛋组、却没有蛋归属；除它之外不应再有漏归属的物种。
-    expect(missing.map((entry) => entry.name)).toEqual(['阿瓦鲨', '阿瓦鲨']);
+    // 例外：阿瓦鲨（3806 / 3807）是成熟形态，2026-11-17 用户拍板「彻底不计入任何蛋」；
+    // 喵喵 / 水蓝蓝 / 火花「陪伴阿布的样子」整条线是特殊形态（2026-12-22 用户口径），
+    // 也不进母本收集，所以它们虽然可孵蛋组、却没有蛋归属；除这些之外不应再有漏归属的物种。
+    expect(missing.map((entry) => entry.name)).toEqual([
+      '阿瓦鲨',
+      '阿瓦鲨',
+      '喵喵',
+      '喵呜',
+      '魔力猫',
+      '水蓝蓝',
+      '波波拉',
+      '水灵',
+      '火花',
+      '焰火',
+      '火神',
+    ]);
     const base = species.find((entry) => entry.name === '云梦豚');
     expect(base?.maleCapable).toBe(true);
   });
