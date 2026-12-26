@@ -122,4 +122,41 @@ describe('HomeLand 顶部实际配窝：本机抓包 + rc 上报/巡查两路', 
     expect(screen.getByTestId('home-captured-at')).not.toHaveTextContent('rc 上报');
     expect(screen.getByTestId('home-captured-at')).toHaveTextContent('采集时间');
   });
+
+  test('rc 较新但本机背包有同一只个体：沿用本机 isShiny 显示异色头像，远程-only 亲本不伪造', () => {
+    saveHomeView('nests');
+    h.snapshots = [
+      {
+        ...localSnapshot('2026-12-19T11:00:00.000Z'),
+        pets: [
+          {
+            gameId: 3810,
+            name: '本机异色母',
+            captureId: 'capture_151910_rc-m1',
+            gender: '母',
+            nature: '固执',
+            voiceDb: 100,
+            medalBody: '大块头',
+            isShiny: true,
+            account: '测试甲',
+          },
+        ],
+      },
+    ];
+    h.remotes = [remoteHome('2026-12-19T12:00:00.000Z', false)];
+    render(<HomeLand />);
+
+    const cards = screen.getAllByTestId('breed-pet-card');
+    expect(cards).toHaveLength(2);
+    const motherCard = cards.find((card) => card.textContent?.includes('本机异色母'));
+    const fatherCard = cards.find((card) => card !== motherCard);
+    if (!motherCard || !fatherCard) throw new Error('缺少配窝卡');
+    expect((motherCard.querySelector('[data-testid="pet-avatar"]') as HTMLImageElement).src).toBe(
+      'https://game.gtimg.cn/images/rocom/rocodata/jingling/3810/icon_yise.png',
+    );
+    // 远程-only 的种公只有合成个体（isShiny:false），不能冒充异色
+    expect((fatherCard.querySelector('[data-testid="pet-avatar"]') as HTMLImageElement).src).toBe(
+      'https://game.gtimg.cn/images/rocom/rocodata/jingling/3215/icon.png',
+    );
+  });
 });
