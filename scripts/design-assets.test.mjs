@@ -23,3 +23,16 @@ test('设计资产台账拒绝漏登、伪采用、失效指纹与替代环', as
   check(d=>d.assets[0].releaseScope='正式站已上线',/发布范围/);
   check(d=>{d.assets[0].status='未实现';d.assets[0].remaining='';},/缺项/);
 });
+
+test('扫描搬迁后的中文原型目录和配套样式，文本 SHA-256 不受检出换行符影响', async () => {
+  const { inventoryFiles } = await import('./design-assets.mjs');
+  const { createHash } = await import('node:crypto');
+  const files = inventoryFiles();
+  for (const p of ['原型/编辑器/卡片布局编辑器.html', 'docs/preview/mobile-annotator.css']) {
+    const source = fs.readFileSync(new URL('../' + p, import.meta.url), 'utf8');
+    const expected = createHash('sha256').update(source.replaceAll('\r\n', '\n')).digest('hex');
+    assert.equal(files.get(p), expected, p);
+  }
+  const zip = 'docs/preview/handoff/handoff-market-ui-2026-12-06.zip';
+  assert.equal(files.get(zip), createHash('sha256').update(fs.readFileSync(new URL('../' + zip, import.meta.url))).digest('hex'));
+});
