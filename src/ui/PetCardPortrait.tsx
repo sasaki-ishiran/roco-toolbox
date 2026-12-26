@@ -77,6 +77,8 @@ export function PetCardPortrait({
       text,
       base: 12,
       min: 9,
+      baseFromHeading: true,
+      minRatio: 0.75,
     });
   }, [name]);
 

@@ -27,6 +27,10 @@ export interface CardNameFitTask {
   base: number;
   /** 最小字号（px） */
   min: number;
+  /** 流式卡：基准取标题当前计算字号，随容器缩放重算 */
+  baseFromHeading?: boolean;
+  /** 流式卡的最小字号比例（基准 × 该比例） */
+  minRatio?: number;
 }
 
 /** 字号计算：放得下用基准字号，放不下按比例缩到 0.5px 档，但不小于下限。 */
@@ -119,14 +123,22 @@ function naturalWidth(text: string, fontSize: number, sample: HTMLElement): numb
 export function flushCardNameFit(): void {
   if (tasks.size === 0) return;
   const list = [...tasks];
-  // 1) 读：先统一读可用宽度，读之间没有写样式，一次布局就够
-  const available = list.map((task) => task.heading.clientWidth);
+  // 1) 读：先统一读可用宽度（流式卡连同标题当前字号），读之间没有写样式，一次布局就够
+  const readings = list.map((task) => {
+    const width = task.heading.clientWidth;
+    if (!task.baseFromHeading) return { width, base: task.base, min: task.min };
+    const computed = parseFloat(window.getComputedStyle(task.heading).fontSize);
+    const base = Number.isFinite(computed) && computed > 0 ? computed : task.base;
+    const min = base * (task.minRatio ?? task.min / task.base);
+    return { width, base, min };
+  });
   // 2) 写：逐个算字号再写；写的中间不再读，避免「读一次排一次」
   for (let index = 0; index < list.length; index += 1) {
     const task = list[index];
-    knownWidths.set(task.heading, available[index]);
-    const natural = naturalWidth(task.text.textContent ?? '', task.base, task.text);
-    const size = fitFontSize(natural, available[index], task.base, task.min);
+    const { width, base, min } = readings[index];
+    knownWidths.set(task.heading, width);
+    const natural = naturalWidth(task.text.textContent ?? '', base, task.text);
+    const size = fitFontSize(natural, width, base, min);
     const css = `${size}px`;
     if (task.text.style.fontSize !== css) task.text.style.fontSize = css;
   }
