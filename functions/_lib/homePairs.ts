@@ -3,6 +3,7 @@ import {
   type RemoteHomePairs,
 } from '../../src/shared/homePairs';
 import type { PatrolScene, PatrolSceneSource } from '../../src/shared/eggPatrol';
+import { applyStoredParentDetails } from './homeInfo';
 import { authenticate, fail, json, type Env } from './util';
 
 interface HomePairCacheRow {
@@ -38,6 +39,19 @@ export async function saveIngestedHomePairs(
   uid: string,
   scene: PatrolScene,
 ): Promise<boolean> {
+  if (!homeSceneJson(scene, 'rc-ingest')) return false;
+  // rc 上报的 scene 只有 scene-info：写前把上轮同 petId 的三维/缺失 mutationName 补回来（新值优先）。
+  let cachedSceneJson: string | null = null;
+  try {
+    const row = await db
+      .prepare('SELECT scene_json FROM egg_patrol_cache WHERE uid = ?')
+      .bind(uid)
+      .first<{ scene_json: string | null }>();
+    cachedSceneJson = row?.scene_json ?? null;
+  } catch {
+    cachedSceneJson = null;
+  }
+  applyStoredParentDetails(scene, cachedSceneJson);
   const sceneJson = homeSceneJson(scene, 'rc-ingest');
   if (!sceneJson) return false;
   await db

@@ -33,6 +33,8 @@ export interface PatrolParent {
   nestConfigId?: number | null;
   /** 亲本变异名：普通 / 异色 / 炫彩…（没给就没有这个字段）。 */
   mutationName?: string;
+  /** 个体三维（home/info 的 talent_add_value 补齐；最多三项，缺失就没有这个字段）。 */
+  individualBonuses?: { name: string; value: number }[];
 }
 export interface PatrolEgg {
   actorId: string;

@@ -1,4 +1,5 @@
 import { natureNameById, species } from '../data/catalog';
+import { sanitizeIndividualBonuses } from './individualBonuses';
 import type { AccountSnapshot } from './parseBackup';
 import { speciesDisplayName } from './speciesName';
 import type { HomeEgg, HomeNest, HomePair, HomeResident, HomeSnapshot, OwnedPet } from './types';
@@ -68,6 +69,7 @@ const syntheticPetOf = (
   const gameId = parent.speciesGameId ?? 0;
   const entry = speciesByGameId.get(gameId);
   const speciesName = speciesDisplayName(entry, '');
+  const individualBonuses = sanitizeIndividualBonuses(parent.individualBonuses);
   return {
     gameId,
     name: localResident?.name || speciesName || '未知精灵',
@@ -84,6 +86,7 @@ const syntheticPetOf = (
       : undefined,
     isShiny: isShinyMutationName(parent.mutationName),
     account: accountName,
+    ...(individualBonuses ? { individualBonuses } : {}),
   };
 };
 
