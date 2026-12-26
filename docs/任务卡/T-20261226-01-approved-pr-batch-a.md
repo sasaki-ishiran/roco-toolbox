@@ -2,7 +2,7 @@
 id: T-20261226-01
 title: 已采纳 PR 批次 A：集市/工具/页面与动效（#145 #149 #150 #152 #155 #157 #163 #164）
 type: L
-state: running
+state: done
 priority: P0
 owner: lead
 executor: pr-approved-a（opencode-go/deepseek-v4.1-flash 子代理）

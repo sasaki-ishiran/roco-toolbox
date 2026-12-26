@@ -2,7 +2,7 @@
 id: T-20261226-04
 title: 追加已采纳 PR 批次 C（#148 #156 #159 #160 #161 #162）
 type: M
-state: running
+state: done
 priority: P0
 owner: lead
 executor: pr-approved-c（opencode-go/deepseek-v4.1-flash 子代理，D7 登记）

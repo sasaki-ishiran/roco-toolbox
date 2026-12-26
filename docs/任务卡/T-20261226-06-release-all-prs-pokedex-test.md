@@ -2,7 +2,7 @@
 id: T-20261226-06
 title: 12-26 整体验收包：20 条已采纳 PR + 最新图鉴 复核/合并/发测试站
 type: L
-state: running
+state: done
 priority: P0
 owner: lead
 executor: lead（复核/合并/构建/发版）；实现见 T-20261226-01/02/03/04/05 子代理

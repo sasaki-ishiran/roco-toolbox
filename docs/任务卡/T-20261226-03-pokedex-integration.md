@@ -2,7 +2,7 @@
 id: T-20261226-03
 title: 最新图鉴 feat/pokedex-20261225 按最新 test 实现（收集页第4入口）
 type: L
-state: running
+state: done
 priority: P0
 owner: lead
 executor: pokedex-impl-1226（opencode-go/deepseek-v4.1-flash 子代理）

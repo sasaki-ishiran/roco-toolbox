@@ -2,7 +2,7 @@
 id: T-20261226-02
 title: 已采纳 PR 批次 B：收集 hooks/筛选/面板（#146 #147 #151 #153 #158）
 type: L
-state: running
+state: done
 priority: P0
 owner: lead
 executor: pr-approved-b（opencode-go/deepseek-v4.1-flash 子代理）
