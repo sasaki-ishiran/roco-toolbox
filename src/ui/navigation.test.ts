@@ -21,6 +21,7 @@ describe('initialNavigation：旧页签 / 子视图映射', () => {
     ['home', null, 'home'],
     ['myPets', null, 'collection'],
     ['coverage', null, 'collection'],
+    ['pokedex', null, 'collection'],
     ['swap', 'eggs', 'groups'],
     ['swap', null, 'groups'],
     ['swap', 'sharing', 'groups'],
@@ -42,6 +43,10 @@ describe('initialNavigation：旧页签 / 子视图映射', () => {
     });
   });
 
+  test('旧 pokedex 书签进入收集页的图鉴视图', () => {
+    expect(initialNavigation('pokedex', null).collection).toEqual({ kind: 'pokedex' });
+  });
+
   test('旧 swap / market 书签统一落到换蛋页', () => {
     expect(initialNavigation('swap', 'nonsense').page).toBe('groups');
     expect(initialNavigation('swap', 'eggs').page).toBe('groups');
@@ -60,6 +65,20 @@ describe('initialNavigation：旧页签 / 子视图映射', () => {
       kind: 'mothers',
       status: 'missing',
     });
+  });
+});
+
+describe('resolveNavigation：打开图鉴意图', () => {
+  test('open-collection pokedex 落到收集页图鉴', () => {
+    const opened = openCollection(initialNavigation('dashboard', null), { kind: 'pokedex' });
+    expect(opened.page).toBe('collection');
+    expect(opened.collection).toEqual({ kind: 'pokedex' });
+  });
+
+  test('tab 意图回到收集页时保留图鉴子视图', () => {
+    const inPokedex = openCollection(initialNavigation('dashboard', null), { kind: 'pokedex' });
+    const back = resolveNavigation(inPokedex, { type: 'tab', page: 'collection' });
+    expect(back.collection).toEqual({ kind: 'pokedex' });
   });
 });
 
@@ -248,6 +267,12 @@ describe('legacyLocation：新页面写回旧键', () => {
       lastTab: 'coverage',
       swapView: 'eggs',
     });
+  });
+
+  test('收集页的图鉴视图 → pokedex（保留换蛋子视图 eggs）', () => {
+    expect(
+      legacyLocation({ ...base, page: 'collection', collection: { kind: 'pokedex' } }),
+    ).toEqual({ lastTab: 'pokedex', swapView: 'eggs' });
   });
 
   test('覆盖矩阵 → coverage', () => {

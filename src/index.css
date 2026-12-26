@@ -5426,3 +5426,436 @@ html:not([data-motion-off~='blurIn']):not([data-motion='off']) .roco-page-in > *
 html[data-motion='soft']:not([data-motion-off~='blurIn']) .roco-page-in > * {
   animation-duration: var(--mo-base);
 }
+
+/* ==========================================================================
+   图鉴（收集 · 图鉴）响应式适配（2026-12-25）
+   - 仅作用于 main.pokedex-page[data-testid="pokedex"]，不改收集页其他子视图。
+   - 竖屏手机保持原单列结构；主区按自身内容宽度（容器查询 pokedex）自适应：
+     ≥460px 筛选区收成一张工具栏卡片，≥600px 卡片多列 + 详情左信息/右生态双栏，
+     ≥980px 详情左侧六维一行六格。
+   - 横屏沿用全局“左侧页签 + 右侧视图栏”，图鉴主区在右侧栏内自己纵向滚动；
+     手机横屏（高度 ≤540px）进一步收紧间距并提高卡片列数。
+   - 颜色仍走主题变量（--p-white / --p-slate-*），随全站画风切换。
+   ========================================================================== */
+main.pokedex-page[data-testid="pokedex"] {
+  box-sizing: border-box;
+  container-type: inline-size;
+  container-name: pokedex;
+  --pokedex-gap: 0.5rem;
+}
+/* 图鉴小卡（2026-12-25）：手机竖屏固定一行三张；更宽容器按可用宽度自动增加列数 */
+.pokedex-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  align-items: stretch;
+}
+.pokedex-card {
+  gap: 0.25rem;
+  padding: 0.5rem 0.45rem 0.55rem;
+  border-radius: 0.8rem;
+}
+.pokedex-card-top {
+  min-height: 1.25rem;
+}
+.pokedex-card-no {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.pokedex-type-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.pokedex-card-avatar-wrap {
+  padding-block: 0.05rem;
+}
+.pokedex-card-avatar-wrap > * {
+  width: 4.5rem;
+  height: 4.5rem;
+  width: clamp(4.5rem, 16.5cqw, 5.25rem);
+  height: clamp(4.5rem, 16.5cqw, 5.25rem);
+}
+.pokedex-card-name {
+  line-height: 1.25;
+}
+.pokedex-detail,
+.pokedex-list-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-detail-grid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-detail-grid > .pokedex-detail-col {
+  display: contents;
+}
+.pokedex-detail-main > *,
+.pokedex-detail-side > * {
+  min-width: 0;
+  min-height: 0;
+}
+/* 竖屏手机：两栏折叠为原始顺序 身份 → 能力值 → 繁殖 → 生态 → 动作 */
+.pokedex-detail-identity { order: 1; }
+.pokedex-detail-stats { order: 2; }
+.pokedex-detail-breeding { order: 3; }
+.pokedex-detail-ecology { order: 4; }
+.pokedex-detail-actions { order: 5; }
+.pokedex-detail > [data-testid="pokedex-detail-back"] {
+  align-self: flex-start;
+}
+
+/* 图鉴列表工具栏：搜索与全部条件移入独立筛选页后，列表只保留 筛选入口 / 折叠其他形态 / 进度 */
+.pokedex-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+.pokedex-open-filters,
+.pokedex-list-toolbar .pokedex-forms-toggle {
+  min-height: 32px;
+  padding-inline: 0.6rem;
+  font-size: 11px;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--p-slate-200));
+  background: rgb(var(--p-white));
+  color: rgb(var(--p-slate-600));
+}
+.pokedex-open-filters.is-active {
+  border-color: rgb(16 185 129 / 0.55);
+  background: rgb(16 185 129 / 0.1);
+  color: rgb(4 120 87);
+  font-weight: 600;
+}
+.pokedex-list-toolbar .pokedex-progress {
+  margin-left: auto;
+}
+/* 图鉴独立筛选页：同一主区内切换呈现，不改路由；条件全部收进本页，底部常驻结果按钮 */
+.pokedex-filter-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-filter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+.pokedex-filter-title {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgb(var(--p-slate-800));
+}
+.pokedex-filter-back,
+.pokedex-filter-reset {
+  min-height: 34px;
+  min-width: 44px;
+  padding-inline: 0.6rem;
+  border-radius: 9999px;
+  border: 1px solid rgb(var(--p-slate-200));
+  background: rgb(var(--p-white));
+  font-size: 12px;
+  font-weight: 500;
+  color: rgb(var(--p-slate-600));
+}
+.pokedex-filter-reset {
+  color: rgb(4 120 87);
+  border-color: rgb(16 185 129 / 0.45);
+}
+.pokedex-filter-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+.pokedex-filter-page .pokedex-search-box {
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: none;
+}
+.pokedex-filter-footer {
+  position: sticky;
+  bottom: 0.4rem;
+  z-index: 10;
+  padding: 0.35rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 4px 14px rgb(15 23 42 / 0.08);
+}
+.pokedex-filter-done {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 0.75rem;
+  background: #10b981;
+  color: #fff;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.pokedex-search-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.pokedex-search-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.pokedex-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pokedex-gap);
+  min-width: 0;
+}
+/* 手机/窄容器：筛选瓦片 + 拥有状态/形态折叠各占一行，全部在工具栏卡片内自然折行（不横向滚动） */
+.pokedex-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid rgb(var(--p-slate-200));
+  border-radius: 0.75rem;
+  background: rgb(var(--p-white));
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+}
+.pokedex-tile-row,
+.pokedex-owned-row-wrap {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+}
+.pokedex-tile-row,
+.pokedex-owned-row {
+  min-width: 0;
+}
+.pokedex-owned-row {
+  gap: 0.25rem;
+}
+.pokedex-filter-row .pokedex-owned-row [data-testid^="pokedex-owned-"] {
+  min-height: 28px;
+  padding-inline: 0.45rem;
+  font-size: 11px;
+}
+
+/* 工具栏卡片：宽容器或手机横屏（主区内容宽 ≥460px） */
+@container pokedex (min-width: 460px) {
+  .pokedex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+    gap: 0.5rem;
+  }
+  .pokedex-search-box {
+    max-width: 34rem;
+  }
+  .pokedex-progress {
+    margin-left: auto;
+  }
+  .pokedex-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid rgb(var(--p-slate-200));
+    border-radius: 0.75rem;
+    background: rgb(var(--p-white));
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  }
+  .pokedex-filter-row {
+    display: contents;
+  }
+  .pokedex-tile-row {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .pokedex-owned-row-wrap {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .pokedex-advanced {
+    display: contents;
+  }
+  .pokedex-advanced-toggle {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    width: auto;
+    gap: 0.5rem;
+    padding: 0 0.25rem;
+  }
+  .pokedex-advanced-panel {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    padding-top: 0.5rem;
+    border-top: 1px solid rgb(var(--p-slate-100));
+  }
+  .pokedex-advanced-clear {
+    justify-self: start;
+  }
+}
+
+/* 宽屏 / 平板：列表多列，详情左信息 + 右生态 */
+@container pokedex (min-width: 600px) {
+  .pokedex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 0.6rem;
+  }
+  .pokedex-load-more {
+    max-width: 22rem;
+    margin-inline: auto;
+  }
+  .pokedex-empty {
+    width: 100%;
+    max-width: 32rem;
+    margin-inline: auto;
+  }
+  .pokedex-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    align-items: start;
+    gap: 0.75rem;
+  }
+  .pokedex-detail-grid > .pokedex-detail-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--pokedex-gap);
+    min-width: 0;
+  }
+  .pokedex-detail-main > *,
+  .pokedex-detail-side > * {
+    order: initial;
+  }
+  /* 右栏生态卡内部再分栏：果实 / 精灵蛋 / 活动获取并排 */
+  .pokedex-detail-side .pokedex-detail-ecology {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+    align-items: start;
+    align-content: start;
+    gap: 0.5rem;
+  }
+  .pokedex-detail-ecology > h3,
+  .pokedex-detail-ecology > .pokedex-detail-ecology-desc {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 宽桌面：详情能力值一行六格，减少纵向占用 */
+@container pokedex (min-width: 980px) {
+  .pokedex-stats-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* 横屏：沿用左侧页签 + 右侧视图栏，图鉴主区在视图栏内自己滚动 */
+@media (orientation: landscape) {
+  main.pokedex-page[data-testid="pokedex"] {
+    max-width: 1680px;
+    margin-left: auto;
+    margin-right: auto;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.55rem 0.85rem 1.25rem 7rem;
+  }
+  body .collection-scope > main.pokedex-page[data-testid="pokedex"] {
+    padding-right: 0.85rem !important;
+  }
+}
+
+/* 手机横屏（矮视口）：收紧间距，卡片改小下限换取更多列 */
+@media (orientation: landscape) and (max-height: 540px) {
+  main.pokedex-page[data-testid="pokedex"] {
+    --pokedex-gap: 0.4rem;
+    padding-top: 0.4rem;
+    padding-bottom: 1rem;
+  }
+  .pokedex-filters {
+    gap: 0.4rem 0.6rem;
+    padding: 0.5rem 0.65rem;
+  }
+  .pokedex-grid {
+    gap: 0.45rem;
+    grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
+  }
+  /* 矮横屏筛选页：标题栏与搜索框并成一行，给瓦片让出纵向空间，性格浮窗（70vh）底边不超出视口 */
+  .pokedex-filter-page {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .pokedex-filter-body {
+    display: contents;
+  }
+  .pokedex-filter-header {
+    grid-column: 1;
+    grid-row: 1;
+    gap: 0.25rem;
+    padding: 0.25rem 0.35rem;
+  }
+  .pokedex-filter-page .pokedex-filter-body > .pokedex-search-box {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+  .pokedex-filter-body > .pokedex-filters {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .pokedex-filter-footer {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+/* 超窄竖屏（≤359px）：收紧卡内留白与图标，保证 No.编号 + 双系图标不换行 */
+@container pokedex (max-width: 359px) {
+  .pokedex-card {
+    padding-inline: 0.3rem;
+  }
+  .pokedex-card-no {
+    font-size: 0.6875rem;
+  }
+  .pokedex-card .pokedex-type-icon {
+    width: 1.05rem;
+    height: 1.05rem;
+  }
+}
+
+/* 竖屏宽屏（平板竖放）：比手机单列更宽，仍居中 */
+@media (orientation: portrait) and (min-width: 768px) {
+  main.pokedex-page[data-testid="pokedex"] {
+    max-width: 66rem;
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+}

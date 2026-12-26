@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { EggGroupTile, eggGroupOptionColumns } from './EggGroupTile';
 import type { ChoiceOption } from './InlineSelect';
@@ -107,5 +108,108 @@ describe('EggGroupTile 选项列数随浮窗宽度', () => {
     const option = screen.getByTestId('mother-egg-filter-option-1');
     expect(option.textContent).toBe('巨灵组 (30)');
     expect(screen.getByRole('button', { name: '巨灵组 (30)' })).toBe(option);
+  });
+});
+
+describe('EggGroupTile 可选图标扩展（图鉴系别瓦片复用）', () => {
+  const renderIcon = (option: ChoiceOption) => (
+    <span aria-hidden="true" data-testid={`test-icon-${option.value}`} />
+  );
+
+  test('默认不传 renderOptionIcon：选项与摘要保持原输出（无图标包裹）', () => {
+    mockRailWidth(300);
+    renderTile();
+    openOptionGrid();
+    const option = screen.getByTestId('mother-egg-filter-option-1');
+    expect(option.textContent).toBe('巨灵组 (30)');
+    expect(option.children).toHaveLength(0);
+    expect(option.querySelector('[data-testid^="test-icon-"]')).toBeNull();
+    const trigger = screen.getByTestId('mother-egg-group-filter');
+    expect(trigger.textContent?.replace(/\s+/g, '')).toBe('全部蛋组▼');
+    expect(trigger.querySelector('[data-testid^="test-icon-"]')).toBeNull();
+  });
+
+  test('传入 renderOptionIcon：每个选项文本前渲染图标，已选单项摘要也带图标', () => {
+    mockRailWidth(300);
+    function IconTileHarness() {
+      const [values, setValues] = useState<string[]>(['2']);
+      return (
+        <div className="collection-rail">
+          <EggGroupTile
+            label="蛋组筛选"
+            values={values}
+            options={OPTIONS}
+            onValuesChange={setValues}
+            allLabel="全部蛋组"
+            testId="icon-egg-filter"
+            menuTestId="icon-egg-options"
+            optionTestId={(value) => `icon-egg-option-${value || 'all'}`}
+            renderOptionIcon={renderIcon}
+          />
+        </div>
+      );
+    }
+    render(<IconTileHarness />);
+    const trigger = screen.getByTestId('icon-egg-filter');
+    // 已选单项摘要：图标 + 名称
+    expect(within(trigger).getByTestId('test-icon-2')).toBeTruthy();
+    expect(trigger.textContent?.replace(/\s+/g, '')).toBe('昆虫组(12)▼');
+
+    fireEvent.click(trigger);
+    const option = screen.getByTestId('icon-egg-option-1');
+    expect(option.querySelector('[data-testid="test-icon-1"]')).toBeTruthy();
+    expect(option.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    expect(option.firstElementChild?.querySelector('[data-testid="test-icon-1"]')).toBeTruthy();
+    expect(option.textContent).toBe('巨灵组 (30)');
+    // 图标 aria-hidden，不污染按钮可访问名
+    expect(screen.getByRole('button', { name: '巨灵组 (30)' })).toBe(option);
+    expect(screen.getByTestId('icon-egg-option-all').querySelector('[data-testid="test-icon-"]')).toBeNull();
+
+    // 点掉已选项 → 摘要回到全部蛋组，无图标
+    fireEvent.click(screen.getByTestId('icon-egg-option-2'));
+    expect(trigger.textContent?.replace(/\s+/g, '')).toBe('全部蛋组▼');
+    expect(within(trigger).queryByTestId(/^test-icon-/)).toBeNull();
+  });
+
+  test('无 rail 时浮窗宽度/左右按视口 clamp 并限制最大高度；rail 模式保持筛选栏宽度', () => {
+    const originalWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { value: 320, configurable: true });
+    try {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains('collection-rail')) return rect(213);
+        return rect(80);
+      });
+      render(
+        <EggGroupTile
+          label="系别筛选"
+          values={[]}
+          options={OPTIONS}
+          onValuesChange={() => {}}
+          allLabel="全部系别"
+          testId="clamp-filter"
+          menuTestId="clamp-options"
+        />,
+      );
+      fireEvent.click(screen.getByTestId('clamp-filter'));
+      const panel = screen.getByTestId('clamp-options');
+      // 触发宽 80 → max(200, 80*3)=240；left 0 → clamp 到 8；右缘 248 ≤ 320
+      expect(panel.style.width).toBe('240px');
+      expect(panel.style.left).toBe('8px');
+      expect(Number.parseFloat(panel.style.maxHeight)).toBeGreaterThan(0);
+      expect(panel.style.maxHeight).toMatch(/^\d+(\.\d+)?px$/);
+      cleanup();
+
+      // rail 模式（母本页）：宽度=筛选栏宽度、left=rail.left，不加内联 maxHeight
+      renderTile();
+      fireEvent.click(screen.getByTestId('mother-egg-group-filter'));
+      const railPanel = screen.getByTestId('mother-egg-group-options');
+      expect(railPanel.style.width).toBe('213px');
+      expect(railPanel.style.left).toBe('0px');
+      expect(railPanel.style.maxHeight).toBe('');
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { value: originalWidth, configurable: true });
+    }
   });
 });
