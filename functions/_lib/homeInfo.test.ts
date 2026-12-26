@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import {
   applyHomeInfoToScene,
   applyStoredParentDetails,
+  HOME_INFO_TIMEOUT_MS,
+  HOME_INFO_WAIT_MS,
   parentDetailsFromStoredScene,
   parseHomeInfo,
   sanitizeParentBonuses,
@@ -142,6 +144,13 @@ describe('parseHomeInfo：home/info → 按 pet_gid 精确索引的三维/变异
       ] } } },
     });
     expect(compat.get('301')?.individualBonuses).toEqual([{ name: '速度', value: 8 }]);
+  });
+});
+
+describe('home/info 超时窗口必须覆盖长轮询等待', () => {
+  test('HOME_INFO_TIMEOUT_MS 至少为 wait_ms 20000 + 5 秒网络余量，不能在上游返回前 abort', () => {
+    expect(HOME_INFO_WAIT_MS).toBe(20000);
+    expect(HOME_INFO_TIMEOUT_MS).toBeGreaterThanOrEqual(HOME_INFO_WAIT_MS + 5000);
   });
 });
 

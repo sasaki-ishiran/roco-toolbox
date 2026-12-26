@@ -20,7 +20,10 @@ const BONUS_FIELDS = [
 ] as const;
 const BONUS_ORDER = new Map(BONUS_FIELDS.map(([, name], index) => [name, index]));
 const MAX_BONUSES = 3;
-const HOME_INFO_TIMEOUT_MS = 10000;
+export const HOME_INFO_WAIT_MS = 20000;
+// home/info 按 wait_ms 长轮询：fetch 超时必须覆盖整个等待窗口（再留 5 秒网络余量），
+// 否则会在上游返回前 abort，既拿不到三维又白耗一次配额。
+export const HOME_INFO_TIMEOUT_MS = 25000;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -188,7 +191,8 @@ function isQueuedResponse(raw: unknown): boolean {
 }
 
 /**
- * 额外 1 次 home/info 调用：同一 ENDPOINT / X-API-Key，`wait_ms=20000`。
+ * 额外 1 次 home/info 调用：同一 ENDPOINT / X-API-Key，长轮询等待上限 `HOME_INFO_WAIT_MS`。
+ * fetch 超时 `HOME_INFO_TIMEOUT_MS`（25s）覆盖该等待窗口并留 5s 网络余量。
  * 非 200、202/queued、坏 JSON、缺字段、网络异常、超时都返回空索引，不向巡查抛错。
  */
 export async function fetchHomeInfo(
@@ -199,7 +203,7 @@ export async function fetchHomeInfo(
 ): Promise<Map<string, HomeInfoParentDetails>> {
   try {
     const response = await fetcher(
-      endpoint + 'home/info?uid=' + encodeURIComponent(uid) + '&wait_ms=20000',
+      endpoint + 'home/info?uid=' + encodeURIComponent(uid) + '&wait_ms=' + HOME_INFO_WAIT_MS,
       {
         headers: { 'X-API-Key': apiKey },
         signal: AbortSignal.timeout(HOME_INFO_TIMEOUT_MS),
