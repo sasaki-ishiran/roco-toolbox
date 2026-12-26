@@ -5,7 +5,7 @@ import { GREEN_NEST_ICON, bodyMedalIconByLabel, voiceMedalIconByLabel } from '..
 import { allNatureNames, targetNatureNames } from '../../data/catalog';
 import { deleteBirthRecord, type BirthRecord } from '../../shared/birthLog';
 import { DEMAND_NATURE_MAX, isDemandBody, isDemandVoice, type DemandBody, type DemandVoice } from '../../shared/collectionGroups';
-import { batchLabelEggs, greenNestOfParents, inferLabelsFromParents, labelEggManually, type BatchLabelInput } from '../../shared/eggLabeling';
+import { batchLabelEggs, greenNestOfParents, healAutoLabeledActivityEggs, inferLabelsFromParents, labelEggManually, type BatchLabelInput } from '../../shared/eggLabeling';
 import type { EggParentInfo, EggParentsInfo } from '../../shared/eggMatching';
 import type { ManualPairRecord } from '../../api/manualPairs';
 import { batchListEggs, listBlockedReason } from '../../shared/eggStore';
@@ -225,7 +225,7 @@ const resolveEggParents = (
 };
 
 export function EggStorePage({
-  state,
+  state: rawState,
   accountId,
   gameAccountKey,
   species,
@@ -248,6 +248,9 @@ export function EggStorePage({
   hideBirthTab = false,
   birthOnly = false,
 }: EggStorePageProps) {
+  // 2026-12-26：读取/展示保护——旧规则误标的活动/礼包蛋按同一口径清掉自动写入的 parents / 标注来源等；
+  // 只命中这类被旧规则自动标注的非自产活动蛋，不碰蛋重推算与奖牌渲染（问题25保持）。
+  const state = useMemo(() => healAutoLabeledActivityEggs(rawState), [rawState]);
   const [tab, setTab] = useState<EggStoreTab>(
     hideBirthTab && initialTab === 'birth' ? 'stock' : initialTab,
   );

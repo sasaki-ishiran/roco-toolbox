@@ -234,3 +234,55 @@ describe('2026-12-19 生蛋记录父母名称与窝型（S32）', () => {
     db.close();
   });
 });
+
+describe('T-20261226-07 服务端共享 autoLabelEggs 路径：活动蛋旧误标自愈', () => {
+  test('ingest 入库触发自动标注时清掉旧规则误标的活动蛋字段并释放 matchedEggId', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    const parents = {
+      mother: {
+        id: 'mother', gameId: 3005, name: '母', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100,
+      },
+      fathers: [{
+        id: 'father', gameId: 3005, name: '父', nature: '平和', body: '大块头', voice: '婉转声', voiceDb: 100,
+      }],
+    };
+    const activityEgg = eggOf('activity-legacy', {
+      eggGameId: 3005,
+      kind: 'special',
+      specialCategory: 'activity',
+      provenance: 'unknown',
+      nature: '平和',
+      body: '大块头',
+      voice: '婉转声',
+      parents,
+      labelSource: 'system',
+      confidence: 'system',
+      birthRecordId: 'r-legacy',
+    });
+    await createGroupState(d1, {
+      groupId: 'g1',
+      state: {
+        ...stateWith([activityEgg]),
+        birthLog: [{
+          id: 'r-legacy', accountId: 'acc-seller', gameAccountKey: 'uid:100001', eggGameId: 3005,
+          actorId: 'old-actor', nestKey: 'nest-old', parents,
+          firstSeenAt: NOW, lastConfirmedAt: NOW, takenAt: NOW + 1,
+          takenAtSource: 'patrol', takenAtApprox: true, matchedEggId: 'activity-legacy',
+        }],
+      },
+      now: NOW,
+    });
+    const result = await recordIngestedHomeEggs(d1, 'g1', 'acc-seller', '100001', [ingestedEgg], NOW + 1000);
+    expect(result).toEqual({ written: 1, labeled: 0 });
+    const loaded = await loadGroupState(d1, 'g1');
+    const healed = loaded?.state.eggs.find(egg => egg.id === 'activity-legacy');
+    expect(healed).toMatchObject({
+      labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown',
+    });
+    expect(healed?.parents).toBeUndefined();
+    expect(healed?.birthRecordId).toBeUndefined();
+    expect(loaded?.state.birthLog?.find(record => record.id === 'r-legacy')?.matchedEggId).toBeUndefined();
+    db.close();
+  });
+});

@@ -137,6 +137,8 @@ function conclusionKey(record: BirthRecord): string {
 
 function eligibleEggs(state: EggWorkflowState, accountId: string, gameAccountKey: string): WorkflowEgg[] {
   return state.eggs.filter(egg => egg.accountId === accountId && egg.gameAccountKey === gameAccountKey &&
+    // 2026-12-26 用户口径：只有家园来源明确的自产蛋参与自动标注（不分 kind，自产异色/特殊蛋不因 kind 被排除）。
+    egg.provenance === 'self-bred' &&
     egg.incubating !== true &&
     (egg.location ?? 'bag') === 'bag' &&
     egg.labelSource !== 'manual' && egg.labelSource !== 'system' &&
@@ -161,17 +163,75 @@ export interface AutoLabelResult {
 }
 
 /**
+ * 旧规则误标活动/礼包蛋的识别（2026-12-26 用户确认口径）。
+ *
+ * 只认礼包活动蛋（`kind==='special' && specialCategory==='activity'`）、非 self-bred，
+ * 且带旧规则自动写入痕迹（`labelSource==='system'` + 自动 `birthRecordId`）。
+ * 异色蛋 / 自产蛋 / 所有 self-bred 蛋一律不算，避免把真实家园孵出的异色蛋误清。
+ */
+export const isAutoMislabeledActivityEgg = (egg: WorkflowEgg): boolean =>
+  egg.kind === 'special' && egg.specialCategory === 'activity' &&
+  egg.provenance !== 'self-bred' && egg.labelSource === 'system' && !!egg.birthRecordId;
+
+/**
+ * 旧规则误标活动/礼包蛋的自愈：清掉自动写入的推断值与标注来源，并释放它占用的生蛋记录。
+ *
+ * 只处理 `isAutoMislabeledActivityEgg` 的蛋；无命中时返回原 state（幂等）。
+ * 读取/展示层与 `autoLabelEggs` 共用这一份同口径逻辑。
+ */
+export function healAutoLabeledActivityEggs(state: EggWorkflowState): EggWorkflowState {
+  const healedRecordIds = new Map<string, string>(); // birthRecordId -> eggId
+  let changed = false;
+  const eggs = state.eggs.map(egg => {
+    if (!isAutoMislabeledActivityEgg(egg)) return egg;
+    changed = true;
+    if (egg.birthRecordId) healedRecordIds.set(egg.birthRecordId, egg.id);
+    const next: WorkflowEgg = {
+      ...egg,
+      nature: '',
+      body: 'unknown',
+      voice: 'unknown',
+      labelSource: 'unknown',
+      confidence: 'unknown',
+    };
+    delete next.parents;
+    delete next.birthRecordId;
+    delete next.chuanwo;
+    delete next.greenNest;
+    return next;
+  });
+  if (!changed) return state;
+  const birthLog = state.birthLog?.map(record => {
+    const eggId = healedRecordIds.get(record.id);
+    if (!eggId || record.matchedEggId !== eggId) return record;
+    const next = { ...record };
+    delete next.matchedEggId;
+    return next;
+  });
+  return {
+    ...state,
+    eggs,
+    ...(birthLog && birthLog.some((record, index) => record !== state.birthLog?.[index]) ? { birthLog } : {}),
+  };
+}
+
+/**
  * 自动标注：按生蛋记录匹配背包蛋。
+ *
+ * 2026-12-26 用户确认口径：只给 `provenance==='self-bred'`（家园来源明确）的蛋自动标注，不分 kind；
+ * external / unknown（含活动/礼包蛋与来源不明背包蛋）不标、不占生蛋记录。
+ * 运行前先自愈旧规则误标的活动/礼包蛋（清自动字段并释放出生蛋记录）。
  *
  * 同一物种的候选记录结论完全一致（或只有一条）→ 本批未标注蛋全部标注；
  * 候选父母不同 → 留空进待标注；多亲本冲突 → 打串窝标记、不标值。
  * 命中多条记录时用「最近未匹配」的一条回写；手动标注的蛋永不覆盖。
  */
 export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAccountKey: string): AutoLabelResult {
+  const base = healAutoLabeledActivityEggs(state);
   // 2026-12-12：自产且带亲本的蛋已有确定结论，不再被自动标注改写（特殊蛋本来就不上架）。
-  const eggs = eligibleEggs(state, accountId, gameAccountKey)
+  const eggs = eligibleEggs(base, accountId, gameAccountKey)
     .filter(egg => !(egg.provenance === 'self-bred' && !!egg.parents?.mother));
-  if (!eggs.length) return { state, labeled: 0, pending: 0, chuanwo: 0 };
+  if (!eggs.length) return { state: base, labeled: 0, pending: 0, chuanwo: 0 };
 
   const bySpecies = new Map<number, WorkflowEgg[]>();
   for (const egg of eggs) bySpecies.set(egg.eggGameId, [...(bySpecies.get(egg.eggGameId) ?? []), egg]);
@@ -183,7 +243,7 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
   let chuanwo = 0;
 
   for (const [eggGameId, batch] of bySpecies) {
-    const candidates = labelCandidates(state, accountId, gameAccountKey, eggGameId);
+    const candidates = labelCandidates(base, accountId, gameAccountKey, eggGameId);
     if (!candidates.length) continue;
     const distinct = new Map<string, BirthRecord[]>();
     for (const record of candidates) {
@@ -231,11 +291,11 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
     }
   }
 
-  if (labeled === 0 && chuanwo === 0) return { state, labeled, pending, chuanwo };
-  const eggsOut = state.eggs.map(egg => nextEggs.get(egg.id) ?? egg);
-  const birthLog = state.birthLog?.map(record => nextLog.get(record.id) ?? record);
+  if (labeled === 0 && chuanwo === 0) return { state: base, labeled, pending, chuanwo };
+  const eggsOut = base.eggs.map(egg => nextEggs.get(egg.id) ?? egg);
+  const birthLog = base.birthLog?.map(record => nextLog.get(record.id) ?? record);
   return {
-    state: { ...state, eggs: eggsOut, ...(birthLog ? { birthLog } : {}) },
+    state: { ...base, eggs: eggsOut, ...(birthLog ? { birthLog } : {}) },
     labeled,
     pending,
     chuanwo,

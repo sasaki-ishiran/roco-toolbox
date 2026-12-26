@@ -197,7 +197,7 @@ describe('采集 → 回填 → 自动标注 串起来', () => {
       }],
     });
     const result = applyCaptureSnapshot(state, 'a', snapshotOf([
-      { id: 'bag-1', eggGameId: 3062, obtainedAt: '2026-12-06T10:00:00Z' },
+      { id: 'bag-1', eggGameId: 3062, provenance: 'self-bred', obtainedAt: '2026-12-06T10:00:00Z' },
     ]));
     expect(result.replaced).toBe(true);
     expect(result.backfilled).toBe(1);
@@ -206,5 +206,36 @@ describe('采集 → 回填 → 自动标注 串起来', () => {
     expect(result.state.eggs[0]).toMatchObject({
       nature: '平和', body: '大块头', voice: '+100', labelSource: 'system',
     });
+  });
+
+  test('T-20261226-07 采集快照路径：旧规则误标的活动蛋随自动标注自愈并释放记录', () => {
+    const parents = {
+      mother: { id: 'm', gameId: 3062, name: '', nature: '平和', body: '大块头' as const, voice: '+100' as const, voiceDb: 100 },
+      fathers: [{ id: 'f', gameId: 3062, name: '', nature: '平和', body: '大块头' as const, voice: '+100' as const, voiceDb: 100 }],
+    };
+    const state = stateOf([eggOf('activity-1', {
+      kind: 'special', specialCategory: 'activity', provenance: 'unknown',
+      nature: '平和', body: '大块头', voice: '+100', greenNest: true, parents,
+      labelSource: 'system', confidence: 'system', birthRecordId: 'r-activity',
+    })], {
+      birthLog: [{
+        id: 'r-activity', accountId: 'a', gameAccountKey: 'uid:1', eggGameId: 3062,
+        actorId: 'egg-1', nestKey: 'nest-1', parents,
+        firstSeenAt: 1, lastConfirmedAt: 1, takenAt: 2, takenAtSource: 'patrol', takenAtApprox: true,
+        matchedEggId: 'activity-1',
+      }],
+    });
+    const result = applyCaptureSnapshot(state, 'a', snapshotOf([
+      { id: 'activity-1', eggGameId: 3062, kind: 'special', specialCategory: 'activity', provenance: 'unknown' },
+    ]));
+    expect(result.replaced).toBe(true);
+    expect(result.autoLabeled).toBe(0);
+    expect(result.state.eggs[0]).toMatchObject({
+      labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown',
+    });
+    expect(result.state.eggs[0].parents).toBeUndefined();
+    expect(result.state.eggs[0].birthRecordId).toBeUndefined();
+    expect(result.state.eggs[0].greenNest).toBeUndefined();
+    expect(result.state.birthLog?.[0].matchedEggId).toBeUndefined();
   });
 });
