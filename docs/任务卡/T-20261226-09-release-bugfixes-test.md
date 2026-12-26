@@ -2,7 +2,7 @@
 id: T-20261226-09
 title: 两个线上反馈修复发测试站：活动蛋误挂亲本 + 家园卡片异色头像
 type: M
-state: running
+state: done
 priority: P0
 owner: lead
 executor: lead（复核/合并/构建/发版）；实现 egg-autolabel-fix（T-07）、home-shiny-avatar（T-08）
