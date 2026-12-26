@@ -10,11 +10,17 @@ import {
 import type { MotherNestPairing, MotherNestTask } from '../domain/motherNest';
 import { NestPlanCard, PairingPetCard, type PairCardPet } from './NestPlanCard';
 import { resetNestPicksForTest } from './nestPicksStore';
+import {
+  NEST_CARD_LAYOUT_STORAGE_KEY,
+  resetNestCardLayoutForTest,
+  setNestCardLayout,
+} from './nestCardLayoutStore';
 
 /** 勾选占窝是模块级 store + localStorage：每个用例从 0 开始，避免串味 */
 beforeEach(() => {
   localStorage.clear();
   resetNestPicksForTest();
+  resetNestCardLayoutForTest();
 });
 
 afterEach(() => {
@@ -124,6 +130,174 @@ describe('配对卡片颜色 / 位置', () => {
     const cards = screen.getAllByTestId('breed-suggestion');
     expect(cards[0]).toHaveTextContent('盒子1 第1位');
     expect(cards[0]).not.toHaveTextContent('账号甲');
+  });
+});
+
+/**
+ * 看板配窝卡布局（平铺 / 堆叠）：
+ * - 默认平铺：竖屏列表保留玻璃底色，不挂堆叠控制器；
+ * - 动效弹窗选堆叠后，种公配窝建议与母本缺口一公一母两处联动开启，重新挂载保持；
+ * - 切回平铺清除堆叠 class 与控制器写入的行内标记；
+ * - 横屏本来就不跑堆叠（偏好保留），母本一公二母不参与堆叠。
+ */
+describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
+  const male = { ...nestPet('layout-male', '公甲'), gender: '公' as const };
+  const motherA = { ...nestPet('layout-ma', '母甲'), gender: '母' as const };
+  const motherB = { ...nestPet('layout-mb', '母乙'), gender: '母' as const };
+  const motherPairing = (mother: NestPet, eggGameId: number): MotherNestPairing => ({
+    account: '账号甲',
+    grade: '大婉',
+    eggGameId,
+    eggName: mother.name,
+    groupIds: [6, 9],
+    recommendedNatures: ['固执'],
+    mother,
+    father: male,
+    natureChance: 0.6,
+    femaleChance: 0.5,
+    motherGain: 0.15,
+    studGain: 0.3,
+    expectedValue: 0.9,
+    sameSpecies: true,
+    nestsNeeded: 1,
+  });
+  const renderBoth = () =>
+    render(
+      <NestPlanCard
+        plans={[
+          planOf([
+            pairingOf(motherA, male, { natureName: '固执', expectedValue: 3 }),
+            pairingOf(motherB, male, { natureName: '固执', expectedValue: 2 }),
+          ]),
+        ]}
+        motherSuggestions={
+          new Map([
+            [
+              '账号甲',
+              {
+                gapCount: 2,
+                pairings: [motherPairing(motherA, 3001), motherPairing(motherB, 3002)],
+                tasks: [],
+                helps: [],
+                nestsUsed: 2,
+              },
+            ],
+          ])
+        }
+      />,
+    );
+  const originalMatchMedia = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+  });
+  const setLandscapeMatch = (landscape: boolean): void => {
+    window.matchMedia = ((query: string) => ({
+      matches: landscape && query === '(orientation: landscape)',
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  };
+  const layoutLists = () => [
+    screen.getByTestId('breed-list'),
+    screen.getByTestId('mother-high-list'),
+  ];
+
+  test('默认平铺：两处列表不挂 sc-list / sc-focus，保留 sc-glass，无控制器标记；页签条上没有布局开关', () => {
+    renderBoth();
+    expect(screen.getByTestId('mother-high')).toBeInTheDocument();
+    expect(screen.getByTestId('mother-high-list').parentElement).toBe(
+      screen.getByTestId('mother-high'),
+    );
+    for (const row of [screen.getByTestId('stud-tabs'), screen.getByTestId('mother-tabs')]) {
+      expect(row.querySelector('[data-testid$="-layout-toggle"]')).toBeNull();
+      expect(within(row).queryByRole('button', { name: '平铺' })).toBeNull();
+      expect(within(row).queryByRole('button', { name: '堆叠' })).toBeNull();
+    }
+    for (const list of layoutLists()) {
+      expect(list.className).not.toContain('sc-list');
+      expect(list.className).not.toContain('sc-focus');
+      expect(list.className).toContain('sc-glass');
+      expect(list.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    }
+  });
+
+  test('切堆叠后种公 / 母本两处列表 class 生效并持久；重新挂载保持；切回平铺清除 class 且 [data-sc-role] 清空', () => {
+    const view = renderBoth();
+    act(() => setNestCardLayout('stack'));
+    for (const list of layoutLists()) {
+      expect(list.className).toContain('sc-list');
+      expect(list.className).toContain('sc-focus');
+      expect(list.className).toContain('sc-glass');
+    }
+    expect(localStorage.getItem(NEST_CARD_LAYOUT_STORAGE_KEY)).toBe('"stack"');
+    view.unmount();
+
+    // 重新挂载后仍保持堆叠（持久化生效）
+    renderBoth();
+    for (const list of layoutLists()) {
+      expect(list.className).toContain('sc-list');
+      expect(list.className).toContain('sc-focus');
+      expect(list.className).toContain('sc-glass');
+    }
+    // 切回平铺：两处同步关闭堆叠，列表卸掉堆叠 class 并还原控制器写入的行内标记
+    act(() => setNestCardLayout('flat'));
+    for (const list of layoutLists()) {
+      expect(list.className).not.toContain('sc-list');
+      expect(list.className).not.toContain('sc-focus');
+      expect(list.className).toContain('sc-glass');
+      expect(list.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    }
+    expect(localStorage.getItem(NEST_CARD_LAYOUT_STORAGE_KEY)).toBe('"flat"');
+  });
+
+  test('种公一公二母 ul 同样用堆叠 class；母本一公二母不参与堆叠，回一公一母后恢复所选版式', () => {
+    renderBoth();
+    act(() => setNestCardLayout('stack'));
+    fireEvent.click(screen.getByTestId('stud-tab-duo'));
+    expect(screen.getByTestId('stud-duo-card')).toBeInTheDocument();
+    expect(screen.getByTestId('breed-list').className).toContain('sc-list');
+    expect(screen.getByTestId('breed-list').className).toContain('sc-focus');
+
+    fireEvent.click(screen.getByTestId('mother-tab-duo'));
+    expect(screen.getByTestId('mother-duo')).toBeInTheDocument();
+    const duo = screen.getByTestId('mother-duo');
+    expect(duo.className).not.toContain('sc-list');
+    expect(duo.className).not.toContain('sc-focus');
+    expect(duo.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    expect(screen.queryByTestId('mother-high-list')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('mother-tab-high'));
+    expect(screen.getByTestId('mother-high-list').className).toContain('sc-list');
+  });
+
+  test('横屏不启用堆叠（列表 class 为空且保留卡片直接挂网格），但偏好保留、转回竖屏继续生效', () => {
+    setNestCardLayout('stack');
+    setLandscapeMatch(true);
+    const view = renderBoth();
+    const breedList = screen.getByTestId('breed-list');
+    expect(breedList.className).not.toContain('sc-list');
+    expect(breedList.className).not.toContain('sc-focus');
+    expect(breedList.className).not.toContain('sc-glass');
+    expect(breedList.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    const motherHigh = screen.getByTestId('mother-high');
+    expect(screen.queryByTestId('mother-high-list')).toBeNull();
+    expect(within(motherHigh).getAllByTestId('mother-pairing').length).toBeGreaterThan(0);
+    expect(motherHigh.className).not.toContain('sc-list');
+    expect(localStorage.getItem(NEST_CARD_LAYOUT_STORAGE_KEY)).toBe('"stack"');
+
+    view.unmount();
+    setLandscapeMatch(false);
+    renderBoth();
+    for (const list of layoutLists()) {
+      expect(list.className).toContain('sc-list');
+      expect(list.className).toContain('sc-focus');
+      expect(list.className).toContain('sc-glass');
+    }
   });
 });
 

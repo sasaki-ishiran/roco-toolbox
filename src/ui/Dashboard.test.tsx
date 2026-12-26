@@ -528,6 +528,10 @@ describe('Dashboard（看板）', () => {
     expect(screen.getByTestId('breed-list')).toBeTruthy();
     // 2026-11-19 用户口径：配窝建议不再画小窝摆位图
     expect(screen.queryByTestId('nest-layout')).toBeNull();
+    // 平铺 / 堆叠开关在「我的 → 设置 → 动效」弹窗，看板页签条不再有布局开关
+    expect(screen.queryByTestId('stud-layout-toggle')).toBeNull();
+    expect(screen.queryByTestId('mother-layout-toggle')).toBeNull();
+    expect(screen.queryByTestId('nest-layout-options')).toBeNull();
     expect(screen.getAllByTestId('breed-suggestion').length).toBeGreaterThan(0);
   });
 

@@ -9,12 +9,15 @@ import {
   getMotion,
   readMotionComponents,
 } from '../../theme/themeStore';
+import { resetNestCardLayoutForTest } from '../../nestCardLayoutStore';
 
 const clearKeys = () => {
   window.localStorage.removeItem('roco.motion');
   window.localStorage.removeItem('roco.motion.components');
+  window.localStorage.removeItem('roco.nestCardLayout.v1');
   applyMotion('full');
   applyMotionComponents(readMotionComponents());
+  resetNestCardLayoutForTest();
 };
 
 beforeEach(clearKeys);
@@ -143,6 +146,47 @@ describe('动效弹窗 · 组件动效开关（可选可关）与响应式布局
     expect(screen.getByTestId('motion-component-modal')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByTestId('motion-component-navbar')).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByTestId('motion-component-search')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('看板配窝卡布局在动效弹窗内：平铺 / 堆叠两项，默认平铺；点堆叠写存储并切换 aria，再点平铺切回，不影响 roco.motion', () => {
+    openMotionDialog();
+    const group = screen.getByTestId('nest-layout-options');
+    expect(group).toHaveTextContent('看板配窝卡布局');
+    expect(group).toHaveTextContent('看板页生效：种公推荐与母本缺口的配窝卡片。');
+    expect(screen.getAllByTestId(/^nest-layout-option-/).map((el) => el.getAttribute('data-testid'))).toEqual([
+      'nest-layout-option-flat',
+      'nest-layout-option-stack',
+    ]);
+    const flat = screen.getByTestId('nest-layout-option-flat');
+    const stack = screen.getByTestId('nest-layout-option-stack');
+    expect(flat).toHaveTextContent('平铺');
+    expect(stack).toHaveTextContent('堆叠');
+    expect(flat).toHaveAttribute('aria-pressed', 'true');
+    expect(flat).toHaveAttribute('data-selected', 'true');
+    expect(flat).toHaveTextContent('已选');
+    expect(stack).toHaveAttribute('aria-pressed', 'false');
+    expect(stack).toHaveAttribute('data-selected', 'false');
+    expect(stack).not.toHaveTextContent('已选');
+
+    fireEvent.click(stack);
+    expect(window.localStorage.getItem('roco.nestCardLayout.v1')).toBe('"stack"');
+    expect(stack).toHaveAttribute('aria-pressed', 'true');
+    expect(stack).toHaveAttribute('data-selected', 'true');
+    expect(stack).toHaveTextContent('已选');
+    expect(flat).toHaveAttribute('aria-pressed', 'false');
+    expect(flat).toHaveAttribute('data-selected', 'false');
+    expect(flat).not.toHaveTextContent('已选');
+    // 布局与动效总档互不干扰：切布局不写 roco.motion
+    expect(window.localStorage.getItem('roco.motion')).toBeNull();
+    expect(screen.getByTestId('motion-option-full')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(flat);
+    expect(window.localStorage.getItem('roco.nestCardLayout.v1')).toBe('"flat"');
+    expect(flat).toHaveAttribute('aria-pressed', 'true');
+    expect(flat).toHaveAttribute('data-selected', 'true');
+    expect(stack).toHaveAttribute('aria-pressed', 'false');
+    expect(stack).toHaveAttribute('data-selected', 'false');
+    expect(window.localStorage.getItem('roco.motion')).toBeNull();
   });
 
   test('总档选「关闭」：组件开关全部显示为关且不可点，并给出提示；切回「完整」全部恢复为开', () => {

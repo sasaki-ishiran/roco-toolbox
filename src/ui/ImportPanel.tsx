@@ -209,8 +209,13 @@ export function ImportPanel() {
             {moreOpen ? '▲' : '▼'}
           </span>
         </button>
-        {moreOpen ? (
-          <div className="px-3 pb-3" data-testid="import-more-body">
+        {/* ANIM2 ③：常驻 DOM + data-open 切换 clip-path collapse（收起态 visibility:hidden 退出可聚焦树） */}
+        <div
+          className="roco-collapse-body px-3 pb-3"
+          data-open={moreOpen ? 'true' : 'false'}
+          aria-hidden={!moreOpen}
+          data-testid="import-more-body"
+        >
             <button
               type="button"
               data-testid="export-button"
@@ -228,8 +233,7 @@ export function ImportPanel() {
                 {dataMessage}
               </p>
             ) : null}
-          </div>
-        ) : null}
+        </div>
       </section>
 
       <SourceNotice />

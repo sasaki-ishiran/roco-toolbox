@@ -153,21 +153,29 @@ export function StudMatrix({
       setMatrixScale(1);
       return;
     }
-    const measure = () => {
-      const available = scroller.clientWidth;
+    const apply = (available: number) => {
       if (!available) return;
       // 留 1% 余量，避免 sub-pixel 四舍五入后多出一条横向滚动条
       const next = Math.floor(Math.min(available / baseTableWidth, 2.5) * 100) / 100;
-      setMatrixScale(next > 1 ? next : 1);
+      const target = next > 1 ? next : 1;
+      setMatrixScale((prev) => (prev === target ? prev : target));
     };
-    measure();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', measure);
-      return () => window.removeEventListener('resize', measure);
+    if (typeof ResizeObserver !== 'undefined') {
+      // 2026-12-22 性能：不在 layout effect 里同步读 clientWidth。
+      // 那会在矩阵 DOM 刚挂上时强制同步回流一次（300 只精灵实测约 150ms），
+      // 紧接着 setMatrixScale 又触发一轮渲染 + 布局。改为用 ResizeObserver 给的内容宽度，
+      // 布局由浏览器正常做一次，回调里只做纯计算。
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        apply(entry ? entry.contentRect.width : scroller.clientWidth);
+      });
+      observer.observe(scroller);
+      return () => observer.disconnect();
     }
-    const observer = new ResizeObserver(measure);
-    observer.observe(scroller);
-    return () => observer.disconnect();
+    const measure = () => apply(scroller.clientWidth);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
   }, [baseTableWidth, matrix.natures.length]);
 
   /** 缺口格里，其他号能出哪颗蛋（每个源号只留概率最高的一对）。 */

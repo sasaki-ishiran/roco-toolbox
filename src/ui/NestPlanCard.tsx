@@ -21,6 +21,7 @@ import { PetAvatar } from './PetAvatar';
 import { pairingColor, pairingDashed } from './pairingColors';
 import { formatPercent } from './formatPercent';
 import { getMyPetsCardDetail, getMyPetsSizeUnit } from './myPetsFilterStore';
+import { useNestCardLayout } from './nestCardLayoutStore';
 import { setNestPicked, useNestPicks } from './nestPicksStore';
 import { PetCardPortrait } from './PetCardPortrait';
 import { compactPetName } from './petNameLabel';
@@ -1896,13 +1897,22 @@ export function NestPlanCard({
    * 控制器带 MutationObserver：懒加载追加 / 切页签换卡时自动重新收集。
    */
   const landscape = useLandscape();
+  /** 用户可切「平铺」关闭竖屏堆叠；横屏本来不跑堆叠，偏好保留待转回竖屏继续生效。 */
+  const cardLayout = useNestCardLayout();
+  const stackEnabled = !landscape && cardLayout === 'stack';
+  const studListClass = `mt-1.5 space-y-1.5${
+    landscape ? '' : stackEnabled ? ' sc-list sc-focus sc-glass' : ' sc-glass'
+  }`;
+  const motherHighListClass = `space-y-1.5${
+    stackEnabled ? ' sc-list sc-focus sc-glass' : ' sc-glass'
+  }`;
   const studListRef = useStackingCards<HTMLUListElement>({
-    enabled: !landscape,
+    enabled: stackEnabled,
     focus: true,
     listKey: `${activeAccount ?? ''}|${studTab}`,
   });
   const motherListRef = useStackingCards<HTMLDivElement>({
-    enabled: !landscape,
+    enabled: stackEnabled,
     focus: true,
     listKey: `${activeAccount ?? ''}|${motherTab}`,
   });
@@ -2417,7 +2427,7 @@ export function NestPlanCard({
                     {(() => {
                       const list = (
                         <ul
-                          className={`mt-1.5 space-y-1.5${landscape ? '' : ' sc-list sc-focus sc-glass'}`}
+                          className={studListClass}
                           data-stagger-grid
                           data-testid="breed-list"
                           ref={breedListRef}
@@ -2473,7 +2483,7 @@ export function NestPlanCard({
                   {(() => {
                     const list = (
                   <ul
-                    className={`mt-1.5 space-y-1.5${landscape ? '' : ' sc-list sc-focus sc-glass'}`}
+                    className={studListClass}
                     data-stagger-grid
                     data-testid="breed-list"
                     ref={breedListRef}
@@ -2657,7 +2667,8 @@ export function NestPlanCard({
                     cards
                   ) : (
                     <div
-                      className="space-y-1.5 sc-list sc-focus sc-glass"
+                      className={motherHighListClass}
+                      data-testid="mother-high-list"
                       data-stagger-grid
                       ref={motherHighListRef}
                     >
