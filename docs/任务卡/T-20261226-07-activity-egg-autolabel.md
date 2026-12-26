@@ -2,7 +2,7 @@
 id: T-20261226-07
 title: 活动蛋/非普通蛋被家园生蛋记录自动误标亲本（瑰眼仔礼包蛋）
 type: M
-state: running
+state: done
 priority: P0
 owner: lead
 executor: egg-autolabel-fix（opencode-go/deepseek-v4.1-flash 子代理，D7 登记）

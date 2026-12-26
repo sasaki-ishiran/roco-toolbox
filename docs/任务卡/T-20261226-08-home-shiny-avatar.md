@@ -2,7 +2,7 @@
 id: T-20261226-08
 title: 家园配窝卡片未使用异色精灵头像（异色显示成普通）
 type: M
-state: running
+state: done
 priority: P1
 owner: lead
 executor: home-shiny-avatar（opencode-go/deepseek-v4.1-flash 子代理，D7 登记）
