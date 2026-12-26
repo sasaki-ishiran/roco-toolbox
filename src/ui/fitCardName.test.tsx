@@ -1,7 +1,13 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { PetCardLayout } from './PetCardLayout';
-import { fitFontSize, resetFitCardNameForTest, setTextMeasurerForTest } from './fitCardName';
+import {
+  fitFontSize,
+  flushCardNameFit,
+  resetFitCardNameForTest,
+  scheduleCardNameFit,
+  setTextMeasurerForTest,
+} from './fitCardName';
 
 /**
  * 卡名字号自适应的性能锁（2026-11-25 优化）。
@@ -80,6 +86,37 @@ describe('fitFontSize（纯计算，口径与旧实现一致）', () => {
   test('量不到宽度（0）时不动字号', () => {
     expect(fitFontSize(0, 40, 10, 9)).toBe(10);
     expect(fitFontSize(200, 0, 10, 9)).toBe(10);
+  });
+});
+
+describe('卡名字号随标题缩放', () => {
+  test('跟着标题字号缩放时，基准和下限随标题重算', () => {
+    const heading = document.createElement('h3');
+    const text = document.createElement('span');
+    heading.style.fontSize = '10px';
+    heading.append(text);
+    document.body.append(heading);
+    const restore = stubClientWidth(30);
+    setTextMeasurerForTest((_value, fontSize) => fontSize * 5);
+    const stop = scheduleCardNameFit({
+      heading,
+      text,
+      base: 12,
+      min: 9,
+      baseFromHeading: true,
+      minRatio: 0.75,
+    });
+    try {
+      flushCardNameFit();
+      expect(text.style.fontSize).toBe('7.5px');
+      heading.style.fontSize = '20px';
+      flushCardNameFit();
+      expect(text.style.fontSize).toBe('15px');
+    } finally {
+      stop();
+      restore();
+      heading.remove();
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { effectiveMotion, motionMs } from '../theme/themeStore';
+import { componentMotionMs, effectiveMotion } from '../theme/themeStore';
 
 /**
  * 搜索栏平滑展开（2026-12-18 首版；2026-12-22 按材质与动效方案 2.4-9 改为宽度 + 圆角 morph）。
@@ -25,9 +25,9 @@ export function useSearchBarExpand<T extends HTMLElement>() {
   const expand = useCallback(() => {
     const bar = barRef.current;
     if (!bar) return;
-    // 关闭档：不调用 WAAPI、不做宽度 morph，直接终态；同时收掉可能还在播的旧动画。
+    // 关闭档 / 组件「搜索框」已关：不调用 WAAPI、不做宽度 morph，直接终态；同时收掉可能还在播的旧动画。
     const motion = effectiveMotion();
-    if (motion === 'off') {
+    if (motion === 'off' || componentMotionMs('search', 'regular') <= 1) {
       animRef.current?.cancel();
       return;
     }
@@ -36,7 +36,7 @@ export function useSearchBarExpand<T extends HTMLElement>() {
 
     // 重播前先收掉上一次，避免两次 focus 叠加。
     animRef.current?.cancel();
-    const duration = motionMs('regular');
+    const duration = componentMotionMs('search', 'regular');
     try {
       if (motion === 'soft') {
         animRef.current = bar.animate(SOFT_KEYFRAMES, {

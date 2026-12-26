@@ -32,6 +32,8 @@ export interface CollectionProps {
   onNavigate: (intent: NavigationIntent) => void;
   expandedGroupId?: number | null;
   onToggleGroup?: (groupId: number | null) => void;
+  /** 新手引导（任意 tour）是否处于打开状态 */
+  tourActive?: boolean;
 }
 
 type Kind = CollectionLocation['kind'];
@@ -149,10 +151,17 @@ export function Collection({
   onNavigate,
   expandedGroupId,
   onToggleGroup,
+  tourActive = false,
 }: CollectionProps) {
   const searchIndex = useMemo(() => buildEggSearchIndex(species), []);
   const [inventoryCount, setInventoryCount] = useState(0);
   const [railCollapsed, setRailCollapsed] = useState(readRailCollapsed);
+  // 教程打开时全屏遮罩挡住「收起筛选」：停在精灵背包就自动收起并记住偏好（2026-12-20）
+  useEffect(() => {
+    if (!tourActive || location.kind !== 'inventory') return;
+    setRailCollapsed(true);
+    saveRailCollapsed(true);
+  }, [tourActive, location.kind]);
   const [simBagOpen, setSimBagOpen] = useState(false);
   /** 右侧筛选栏回传的精灵；null = 还没算，先用全量 */
   const [simFilteredPets, setSimFilteredPets] = useState<OwnedPet[] | null>(null);

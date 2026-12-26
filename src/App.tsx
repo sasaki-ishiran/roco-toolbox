@@ -45,6 +45,10 @@ import { readSwapMainView, saveSwapMainView } from './ui/swapViewStore';
 import { getImportOutcome, useImportOutcome } from './ui/importOutcomeStore';
 import { usePlanBadge } from './ui/plan/usePlanBadge';
 import { useSnapshots } from './ui/useSnapshots';
+import { useHideOnScrollHeader } from './ui/useHideOnScrollHeader';
+import { useMotionComponentOn } from './ui/primitives/useMotionComponentOn';
+import { useGlobalMotionEffects } from './ui/primitives/useGlobalMotionEffects';
+import { useLandscape } from './ui/useWideLandscape';
 import { useTabViewTracking } from './ui/useTabViewTracking';
 import { SnapshotRefreshNotice } from './ui/SnapshotRefreshNotice';
 import { cleanupLegacyGroupStorage } from './ui/groupsLegacyCleanup';
@@ -134,6 +138,13 @@ export default function App() {
   const importOutcome = useImportOutcome();
   // 安卓壳悬浮面板推送：应用级，跟随采集状态而不是跟随「附近」页
   useNearbyOverlayPush();
+  // 下滑隐藏顶栏：横屏顶部是左侧固定导航，不启用；组件开关由设置里的动效开关控制。
+  const headerRef = useRef<HTMLDivElement>(null);
+  const landscape = useLandscape();
+  const hideHeaderOn = useMotionComponentOn('hideHeader');
+  useHideOnScrollHeader(headerRef, { enabled: !landscape && hideHeaderOn });
+  // 点击涟漪等全站级动效（按组件开关实时生效）。
+  useGlobalMotionEffects();
   // 「附近」不再是独立页签：它挂在「我的 · 游戏数据」下，顶栏高亮算作「我的」。
   const activeTab = navigation.page === 'nearby' ? 'profile' : navigation.page;
   /** 手动刷新按钮的忙碌态（真正刷新会让页面重载，这里只防连点） */
@@ -284,7 +295,7 @@ export default function App() {
   return (
     <>
       {/* 顶部标签常显：滚动页面时 header + 页签固定在视口顶部（2026-10-04 优化） */}
-      <div className="sticky top-0 z-50 bg-white">
+      <div ref={headerRef} className="sticky top-0 z-50 bg-white">
         <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
           <h1 className="roco-text-shimmer text-base font-semibold text-slate-900">小布助手</h1>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -368,6 +379,7 @@ export default function App() {
               onNavigate={navigate}
               expandedGroupId={expandedGroupId}
               onToggleGroup={setExpandedGroupId}
+              tourActive={Boolean(tour)}
             />
           )}
         </div>

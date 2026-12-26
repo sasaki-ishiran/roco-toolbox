@@ -51,6 +51,17 @@ const productNaturesByGameId: Record<string, string[]> = productEggNatures.natur
 const EGG_GAME_ID_OVERRIDES: Record<number, number | null> = {
   3806: null, // 阿瓦鲨（柠檬鲨的样子）
   3807: null, // 阿瓦鲨（虎纹鲨的样子）
+  // 2026-12-22 用户口径：喵喵 / 火花 / 水蓝蓝「陪伴阿布的样子」整条线是特殊形态，
+  // 不是独立可孵的蛋，彻底不计入任何蛋（母本收集里不再多出三颗蛋）。
+  3891: null, // 喵喵（陪伴阿布的样子）
+  3892: null, // 喵呜（陪伴阿布的样子）
+  3893: null, // 魔力猫（陪伴阿布的样子）
+  3894: null, // 水蓝蓝（陪伴阿布的样子）
+  3895: null, // 波波拉（陪伴阿布的样子）
+  3896: null, // 水灵（陪伴阿布的样子）
+  3897: null, // 火花（陪伴阿布的样子）
+  3898: null, // 焰火（陪伴阿布的样子）
+  3899: null, // 火神（陪伴阿布的样子）
 };
 
 /**
@@ -60,9 +71,14 @@ const EGG_GAME_ID_OVERRIDES: Record<number, number | null> = {
  * 直接用它给的性格列表；图鉴管线产出的 `eggRecommendedNatures` 可能滞后一步，只作兜底。
  */
 export const species: SpeciesEntry[] = data.species.map((entry) => {
-  const eggGameId = Object.prototype.hasOwnProperty.call(EGG_GAME_ID_OVERRIDES, entry.gameId)
+  const overridden = (id: number | null | undefined): boolean =>
+    id != null && Object.prototype.hasOwnProperty.call(EGG_GAME_ID_OVERRIDES, id);
+  // 先看物种自己是否被点名排除，再看它归属的蛋是否被整颗排除（整条进化线一起退出母本收集）。
+  const eggGameId = overridden(entry.gameId)
     ? EGG_GAME_ID_OVERRIDES[entry.gameId]
-    : entry.eggGameId;
+    : overridden(entry.eggGameId)
+      ? EGG_GAME_ID_OVERRIDES[entry.eggGameId as number]
+      : entry.eggGameId;
   return {
     ...entry,
     eggGameId,

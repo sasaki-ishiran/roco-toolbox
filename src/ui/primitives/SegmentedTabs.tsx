@@ -59,7 +59,7 @@ export function SegmentedTabs({
   const trackRef = useRef<HTMLDivElement>(null);
   const [activeEl, setActiveEl] = useState<HTMLButtonElement | null>(null);
   const box = useSlidingHighlight(activeEl);
-  const durationMs = useSlidingHighlightDuration();
+  const durationMs = useSlidingHighlightDuration('pageTab');
 
   // 选中按钮节点：有真实布局时滑块用 left/width（竖排 top/height）像素跟随；
   // 无布局环境（jsdom / 首帧）回退百分比 transform，既有横/竖排断言不变。
