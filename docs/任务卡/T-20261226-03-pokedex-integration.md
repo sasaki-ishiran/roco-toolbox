@@ -35,7 +35,7 @@ next_check: 2026-12-26
 ## 做法与边界
 - 独立 worktree `D:\roco-build\wt-pokedex-1226`，分支 `feat/pokedex-2026-12-26`，基于最新 `origin/test@0c57b2a5`（可 fetch 确认）。建议 `git cherry-pick -x 24f14c8c..refs/remotes/fork/pokedex-20261225` 或逐 commit 重放；遇冲突在最新 test 上适配，保留图鉴完整行为/全部测试。
 - 不改掉当前 test 已上线内容（如 tourActive、蛋仓特殊蛋体型奖牌等）；本次不要求合并其他 PR（#155 等），但不要回退它们；若后续 lead 合并到含已采择 PR 的 test 出现文件冲突，由 lead 再派小修。
-- 可修改白名单：图鉴相关的上述源码/测试/资产及必要的冲突适配，加上回执 `docs/汇报/回执-图鉴Pokedex集成-2026-12-26.md`；不改任务卡/验收文档（验收由 lead/独立方写）；不碰 package.json/lockfile/依赖/其它无关模块；不部署/不合并 test/不打包/不写 GitHub。
+- 可修改白名单：图鉴相关的上述源码/测试/资产及必要的冲突适配，加上回执 `docs/汇报/回执-图鉴Pokedex集成-2026-12-26.md`；**2026-12-26 08:3x lead 追加授权**：`vite.config.ts` 的 VitePWA injectManifest `maximumFileSizeToCacheInBytes: 3 * 1024 * 1024` 一行+注释（图鉴静态 import `data/pets.json` 1.47MB 进主包后 index≈2.52MB，超过 Workbox 默认 2MiB 预缓存上限；仅此必要构建适配，不改依赖/懒加载/产品逻辑，风险写入回执）。不改任务卡/验收文档（验收由 lead/独立方写）；不碰 package.json/lockfile/依赖/其它无关模块；不部署/不合并 test/不打包/不写 GitHub。
 - 新图鉴验收清单由 lead 编写（重点：收集第4入口、674形态、三列卡/官方系别图标、搜索、筛选独立页、拥有状态/进度、详情字段、折叠其他形态、响应式、空态/缺数据、返回状态保持）——实现方确保对应测试覆盖通过，发现与朋友描述不一致处回报 lead。
 - 测试前先复跑朋友的原图鉴测试确认在最新 test 上红→绿；不删弱/删除断言。新增/调整只为适配冲突和当前 test 行为。
 - 运行相关测试至少：`src/domain/pokedex.test.ts`、`src/ui/Pokedex.test.tsx`、`src/ui/pokedexResponsive.test.ts`、`src/ui/Collection.test.tsx`、`src/ui/lastTab.test.ts`、`src/ui/navigation.test.ts`、`src/ui/primitives/EggGroupTile.test.tsx`（及本次适配到的其它文件）；`npx tsc -b`；`node tools/lint-copy.mjs`；若可行再跑一次 `npx vitest run` 全量并贴结果。
