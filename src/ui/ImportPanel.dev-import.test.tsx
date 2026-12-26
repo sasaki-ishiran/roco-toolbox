@@ -148,4 +148,21 @@ describe('dev 版导入 JSON', () => {
     );
     expect(await listSnapshots()).toEqual([]);
   });
+
+  test('更多（导出）走 roco-collapse-body：常驻 DOM，data-open / aria-hidden 随开合切换', () => {
+    render(<ImportPanel />);
+    const body = screen.getByTestId('import-more-body');
+    expect(body).toHaveClass('roco-collapse-body');
+    expect(body).toHaveAttribute('data-open', 'false');
+    expect(body).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(screen.getByTestId('import-more-toggle'));
+    expect(body).toHaveAttribute('data-open', 'true');
+    expect(body).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByTestId('export-button')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('import-more-toggle'));
+    expect(body).toHaveAttribute('data-open', 'false');
+    expect(body).toHaveAttribute('aria-hidden', 'true');
+  });
 });

@@ -38,8 +38,15 @@ import {
   type ThemeId,
 } from '../../theme/themeStore';
 import { useLandscape } from '../../useWideLandscape';
+import { setNestCardLayout, useNestCardLayout } from '../../nestCardLayoutStore';
 import type { SectionProps } from '../types';
 import { ServerAddressEditor } from './ServerAddressEditor';
+
+/** 看板配窝卡布局：平铺 / 堆叠。 */
+const NEST_LAYOUT_OPTIONS: ReadonlyArray<{ id: 'flat' | 'stack'; name: string; desc: string }> = [
+  { id: 'flat', name: '平铺', desc: '卡片各自独立排列，一屏看到更多' },
+  { id: 'stack', name: '堆叠', desc: '滚动时卡片层叠吸附，一次聚焦一张' },
+];
 
 /** 翻页效果三选一（2026-12-22）：放进「动效」弹窗，位于完整/自定义/关闭三档下方。 */
 const PAGE_TURN_OPTIONS: ReadonlyArray<{ id: PageTurnMode; name: string; desc: string }> = [
@@ -124,6 +131,7 @@ export function SettingsSection({ ctx, hostname }: SectionProps & { hostname?: s
   const [clearing, setClearing] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(() => analyticsEnabled());
   const [pageTurnMode, setPageTurnModeState] = useState<PageTurnMode>(() => readPageTurnMode());
+  const nestLayout = useNestCardLayout();
   const [exportingCapture, setExportingCapture] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
 
@@ -507,6 +515,42 @@ export function SettingsSection({ ctx, hostname }: SectionProps & { hostname?: s
                 </button>
               );
             })}
+          </div>
+
+          {/* 看板配窝卡布局：平铺 / 堆叠。 */}
+          <div className="mt-s4 border-t border-line-soft pt-s3" data-testid="nest-layout-options">
+            <p className="mb-1 text-meta font-semibold text-ink">看板配窝卡布局</p>
+            <p className="mb-s2 text-meta text-ink-muted">看板页生效：种公推荐与母本缺口的配窝卡片。</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {NEST_LAYOUT_OPTIONS.map((option) => {
+                const selected = nestLayout === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    data-testid={`nest-layout-option-${option.id}`}
+                    data-selected={selected ? 'true' : 'false'}
+                    aria-pressed={selected}
+                    onClick={() => setNestCardLayout(option.id)}
+                    className={`flex min-h-[44px] w-full items-center gap-s2 rounded-tile border px-s3 py-2 text-left transition-colors ${
+                      selected
+                        ? 'border-accent-line bg-accent-soft text-accent-strong'
+                        : 'border-line bg-surface text-ink active:bg-surface-sunken'
+                    }`}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-semibold leading-tight">{option.name}</span>
+                      <span className="text-meta text-ink-muted">{option.desc}</span>
+                    </span>
+                    {selected ? (
+                      <span aria-hidden className="shrink-0 text-meta font-semibold">
+                        已选
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 翻页效果三选一（2026-12-22 用户确认）：滚动翻页 / 百叶切换 / 关闭。 */}
