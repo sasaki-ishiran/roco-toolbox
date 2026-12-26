@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { STAGGER_EASING } from './momentumStagger';
-import { effectiveMotion, motionMs, subscribeMotion } from '../theme/themeStore';
+import { effectiveMotion, isMotionComponentOn, motionMs, subscribeMotion } from '../theme/themeStore';
 import type { MotionId } from '../theme/themeStore';
 
 /**
@@ -29,9 +29,17 @@ export interface FirstScreenStaggerOptions {
   maxDelaySteps?: number;
   /** false 时不扫描也不把节点记为已播（等待布局/窗口稳定后再启用）；默认 true */
   enabled?: boolean;
+  /** >0 时，同一 trigger 在该毫秒数内不重复播放（用于面板搬家重挂载）；默认 0 不限制 */
+  replayDedupeMs?: number;
 }
 
 export const STAGGER_DELAY_CAP_STEPS = 12;
+/**
+ * 2026-12-22：同一 trigger 在极短时间内因布局搬家（看板收起/展开右栏会把配窝面板
+ * 从右栏重挂到主区）而重播 stagger，会让整屏卡片同时播放入场动画、看起来像卡顿。
+ * 1.2s 内同一 trigger 只播一次；真正切页签/筛选不会这么快重复。
+ */
+const lastStaggerPlayedAt = new Map<string, number>();
 /** 展开组卡的子卡最多前 20 张参与 stagger（四列竖屏一屏约 20 张） */
 export const STAGGER_EXPANDED_MAX_ITEMS = 20;
 /** 动效完整档首屏错峰：步长 24ms、单张 180ms、位移 6px、只给前 8 张（方案 2.2 / 2.4） */
@@ -160,6 +168,8 @@ export function animateFirstScreenStagger(
   const motion = effectiveMotion();
   // 关闭档：不调用 WAAPI，元素直接终态（也不记已播，切回完整档后首屏仍可播一次）
   if (motion === 'off') return 0;
+  // 组件级开关「卡片错峰」关掉：同样不调用 WAAPI、不记已播，重新打开后还能补播。
+  if (!isMotionComponentOn('stagger')) return 0;
   const grids: HTMLElement[] = [];
   if (root.matches('[data-stagger-grid]')) grids.push(root);
   root.querySelectorAll<HTMLElement>('[data-stagger-grid]').forEach((grid) => grids.push(grid));
@@ -215,6 +225,7 @@ export function useFirstScreenStagger<T extends HTMLElement = HTMLElement>(
   const fallbackLimit = options.fallbackLimit;
   const maxDelaySteps = options.maxDelaySteps;
   const enabled = options.enabled ?? true;
+  const replayDedupeMs = options.replayDedupeMs ?? 0;
   const [node, setNode] = useState<T | null>(null);
   const staggerRef = useCallback((next: T | null) => {
     setNode(next);
@@ -229,8 +240,13 @@ export function useFirstScreenStagger<T extends HTMLElement = HTMLElement>(
     previousTriggerRef.current = trigger;
     hasTriggerRef.current = true;
     if (triggerChanged && replayOnTrigger) seenRef.current = new WeakSet<Element>();
-    animateFirstScreenStagger(node, seenRef.current, fallbackLimit, maxDelaySteps);
-  }, [node, trigger, replayOnTrigger, fallbackLimit, maxDelaySteps, enabled]);
+    const now = Date.now();
+    const triggerKey = typeof trigger === 'string' ? trigger : null;
+    const lastPlayed = triggerKey ? (lastStaggerPlayedAt.get(triggerKey) ?? 0) : 0;
+    if (triggerKey && replayDedupeMs > 0 && now - lastPlayed < replayDedupeMs) return;
+    const played = animateFirstScreenStagger(node, seenRef.current, fallbackLimit, maxDelaySteps);
+    if (triggerKey && played > 0) lastStaggerPlayedAt.set(triggerKey, now);
+  }, [node, trigger, replayOnTrigger, fallbackLimit, maxDelaySteps, enabled, replayDedupeMs]);
 
   // 档位切换（完整 / 轻柔 / 关闭 / 系统减少动态）：对尚未播过的首屏节点按最新档位补播；
   // 关闭档直接终态，不调用 WAAPI。

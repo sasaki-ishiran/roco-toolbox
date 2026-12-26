@@ -28,7 +28,7 @@
  * destroy()：摘监听、取消排好的逐帧、还原行内 top / transform / data-sc-active，之后 update() 什么都不做；
  * 对同一列表重复调用会先 destroy 旧的。
  */
-import { effectiveMotion } from '../theme/themeStore';
+import { effectiveMotion, isMotionComponentOn } from '../theme/themeStore';
 import type { MotionId } from '../theme/themeStore';
 
 export interface StackCardsOptions {
@@ -133,7 +133,11 @@ export function stackCards(
   prevs.get(list)?.destroy();
 
   const motion: MotionId = ignoreReducedMotion ? 'full' : effectiveMotion();
-  const profile = stackMotionProfile(motion);
+  // 组件级开关「滚动堆叠」关掉时按关闭档处理：不缩放、不监听、不排逐帧（静态错开 top 照写，卡照样 sticky 叠着）。
+  const profile =
+    !ignoreReducedMotion && !isMotionComponentOn('stack')
+      ? { snapMs: 1, overshoot: false, inertia: false, scale: false, damping: 'none' as const }
+      : stackMotionProfile(motion);
   // 关闭档：不缩放、不监听滚动、不排逐帧（静态错开 top 照写，卡照样 sticky 叠着）
   const reduce = !profile.scale;
   const prevMotionAttr = list.getAttribute('data-sc-motion');

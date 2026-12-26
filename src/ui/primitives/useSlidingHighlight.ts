@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { motionMs, subscribeMotion } from '../theme/themeStore';
+import { componentMotionMs, subscribeMotion } from '../theme/themeStore';
 
 export interface SlidingHighlightBox {
   left: number;
@@ -11,22 +11,25 @@ export interface SlidingHighlightBox {
 
 const ZERO: SlidingHighlightBox = { left: 0, width: 0 };
 
+/** 滑块动效归属的组件开关：分段控件 = 「滑块」，页签 = 「页面页签」（2026-12-22 可选可关）。 */
+export type SlidingHighlightPart = 'slider' | 'pageTab';
+
 /**
- * 滑块过渡时长（ms）：跟随动效三档（完整 180 / 轻柔 144 / 关闭 1）。
- * 直接走 themeStore.motionMs('segment')，系统 prefers-reduced-motion 已由 effectiveMotion 降档。
+ * 滑块过渡时长（ms）：跟随动效三档（完整 180 / 轻柔 144 / 关闭 1），
+ * 并受组件级开关约束（「滑块」/「页面页签」关掉或总档关闭 → 1ms）。
  */
-export function slidingHighlightDurationMs(): number {
-  return motionMs('segment');
+export function slidingHighlightDurationMs(part: SlidingHighlightPart = 'slider'): number {
+  return componentMotionMs(part, 'segment');
 }
 
-/** 订阅动效档位变化的滑块时长 hook：档位切换（含系统减少动态）时组件跟着更新 transition-duration。 */
-export function useSlidingHighlightDuration(): number {
-  const [ms, setMs] = useState<number>(() => slidingHighlightDurationMs());
+/** 订阅动效档位 / 组件开关变化的滑块时长 hook：变化时组件跟着更新 transition-duration。 */
+export function useSlidingHighlightDuration(part: SlidingHighlightPart = 'slider'): number {
+  const [ms, setMs] = useState<number>(() => slidingHighlightDurationMs(part));
   useEffect(() => {
-    const sync = () => setMs(slidingHighlightDurationMs());
+    const sync = () => setMs(slidingHighlightDurationMs(part));
     sync();
     return subscribeMotion(sync);
-  }, []);
+  }, [part]);
   return ms;
 }
 
