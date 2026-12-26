@@ -1860,6 +1860,69 @@ describe('家园卡三维渲染兜底', () => {
   });
 });
 
+describe('家园卡异色头像（2026-12-26）', () => {
+  const AVATAR_CDN = 'https://game.gtimg.cn/images/rocom/rocodata/jingling/3001';
+  const homePet = (extra: Partial<PairCardPet> = {}): PairCardPet => ({
+    key: 'home-shiny',
+    gameId: 3001,
+    name: '喵喵',
+    gender: '母',
+    nature: '胆小',
+    voiceDb: 97,
+    medalBody: '大块头',
+    heightPercent: 50,
+    weightPercent: 60,
+    individualBonuses: [{ name: '物攻', value: 8 }],
+    ...extra,
+  });
+  const avatarSrc = (): string => (screen.getByTestId('pet-avatar') as HTMLImageElement).src;
+
+  test('isShiny 为 true 用 icon_yise.png；未传和 false 仍是普通 icon.png', () => {
+    const view = render(
+      <PairingPetCard pet={homePet({ isShiny: true })} collectedGroupIds={new Set()} home />,
+    );
+    expect(avatarSrc()).toBe(`${AVATAR_CDN}/icon_yise.png`);
+
+    view.rerender(<PairingPetCard pet={homePet()} collectedGroupIds={new Set()} home />);
+    expect(avatarSrc()).toBe(`${AVATAR_CDN}/icon.png`);
+
+    view.rerender(
+      <PairingPetCard pet={homePet({ isShiny: false })} collectedGroupIds={new Set()} home />,
+    );
+    expect(avatarSrc()).toBe(`${AVATAR_CDN}/icon.png`);
+
+    // 没传 isShiny 的共享调用方（非家园卡）也保持普通头像，不无辜改图
+    view.rerender(<PairingPetCard pet={homePet()} collectedGroupIds={new Set()} />);
+    expect(avatarSrc()).toBe(`${AVATAR_CDN}/icon.png`);
+  });
+
+  test('异色只换头像：文本、卡片样式与 44px 头像位置都不变', () => {
+    const view = render(<PairingPetCard pet={homePet()} collectedGroupIds={new Set()} home />);
+    const beforeHTML = view.container.innerHTML;
+    const beforeText = screen.getByTestId('breed-pet-card').textContent;
+    const beforeClass = screen.getByTestId('breed-pet-card').className;
+    const beforeAvatar = screen.getByTestId('pet-avatar');
+    const beforeAvatarSrc = (beforeAvatar as HTMLImageElement).src;
+    const beforeAvatarClass = beforeAvatar.className;
+    const beforeAvatarBoxClass = beforeAvatar.parentElement?.className;
+
+    view.rerender(
+      <PairingPetCard pet={homePet({ isShiny: true })} collectedGroupIds={new Set()} home />,
+    );
+
+    const afterAvatar = screen.getByTestId('pet-avatar') as HTMLImageElement;
+    expect(afterAvatar.src).toBe(`${AVATAR_CDN}/icon_yise.png`);
+    expect(screen.getByTestId('breed-pet-card').textContent).toBe(beforeText);
+    expect(screen.getByTestId('breed-pet-card').className).toBe(beforeClass);
+    expect(afterAvatar.className).toBe(beforeAvatarClass);
+    expect(afterAvatar.className).toContain('h-11');
+    expect(afterAvatar.className).toContain('w-11');
+    expect(afterAvatar.parentElement?.className).toBe(beforeAvatarBoxClass);
+    // 除了头像地址，整张卡的 HTML（文字、奖牌、布局、三维条）一字不差
+    expect(view.container.innerHTML.replace(afterAvatar.src, beforeAvatarSrc)).toBe(beforeHTML);
+  });
+});
+
 describe('看板横屏母本高概率列表的两列网格（2026-12-19 回归）', () => {
   test('横屏时配窝卡直接作为 mother-high 的网格项，不被单一包裹层挤成一列', () => {
     const original = window.matchMedia;

@@ -51,6 +51,7 @@ function ownCardOf(pet: OwnedPet, key: string): PairCardPet {
     heightPercent: pet.heightPercent,
     weightPercent: pet.weightPercent,
     individualBonuses: pet.individualBonuses,
+    isShiny: pet.isShiny === true,
     box: '',
   };
 }

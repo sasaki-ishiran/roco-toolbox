@@ -395,6 +395,8 @@ export interface PairCardPet {
   box?: string;
   /** 个体三维（2026-11-22 用户口径）：家园卡底部一行「物攻+8·生命+9·速度+10」 */
   individualBonuses?: readonly IndividualBonus[];
+  /** 异色：头像用 icon_yise.png；不传 / false 仍用普通头像 */
+  isShiny?: boolean;
 }
 
 export function PairingPetCard({
@@ -556,7 +558,7 @@ export function PairingPetCard({
         )}
       </header>
       <div className={`absolute left-1/2 top-[6px] flex -translate-x-1/2 items-center justify-center ${large ? 'h-[46px] w-[46px]' : 'h-11 w-11'}`}>
-        <PetAvatar gameId={pet.gameId} name={pet.name} size={44} />
+        <PetAvatar gameId={pet.gameId} name={pet.name} size={44} shiny={Boolean(pet.isShiny)} />
       </div>
       <h4
         className={`absolute inset-x-1 truncate text-center font-bold text-slate-900 ${

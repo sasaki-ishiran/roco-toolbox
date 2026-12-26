@@ -310,4 +310,35 @@ describe('家园配窝图（摆位图画法）', () => {
       .find((item) => item.getAttribute('data-name') === '兽花蕾');
     expect(node).toHaveTextContent('♀');
   });
+
+  test('实例 id 匹配到背包个体时保留它的 isShiny（配窝卡才能据此显示异色头像）', () => {
+    const female = resident({ actorId: 'f1', name: '喵喵', gender: '母' });
+    const male = resident({ actorId: 'm1', name: '火花', gender: '公' });
+    const pets = new Map<string, OwnedPet>([
+      [
+        'ins_f1',
+        {
+          gameId: 3001,
+          name: '喵喵',
+          gender: '母',
+          nature: '胆小',
+          voiceDb: 97,
+          medalBody: '大块头',
+          weightPercent: 90,
+          heightPercent: 80,
+          isShiny: true,
+          account: 'A',
+          captureId: 'cap_ins_f1',
+        },
+      ],
+    ]);
+    const clusters = buildHomePairClusters(
+      [{ femaleActorId: 'f1', maleActorIds: ['m1'] }],
+      [female, male],
+      pets,
+    );
+    const nodes = clusters[0].nodes;
+    expect(nodes.find((node) => node.actorId === 'f1')?.pet?.isShiny).toBe(true);
+    expect(nodes.find((node) => node.actorId === 'm1')?.pet).toBeUndefined();
+  });
 });

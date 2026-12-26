@@ -63,6 +63,8 @@ export function petCardOf(node: HomePairNode): PairCardPet {
     weightPercent: pet?.weightPercent,
     // 个体三维（2026-11-22 用户口径）：家园卡底部一行「物攻+8·生命+9·速度+10」
     individualBonuses: pet?.individualBonuses,
+    // 只有真实背包个体带 isShiny；家园住户没匹配到个体时不冒充异色
+    isShiny: pet?.isShiny === true,
     // 家园卡不写小窝位置（2026-11-19 用户口径）
     box: '',
   };

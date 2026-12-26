@@ -662,3 +662,223 @@ describe('两列三只 + 右侧竖排两只（2026-11-22 用户口径）', () =>
     }
   });
 });
+
+describe('家园配窝卡异色头像（2026-12-26）', () => {
+  const avatarUrl = (gameId: number, shiny = false): string =>
+    `https://game.gtimg.cn/images/rocom/rocodata/jingling/${gameId}/${shiny ? 'icon_yise.png' : 'icon.png'}`;
+  const avatarSrcOf = (scope: HTMLElement): string =>
+    (scope.querySelector('[data-testid="pet-avatar"]') as HTMLImageElement | null)?.src ?? '';
+  const cardNamed = (scope: HTMLElement, name: string): HTMLElement => {
+    const card = within(scope)
+      .getAllByTestId('breed-pet-card')
+      .find((item) => item.textContent?.includes(name));
+    if (!card) throw new Error(`找不到卡片：${name}`);
+    return card;
+  };
+
+  test('主配窝卡：异色母本换 icon_yise.png，同屏普通种公保持 icon.png，整卡其余不动', () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '喵喵', gender: '母', nature: '胆小' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公', nature: '固执' }),
+    ];
+    const normalPets = new Map<string, OwnedPet>([
+      ['ins_f1', owned({ gameId: 3001, name: '喵喵', gender: '母', nature: '胆小' })],
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执' })],
+    ]);
+    const shinyPets = new Map<string, OwnedPet>([
+      ['ins_f1', owned({ gameId: 3001, name: '喵喵', gender: '母', nature: '胆小', isShiny: true })],
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执' })],
+    ]);
+    const couples: HomePair[] = [{ femaleActorId: 'f1', maleActorIds: ['m1'] }];
+    const view = render(
+      <HomePairCards couples={couples} residents={residents} pets={normalPets} />,
+    );
+    const beforeHTML = view.container.innerHTML;
+
+    view.rerender(<HomePairCards couples={couples} residents={residents} pets={shinyPets} />);
+
+    const card = screen.getByTestId('home-pair-card');
+    const femaleCard = cardNamed(within(card).getByTestId('home-pair-females'), '喵喵');
+    const maleCard = cardNamed(within(card).getByTestId('home-pair-males'), '火花');
+    expect(avatarSrcOf(femaleCard)).toBe(avatarUrl(3001, true));
+    expect(avatarSrcOf(maleCard)).toBe(avatarUrl(3003, false));
+    expect(femaleCard).toHaveTextContent('胆小');
+    expect(femaleCard.querySelector('img[alt="大块头"]')).not.toBeNull();
+    expect(maleCard).toHaveTextContent('固执');
+    // 只换那一张的头像地址，卡片文字 / 样式 / 布局全都不变
+    expect(view.container.innerHTML.split('icon_yise.png').join('icon.png')).toBe(beforeHTML);
+  });
+
+  test('三只组混合布局：同种两只母本只有异色那只换图，普通母本和种公仍是 icon.png', () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '金喵', gender: '母', nature: '胆小' }),
+      resident({ actorId: 'f2', name: '银喵', gender: '母', nature: '开朗' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公', nature: '固执' }),
+    ];
+    const pets = new Map<string, OwnedPet>([
+      ['ins_f1', owned({ gameId: 3001, name: '金喵', gender: '母', nature: '胆小', isShiny: true })],
+      ['ins_f2', owned({ gameId: 3001, name: '银喵', gender: '母', nature: '开朗' })],
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执' })],
+    ]);
+    render(
+      <HomePairCards
+        couples={[
+          { femaleActorId: 'f1', maleActorIds: ['m1'] },
+          { femaleActorId: 'f2', maleActorIds: ['m1'] },
+        ]}
+        residents={residents}
+        pets={pets}
+      />,
+    );
+
+    const card = screen.getByTestId('home-pair-card');
+    expect(card.dataset.layout).toBe('triple');
+    const rowCards = within(within(card).getByTestId('home-pair-triple')).getAllByTestId(
+      'breed-pet-card',
+    );
+    expect(rowCards).toHaveLength(3);
+    expect(avatarSrcOf(cardNamed(card, '金喵'))).toBe(avatarUrl(3001, true));
+    expect(avatarSrcOf(cardNamed(card, '银喵'))).toBe(avatarUrl(3001, false));
+    expect(avatarSrcOf(cardNamed(card, '火花'))).toBe(avatarUrl(3003, false));
+    expect(rowCards.filter((item) => avatarSrcOf(item).endsWith('icon_yise.png'))).toHaveLength(1);
+  });
+
+  test('共用种公的大布局：4 只母本里只有异色那只换图', () => {
+    const residents = [
+      resident({ actorId: 'm1', name: '豆丁鱼', gender: '公', nature: '沉默' }),
+    ];
+    const pets = new Map<string, OwnedPet>([
+      ['ins_m1', owned({ gameId: 3384, name: '豆丁鱼', gender: '公', nature: '沉默' })],
+    ]);
+    const couples: HomePair[] = [];
+    for (let i = 1; i <= 4; i += 1) {
+      const actorId = `f${i}`;
+      residents.push(resident({ actorId, name: `母本${i}`, gender: '母', nature: '胆小' }));
+      pets.set(
+        `ins_${actorId}`,
+        owned({
+          gameId: 3266,
+          name: `母本${i}`,
+          gender: '母',
+          nature: '胆小',
+          isShiny: i === 2,
+        }),
+      );
+      couples.push({ femaleActorId: actorId, maleActorIds: ['m1'] });
+    }
+    render(<HomePairCards couples={couples} residents={residents} pets={pets} />);
+
+    const card = screen.getByTestId('home-pair-card');
+    expect(card.dataset.layout).toBe('shared');
+    for (let i = 1; i <= 4; i += 1) {
+      expect(avatarSrcOf(cardNamed(card, `母本${i}`))).toBe(avatarUrl(3266, i === 2));
+    }
+    expect(avatarSrcOf(cardNamed(card, '豆丁鱼'))).toBe(avatarUrl(3384, false));
+  });
+
+  test('背包里没有个体的住户仍用普通头像：没有 isShiny 数据就不冒充异色', () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '喵喵', gender: '母' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公' }),
+    ];
+    const pets = new Map<string, OwnedPet>([
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公' })],
+    ]);
+    render(
+      <HomePairCards
+        couples={[{ femaleActorId: 'f1', maleActorIds: ['m1'] }]}
+        residents={residents}
+        pets={pets}
+      />,
+    );
+    const card = screen.getByTestId('home-pair-card');
+    expect(avatarSrcOf(cardNamed(within(card).getByTestId('home-pair-females'), '喵喵'))).toBe(
+      avatarUrl(3001, false),
+    );
+  });
+
+  test('母本详情悬浮窗：实配母本与其待补母本按实际个体 isShiny 显示异色，普通种公不变', () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '喵喵', gender: '母', nature: '胆小' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公', nature: '固执' }),
+    ];
+    const mother = owned({
+      gameId: 3001,
+      name: '喵喵',
+      gender: '母',
+      nature: '胆小',
+      isShiny: true,
+    });
+    const stud = owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执' });
+    const pets = new Map<string, OwnedPet>([
+      ['ins_f1', mother],
+      ['ins_m1', stud],
+    ]);
+    const shinyPending = owned({
+      gameId: 3003,
+      name: '火花',
+      gender: '母',
+      isShiny: true,
+    });
+    render(
+      <HomePairCards
+        couples={[{ femaleActorId: 'f1', maleActorIds: ['m1'] }]}
+        residents={residents}
+        pets={pets}
+        currentPets={[mother, shinyPending]}
+        allPets={[
+          mother,
+          shinyPending,
+          owned({ gameId: 3002, name: '水蓝蓝', gender: '母', account: '云舟' }),
+        ]}
+        accountLabel="测试甲"
+      />,
+    );
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+
+    const dialog = screen.getByTestId('home-mother-dialog');
+    const pair = within(dialog).getByTestId('home-mother-dialog-pair');
+    expect(within(pair).getAllByTestId('breed-pet-card')).toHaveLength(2);
+    expect(avatarSrcOf(cardNamed(pair, '喵喵'))).toBe(avatarUrl(3001, true));
+    expect(avatarSrcOf(cardNamed(pair, '火花'))).toBe(avatarUrl(3003, false));
+
+    const pending = within(dialog).getByTestId('home-mother-dialog-pending');
+    const pendingCards = within(pending).getAllByTestId('home-mother-pending-card');
+    expect(pendingCards).toHaveLength(1);
+    expect(pendingCards[0]).toHaveTextContent('火花');
+    expect(avatarSrcOf(cardNamed(pendingCards[0], '火花'))).toBe(avatarUrl(3003, true));
+  });
+
+  test('异色种公：主配窝卡与点开的实配卡都用 icon_yise.png，普通母本不变', () => {
+    const residents = [
+      resident({ actorId: 'f1', name: '喵喵', gender: '母', nature: '胆小' }),
+      resident({ actorId: 'm1', name: '火花', gender: '公', nature: '固执' }),
+    ];
+    const pets = new Map<string, OwnedPet>([
+      ['ins_f1', owned({ gameId: 3001, name: '喵喵', gender: '母', nature: '胆小' })],
+      ['ins_m1', owned({ gameId: 3003, name: '火花', gender: '公', nature: '固执', isShiny: true })],
+    ]);
+    render(
+      <HomePairCards
+        couples={[{ femaleActorId: 'f1', maleActorIds: ['m1'] }]}
+        residents={residents}
+        pets={pets}
+      />,
+    );
+
+    const card = screen.getByTestId('home-pair-card');
+    expect(avatarSrcOf(cardNamed(within(card).getByTestId('home-pair-males'), '火花'))).toBe(
+      avatarUrl(3003, true),
+    );
+    expect(avatarSrcOf(cardNamed(within(card).getByTestId('home-pair-females'), '喵喵'))).toBe(
+      avatarUrl(3001, false),
+    );
+
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+    const pair = within(screen.getByTestId('home-mother-dialog')).getByTestId(
+      'home-mother-dialog-pair',
+    );
+    expect(avatarSrcOf(cardNamed(pair, '火花'))).toBe(avatarUrl(3003, true));
+    expect(avatarSrcOf(cardNamed(pair, '喵喵'))).toBe(avatarUrl(3001, false));
+  });
+});
