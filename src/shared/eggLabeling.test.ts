@@ -25,7 +25,7 @@ const recordOf = (id: string, over: Partial<BirthRecord> = {}): BirthRecord => (
 
 const eggOf = (id: string, over: Partial<WorkflowEgg> = {}): WorkflowEgg => ({
   id, accountId: 'a', gameAccountKey: 'uid:1', eggGameId: 3062, nature: '', body: 'unknown',
-  voice: 'unknown', provenance: 'unknown', confidence: 'unknown', status: 'available', listed: false,
+  voice: 'unknown', provenance: 'self-bred', confidence: 'unknown', status: 'available', listed: false,
   location: 'bag', labelSource: 'unknown', ...over,
 });
 
@@ -382,5 +382,181 @@ describe('H. 批量标注的作用域', () => {
     const result = batchLabelEggs(state, 'a', ['uid:1', 'uid:2'], labelInput);
     expect(result.changed).toBe(2);
     expect(result.state.eggs.find(egg => egg.id === 'r3-open')?.labelSource).toBe('system');
+  });
+});
+
+describe('T-20261226-07 活动蛋不自动标注 + 旧误标自愈（2026-12-26 用户口径）', () => {
+  const activityParents = parentsOf(
+    parent('mother', { gameId: 3064, name: '耳翎瑰魅', nature: '平和', body: '大块头', voice: '+100', voiceDb: 100 }),
+    [parent('father', { gameId: 3062, name: '瑰眼仔', nature: '平和', body: '大块头', voice: '+100', voiceDb: 100 })],
+  );
+  const activityEggOf = (id: string, over: Partial<WorkflowEgg> = {}): WorkflowEgg => eggOf(id, {
+    eggGameId: 3062, kind: 'special', specialCategory: 'activity', provenance: 'unknown', ...over,
+  });
+  /** 旧规则误标后的礼包活动蛋：system 标注 + 亲本 + 推断值 + 自动 birthRecordId。 */
+  const legacyLabeled = (id: string, over: Partial<WorkflowEgg> = {}): WorkflowEgg => activityEggOf(id, {
+    nature: '平和', body: '大块头', voice: '+100', greenNest: true, chuanwo: true,
+    parents: activityParents, labelSource: 'system', confidence: 'system', birthRecordId: 'r1', ...over,
+  });
+  const activityRecord = (over: Partial<BirthRecord> = {}): BirthRecord =>
+    recordOf('r1', { parents: activityParents, ...over });
+
+  test('S1 活动蛋（瑰眼仔，special/activity/unknown）+ 唯一同物种生蛋记录：不标不占，保持 unknown 无亲本', () => {
+    const state = stateOf([activityEggOf('activity-1')], [activityRecord()]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.labeled).toBe(0);
+    expect(result.pending).toBe(0);
+    expect(result.chuanwo).toBe(0);
+    const egg = result.state.eggs.find(item => item.id === 'activity-1');
+    expect(egg).toMatchObject({ labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown' });
+    expect(egg?.parents).toBeUndefined();
+    expect(egg?.birthRecordId).toBeUndefined();
+    expect(egg?.greenNest).toBeUndefined();
+    expect(egg?.chuanwo).toBeUndefined();
+    expect(result.state.birthLog?.[0].matchedEggId).toBeUndefined();
+    // 特殊蛋不进待标注的既有口径不变。
+    expect(pendingLabelEggIds(result.state, 'a', 'uid:1')).not.toContain('activity-1');
+  });
+
+  test('S0 没有生蛋记录时活动蛋保持原样（不误标）', () => {
+    const state = stateOf([activityEggOf('activity-1')]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.state).toBe(state);
+    expect(result.labeled).toBe(0);
+    expect(result.state.eggs[0].labelSource).toBe('unknown');
+  });
+
+  test('S2 同物种活动蛋 + 自产未标普通蛋 + 唯一记录：记录只标给自产普通蛋', () => {
+    const state = stateOf([
+      activityEggOf('activity-1'),
+      eggOf('ordinary-1', { provenance: 'self-bred' }),
+    ], [activityRecord()]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.labeled).toBe(1);
+    const activity = result.state.eggs.find(item => item.id === 'activity-1');
+    expect(activity).toMatchObject({ labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown' });
+    expect(activity?.parents).toBeUndefined();
+    expect(activity?.birthRecordId).toBeUndefined();
+    const ordinary = result.state.eggs.find(item => item.id === 'ordinary-1');
+    expect(ordinary).toMatchObject({
+      labelSource: 'system', confidence: 'system', nature: '平和', body: '大块头', voice: '+100',
+      birthRecordId: 'r1', parents: { mother: { id: 'mother' }, fathers: [{ id: 'father' }] },
+    });
+    expect(result.state.birthLog?.[0].matchedEggId).toBe('ordinary-1');
+  });
+
+  test('S2b 家园自产异色蛋（kind=shiny, self-bred）+ 唯一记录：正常自动标注，重跑也不被清', () => {
+    const shiny = eggOf('shiny-home', { kind: 'shiny', specialCategory: 'shiny', provenance: 'self-bred' });
+    const result = autoLabelEggs(stateOf([shiny], [activityRecord()]), 'a', 'uid:1');
+    expect(result.labeled).toBe(1);
+    expect(result.state.eggs[0]).toMatchObject({
+      labelSource: 'system', confidence: 'system', nature: '平和', body: '大块头', voice: '+100',
+      birthRecordId: 'r1', parents: { mother: { id: 'mother' }, fathers: [{ id: 'father' }] },
+    });
+    expect(result.state.birthLog?.[0].matchedEggId).toBe('shiny-home');
+    const again = autoLabelEggs(result.state, 'a', 'uid:1');
+    expect(again.state).toBe(result.state);
+    expect(again.state.eggs[0]).toMatchObject({ labelSource: 'system', birthRecordId: 'r1' });
+    expect(again.state.eggs[0].parents?.mother?.id).toBe('mother');
+  });
+
+  test('S2c 自产特殊蛋（无自身父母）同样不因 kind 被排除，可按唯一记录自动标注', () => {
+    const openSpecial = eggOf('self-special-open', {
+      kind: 'special', specialCategory: 'boss', provenance: 'self-bred',
+    });
+    const result = autoLabelEggs(stateOf([openSpecial], [activityRecord()]), 'a', 'uid:1');
+    expect(result.labeled).toBe(1);
+    expect(result.state.eggs[0]).toMatchObject({
+      labelSource: 'system', confidence: 'system', birthRecordId: 'r1', nature: '平和', body: '大块头',
+    });
+  });
+
+  test('S3 旧规则误标的活动蛋自愈：清自动字段、释放记录、幂等；external 旧误标同样自愈', () => {
+    const state = stateOf([legacyLabeled('activity-1')], [activityRecord({ matchedEggId: 'activity-1' })]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.labeled).toBe(0);
+    expect(result.pending).toBe(0);
+    const egg = result.state.eggs.find(item => item.id === 'activity-1');
+    expect(egg).toMatchObject({ labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown' });
+    expect(egg?.parents).toBeUndefined();
+    expect(egg?.birthRecordId).toBeUndefined();
+    expect(egg?.greenNest).toBeUndefined();
+    expect(egg?.chuanwo).toBeUndefined();
+    expect(result.state.birthLog?.[0].matchedEggId).toBeUndefined();
+    // 幂等：第二次没有任何变化。
+    const again = autoLabelEggs(result.state, 'a', 'uid:1');
+    expect(again.state).toBe(result.state);
+    expect(again.labeled).toBe(0);
+    expect(again.state.eggs[0]).toEqual(egg);
+
+    const external = stateOf(
+      [legacyLabeled('activity-ext', { provenance: 'external' })],
+      [activityRecord({ matchedEggId: 'activity-ext' })],
+    );
+    const healed = autoLabelEggs(external, 'a', 'uid:1');
+    expect(healed.state.eggs[0]).toMatchObject({ labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown' });
+    expect(healed.state.eggs[0].parents).toBeUndefined();
+    expect(healed.state.eggs[0].birthRecordId).toBeUndefined();
+    expect(healed.state.birthLog?.[0].matchedEggId).toBeUndefined();
+  });
+
+  test('S3b 旧误标活动蛋释放记录后，同物种自产普通蛋可在同一次自动标注里认领该记录', () => {
+    const state = stateOf([
+      legacyLabeled('activity-1'),
+      eggOf('ordinary-1', { provenance: 'self-bred' }),
+    ], [activityRecord({ matchedEggId: 'activity-1' })]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.labeled).toBe(1);
+    const activity = result.state.eggs.find(item => item.id === 'activity-1');
+    expect(activity?.labelSource).toBe('unknown');
+    expect(activity?.parents).toBeUndefined();
+    expect(activity?.birthRecordId).toBeUndefined();
+    const ordinary = result.state.eggs.find(item => item.id === 'ordinary-1');
+    expect(ordinary).toMatchObject({ labelSource: 'system', confidence: 'system', birthRecordId: 'r1' });
+    expect(ordinary?.parents?.mother?.id).toBe('mother');
+    expect(result.state.birthLog?.[0].matchedEggId).toBe('ordinary-1');
+  });
+
+  test('S4 真正自产特殊/异色蛋保留：self-bred 带自身 parents、系统标注、birthRecordId 均不清', () => {
+    const selfParents = parentsOf(
+      parent('sm', { nature: '平和', body: '大块头', voice: '+100', voiceDb: 100 }),
+      [parent('sf', { nature: '平和', body: '大块头', voice: '+100', voiceDb: 100 })],
+    );
+    const selfSpecial = eggOf('self-special', {
+      kind: 'special', specialCategory: 'special', provenance: 'self-bred',
+      nature: '固执', body: '小不点', voice: '-100', greenNest: true, parents: selfParents,
+      labelSource: 'system', confidence: 'system',
+    });
+    const selfShinyLabeled = eggOf('self-shiny-system', {
+      kind: 'shiny', specialCategory: 'shiny', provenance: 'self-bred',
+      nature: '平和', body: '大块头', voice: '+100', parents: selfParents,
+      labelSource: 'system', confidence: 'system', birthRecordId: 'r-self',
+    });
+    const state = stateOf([selfSpecial, selfShinyLabeled], [
+      recordOf('r-self', { parents: selfParents, matchedEggId: 'self-shiny-system' }),
+    ]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.state).toBe(state);
+    expect(result.labeled).toBe(0);
+    expect(result.state.eggs.find(item => item.id === 'self-special')).toEqual(selfSpecial);
+    expect(result.state.eggs.find(item => item.id === 'self-shiny-system')).toEqual(selfShinyLabeled);
+    expect(result.state.birthLog?.[0].matchedEggId).toBe('self-shiny-system');
+  });
+
+  test('S5 非家园来源的普通蛋（unknown / external）不自动标、不占记录', () => {
+    const state = stateOf([
+      eggOf('unknown-ordinary', { provenance: 'unknown' }),
+      eggOf('external-ordinary', { provenance: 'external' }),
+    ], [activityRecord()]);
+    const result = autoLabelEggs(state, 'a', 'uid:1');
+    expect(result.labeled).toBe(0);
+    expect(result.pending).toBe(0);
+    for (const id of ['unknown-ordinary', 'external-ordinary']) {
+      const egg = result.state.eggs.find(item => item.id === id);
+      expect(egg).toMatchObject({ labelSource: 'unknown', confidence: 'unknown', nature: '', body: 'unknown', voice: 'unknown' });
+      expect(egg?.parents).toBeUndefined();
+      expect(egg?.birthRecordId).toBeUndefined();
+    }
+    expect(result.state.birthLog?.[0].matchedEggId).toBeUndefined();
   });
 });

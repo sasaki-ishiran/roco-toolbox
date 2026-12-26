@@ -2431,3 +2431,74 @@ test('AC-EXT-02/03：满重蛋手动指定父母时只列双大块头候选，�
   expect(result.body).toBe('满体重');
   expect(result.labelSource).toBe('manual');
 });
+
+/* ─────────── T-20261226-07 活动蛋误标亲本：读取/展示保护（不动问题25奖牌推算） ─────────── */
+
+test('T-20261226-07 A3/A8：旧规则误标的活动蛋打开详情不再显示亲本/系统标注，问题25蛋重推算体型奖牌保持', () => {
+  const legacyParents = parentsOf(parent('legacy-m', 3004), [parent('legacy-f', 3002)]);
+  const legacyActivity = specialEgg('legacy-activity', {
+    specialCategory: 'activity',
+    provenance: 'unknown',
+    nature: '平和', body: '大块头', voice: '+100', greenNest: true,
+    parents: legacyParents,
+    labelSource: 'system', confidence: 'system',
+    birthRecordId: 'r-legacy',
+    weightGrams: 917,
+  });
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [legacyActivity],
+    birthLog: [record('r-legacy', legacyParents, { eggGameId: 3264, matchedEggId: 'legacy-activity' })],
+  });
+  const listCard = cardOf('legacy-activity');
+  // 问题25：特殊蛋列表按蛋重推算（917g → 小不点）；旧误标 body 清掉后仍按蛋重推算显示。
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('alt', '小不点');
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('src', '/ui/medals/1002.png');
+  fireEvent.click(listCard);
+  expect(screen.getByTestId('egg-detail')).toBeTruthy();
+  expect(screen.queryByTestId('egg-detail-parents')).toBeNull();
+  expect(screen.queryByTestId('egg-detail-parent')).toBeNull();
+  expect(screen.getByTestId('egg-detail-label-source')).toHaveTextContent('标注来源：未标注');
+  expect(screen.getByTestId('egg-detail-label-source')).not.toHaveTextContent('系统标注');
+  expect(within(screen.getByTestId('egg-detail-mini-card')).getByTestId('egg-body-medal'))
+    .toHaveAttribute('alt', '小不点');
+});
+
+test('T-20261226-07 A2b/A4：家园自产异色蛋（self-bred）系统标注/亲本照常显示，不被误清', () => {
+  const shinyParents = parentsOf(parent('shiny-m', 3001), [parent('shiny-f', 3004)]);
+  const homeShiny = egg('home-shiny', {
+    eggGameId: 3001, kind: 'shiny', specialCategory: 'shiny', provenance: 'self-bred',
+    nature: '平和', body: '大块头', voice: '婉转声', parents: shinyParents,
+    labelSource: 'system', confidence: 'system', birthRecordId: 'r-shiny',
+  });
+  renderPage({
+    ...emptyEggWorkflow(),
+    eggs: [homeShiny],
+    birthLog: [record('r-shiny', shinyParents, { matchedEggId: 'home-shiny' })],
+  });
+  const listCard = cardOf('home-shiny');
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('alt', '大块头');
+  fireEvent.click(listCard);
+  expect(screen.getByTestId('egg-detail-parents')).toBeTruthy();
+  expect(screen.getByTestId('egg-detail-parents')).toHaveTextContent('亲本信息');
+  expect(screen.getByTestId('egg-detail-label-source')).toHaveTextContent('标注来源：系统标注');
+});
+
+test('T-20261226-07 A4：自产特殊蛋（self-bred，带自身 parents/系统标注）不被当成活动蛋误标清掉', () => {
+  const selfParents = parentsOf(parent('self-m', 3004), [parent('self-f', 3002)]);
+  const selfSpecial = specialEgg('self-special', {
+    specialCategory: 'special', provenance: 'self-bred',
+    nature: '平和', body: '大块头', voice: '婉转声', parents: selfParents,
+    labelSource: 'system', confidence: 'system', birthRecordId: 'r-self',
+  });
+  renderSpecialPage({
+    ...emptyEggWorkflow(),
+    eggs: [selfSpecial],
+    birthLog: [record('r-self', selfParents, { eggGameId: 3264, matchedEggId: 'self-special' })],
+  });
+  const listCard = cardOf('self-special');
+  expect(within(listCard).getByTestId('egg-body-medal')).toHaveAttribute('alt', '大块头');
+  fireEvent.click(listCard);
+  expect(screen.getByTestId('egg-detail-parents')).toBeTruthy();
+  expect(screen.getByTestId('egg-detail-label-source')).toHaveTextContent('标注来源：系统标注');
+});
