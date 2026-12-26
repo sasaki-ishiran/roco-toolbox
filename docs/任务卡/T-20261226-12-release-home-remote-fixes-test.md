@@ -2,7 +2,7 @@
 id: T-20261226-12
 title: 测试站发版：远程家园异色解析 + home/info 补齐远程三维
 type: M
-state: running
+state: done
 priority: P0
 owner: lead
 executor: lead（复核/合并/构建/发版）；实现 remote-home-shiny（T-10）、remote-home-bonus（T-11）

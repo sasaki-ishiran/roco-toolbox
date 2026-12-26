@@ -2,7 +2,7 @@
 id: T-20261226-11
 title: 远程家园住户补齐个体三维（巡查时调 home/info，用户已批准新增上游调用）
 type: L
-state: running
+state: done
 priority: P1
 owner: lead
 executor: remote-home-bonus（opencode-go/deepseek-v4.1-flash 子代理）

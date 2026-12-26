@@ -2,7 +2,7 @@
 id: T-20261226-10
 title: 远程家园住户异色（服务端巡查 mutation_name 未解析，远端-only 加油海葵仍普通头像）
 type: M
-state: running
+state: done
 priority: P1
 owner: lead
 executor: remote-home-shiny（opencode-go/deepseek-v4.1-flash 子代理）
