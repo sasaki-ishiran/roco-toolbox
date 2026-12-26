@@ -207,4 +207,39 @@ describe('rc ingest 家园配窝快照', () => {
     expect(skipped.skippedPairs).toBe(1);
     expect(homeSceneJson(skipped, 'rc-ingest')).toBeNull();
   });
+
+  test('scene_json 往返保留 parent.mutationName：ingest 落库后 /api/home-pairs 仍带异色/炫彩原文', async () => {
+    const db = openFullDb();
+    const env = envFor(db);
+    const scene = sceneWithPairs([{
+      female: { ...parent('mother-1', 3810, 'nest-f', 1001072), mutation_name: '异色' },
+      male_partners: [
+        { ...parent('father-1', 3215, 'nest-m', 1001071), mutation_name: '炫彩' },
+      ],
+    }]);
+    expect((await handleEggBotBridge(ingestRequest(scene), env, NOW)).status).toBe(200);
+
+    const stored = storedScene(db);
+    const storedPairs = stored?.pairs as Array<{
+      mother: Record<string, unknown>;
+      fathers: Array<Record<string, unknown>>;
+    }>;
+    expect(storedPairs[0].mother.mutationName).toBe('异色');
+    expect(storedPairs[0].fathers[0].mutationName).toBe('炫彩');
+
+    await seedSession(db, 'acc-seller', SESSION_TOKEN);
+    const api = await route(homeRequest(SESSION_TOKEN), env);
+    expect(api.status).toBe(200);
+    const body = await api.json() as {
+      homes: Array<{
+        pairs: Array<{
+          mother: Record<string, unknown>;
+          fathers: Array<Record<string, unknown>>;
+        }>;
+      }>;
+    };
+    expect(body.homes[0].pairs[0].mother.mutationName).toBe('异色');
+    expect(body.homes[0].pairs[0].fathers[0].mutationName).toBe('炫彩');
+    db.close();
+  });
 });

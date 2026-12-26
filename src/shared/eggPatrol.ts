@@ -31,6 +31,8 @@ export interface PatrolParent {
   heightCm: number | null;
   /** 亲本所在小窝的家具配置 id：1001072 = 学院小窝（绿窝）。 */
   nestConfigId?: number | null;
+  /** 亲本变异名：普通 / 异色 / 炫彩…（没给就没有这个字段）。 */
+  mutationName?: string;
 }
 export interface PatrolEgg {
   actorId: string;
@@ -85,6 +87,9 @@ function optionalNumber(value: unknown): number | null {
 function optionalInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
 }
+function optionalMutationName(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+}
 function optionalNest(value: ObjectValue): string | null {
   const exact = value.furniture_guid_exact;
   if (typeof exact === 'string' && exact.length > 0) return exact;
@@ -107,6 +112,7 @@ function nestConfigIdOf(raw: ObjectValue): number | null {
 function parent(value: unknown): PatrolParent {
   const raw = object(value);
   const nestId = optionalNest(raw);
+  const mutationName = optionalMutationName(raw.mutation_name);
   return {
     petId: exactId(raw.pet_gid),
     nestId,
@@ -116,6 +122,7 @@ function parent(value: unknown): PatrolParent {
     weightKg: null,
     heightCm: null,
     nestConfigId: nestConfigIdOf(raw),
+    ...(mutationName === undefined ? {} : { mutationName }),
     ...(nestId === null && typeof raw.furniture_guid === 'number' && Number.isFinite(raw.furniture_guid)
       ? { roundedNestId: raw.furniture_guid } : {}),
   };
@@ -137,6 +144,7 @@ export function parsePatrolScene(raw: unknown, now: number): PatrolScene {
       !Number.isFinite(now) || now <= 0) throw new Error('家园场景尚未完整');
   const weightByPetId = new Map<string, number>();
   const heightByPetId = new Map<string, number>();
+  const mutationByPetId = new Map<string, string>();
   if (Array.isArray(scene.home_pets)) {
     for (const value of scene.home_pets) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
@@ -151,8 +159,20 @@ export function parsePatrolScene(raw: unknown, now: number): PatrolScene {
       if (grams !== null && grams > 0) weightByPetId.set(petId, grams / 1000);
       const height = optionalNumber(pet.height);
       if (height !== null && height > 0) heightByPetId.set(petId, height);
+      const mutationName = optionalMutationName(pet.mutation_name);
+      if (mutationName !== undefined) mutationByPetId.set(petId, mutationName);
     }
   }
+  /** 补齐只在 home_pets 里的字段；亲本自身已带的 mutation_name 优先，不被 home_pets 覆盖。 */
+  const withHomePetDetails = (value: PatrolParent): PatrolParent => {
+    value.weightKg = weightByPetId.get(value.petId) ?? null;
+    value.heightCm = heightByPetId.get(value.petId) ?? null;
+    if (value.mutationName === undefined) {
+      const mutationName = mutationByPetId.get(value.petId);
+      if (mutationName !== undefined) value.mutationName = mutationName;
+    }
+    return value;
+  };
   const eggs = scene.eggs.map(value => {
     const rawEgg = object(value);
     const actorId = exactId(rawEgg.actor_id);
@@ -163,8 +183,7 @@ export function parsePatrolScene(raw: unknown, now: number): PatrolScene {
     const fathers = rawEgg.father_candidates.map(parent);
     if (new Set(fathers.map(father => father.petId)).size !== fathers.length) throw new Error('亲本信息重复');
     for (const value of mother ? [mother, ...fathers] : fathers) {
-      value.weightKg = weightByPetId.get(value.petId) ?? null;
-      value.heightCm = heightByPetId.get(value.petId) ?? null;
+      withHomePetDetails(value);
     }
     return {
       actorId, nestId, mother, fathers,
@@ -183,16 +202,9 @@ export function parsePatrolScene(raw: unknown, now: number): PatrolScene {
       const raw = value as ObjectValue;
       if (!raw.female) { skippedPairs++; continue; }
       try {
-        const mother = parent(raw.female);
-        mother.weightKg = weightByPetId.get(mother.petId) ?? null;
-        mother.heightCm = heightByPetId.get(mother.petId) ?? null;
+        const mother = withHomePetDetails(parent(raw.female));
         const rawFathers = Array.isArray(raw.male_partners) ? raw.male_partners : [];
-        const fathers = rawFathers.map(value => {
-          const father = parent(value);
-          father.weightKg = weightByPetId.get(father.petId) ?? null;
-          father.heightCm = heightByPetId.get(father.petId) ?? null;
-          return father;
-        });
+        const fathers = rawFathers.map(value => withHomePetDetails(parent(value)));
         if (fathers.length) pairs.push({ mother, fathers });
         else skippedPairs++;
       } catch {

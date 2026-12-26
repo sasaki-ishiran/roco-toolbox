@@ -12,12 +12,13 @@ const speciesIndex: PatrolSpeciesIndex = {
   natureNameById: new Map([[2, '固执'], [22, '急躁'], [28, '平和']]),
 };
 
-interface PetSeed { pet_gid: number; pet_cfg_id: number; nature: number; voice: number; weight: number; height?: number }
+interface PetSeed { pet_gid: number; pet_cfg_id: number; nature: number; voice: number; weight: number; height?: number; mutation_name?: string }
 const motherPet: PetSeed = { pet_gid: 64299, pet_cfg_id: 3810, nature: 2, voice: 100, weight: 1389 };
 const fatherPet: PetSeed = { pet_gid: 64037, pet_cfg_id: 3215, nature: 2, voice: 100, weight: 87344 };
 
 const parent = (pet: PetSeed, nest: string) => ({
   pet_gid: pet.pet_gid, furniture_guid_exact: nest, pet_cfg_id: pet.pet_cfg_id, nature: pet.nature, voice: pet.voice,
+  ...(pet.mutation_name === undefined ? {} : { mutation_name: pet.mutation_name }),
 });
 const egg = (actor_id = '9511622085513840850', mother = motherPet, father = fatherPet) => ({
   actor_id, nest_furniture_guid: '5170452278714212143',
@@ -186,4 +187,95 @@ test('patrol is silent midnight to 08:00 Beijing time, including pending task po
   expect(patrolWindowOpen(Date.parse('2026-11-17T00:00:00+08:00'))).toBe(false);
   expect(patrolWindowOpen(Date.parse('2026-11-17T07:59:59+08:00'))).toBe(false);
   expect(patrolWindowOpen(Date.parse('2026-11-17T08:00:00+08:00'))).toBe(true);
+});
+
+test('parent.mutation_name 透出到蛋父母和 breeding_pairs 父母（异色/普通/炫彩原样保留）', () => {
+  const shinyMother = { ...motherPet, mutation_name: '异色' };
+  const shinyFather = { ...fatherPet, mutation_name: '异色' };
+  const scene = parsePatrolScene(raw(
+    [egg('e-parent-mutation', shinyMother, shinyFather)],
+    [shinyMother, shinyFather],
+    [{ female: parent(shinyMother, 'n1'), male_partners: [parent(shinyFather, 'n2')] }],
+  ), 100);
+  expect(scene.eggs[0].mother?.mutationName).toBe('异色');
+  expect(scene.eggs[0].fathers[0].mutationName).toBe('异色');
+  expect(scene.pairs[0].mother.mutationName).toBe('异色');
+  expect(scene.pairs[0].fathers[0].mutationName).toBe('异色');
+
+  const colorfulMother = { ...motherPet, mutation_name: '炫彩' };
+  const plainFather = { ...fatherPet, mutation_name: '普通' };
+  const mixed = parsePatrolScene(raw(
+    [egg('e-parent-mutation-mixed', colorfulMother, plainFather)],
+    [colorfulMother, plainFather],
+    [{ female: parent(colorfulMother, 'n1'), male_partners: [parent(plainFather, 'n2')] }],
+  ), 100);
+  expect(mixed.eggs[0].mother?.mutationName).toBe('炫彩');
+  expect(mixed.eggs[0].fathers[0].mutationName).toBe('普通');
+  expect(mixed.pairs[0].mother.mutationName).toBe('炫彩');
+  expect(mixed.pairs[0].fathers[0].mutationName).toBe('普通');
+
+  const absent = parsePatrolScene(raw(
+    [egg('e-parent-mutation-absent')],
+    [motherPet, fatherPet],
+    [{ female: parent(motherPet, 'n1'), male_partners: [parent(fatherPet, 'n2')] }],
+  ), 100);
+  expect(absent.eggs[0].mother?.mutationName).toBeUndefined();
+  expect(absent.eggs[0].fathers[0].mutationName).toBeUndefined();
+  expect(absent.pairs[0].mother.mutationName).toBeUndefined();
+  expect(absent.pairs[0].fathers[0].mutationName).toBeUndefined();
+});
+
+test('亲本自身缺 mutation_name 时由 home_pets 同 pet_gid 兜底；自身有值时不被覆盖', () => {
+  const homePets = [
+    { ...motherPet, mutation_name: '异色' },
+    { ...fatherPet, mutation_name: '炫彩' },
+  ];
+  const scene = parsePatrolScene(raw(
+    [egg('e-parent-mutation-fallback')],
+    homePets,
+    [{ female: parent(motherPet, 'n1'), male_partners: [parent(fatherPet, 'n2')] }],
+  ), 100);
+  expect(scene.eggs[0].mother?.mutationName).toBe('异色');
+  expect(scene.eggs[0].fathers[0].mutationName).toBe('炫彩');
+  expect(scene.pairs[0].mother.mutationName).toBe('异色');
+  expect(scene.pairs[0].fathers[0].mutationName).toBe('炫彩');
+
+  const overridden = parsePatrolScene(raw(
+    [egg('e-parent-mutation-override', { ...motherPet, mutation_name: '普通' }, fatherPet)],
+    homePets,
+    [{ female: parent({ ...motherPet, mutation_name: '普通' }, 'n1'), male_partners: [parent(fatherPet, 'n2')] }],
+  ), 100);
+  expect(overridden.eggs[0].mother?.mutationName).toBe('普通');
+  expect(overridden.eggs[0].fathers[0].mutationName).toBe('炫彩');
+  expect(overridden.pairs[0].mother.mutationName).toBe('普通');
+  expect(overridden.pairs[0].fathers[0].mutationName).toBe('炫彩');
+});
+
+test('亲本 mutation_name 非字符串或空白不抛错：有 home_pets 值则兜底，否则保持缺省', () => {
+  const invalidMother = { ...parent(motherPet, 'n1'), mutation_name: 123 };
+  const blankFather = { ...parent(fatherPet, 'n2'), mutation_name: '   ' };
+  const eggsWithInvalid = [{
+    ...egg('e-parent-mutation-invalid'),
+    mother_candidate: invalidMother,
+    father_candidates: [blankFather],
+  }];
+  const withFallback = parsePatrolScene(raw(
+    eggsWithInvalid,
+    [{ ...motherPet, mutation_name: '异色' }, { ...fatherPet, mutation_name: '炫彩' }],
+    [{ female: invalidMother, male_partners: [blankFather] }],
+  ), 100);
+  expect(withFallback.eggs[0].mother?.mutationName).toBe('异色');
+  expect(withFallback.eggs[0].fathers[0].mutationName).toBe('炫彩');
+  expect(withFallback.pairs[0].mother.mutationName).toBe('异色');
+  expect(withFallback.pairs[0].fathers[0].mutationName).toBe('炫彩');
+
+  const withoutFallback = parsePatrolScene(raw(
+    eggsWithInvalid,
+    [motherPet, fatherPet],
+    [{ female: invalidMother, male_partners: [blankFather] }],
+  ), 100);
+  expect(withoutFallback.eggs[0].mother?.mutationName).toBeUndefined();
+  expect(withoutFallback.eggs[0].fathers[0].mutationName).toBeUndefined();
+  expect(withoutFallback.pairs[0].mother.mutationName).toBeUndefined();
+  expect(withoutFallback.pairs[0].fathers[0].mutationName).toBeUndefined();
 });
