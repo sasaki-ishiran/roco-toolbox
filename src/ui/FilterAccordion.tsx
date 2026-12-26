@@ -211,10 +211,13 @@ export function FilterAccordion({
                     data-testid={`filter-opt-${active.id}-${opt.value}`}
                     className={`min-w-0 rounded-md border transition active:scale-95 disabled:cursor-not-allowed ${
                       inline
-                        ? 'min-h-[26px] px-2 py-1 text-meta'
-                        : 'min-h-[28px] px-2 py-1 text-xs'
+                        ? `min-h-[26px] py-1 text-meta ${active.columns ? 'px-0.5' : 'px-2'}`
+                        : `min-h-[28px] py-1 text-xs ${active.columns ? 'px-0.5' : 'px-2'}`
                     } ${
-                      active.columns ? 'flex items-center justify-center gap-1 truncate px-1' : ''
+                      // 2026-12-22 用户口径：蛋组浮窗的组名不显示省略号，全部名字完整显示。
+                      // 原先这里挂 truncate（overflow:hidden + text-overflow:ellipsis），
+                      // 手机横屏窄栏里三字组名会被截成「…」；去掉截断并收紧内边距让三字组名放得下。
+                      active.columns ? 'flex items-center justify-center gap-1 whitespace-nowrap' : ''
                     } ${
                       on
                         ? 'bg-emerald-500 font-semibold text-white shadow'
@@ -222,7 +225,7 @@ export function FilterAccordion({
                     }`}
                   >
                     {opt.icon}
-                    <span className={active.columns ? 'truncate' : ''}>{opt.label}</span>
+                    <span className={active.columns ? 'whitespace-nowrap' : ''}>{opt.label}</span>
                   </button>
                 );
               })}

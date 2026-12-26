@@ -14,16 +14,27 @@ import { useTargetMode } from './targetModeStore';
  * 不该互相推荐（用户 2026-10-05 报的：有石冠王蜥却被推荐同物种另一个形态的蛋）。
  * 只影响排序：候选池不因为「已经有了」而隐藏，因为手里有的个体未必是能当种公的那只。
  */
+const SPECIES_BY_GAME_ID = new Map(species.map((entry) => [entry.gameId, entry]));
+let lastKey: readonly unknown[] | null = null;
+let lastWishes: SwapWish[] | null = null;
+
 export function useSwapWishes(coverage: StudCoverageResult, owned: OwnedPet[]): SwapWish[] {
   const mode = useTargetMode();
   return useMemo(() => {
-    const byGameId = new Map(species.map((entry) => [entry.gameId, entry]));
+    const key = [coverage, owned, mode] as const;
+    if (
+      lastWishes &&
+      lastKey &&
+      key.every((item, index) => Object.is(item, lastKey![index]))
+    ) {
+      return lastWishes;
+    }
     const ownedEggGameIds = new Set<number>();
     for (const pet of owned) {
-      const eggGameId = byGameId.get(pet.gameId)?.eggGameId;
+      const eggGameId = SPECIES_BY_GAME_ID.get(pet.gameId)?.eggGameId;
       if (eggGameId != null) ownedEggGameIds.add(eggGameId);
     }
-    return rankSwapWishes({
+    const wishes = rankSwapWishes({
       species,
       coverage,
       owned,
@@ -32,5 +43,8 @@ export function useSwapWishes(coverage: StudCoverageResult, owned: OwnedPet[]): 
       maleCapableGameIds,
       eggGroupNames,
     });
+    lastKey = key;
+    lastWishes = wishes;
+    return wishes;
   }, [coverage, owned, mode]);
 }

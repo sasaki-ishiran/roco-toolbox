@@ -103,6 +103,7 @@ function DemandEggCard({
         : 'border-slate-200 bg-slate-50';
   return (
     <article
+      data-mat="egg"
       className={`relative h-[86px] min-w-0 overflow-hidden rounded-xl border p-1.5 shadow-sm ${tone}`}
       data-testid="home-demand-target"
     >

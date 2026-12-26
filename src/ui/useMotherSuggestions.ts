@@ -44,8 +44,11 @@ export function useMotherSuggestions(
    * 不传 = 返回全部账号（老调用方 / 全选）。
    */
   selectedAccounts?: readonly string[],
-  /** 收集 → 母本页打开学院小窝口径；看板不传，保持普通窝口径（2026-12-05） */
-  options?: { academyNest?: boolean },
+  /**
+   * 收集 → 母本页打开学院小窝口径；看板不传，保持普通窝口径（2026-12-05）。
+   * enabled=false 时只组装显示口径、不算配窝建议；看板母本缺口首次打开前用它跳过全量计算。
+   */
+  options?: { academyNest?: boolean; enabled?: boolean },
 ): MotherSuggestionsView {
   const { owned, allOwned, mode, coverageByAccount, plans } = summary;
   const coverageFilter = useCoverageFilter();
@@ -88,8 +91,9 @@ export function useMotherSuggestions(
    * 所以用 allOwned 计算，再把结果过滤回选中号。
    */
   const selectedKey = selectedAccounts?.join('\u0000') ?? '';
+  const enabled = options?.enabled !== false;
   const suggestions = useMemo(() => {
-    if (!selectedGrade) return new Map<string, MotherNestAccount>();
+    if (!enabled || !selectedGrade) return new Map<string, MotherNestAccount>();
     const built = buildMotherNestSuggestions({
       species,
       owned: allOwned ?? owned,
@@ -115,6 +119,7 @@ export function useMotherSuggestions(
     plans,
     selectedKey,
     options?.academyNest,
+    enabled,
   ]);
 
   const bodyMedal = selectedGrade ? GRADE_BODY[selectedGrade] : null;

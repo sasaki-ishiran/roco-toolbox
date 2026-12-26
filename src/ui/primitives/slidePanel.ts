@@ -84,6 +84,13 @@ export function slidePanel(
   let returnTo: HTMLElement | null = null;
 
   const inlineTransition = panel.style.transition;
+  let restoreFrame: number | null = null;
+  const cancelPendingRestore = () => {
+    if (restoreFrame !== null) {
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame = null;
+    }
+  };
   try {
     panel.style.setProperty('--sp-duration', `${duration}ms`);
     panel.style.setProperty('--sp-easing', easing);
@@ -95,11 +102,18 @@ export function slidePanel(
 
     // 最后才加 data-sp-ready：这一刻 CSS 才把它变成抽屉。加的那一下先关掉过渡，
     // 避免面板从正常文档流的位置滑到屏幕外，页面一打开先露一下再滑走。
+    // 2026-12-22 性能：恢复过渡放到下一帧，不再用 `void panel.offsetWidth` 强制同步回流
+    // （多个面板同时挂载时每次 offsetWidth 都会把整页布局重算一遍）。
     panel.style.transition = 'none';
     panel.setAttribute('data-sp-ready', '');
-    void panel.offsetWidth;
-    panel.style.transition = inlineTransition;
+    const restore = () => {
+      restoreFrame = null;
+      panel.style.transition = inlineTransition;
+    };
+    if (typeof requestAnimationFrame === 'function') restoreFrame = requestAnimationFrame(restore);
+    else restore();
   } catch (error) {
+    cancelPendingRestore();
     // 初始化中途出错时恢复原样：面板仍是正常内容，不能留下 inert / 位移。
     panel.style.removeProperty('--sp-duration');
     panel.style.removeProperty('--sp-easing');
@@ -184,9 +198,11 @@ export function slidePanel(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      cancelPendingRestore();
       document.removeEventListener('keydown', onKeyDown);
       panel.style.removeProperty('--sp-duration');
       panel.style.removeProperty('--sp-easing');
+      panel.style.transition = inlineTransition;
       for (const name of PANEL_ATTRS) {
         const value = before[name];
         if (value === null) panel.removeAttribute(name);

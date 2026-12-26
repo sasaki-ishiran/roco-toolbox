@@ -396,6 +396,7 @@ export function resetMyPetsFiltersForTest(): void {
   detailMetric = 'height';
   showEggGroups = false;
   cardLabelMetric = 'height';
+  cardLabel = 'number';
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {

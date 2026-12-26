@@ -71,7 +71,17 @@ export function setMotherCriteria(criteria: MotherCriteria): void {
   store.set(criteria);
 }
 
+let lastRawCriteria: MotherCriteria | null = null;
+let lastNormalizedCriteria: MotherCriteria | null = null;
+
+/** 2026-12-22：同一份 store 值跨挂载返回同一引用，避免每次切页新建对象导致下游摘要缓存 miss。 */
 export function useMotherCriteria(): MotherCriteria {
   const criteria = store.use();
-  return useMemo(() => criteria.grades === undefined ? criteria : { ...criteria, grades: singleGrade(criteria.grades) }, [criteria]);
+  return useMemo(() => {
+    if (criteria === lastRawCriteria && lastNormalizedCriteria) return lastNormalizedCriteria;
+    lastRawCriteria = criteria;
+    lastNormalizedCriteria =
+      criteria.grades === undefined ? criteria : { ...criteria, grades: singleGrade(criteria.grades) };
+    return lastNormalizedCriteria;
+  }, [criteria]);
 }

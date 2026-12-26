@@ -20,6 +20,18 @@ const h = vi.hoisted(() => ({
   /** 横屏看板会挂右侧标题栏 */
   landscape: false,
 }));
+const motherNestCalls = vi.hoisted(() => ({ count: 0 }));
+
+vi.mock('../domain/motherNest', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../domain/motherNest')>();
+  return {
+    ...actual,
+    buildMotherNestSuggestions: (...args: Parameters<typeof actual.buildMotherNestSuggestions>) => {
+      motherNestCalls.count += 1;
+      return actual.buildMotherNestSuggestions(...args);
+    },
+  };
+});
 
 vi.mock('./useWideLandscape', () => ({
   useWideLandscape: () => false,
@@ -88,8 +100,10 @@ const demoPlan: NestPlan = {
 };
 
 beforeEach(() => {
+  window.localStorage.clear();
   resetStudTransferTasksForTest();
   resetNestPicksForTest();
+  motherNestCalls.count = 0;
   h.landscape = false;
   h.accounts = ['测试甲'];
   toggleAllAccounts([]);
@@ -716,5 +730,54 @@ describe('Dashboard（看板）', () => {
     fireEvent.click(within(rail).getByTestId('dashboard-rail-toggle'));
     expect(screen.getAllByTestId('nest-summary')).toHaveLength(1);
     expect(screen.getByTestId('dashboard-main-column').querySelector('[data-testid="nest-summary"]')).toBeTruthy();
+  });
+
+  test('母本缺口按需加载：停在种公推荐时不计算，首次打开才计算并复用结果', () => {
+    setTargetMode('perfect');
+    setTargetGrade('大婉');
+    h.summary = { ...h.summary, plans: [demoPlan], allOwned: h.summary.owned };
+    render(<Dashboard onNavigate={vi.fn()} />);
+
+    expect(screen.getByTestId('breed-list')).toBeTruthy();
+    expect(motherNestCalls.count).toBe(0);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-mothers'));
+    expect(motherNestCalls.count).toBe(1);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-studs'));
+    expect(screen.getByTestId('breed-list')).toBeTruthy();
+    expect(motherNestCalls.count).toBe(1);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-mothers'));
+    expect(screen.queryByTestId('breed-list')).toBeNull();
+    expect(motherNestCalls.count).toBe(1);
+  });
+
+  test('横屏右栏默认展开：旧版留下的收起记录不再生效，新版的主动收起仍会记住', () => {
+    h.landscape = true;
+    window.localStorage.setItem('roco.dashboardLeftCollapsed', '1');
+    const view = render(<Dashboard onNavigate={vi.fn()} />);
+
+    const page = screen.getByTestId('dashboard-page');
+    expect(page).toHaveAttribute('data-account-open', 'true');
+    expect(page).toHaveAttribute('data-left-collapsed', 'false');
+    expect(screen.getByTestId('dashboard-rail-toggle')).toHaveTextContent('收起右栏');
+
+    fireEvent.click(screen.getByTestId('dashboard-rail-toggle'));
+    expect(window.localStorage.getItem('roco.dashboardLeftCollapsed.v2')).toBe('1');
+    view.unmount();
+
+    render(<Dashboard onNavigate={vi.fn()} />);
+    expect(screen.getByTestId('dashboard-page')).toHaveAttribute('data-left-collapsed', 'true');
+    expect(screen.getByTestId('dashboard-rail-toggle')).toHaveTextContent('展开右栏');
+  });
+
+  test('横屏右栏开合保留滑入滑出，滑动内容裁在自己的列槽里', () => {
+    h.landscape = true;
+    render(<Dashboard onNavigate={vi.fn()} />);
+
+    const panel = document.querySelector<HTMLElement>('.dashboard-left');
+    expect(panel?.parentElement).toHaveClass('dashboard-left-slot');
+    expect(panel?.style.getPropertyValue('--sp-duration')).toBe('320ms');
   });
 });
