@@ -167,3 +167,60 @@ describe('Home 两路来源合并（本机抓包 + 服务端 rc/巡查配窝）'
     expect(merged[0]).toBe(local);
   });
 });
+
+describe('远程家园住户异色解析（parent.mutationName）', () => {
+  const remoteWith = (
+    motherOverrides: Partial<PatrolParent>,
+    fatherOverrides: Partial<PatrolParent> = {},
+  ): RemoteHomePairs => remoteHome({
+    pairs: [{
+      mother: parent('rc-mother', 3810, motherOverrides),
+      fathers: [parent('rc-father', 3215, fatherOverrides)],
+    }],
+  });
+  const syntheticById = (remote: RemoteHomePairs): Map<string, OwnedPet> => {
+    const merged = mergeRemoteHomePairs([], [remote]);
+    const map = new Map<string, OwnedPet>();
+    for (const pet of merged[0].pets) if (pet.captureId) map.set(pet.captureId, pet);
+    return map;
+  };
+
+  test('仅远程（无本机 pet）异色 mutationName → synthetic OwnedPet.isShiny=true', () => {
+    for (const mutationName of ['异色', ' 异色 ', '异色炫彩']) {
+      const pets = syntheticById(remoteWith({ mutationName }, { mutationName }));
+      expect(pets.size).toBe(2);
+      expect(pets.get('capture_rc_rc-mother')?.isShiny).toBe(true);
+      expect(pets.get('capture_rc_rc-father')?.isShiny).toBe(true);
+    }
+  });
+
+  test('普通/炫彩/空串/空白/缺失 mutationName → synthetic isShiny=false，不伪造', () => {
+    for (const mutationName of ['普通', '炫彩', '', '   ', undefined]) {
+      const override = mutationName === undefined ? {} : { mutationName };
+      const pets = syntheticById(remoteWith(override, override));
+      expect(pets.size).toBe(2);
+      expect(pets.get('capture_rc_rc-mother')?.isShiny).toBe(false);
+      expect(pets.get('capture_rc_rc-father')?.isShiny).toBe(false);
+    }
+  });
+
+  test('无 voice 时即使 mutationName 是异色仍不合成 OwnedPet（不绕过既有限制）', () => {
+    const merged = mergeRemoteHomePairs([], [
+      remoteWith(
+        { mutationName: '异色', voiceDb: null },
+        { mutationName: '异色', voiceDb: null },
+      ),
+    ]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0].home?.residents).toHaveLength(2);
+    expect(merged[0].pets).toHaveLength(0);
+  });
+
+  test('经 JSON 序列化/反序列化（/api/home-pairs 响应边界）后 mutationName 仍驱动 isShiny', () => {
+    const remote = remoteWith({ mutationName: ' 异色 ' }, { mutationName: '炫彩' });
+    const fromApi = JSON.parse(JSON.stringify(remote)) as RemoteHomePairs;
+    const pets = syntheticById(fromApi);
+    expect(pets.get('capture_rc_rc-mother')?.isShiny).toBe(true);
+    expect(pets.get('capture_rc_rc-father')?.isShiny).toBe(false);
+  });
+});

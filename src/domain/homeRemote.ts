@@ -18,6 +18,10 @@ const actorIdOfPet = (pet: OwnedPet): string | null => {
   return index < 0 ? null : pet.captureId.slice(index + 1);
 };
 
+/** 与 eggPatrolStock.mutationKindOf 的异色口径一致：去空白后包含「异色」才算异色（普通/炫彩不算）。 */
+const isShinyMutationName = (name: string | undefined): boolean =>
+  (name ?? '').trim().includes('异色');
+
 const nestTypeOf = (configId: number | null | undefined): 'academy' | 'ordinary' | null => {
   if (configId === ACADEMY_NEST_CONFIG_ID) return 'academy';
   if (configId === ORDINARY_NEST_CONFIG_ID) return 'ordinary';
@@ -78,7 +82,7 @@ const syntheticPetOf = (
     heightPercent: entry && parent.heightCm != null
       ? heightPercentOf(entry.heightSize, parent.heightCm) ?? undefined
       : undefined,
-    isShiny: false,
+    isShiny: isShinyMutationName(parent.mutationName),
     account: accountName,
   };
 };
