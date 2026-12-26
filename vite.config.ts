@@ -109,6 +109,9 @@ export default defineConfig({
         // 只在导入/抓包时用到，不预缓存，避免首次安装白下近 2MB；
         // 它们由 sw.ts 注册 NetworkFirst 运行时缓存，用到时按需拉取。
         // 注意：workbox 默认上限是 2MiB，这两个文件都没超，必须显式排除。
+        // 2026-12-26 图鉴把 data/pets.json 带入主包后 index 约 2.5MB，超过 Workbox 默认 2MiB
+        // 预缓存上限；这是本轮图鉴集成的必要适配（后续若拆懒加载/裁剪数据可再调低）。
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,svg,json,png}'],
         globIgnores: [
           '**/core-*.js',
