@@ -1,0 +1,577 @@
+{
+  "schemaVersion": 1,
+  "game": "洛克王国：世界",
+  "asOf": "2026-12-26T02:25:00+08:00",
+  "currentSeason": {
+    "key": "S5",
+    "name": "圣龙宝藏",
+    "start": "2026-11-05",
+    "confidence": "confirmed: Wiki S5 pages/异色记录本 already contain S5; no S6 season data as of 2026-12-26"
+  },
+  "sources": [
+    {
+      "id": "shiny-book",
+      "title": "Wiki 异色记录本（游戏内异色记录本查询工具）",
+      "url": "https://wiki.biligame.com/nrc/异色记录本",
+      "api": "https://wiki.biligame.com/nrc/api.php?action=parse&page=%E5%BC%82%E8%89%B2%E8%AE%B0%E5%BD%95%E6%9C%AC&prop=text&format=json",
+      "evidence": "parse revid=15623, cache 20261225; rendered HTML has 98 data-shiny-family JSON blobs / 226 pets; each pet has season none|S1..S5; season none is displayed as 常驻."
+    },
+    {
+      "id": "season-guide",
+      "title": "Wiki 赛季指南数据 Module:SeasonPets/data",
+      "url": "https://wiki.biligame.com/nrc/模块:SeasonPets/data",
+      "evidence": "season groups: encounter=赛季奇遇, shiny=其他异色精灵(赛季异色), pass=通行证精灵, extra=特别收录(火红尾); S5 appears as id=5 name=圣龙宝藏."
+    },
+    {
+      "id": "shiny-tracker",
+      "title": "Wiki Module:ShinyTracker",
+      "url": "https://wiki.biligame.com/nrc/模块:ShinyTracker",
+      "evidence": "seasonNames none=常驻; permanentShiny={pet_000711,pet_000712,pet_000713} = 呆呆铃/跳跳铃/铃兰夫人; overrides first-publication season."
+    },
+    {
+      "id": "pets-data",
+      "title": "Wiki Module:Pets/EditableSettings, EditableOverview, EditableCatalog",
+      "url": "https://wiki.biligame.com/nrc/模块:Pets/EditableSettings",
+      "evidence": "ShinySeasons.S5 has 8 pet ids matching S5 其他异色精灵; Overview gives season fields; Catalog gives has_shiny/image/name."
+    },
+    {
+      "id": "official-pages",
+      "title": "官方赛季页/公告（S1暗夜拾光、S2狂欢怪谈、S3铅字幻梦、S4月涌狂想；S4/S5赛季奇遇精灵图鉴与异色精灵展示）",
+      "url": "https://wiki.biligame.com/nrc/公告/S5赛季_｜_赛季奇遇精灵图鉴",
+      "evidence": "S4/S5 official奇遇8名单与 S1-S4 season guide groups一致；S5 season page not found on wiki but season guide data has S5."
+    }
+  ],
+  "seasons": [
+    {
+      "key": "S1",
+      "name": "暗夜拾光",
+      "start": "2026-03-26",
+      "end": "2026-05-21",
+      "seasonShiny": [
+        "大耳帽兜",
+        "拉特",
+        "恶魔狼",
+        "治愈兔",
+        "奇丽草",
+        "机械方方",
+        "格兰种子",
+        "呼呼猪"
+      ],
+      "encounterShiny": [
+        "柴渣虫",
+        "月牙雪熊",
+        "空空颅",
+        "粉星仔",
+        "粉粉星",
+        "贝瑟",
+        "嗜光嗡嗡",
+        "双灯鱼"
+      ],
+      "passBase": [
+        "犀角鸟",
+        "绒绒"
+      ],
+      "passDisplayFinal": [
+        "疾光千兽",
+        "绒仙子"
+      ],
+      "passFamilies": [
+        {
+          "base": "犀角鸟",
+          "chain": [
+            "犀角鸟",
+            "光纤兽",
+            "疾光千兽"
+          ]
+        },
+        {
+          "base": "绒绒",
+          "chain": [
+            "绒绒",
+            "小绒茧",
+            "绒仙子"
+          ]
+        }
+      ],
+      "extra": [
+        {
+          "base": "火红尾",
+          "chain": [
+            "火红尾",
+            "雅丹鬃"
+          ],
+          "note": "马年限定；Wiki SeasonPets/data 的 extra/特别收录；异色记录本 season=none/常驻"
+        }
+      ],
+      "formVariants": {}
+    },
+    {
+      "key": "S2",
+      "name": "狂欢怪谈",
+      "start": "2026-05-21",
+      "end": "2026-07-16",
+      "seasonShiny": [
+        "公平鸽",
+        "灵狐",
+        "小独角兽",
+        "嘟嘟煲",
+        "菊花梨",
+        "幽影树",
+        "小夜",
+        "恶魔叮"
+      ],
+      "encounterShiny": [
+        "猴麦仔",
+        "烟花团",
+        "加油海葵",
+        "炫光迪迪",
+        "咕咕帽",
+        "小丑豆豆",
+        "小鼓象",
+        "牵线木偶"
+      ],
+      "passBase": [
+        "爆焰仔",
+        "小雪人"
+      ],
+      "passDisplayFinal": [
+        "爆焰喷喷",
+        "雪怪"
+      ],
+      "passFamilies": [
+        {
+          "base": "爆焰仔",
+          "chain": [
+            "爆焰仔",
+            "爆焰喷喷"
+          ]
+        },
+        {
+          "base": "小雪人",
+          "chain": [
+            "小雪人",
+            "雪怪"
+          ]
+        }
+      ],
+      "extra": [],
+      "formVariants": {}
+    },
+    {
+      "key": "S3",
+      "name": "铅字幻梦",
+      "start": "2026-07-16",
+      "end": "2026-09-10",
+      "seasonShiny": [
+        "伊贝儿",
+        "可立鸡",
+        "豆丁鱼",
+        "海盔虫",
+        "地鼠",
+        "小草虫",
+        "小鹬",
+        "斑斑"
+      ],
+      "encounterShiny": [
+        "苞米仔",
+        "守夜烛",
+        "十字蝌蚪",
+        "栗鼠",
+        "蝴蝶陶陶",
+        "稻草人",
+        "蜜果骸",
+        "卡波"
+      ],
+      "passBase": [
+        "咬咬小子",
+        "足尖元件"
+      ],
+      "passDisplayFinal": [
+        "胡桃王子",
+        "离心舞者"
+      ],
+      "passFamilies": [
+        {
+          "base": "咬咬小子",
+          "chain": [
+            "咬咬小子",
+            "胡桃王子"
+          ]
+        },
+        {
+          "base": "足尖元件",
+          "chain": [
+            "足尖元件",
+            "离心舞者"
+          ]
+        }
+      ],
+      "extra": [],
+      "formVariants": {
+        "海盔虫": [
+          "本来的样子",
+          "磨损的样子"
+        ],
+        "地鼠": [
+          "枯水期的样子",
+          "储水时的样子"
+        ],
+        "伊贝儿": [
+          "伊贝粉粉"
+        ]
+      }
+    },
+    {
+      "key": "S4",
+      "name": "月涌狂想",
+      "start": "2026-09-10",
+      "end": "2026-11-05",
+      "seasonShiny": [
+        "小黑猫",
+        "刺轮砣",
+        "觅觅蝠",
+        "逗逗",
+        "小灵菇",
+        "芽眼魔",
+        "瑰眼仔",
+        "叮叮卯"
+      ],
+      "encounterShiny": [
+        "章脑丸",
+        "量风碗",
+        "幽铃",
+        "未完虫",
+        "小浣蛋",
+        "星星眼",
+        "玳龟",
+        "布灵"
+      ],
+      "passBase": [
+        "热团团",
+        "新月鹭"
+      ],
+      "passDisplayFinal": [
+        "圣凯布米龙",
+        "月使鹭纳"
+      ],
+      "passFamilies": [
+        {
+          "base": "热团团",
+          "chain": [
+            "热团团",
+            "焰米龙",
+            "圣凯布米龙"
+          ]
+        },
+        {
+          "base": "新月鹭",
+          "chain": [
+            "新月鹭",
+            "月辉鹭",
+            "月使鹭纳"
+          ]
+        }
+      ],
+      "extra": [],
+      "formVariants": {
+        "刺轮砣": [
+          "上弦的样子",
+          "下弦的样子"
+        ],
+        "稻草人": [
+          "本来的样子"
+        ]
+      }
+    },
+    {
+      "key": "S5",
+      "name": "圣龙宝藏",
+      "start": "2026-11-05",
+      "end": null,
+      "seasonShiny": [
+        "可爱猿",
+        "深蓝鲸",
+        "吸泥鸥",
+        "花怨鳗",
+        "小翼龙",
+        "伊雷龙",
+        "锤头鹳",
+        "缇塔"
+      ],
+      "encounterShiny": [
+        "乐乐鲨",
+        "蛋包蛋",
+        "蟹蟹椰",
+        "鲸羽",
+        "豆粒鹅",
+        "西瓜虫",
+        "小剪影",
+        "滴溜豚"
+      ],
+      "passBase": [
+        "地银链",
+        "沉金兽"
+      ],
+      "passDisplayFinal": [
+        "地绡银龙",
+        "龙嵴金脉"
+      ],
+      "passFamilies": [
+        {
+          "base": "地银链",
+          "chain": [
+            "地银链",
+            "地底银鳞",
+            "地绡银龙"
+          ]
+        },
+        {
+          "base": "沉金兽",
+          "chain": [
+            "沉金兽",
+            "龙头金",
+            "龙嵴金脉"
+          ]
+        }
+      ],
+      "extra": [],
+      "formVariants": {
+        "花怨鳗": [
+          "本来的样子"
+        ]
+      }
+    }
+  ],
+  "permanent": {
+    "wikiStrictNone": [
+      {
+        "base": "火红尾",
+        "chain": [
+          "火红尾",
+          "雅丹鬃"
+        ],
+        "note": "马年限定；S1 extra；异色记录本 season=none"
+      },
+      {
+        "base": "云梦豚",
+        "chain": [
+          "云梦豚",
+          "长江豚"
+        ],
+        "note": "异色记录本 season=none"
+      },
+      {
+        "base": "呆呆铃",
+        "chain": [
+          "呆呆铃",
+          "跳跳铃",
+          "铃兰夫人"
+        ],
+        "note": "洛克筑梦师003期；ShinyTracker permanentShiny 明确覆盖为 none"
+      }
+    ],
+    "wikiStrictNoneForms": [
+      "火红尾",
+      "雅丹鬃",
+      "云梦豚",
+      "长江豚",
+      "呆呆铃",
+      "跳跳铃",
+      "铃兰夫人"
+    ],
+    "passBase": [
+      "犀角鸟",
+      "绒绒",
+      "爆焰仔",
+      "小雪人",
+      "咬咬小子",
+      "足尖元件",
+      "热团团",
+      "新月鹭",
+      "地银链",
+      "沉金兽"
+    ],
+    "passDisplayFinal": [
+      "疾光千兽",
+      "绒仙子",
+      "爆焰喷喷",
+      "雪怪",
+      "胡桃王子",
+      "离心舞者",
+      "圣凯布米龙",
+      "月使鹭纳",
+      "地绡银龙",
+      "龙嵴金脉"
+    ],
+    "passFamilies": [
+      {
+        "season": "S1",
+        "base": "犀角鸟",
+        "chain": [
+          "犀角鸟",
+          "光纤兽",
+          "疾光千兽"
+        ]
+      },
+      {
+        "season": "S1",
+        "base": "绒绒",
+        "chain": [
+          "绒绒",
+          "小绒茧",
+          "绒仙子"
+        ]
+      },
+      {
+        "season": "S2",
+        "base": "爆焰仔",
+        "chain": [
+          "爆焰仔",
+          "爆焰喷喷"
+        ]
+      },
+      {
+        "season": "S2",
+        "base": "小雪人",
+        "chain": [
+          "小雪人",
+          "雪怪"
+        ]
+      },
+      {
+        "season": "S3",
+        "base": "咬咬小子",
+        "chain": [
+          "咬咬小子",
+          "胡桃王子"
+        ]
+      },
+      {
+        "season": "S3",
+        "base": "足尖元件",
+        "chain": [
+          "足尖元件",
+          "离心舞者"
+        ]
+      },
+      {
+        "season": "S4",
+        "base": "热团团",
+        "chain": [
+          "热团团",
+          "焰米龙",
+          "圣凯布米龙"
+        ]
+      },
+      {
+        "season": "S4",
+        "base": "新月鹭",
+        "chain": [
+          "新月鹭",
+          "月辉鹭",
+          "月使鹭纳"
+        ]
+      },
+      {
+        "season": "S5",
+        "base": "地银链",
+        "chain": [
+          "地银链",
+          "地底银鳞",
+          "地绡银龙"
+        ]
+      },
+      {
+        "season": "S5",
+        "base": "沉金兽",
+        "chain": [
+          "沉金兽",
+          "龙头金",
+          "龙嵴金脉"
+        ]
+      }
+    ],
+    "userRequestedFireTailPlusPassDisplay": [
+      "火红尾",
+      "疾光千兽",
+      "绒仙子",
+      "爆焰喷喷",
+      "雪怪",
+      "胡桃王子",
+      "离心舞者",
+      "圣凯布米龙",
+      "月使鹭纳",
+      "地绡银龙",
+      "龙嵴金脉"
+    ],
+    "recommendedFullPermanentDisplay": [
+      "火红尾",
+      "云梦豚",
+      "呆呆铃",
+      "疾光千兽",
+      "绒仙子",
+      "爆焰喷喷",
+      "雪怪",
+      "胡桃王子",
+      "离心舞者",
+      "圣凯布米龙",
+      "月使鹭纳",
+      "地绡银龙",
+      "龙嵴金脉"
+    ],
+    "note": "Wiki 异色记录本 season=none 只有火红尾/云梦豚/呆呆铃三个家族(7形态)。通行证精灵在 Wiki 归各自赛季(S1..S5的 pass 组)，不属于 none；若产品口径「常驻异色=火红尾+通行证」使用 userRequestedFireTailPlusPassDisplay；若把 Wiki 常驻其它两族也算入使用 recommendedFullPermanentDisplay。两种口径不要混为 Wiki 的 none。"
+  },
+  "nameMatching": {
+    "canonicalRule": "默认用 pet_data.json 的最终/基础名直接匹配；形态名做别名回退。",
+    "aliases": {
+      "伊贝粉粉": "伊贝儿",
+      "海盔虫（本来的样子）": "海盔虫",
+      "海盔虫（磨损的样子）": "海盔虫",
+      "海盔虫_本来的样子": "海盔虫",
+      "海盔虫_磨损的样子": "海盔虫",
+      "地鼠（枯水期的样子）": "地鼠",
+      "地鼠（储水时的样子）": "地鼠",
+      "地鼠_枯水期的样子": "地鼠",
+      "地鼠_储水时的样子": "地鼠",
+      "刺轮砣（上弦的样子）": "刺轮砣",
+      "刺轮砣（下弦的样子）": "刺轮砣",
+      "花怨鳗（本来的样子）": "花怨鳗",
+      "稻草人（本来的样子）": "稻草人",
+      "火焰猿": "可爱猿",
+      "炽热猿": "可爱猿",
+      "伊兰亚龙": "伊雷龙",
+      "翼龙": "小翼龙",
+      "声波缇塔": "缇塔",
+      "泥吼牙": "吸泥鸥",
+      "鳗尾兽": "花怨鳗",
+      "光纤兽": "犀角鸟",
+      "疾光千兽": "犀角鸟",
+      "小绒茧": "绒绒",
+      "绒仙子": "绒绒",
+      "爆焰喷喷": "爆焰仔",
+      "雪怪": "小雪人",
+      "胡桃王子": "咬咬小子",
+      "离心舞者": "足尖元件",
+      "焰米龙": "热团团",
+      "圣凯布米龙": "热团团",
+      "月辉鹭": "新月鹭",
+      "月使鹭纳": "新月鹭",
+      "地底银鳞": "地银链",
+      "地绡银龙": "地银链",
+      "龙头金": "沉金兽",
+      "龙嵴金脉": "沉金兽",
+      "雅丹鬃": "火红尾",
+      "长江豚": "云梦豚",
+      "跳跳铃": "呆呆铃",
+      "铃兰夫人": "呆呆铃"
+    },
+    "warning": "aliases 仅用于名字回退；不同形态若有独立 shiny 图标，优先直接用完整形态名匹配 pet_data.json。"
+  },
+  "parsingRecipe": [
+    "推荐不要抓页面正文长图/视频；Wiki 查询工具 异色记录本 通过 Lua 输出 data-shiny-family 属性，每项是 HTML-escaped JSON。",
+    "请求 https://wiki.biligame.com/nrc/api.php?action=parse&page=异色记录本&prop=text&format=json；取 parse.text.*；正则 data-shiny-family=\"([^\"]*)\"；html.unescape 后 json.loads。",
+    "每个 family 的 pets[] 含 name/id/season/stage/form/image；season=none 为常驻，S1..S5 为赛季归属；另含 eggs[] 可拿异色蛋名/图标。",
+    "按分类拆分：Module:SeasonPets/data 的每个赛季 groups：key=encounter(赛季奇遇/奇遇异色)、key=shiny(其他异色精灵/赛季异色)、key=pass(通行证精灵)、key=extra(特别收录，仅S1火红尾)。",
+    "固定数据快照也可直接读本 JSON；后续赛季更新重新请求上述 API/模块即可。"
+  ]
+}
