@@ -3,6 +3,7 @@ import { activePatrolTasks, patrolTaskKey } from './eggPatrolStore';
 import { recordProducedPatrolEggs, type ProducedPatrolEgg } from './eggPatrolStock';
 import { StockCapacityError } from './eggStateCapacity';
 import { homeSceneJson } from './homePairs';
+import { applyHomeInfoToScene, applyStoredParentDetails, fetchHomeInfo } from './homeInfo';
 import type { EggLabelIndex } from '../../src/shared/eggPatrolStock';
 import { type Env, newToken } from './util';
 import { species as catalogSpecies } from '../../src/data/catalog';
@@ -105,6 +106,18 @@ export async function runEggPatrol(env: Env, now: number, fetcher: typeof fetch 
       }
       const scene = parsePatrolScene(sceneResult(raw), now);
       if (force && scene.skippedPairs) count.skippedPairs = (count.skippedPairs ?? 0) + scene.skippedPairs;
+      // 额外 1 次 home/info 调用（用户 2026-12-26 12:03 批准）：scene-info 成功解析后才原子占第 2 个配额。
+      // 配额不足/上游失败/202/坏 JSON 都只跳过三维补齐，本轮巡查、提醒与 scene-info 配额口径不变。
+      try {
+        const extraQuota = await env.DB.prepare('UPDATE egg_patrol_quota SET used=used+1 WHERE day=? AND used<100')
+          .bind(day).run();
+        if (extraQuota.meta.changes) {
+          const homeInfo = await fetchHomeInfo(fetcher, ENDPOINT, env.ROCOM_PATROL_API_KEY ?? '', cache.uid);
+          if (homeInfo.size > 0) applyHomeInfoToScene(scene, homeInfo);
+        }
+      } catch {
+        // 补齐三维是附加信息：额外失败不打断原巡查/提醒。
+      }
       // 复用 tick 开头读到的任务列表，不再每个账号重读全站
       const latestTasks = tasks.filter(task => task.uid === cache.uid);
       // 不再按「与上次基线的差集」判定：每轮都看当前还在地上的蛋，收走即停，也不需要重置命令
@@ -167,6 +180,8 @@ export async function runEggPatrol(env: Env, now: number, fetcher: typeof fetch 
         ? env.DB.prepare(`DELETE FROM egg_patrol_notifications WHERE uid=? AND side IN ('give','return') AND status='pending'
           AND actor_id NOT IN (${present.map(() => '?').join(',')})`).bind(cache.uid, ...present)
         : env.DB.prepare("DELETE FROM egg_patrol_notifications WHERE uid=? AND side IN ('give','return') AND status='pending'").bind(cache.uid));
+      // 临时 home/info 失败/配额跳过/rc 上报后，旧 cache 里同 petId 的有效三维与缺失 mutationName 仍保留。
+      applyStoredParentDetails(scene, cache.scene_json);
       const homeScene = homeSceneJson(scene, 'patrol');
       statements.push(env.DB.prepare(`UPDATE egg_patrol_cache SET scene_json=COALESCE(?,scene_json),task_keys_json=?,success_at=?,next_at=?,lease_until=0,pending_task_id=NULL,status='ok'
         WHERE uid=? AND lease_token=?`).bind(homeScene, JSON.stringify(latestTasks.map(patrolTaskKey)), now, now + INTERVAL, cache.uid, lease));

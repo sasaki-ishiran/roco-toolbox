@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
 import { handleEggBotBridge } from './eggBotBridge';
-import { homeSceneJson } from './homePairs';
+import { homeSceneJson, saveIngestedHomePairs } from './homePairs';
 import { route } from './router';
 import { sha256Hex, type Env } from './util';
 import { asD1, openFullDb, type SqliteDatabase } from './market/testing/sqliteD1';
@@ -240,6 +240,85 @@ describe('rc ingest 家园配窝快照', () => {
     };
     expect(body.homes[0].pairs[0].mother.mutationName).toBe('异色');
     expect(body.homes[0].pairs[0].fathers[0].mutationName).toBe('炫彩');
+    db.close();
+  });
+});
+
+describe('rc ingest 不冲掉 home/info 已补齐的三维（T-20261226-11）', () => {
+  test('旧 scene_json 同 petId 的三维/缺失 mutationName 补到新 scene；新值不被旧值覆盖', async () => {
+    const db = openFullDb();
+    const uid = '100001';
+
+    const first = parsePatrolScene(goodPairScene(), NOW);
+    first.pairs[0].mother.individualBonuses = [
+      { name: '生命', value: 10 },
+      { name: '物防', value: 9 },
+      { name: '魔防', value: 7 },
+    ];
+    first.pairs[0].mother.mutationName = '异色';
+    first.pairs[0].fathers[0].individualBonuses = [{ name: '物攻', value: 5 }];
+    first.pairs[0].fathers[0].mutationName = '异色';
+    expect(await saveIngestedHomePairs(asD1(db), uid, first)).toBe(true);
+    expect(storedScene(db)?.capturedAt).toBe(NOW);
+
+    // rc 新上报只有 scene-info 的信息，没有三维；母本带新三维/新变异名，种公完全缺失。
+    const second = parsePatrolScene(goodPairScene(), NOW + 60_000);
+    second.pairs[0].mother.individualBonuses = [{ name: '物防', value: 9 }];
+    second.pairs[0].mother.mutationName = '普通';
+    expect(await saveIngestedHomePairs(asD1(db), uid, second)).toBe(true);
+
+    const stored = storedScene(db) as {
+      capturedAt: number;
+      pairs: Array<{ mother: Record<string, unknown>; fathers: Array<Record<string, unknown>> }>;
+    };
+    expect(stored.capturedAt).toBe(NOW + 60_000);
+    expect(stored.pairs[0].mother).toMatchObject({
+      individualBonuses: [{ name: '物防', value: 9 }],
+      mutationName: '普通',
+    });
+    expect(stored.pairs[0].fathers[0]).toMatchObject({
+      individualBonuses: [{ name: '物攻', value: 5 }],
+      mutationName: '异色',
+    });
+    db.close();
+  });
+
+  test('旧 scene_json 坏 JSON / 坏旧值 / 无旧行都不阻塞写入，也不伪造三维', async () => {
+    const db = openFullDb();
+    const uid = '100001';
+
+    db.prepare('INSERT INTO egg_patrol_cache(uid,scene_json) VALUES(?,?)').run(uid, '{not-json');
+    expect(await saveIngestedHomePairs(asD1(db), uid, parsePatrolScene(goodPairScene(), NOW + 1000))).toBe(true);
+    const fromBadJson = storedScene(db) as {
+      capturedAt: number;
+      source: string;
+      pairs: Array<{ mother: Record<string, unknown> }>;
+    };
+    expect(fromBadJson).toMatchObject({ capturedAt: NOW + 1000, source: 'rc-ingest' });
+    expect(fromBadJson.pairs[0].mother.individualBonuses).toBeUndefined();
+
+    db.prepare('UPDATE egg_patrol_cache SET scene_json=? WHERE uid=?').run(JSON.stringify({
+      pairs: [{
+        mother: {
+          petId: 'mother-1',
+          individualBonuses: [
+            { name: '生命', value: -5 },
+            { name: '不存在', value: 9 },
+            { name: '速度', value: '8' },
+          ],
+        },
+      }],
+    }), uid);
+    expect(await saveIngestedHomePairs(asD1(db), uid, parsePatrolScene(goodPairScene(), NOW + 2000))).toBe(true);
+    const fromBadValues = storedScene(db) as {
+      capturedAt: number;
+      pairs: Array<{ mother: Record<string, unknown> }>;
+    };
+    expect(fromBadValues.capturedAt).toBe(NOW + 2000);
+    expect(fromBadValues.pairs[0].mother.individualBonuses).toBeUndefined();
+
+    expect(await saveIngestedHomePairs(asD1(db), '999999', parsePatrolScene(goodPairScene(), NOW + 3000))).toBe(true);
+    expect(storedScene(db, '999999')?.capturedAt).toBe(NOW + 3000);
     db.close();
   });
 });

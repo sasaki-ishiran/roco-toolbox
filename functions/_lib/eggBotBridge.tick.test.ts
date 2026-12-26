@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { handleEggBotBridge } from './eggBotBridge';
+import { handleHomePairs } from './homePairs';
 import { EGG_STATE_MAX_BYTES } from './eggStateCapacity';
-import type { Env } from './util';
+import { sha256Hex, type Env } from './util';
 import { emptyEggWorkflow, type WorkflowEgg } from '../../src/shared/eggWorkflow';
 
 /** Vite/vitest 不认 `node:sqlite` 这个新内建模块，用 Node 22+ 的 getBuiltinModule 直接取。 */
@@ -153,13 +154,22 @@ function tickRequest(): Request {
 
 const byteLengthOf = (text: string): number => new TextEncoder().encode(text).byteLength;
 
+/** 旧用例按真实调用路径区分 scene-info 与新增的 home/info：后者返回空 home_pets，不改变原断言。 */
+const sceneFetcher = (scenePayload: () => unknown): typeof fetch => async (input) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (url.includes('/home/info')) {
+    return Response.json({ code: 0, data: { home_info: { friend_cell_home_brief_info: { home_pets: [] } } } });
+  }
+  return Response.json(scenePayload());
+};
+
 describe('egg-bot tick state capacity (2026-12-18)', () => {
   test('1.5MB~1.9MB 之间的 state_json 可以正常合并巡查产出的蛋', async () => {
     const initialJson = stateJsonWith(1_520_000);
     expect(byteLengthOf(initialJson)).toBeGreaterThan(1_500_000);
     expect(byteLengthOf(initialJson)).toBeLessThan(EGG_STATE_MAX_BYTES);
     const db = database(initialJson);
-    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, async () => Response.json(scene(['egg1'])));
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, sceneFetcher(() => scene(['egg1'])));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
     const storedRow = String((db.sql.prepare('SELECT state_json FROM egg_matching_groups WHERE group_id=?').get('g') as { state_json: string }).state_json);
@@ -176,7 +186,7 @@ describe('egg-bot tick state capacity (2026-12-18)', () => {
     expect(byteLengthOf(initialJson)).toBeGreaterThan(EGG_STATE_MAX_BYTES);
     expect(byteLengthOf(initialJson)).toBeLessThan(2_000_000);
     const db = database(initialJson);
-    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, async () => Response.json(scene(['egg1'])));
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, sceneFetcher(() => scene(['egg1'])));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       ok: false,
@@ -194,7 +204,7 @@ describe('egg-bot tick state capacity (2026-12-18)', () => {
 
   test('tick 巡查产出写 birthLog 到 meta（子表 1 行），字段/父母/窝位齐全', async () => {
     const db = database(stateJsonWith(0));
-    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, async () => Response.json(scene(['egg1'])));
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, sceneFetcher(() => scene(['egg1'])));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
 
@@ -246,7 +256,7 @@ describe('egg-bot tick state capacity (2026-12-18)', () => {
     db.sql.prepare(`INSERT INTO egg_matching_group_eggs(group_id, account_id, egg_id, ord, data_json)
       VALUES (?,?,?,?,?)`).run('g', 'b', 'bag-tick-1', 0, JSON.stringify(tickBagEgg));
     const firstTime = TIME;
-    const first = await handleEggBotBridge(tickRequest(), db.env, firstTime, async () => Response.json(scene(['egg1'])));
+    const first = await handleEggBotBridge(tickRequest(), db.env, firstTime, sceneFetcher(() => scene(['egg1'])));
     expect(await first.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
     const afterFirst = db.sql.prepare('SELECT state_json FROM egg_matching_groups WHERE group_id=?').get('g') as { state_json: string };
     const firstMeta = JSON.parse(afterFirst.state_json) as { birthLog?: Array<Record<string, unknown>> };
@@ -257,7 +267,7 @@ describe('egg-bot tick state capacity (2026-12-18)', () => {
 
     // 31 分钟后（缓存到期）空场景：记录了蛋不在家园 → birthLog takenAt + autoLabel 背包蛋
     const secondTime = firstTime + 31 * 60_000;
-    const second = await handleEggBotBridge(tickRequest(), db.env, secondTime, async () => Response.json(scene([])));
+    const second = await handleEggBotBridge(tickRequest(), db.env, secondTime, sceneFetcher(() => scene([])));
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({ ok: true, queried: 1, queued: 0 });
 
@@ -278,5 +288,299 @@ describe('egg-bot tick state capacity (2026-12-18)', () => {
     });
     expect(bag.nature).not.toBe('');
     db.sql.close();
+  });
+});
+
+const DAY = new Date(TIME + 28800000).toISOString().slice(0, 10);
+const OLD_MOTHER_BONUSES = [
+  { name: '生命', value: 10 },
+  { name: '物防', value: 9 },
+  { name: '魔防', value: 7 },
+];
+const OLD_FATHER_BONUSES = [{ name: '物攻', value: 5 }];
+
+interface StoredParent {
+  petId: string;
+  individualBonuses?: Array<{ name: string; value: number }>;
+  mutationName?: string;
+}
+
+interface StoredScene {
+  capturedAt: number;
+  pairs: Array<{ mother: StoredParent; fathers: StoredParent[] }>;
+}
+
+type PatrolDb = ReturnType<typeof database>;
+
+const quotaUsed = (db: PatrolDb): number => {
+  const row = db.sql.prepare('SELECT used FROM egg_patrol_quota WHERE day=?').get(DAY) as { used: number } | undefined;
+  return row?.used ?? 0;
+};
+
+const readCachedScene = (db: PatrolDb): StoredScene | null => {
+  const row = db.sql.prepare('SELECT scene_json FROM egg_patrol_cache WHERE uid=?').get('293143') as
+    | { scene_json: string | null }
+    | undefined;
+  return row?.scene_json ? JSON.parse(row.scene_json) as StoredScene : null;
+};
+
+/** 上一轮已由 home/info 补齐的巡查缓存；本轮只给 scene-info，用来验证三维不会时有时无。 */
+const seedOldScene = (db: PatrolDb): void => {
+  const old = JSON.stringify({
+    capturedAt: TIME - 60_000,
+    source: 'patrol',
+    pairs: [{
+      mother: { petId: '64299', individualBonuses: OLD_MOTHER_BONUSES, mutationName: '异色' },
+      fathers: [{ petId: '64037', individualBonuses: OLD_FATHER_BONUSES, mutationName: '异色' }],
+    }],
+    eggs: [],
+  });
+  db.sql.prepare('INSERT INTO egg_patrol_cache(uid,next_at,scene_json) VALUES(?,?,?)').run('293143', 0, old);
+};
+
+/** 带 breeding_pairs 的完整 scene-info：只有真有配窝，homeSceneJson 才会写 scene_json。 */
+const pairScene = (ids: string[], mutationByPetId: Record<string, string> = {}) => {
+  const base = scene(ids);
+  const info = base.data.home_scene_info;
+  const homePets = info.home_pets.map((pet) => ({
+    ...pet,
+    ...(mutationByPetId[String(pet.pet_gid)] ? { mutation_name: mutationByPetId[String(pet.pet_gid)] } : {}),
+  }));
+  const mother = info.eggs[0].mother_candidate;
+  const father = info.eggs[0].father_candidates[0];
+  return {
+    code: 0,
+    data: {
+      home_scene_info: {
+        ...info,
+        home_pets: homePets,
+        breeding_pairs: [{ female: mother, male_partners: [father] }],
+      },
+    },
+  };
+};
+
+const homeInfoPet = (
+  petGid: string | number,
+  attributeInfo: Record<string, unknown>,
+  display: Record<string, unknown> = {},
+) => ({
+  home_pet_info: { pet_gid: petGid },
+  display_info: { attribute_info: attributeInfo, ...display },
+});
+
+const homeInfoPayload = (pets: unknown[]) => ({
+  code: 0,
+  data: { home_info: { friend_cell_home_brief_info: { home_pets: pets } } },
+});
+
+interface FetchCall {
+  url: string;
+  init?: RequestInit;
+}
+
+const recordedFetch = (
+  calls: FetchCall[],
+  sceneResponse: () => Response,
+  homeInfoResponse: () => Response = () => Response.json(homeInfoPayload([])),
+): typeof fetch => async (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  calls.push({ url, init });
+  return url.includes('/home/info') ? homeInfoResponse() : sceneResponse();
+};
+
+const seedHomePairsReader = async (db: PatrolDb): Promise<string> => {
+  const token = 'session-token-0123456789abcdef';
+  db.sql.prepare(`INSERT INTO mother_group_accounts
+      (group_id, game_account_key, member_account_id, account_name, source_exported_at, egg_game_ids)
+    VALUES ('g', 'uid:293143', 'a', '测试甲', '2026-01-01T00:00:00.000Z', '[]')`).run();
+  db.sql.prepare('INSERT INTO tokens(token_hash, account_id, created_at, last_used_at) VALUES(?,?,?,?)')
+    .run(await sha256Hex(token), 'a', 1, 1);
+  return token;
+};
+
+describe('runEggPatrol 额外调 1 次 home/info 补齐远程三维（T-20261226-11）', () => {
+  test('有效巡查：scene-info 后再调 home/info（同 X-API-Key），三维/补缺 mutation 入 scene_json 并被 /api/home-pairs 读出', async () => {
+    const db = database(stateJsonWith(0));
+    const calls: FetchCall[] = [];
+    const fetcher = recordedFetch(
+      calls,
+      () => Response.json(pairScene(['egg1'], { '64037': '炫彩' })),
+      () => Response.json(homeInfoPayload([
+        homeInfoPet('64299', {
+          hp: { talent_add_value: 10 },
+          defense: { talent_add_value: 9 },
+          special_defense: { talent_add_value: 7 },
+          speed: { talent_add_value: 8 },
+        }, { mutation_name: '异色' }),
+        homeInfoPet(64037, { speed: { talent_add_value: 8 } }, { mutation_name: '异色' }),
+        homeInfoPet('99999', { hp: { talent_add_value: 99 } }, { mutation_name: '异色' }),
+      ])),
+    );
+
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
+
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toBe('https://wegame.shallow.ink/api/v1/games/rocom/ingame/home/scene-info?uid=293143&wait_ms=0');
+    expect(calls[1].url).toBe('https://wegame.shallow.ink/api/v1/games/rocom/ingame/home/info?uid=293143&wait_ms=20000');
+    expect(new Headers(calls[1].init?.headers).get('x-api-key')).toBe('fixture-key');
+    expect(quotaUsed(db)).toBe(2);
+
+    const stored = readCachedScene(db);
+    expect(stored?.capturedAt).toBe(TIME);
+    expect(stored?.pairs[0].mother).toMatchObject({
+      petId: '64299',
+      individualBonuses: [
+        { name: '生命', value: 10 },
+        { name: '物防', value: 9 },
+        { name: '魔防', value: 7 },
+      ],
+      mutationName: '异色',
+    });
+    // scene-info 已有的变异名优先，不被 home/info 的「异色」覆盖；它的三维仍照常补。
+    expect(stored?.pairs[0].fathers[0]).toMatchObject({
+      petId: '64037',
+      individualBonuses: [{ name: '速度', value: 8 }],
+      mutationName: '炫彩',
+    });
+
+    const session = await seedHomePairsReader(db);
+    const api = await handleHomePairs(new Request('https://example.com/api/home-pairs', {
+      headers: { Authorization: `Bearer ${session}` },
+    }), db.env, null);
+    expect(api.status).toBe(200);
+    const body = await api.json() as { homes: Array<{ pairs: Array<{ mother: StoredParent; fathers: StoredParent[] }> }> };
+    expect(body.homes).toHaveLength(1);
+    expect(body.homes[0].pairs[0].mother).toMatchObject({
+      petId: '64299',
+      individualBonuses: [
+        { name: '生命', value: 10 },
+        { name: '物防', value: 9 },
+        { name: '魔防', value: 7 },
+      ],
+      mutationName: '异色',
+    });
+    expect(body.homes[0].pairs[0].fathers[0].individualBonuses).toEqual([{ name: '速度', value: 8 }]);
+  });
+
+  const failures: Array<[string, () => Response]> = [
+    ['非 200', () => new Response('upstream down', { status: 500 })],
+    ['202 queued', () => Response.json({ data: { status: 'queued' } }, { status: 202 })],
+    ['200 queued', () => Response.json({ code: 0, data: { status: 'running' } })],
+    ['坏 JSON', () => new Response('{bad', { status: 200, headers: { 'content-type': 'application/json' } })],
+    ['空 JSON', () => Response.json(null)],
+    ['缺字段', () => Response.json({ code: 0, data: { home_info: {} } })],
+    ['fetch 抛错', () => { throw new Error('network down'); }],
+  ];
+
+  for (const [name, makeHomeInfoResponse] of failures) {
+    test(`home/info ${name}：巡查仍 ok，本轮新 scene 保存且旧三维/缺失 mutation 被保留`, async () => {
+      const db = database(stateJsonWith(0));
+      seedOldScene(db);
+      const calls: FetchCall[] = [];
+      const fetcher = recordedFetch(calls, () => Response.json(pairScene(['egg1'])), makeHomeInfoResponse);
+
+      const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
+      expect(calls).toHaveLength(2);
+      expect(calls[1].url).toContain('/home/info?uid=293143&wait_ms=20000');
+      // 已发出这次额外上游调用，按调用次数计第 2 个配额。
+      expect(quotaUsed(db)).toBe(2);
+
+      const stored = readCachedScene(db);
+      expect(stored?.capturedAt).toBe(TIME);
+      expect(stored?.pairs[0].mother).toMatchObject({
+        individualBonuses: OLD_MOTHER_BONUSES,
+        mutationName: '异色',
+      });
+      expect(stored?.pairs[0].fathers[0]).toMatchObject({
+        individualBonuses: OLD_FATHER_BONUSES,
+        mutationName: '异色',
+      });
+    });
+  }
+
+  test('scene-info 202 queued：只占 1 次配额，不调 home/info', async () => {
+    const db = database(stateJsonWith(0));
+    const calls: FetchCall[] = [];
+    const fetcher = recordedFetch(calls, () => Response.json(
+      { data: { task_id: 'task-queued-1', status: 'queued' } },
+      { status: 202 },
+    ));
+
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 0 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/home/scene-info?uid=293143&wait_ms=0');
+    expect(quotaUsed(db)).toBe(1);
+    const row = db.sql.prepare('SELECT status,pending_task_id FROM egg_patrol_cache WHERE uid=?').get('293143') as
+      | { status: string; pending_task_id: string | null }
+      | undefined;
+    expect(row).toMatchObject({ status: 'queued', pending_task_id: 'task-queued-1' });
+  });
+
+  test('scene-info 非 200：只占 1 次配额，不调 home/info，仍按原逻辑记 error', async () => {
+    const db = database(stateJsonWith(0));
+    const calls: FetchCall[] = [];
+    const fetcher = recordedFetch(calls, () => new Response('upstream down', { status: 500 }));
+
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 0 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/home/scene-info?uid=293143&wait_ms=0');
+    expect(quotaUsed(db)).toBe(1);
+    const row = db.sql.prepare('SELECT status,lease_until FROM egg_patrol_cache WHERE uid=?').get('293143') as
+      | { status: string; lease_until: number }
+      | undefined;
+    expect(row).toMatchObject({ status: 'error', lease_until: 0 });
+  });
+
+  test('配额只剩 1 次：scene-info 成功但跳过 home/info，旧三维仍保留', async () => {
+    const db = database(stateJsonWith(0));
+    seedOldScene(db);
+    db.sql.prepare('INSERT INTO egg_patrol_quota(day,used) VALUES(?,?)').run(DAY, 99);
+    const calls: FetchCall[] = [];
+    const fetcher = recordedFetch(calls, () => Response.json(pairScene(['egg1'])));
+
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, queried: 1, queued: 1 });
+    expect(calls.map((call) => call.url)).toEqual([
+      'https://wegame.shallow.ink/api/v1/games/rocom/ingame/home/scene-info?uid=293143&wait_ms=0',
+    ]);
+    expect(quotaUsed(db)).toBe(100);
+
+    const stored = readCachedScene(db);
+    expect(stored?.capturedAt).toBe(TIME);
+    expect(stored?.pairs[0].mother).toMatchObject({
+      individualBonuses: OLD_MOTHER_BONUSES,
+      mutationName: '异色',
+    });
+    expect(stored?.pairs[0].fathers[0]).toMatchObject({
+      individualBonuses: OLD_FATHER_BONUSES,
+      mutationName: '异色',
+    });
+  });
+
+  test('配额耗尽：一次上游都不调，保持原有 quota skip 行为', async () => {
+    const db = database(stateJsonWith(0));
+    db.sql.prepare('INSERT INTO egg_patrol_quota(day,used) VALUES(?,?)').run(DAY, 100);
+    const calls: FetchCall[] = [];
+    const fetcher = recordedFetch(calls, () => Response.json(pairScene(['egg1'])));
+
+    const response = await handleEggBotBridge(tickRequest(), db.env, TIME, fetcher);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ ok: true, queried: 0, queued: 0 });
+    expect(calls).toHaveLength(0);
+    expect(quotaUsed(db)).toBe(100);
+    const row = db.sql.prepare('SELECT status,lease_until FROM egg_patrol_cache WHERE uid=?').get('293143') as
+      | { status: string; lease_until: number }
+      | undefined;
+    expect(row).toMatchObject({ status: 'quota', lease_until: 0 });
   });
 });

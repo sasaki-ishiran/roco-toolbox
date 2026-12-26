@@ -76,7 +76,12 @@ const avatarUrl = (gameId: number, shiny = false): string =>
 const avatarSrcOf = (scope: ParentNode): string =>
   (scope.querySelector('[data-testid="pet-avatar"]') as HTMLImageElement | null)?.src ?? '';
 
-interface ScenePet { petId: string; speciesGameId: number; mutationName?: string }
+interface ScenePet {
+  petId: string;
+  speciesGameId: number;
+  mutationName?: string;
+  individualBonuses?: { name: string; value: number }[];
+}
 interface ScenePair { mother: ScenePet; fathers: ScenePet[] }
 
 const rawSceneParent = (pet: ScenePet) => ({
@@ -111,6 +116,19 @@ const remoteFromScene = (...pairs: ScenePair[]): RemoteHomePairs => {
       },
     },
   }, Date.parse('2026-12-19T12:00:00.000Z'));
+  // scene-info 本身不带个体三维；模拟服务端巡查在保存 scene_json 前用 home/info 按 petId 补齐。
+  const bonusesByPetId = new Map<string, { name: string; value: number }[]>();
+  for (const pair of pairs) {
+    for (const pet of [pair.mother, ...pair.fathers]) {
+      if (pet.individualBonuses?.length) bonusesByPetId.set(pet.petId, pet.individualBonuses);
+    }
+  }
+  for (const pair of scene.pairs) {
+    for (const parent of [pair.mother, ...pair.fathers]) {
+      const bonuses = bonusesByPetId.get(parent.petId);
+      if (bonuses) parent.individualBonuses = bonuses;
+    }
+  }
   return JSON.parse(JSON.stringify(
     remoteHomeFromScene('151910', '测试甲', scene, 'patrol'),
   )) as RemoteHomePairs;
@@ -279,5 +297,49 @@ describe('HomeLand 远程-only 住户异色（mutation_name → synthetic isShin
       avatarUrl(3810, false),
       avatarUrl(3215, false),
     ]));
+  });
+
+  test('远程-only 异色 + 三维：配窝卡 icon_yise.png 且三格显示真实加成（不是 —），无三维种公仍 —', () => {
+    saveHomeView('nests');
+    h.snapshots = [];
+    h.remotes = [remoteFromScene({
+      mother: {
+        petId: 'rc-shiny-m',
+        speciesGameId: 3810,
+        mutationName: '异色',
+        individualBonuses: [
+          { name: '生命', value: 10 },
+          { name: '物防', value: 9 },
+          { name: '魔防', value: 7 },
+        ],
+      },
+      fathers: [{ petId: 'rc-plain-f', speciesGameId: 3215, mutationName: '普通' }],
+    })];
+    render(<HomeLand />);
+
+    const card = screen.getByTestId('home-pair-card');
+    const femaleCard = within(within(card).getByTestId('home-pair-females')).getByTestId('breed-pet-card');
+    const maleCard = within(within(card).getByTestId('home-pair-males')).getByTestId('breed-pet-card');
+    expect(avatarSrcOf(femaleCard)).toBe(avatarUrl(3810, true));
+    expect(avatarSrcOf(maleCard)).toBe(avatarUrl(3215, false));
+
+    expect(within(femaleCard).getByTestId('breed-pet-stats').children).toHaveLength(3);
+    expect(within(femaleCard).getByTestId('breed-pet-stat-0')).toHaveTextContent('生命+10');
+    expect(within(femaleCard).getByTestId('breed-pet-stat-1')).toHaveTextContent('物防+9');
+    expect(within(femaleCard).getByTestId('breed-pet-stat-2')).toHaveTextContent('魔防+7');
+    expect(within(femaleCard).getByTestId('breed-pet-stats').getAttribute('title')).toBeNull();
+
+    expect(within(maleCard).getByTestId('breed-pet-stats').getAttribute('title')).toBe('该快照未采集个体三维');
+    expect(within(maleCard).getByTestId('breed-pet-stat-0').textContent).toBe('—');
+    expect(within(maleCard).getByTestId('breed-pet-stat-1').textContent).toBe('—');
+    expect(within(maleCard).getByTestId('breed-pet-stat-2').textContent).toBe('—');
+
+    // 母本详情弹窗里同一只远程-only 母本也带三维。
+    fireEvent.click(screen.getByTestId('home-pair-mother-clickable'));
+    const pair = within(screen.getByTestId('home-mother-dialog')).getByTestId('home-mother-dialog-pair');
+    const dialogCards = within(pair).getAllByTestId('breed-pet-card');
+    expect(within(dialogCards[0]).getByTestId('breed-pet-stat-0')).toHaveTextContent('生命+10');
+    expect(within(dialogCards[0]).getByTestId('breed-pet-stat-1')).toHaveTextContent('物防+9');
+    expect(within(dialogCards[0]).getByTestId('breed-pet-stat-2')).toHaveTextContent('魔防+7');
   });
 });

@@ -224,3 +224,116 @@ describe('远程家园住户异色解析（parent.mutationName）', () => {
     expect(pets.get('capture_rc_rc-father')?.isShiny).toBe(false);
   });
 });
+
+describe('远程家园住户个体三维（parent.individualBonuses → synthetic OwnedPet）', () => {
+  const syntheticById = (remote: RemoteHomePairs): Map<string, OwnedPet> => {
+    const merged = mergeRemoteHomePairs([], [remote]);
+    const map = new Map<string, OwnedPet>();
+    for (const pet of merged[0].pets) if (pet.captureId) map.set(pet.captureId, pet);
+    return map;
+  };
+
+  test('远程-only parent.individualBonuses 原值/顺序映射到合成 OwnedPet，JSON 往返仍保留', () => {
+    const motherBonuses = [
+      { name: '生命', value: 10 },
+      { name: '物防', value: 9 },
+      { name: '魔防', value: 7 },
+    ];
+    const remote = remoteHome({
+      pairs: [{
+        mother: parent('rc-mother', 3810, {
+          mutationName: '异色',
+          individualBonuses: motherBonuses,
+        }),
+        fathers: [parent('rc-father', 3215, { individualBonuses: [{ name: '速度', value: 8 }] })],
+      }],
+    });
+    // 模拟 /api/home-pairs 响应边界：JSON 往返不应丢掉三维。
+    const pets = syntheticById(JSON.parse(JSON.stringify(remote)) as RemoteHomePairs);
+    const mother = pets.get('capture_rc_rc-mother');
+    expect(mother?.individualBonuses).toEqual(motherBonuses);
+    expect(mother?.isShiny).toBe(true);
+    expect(pets.get('capture_rc_rc-father')?.individualBonuses).toEqual([{ name: '速度', value: 8 }]);
+  });
+
+  test('空/无效三维不生成 individualBonuses 字段，不伪造', () => {
+    const invalid: Array<Partial<PatrolParent>['individualBonuses']> = [
+      undefined,
+      [],
+      [{ name: '生命', value: 0 }],
+      [{ name: '生命', value: -1 }],
+      [{ name: '未知', value: 9 }],
+      [{ name: '物攻', value: Number.NaN }],
+      [{ name: '物攻', value: '8' as unknown as number }],
+    ];
+    for (const individualBonuses of invalid) {
+      const override = individualBonuses === undefined ? {} : { individualBonuses };
+      const pets = syntheticById(remoteHome({
+        pairs: [{
+          mother: parent('rc-mother', 3810, override),
+          fathers: [parent('rc-father', 3215)],
+        }],
+      }));
+      const mother = pets.get('capture_rc_rc-mother');
+      expect(mother).toBeTruthy();
+      expect(mother?.individualBonuses).toBeUndefined();
+      expect(mother).not.toHaveProperty('individualBonuses');
+      expect(pets.get('capture_rc_rc-father')).not.toHaveProperty('individualBonuses');
+    }
+  });
+
+  test('混合有效/无效只保留有效项：六维顺序、去重、最多 3 项', () => {
+    const pets = syntheticById(remoteHome({
+      pairs: [{
+        mother: parent('rc-mother', 3810, {
+          mutationName: '异色',
+          individualBonuses: [
+            { name: '速度', value: 8 },
+            { name: '生命', value: -1 },
+            { name: '生命', value: 10 },
+            { name: '生命', value: 2 },
+            { name: '不存在', value: 9 },
+            { name: '物防', value: 9 },
+          ],
+        }),
+        fathers: [parent('rc-father', 3215)],
+      }],
+    }));
+    const mother = pets.get('capture_rc_rc-mother');
+    expect(mother?.isShiny).toBe(true);
+    expect(mother?.individualBonuses).toEqual([
+      { name: '生命', value: 10 },
+      { name: '物防', value: 9 },
+      { name: '速度', value: 8 },
+    ]);
+  });
+
+  test('本机匹配到同一实例时继续用本机 OwnedPet 三维，不被远程 individualBonuses 覆盖', () => {
+    const own: OwnedPet = {
+      ...localPet,
+      name: '本机母本',
+      captureId: 'capture_151910_rc-mother',
+      individualBonuses: [{ name: '生命', value: 1 }],
+    };
+    const local = localSnapshot('2026-12-19T11:00:00.000Z', { pets: [own] });
+    const remote = remoteHome({
+      pairs: [{
+        mother: parent('rc-mother', 3810, {
+          individualBonuses: [
+            { name: '生命', value: 10 },
+            { name: '物防', value: 9 },
+            { name: '魔防', value: 7 },
+          ],
+        }),
+        fathers: [parent('rc-father', 3215, { individualBonuses: [{ name: '速度', value: 8 }] })],
+      }],
+    });
+    const merged = mergeRemoteHomePairs([local], [remote]);
+    expect(merged).toHaveLength(1);
+    const mother = merged[0].pets.filter((pet) => pet.captureId === 'capture_151910_rc-mother');
+    expect(mother).toEqual([own]);
+    expect(mother[0].individualBonuses).toEqual([{ name: '生命', value: 1 }]);
+    expect(merged[0].pets.find((pet) => pet.captureId === 'capture_rc_rc-father')?.individualBonuses)
+      .toEqual([{ name: '速度', value: 8 }]);
+  });
+});
