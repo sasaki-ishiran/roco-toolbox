@@ -1472,6 +1472,7 @@ export function MarketPage({
     </div>
   );
 
+  const shelfServerBlocked = server?.unauthorized ? 'unauthorized' : server?.error ? 'error' : null;
   const shelfV4Node = (
     <ShelfV4
       data={data}
@@ -1484,6 +1485,8 @@ export function MarketPage({
       onToggleListed={onToggleListed}
       onGoOrders={onGoOrders ?? (() => setTab('orders'))}
       onGoStock={onGoStock}
+      serverBlocked={shelfServerBlocked}
+      onRefreshServer={server?.onRetry}
     />
   );
   const panelNode = tab === 'browse'
