@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { track } from '../../../api/analytics';
 import { errorText, logoutAccount, signIn, signUp } from '../../../api/session';
 import { applySnapshot, downloadSnapshot, syncNow, uploadSnapshot } from '../../../api/sync';
 import { useBattleTarget } from '../../../collector/battleTargetStore';
@@ -95,6 +96,7 @@ export function CredentialPanel({ mode, onNotice }: { mode: 'login' | 'register'
       if (mode === 'register') {
         try {
           const created = await signUp(name, password);
+          track('account_create');
           await uploadSnapshot();
           onNotice(`已注册 ${created || name} · 采集一次后角色会自动出现`);
         } catch (cause) {
@@ -106,9 +108,11 @@ export function CredentialPanel({ mode, onNotice }: { mode: 'login' | 'register'
         return;
       }
       await signIn(name, password);
+      track('account_recover');
       const cloud = await downloadSnapshot();
       if (cloud) {
         await applySnapshot(cloud.snapshot, cloud.meta);
+        track('sync_download', { version: cloud.meta.version, restored: true });
         onNotice(`已登录 ${name}，正在刷新…`);
       } else {
         await uploadSnapshot();
@@ -240,6 +244,7 @@ export function SyncPanel({ ctx, onNotice }: PanelProps) {
         setError('云端刚被别的设备改过，再点一次「立即同步」即可。');
         return;
       }
+      track('sync_now', { added: result.added.length, updated: result.updated.length });
       const now = Date.now();
       setSyncedAt(now);
       onNotice(`已同步 · ${clock(now)}`);

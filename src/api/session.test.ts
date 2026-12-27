@@ -16,6 +16,13 @@ test('旧令牌请求晚到的 401 不得清除后来登录的新会话', async 
   expect(readAccountId()).toBe('B');
 });
 
+test('没有令牌的探测请求收到 401，不清除本地已记住的账号身份', async () => {
+  window.localStorage.setItem('roco.accountId', 'A');
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+  await expect(authFetch('/api/mother-groups')).rejects.toThrow('登录已失效');
+  expect(readAccountId()).toBe('A');
+});
+
 test('当前令牌的 401 仍然清除失效会话', async () => {
   window.localStorage.setItem('roco.accountId', 'A');
   window.localStorage.setItem('roco.deviceToken', 'tokenA');

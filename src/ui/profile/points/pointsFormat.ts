@@ -24,5 +24,7 @@ export function pointsReasonLabel(reason: PointsReason): string {
       return '撤单退回';
     case 'bot-fee':
       return '小阿布功能';
+    case 'reward':
+      return '积分奖励';
   }
 }

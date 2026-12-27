@@ -83,7 +83,9 @@ export async function authFetch(path: string, init: RequestInit = {}): Promise<R
     },
   });
   if (response.status === 401) {
-    if (readToken() === token && readAccountId() === account) clearSession();
+    // 只有「确实带了令牌的请求」被拒才清会话；没有令牌时的 401 不该误清本地身份
+    //（离线/隐私模式或后台探测请求在登录态尚未写入时也会收到 401）。
+    if (token && readToken() === token && readAccountId() === account) clearSession();
     throw new Error('登录已失效，请重新登录');
   }
   return response;

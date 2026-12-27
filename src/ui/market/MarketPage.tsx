@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../../api/analytics';
 import { takeMarketIntent } from './marketIntent';
 import {
   hasSignedInToday,
@@ -525,7 +526,13 @@ export function MarketPage({
         setError('登录后才能购买');
         return;
       }
-      perform(() => actions.buy(sheet.egg), `已下单：结算中 ${sheet.price} 分，等卖家交付后确认。`);
+      const buyKind = sheet.price === 0 ? 'free' : 'paid';
+      perform(
+        () => actions.buy(sheet.egg).then(() => {
+          track('market_order_place', { kind: buyKind });
+        }),
+        `已下单：结算中 ${sheet.price} 分，等卖家交付后确认。`,
+      );
       return;
     }
     const value = Number(price);
@@ -539,7 +546,11 @@ export function MarketPage({
     const existing = data.prices[sheet.egg.id] != null;
     if (actions) {
       perform(
-        () => existing ? actions.reprice(sheet.egg, value) : actions.list(sheet.egg, value),
+        () => existing
+          ? actions.reprice(sheet.egg, value)
+          : actions.list(sheet.egg, value).then(() => {
+              track('market_listing_create', { kind: 'paid', count: 1 });
+            }),
         existing ? `已改价：${value} 分。` : `已上架：${value} 分。`,
       );
       return;
@@ -559,6 +570,7 @@ export function MarketPage({
     setPendingEggId(sheet.egg.id);
     void onToggleListed(sheet.egg.id, true)
       .then(() => {
+        track('market_listing_create', { kind: 'paid', count: 1 });
         setNotice(`已上架：${value} 分。`);
         setSheet(null);
       })

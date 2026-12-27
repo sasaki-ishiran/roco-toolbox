@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../../api/analytics';
 import {
   fetchMarketPriceStats,
   type MarketListing,
@@ -837,6 +838,10 @@ export function ShelfV4({
         publishLive(row);
       }
       if (succeeded.length) {
+        track('market_listing_create', {
+          kind: kind === 'free' ? 'free' : 'paid',
+          count: succeeded.length,
+        });
         if (!actions) onChange(next);
         if (kind === 'points') rememberPrices(succeeded.map((id) => ({ id, price })));
         rememberNotes(succeeded.map((id) => ({ id, note })));

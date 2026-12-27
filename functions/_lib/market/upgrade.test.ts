@@ -419,9 +419,11 @@ describe('0 积分免费赠送全链路', () => {
         now: NOW,
       }),
     ).resolves.toMatchObject({ order: { kind: 'free', status: 'settling' } });
-    // 买家取消一笔后恢复
+    // 买家取消一笔后恢复（同毫秒创建的 UUID 排序随机，按挂单精准定位 listings[0] 的订单）
     const mine = await listOrders(d1, 'acc-buyer');
-    await cancelOrder(d1, 'acc-buyer', mine[0]!.id, NOW + HOUR);
+    const firstOrder = mine.find((order) => order.listingId === listings[0]!.id);
+    expect(firstOrder).toBeTruthy();
+    await cancelOrder(d1, 'acc-buyer', firstOrder!.id, NOW + HOUR);
     await expect(
       placeOrder(d1, {
         buyerAccountId: 'acc-buyer',

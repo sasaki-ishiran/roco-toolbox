@@ -7,6 +7,7 @@
  *                               由前端让用户选「用云端 / 用本地覆盖」
  * payload 是前端 gzip + base64 后的字符串。
  */
+import { evaluateAndGrantRewards } from './pointsRewards';
 import { type Env, authenticate, fail, json, readJson } from './util';
 
 const MAX_PAYLOAD_BYTES = 8 * 1024 * 1024; // 8MB：正常快照（几千只精灵）远小于此
@@ -79,7 +80,12 @@ function conflict(
   );
 }
 
-export async function handleSyncPut(request: Request, env: Env, origin: string | null): Promise<Response> {
+export async function handleSyncPut(
+  request: Request,
+  env: Env,
+  origin: string | null,
+  now = Date.now(),
+): Promise<Response> {
   const accountId = await authenticate(request, env);
   if (!accountId) return fail('未登录', 401, origin);
   const body = (await readJson<SyncPutBody>(request)) ?? {};
@@ -92,7 +98,6 @@ export async function handleSyncPut(request: Request, env: Env, origin: string |
   if (baseVersion !== (current?.version ?? 0)) return conflict(current, origin);
 
   const nextVersion = baseVersion + 1;
-  const now = Date.now();
   // 乐观锁做进 SQL：只有版本仍是 baseVersion 才落库。
   // 旧的「先 SELECT 校验、再 upsert」在两次请求并发时会双双通过校验，后者静默覆盖前者。
   const result = await env.DB.prepare(
@@ -111,6 +116,12 @@ export async function handleSyncPut(request: Request, env: Env, origin: string |
   if (!result.meta.changes) {
     // 版本在 SELECT 与写入之间被别的设备推走了 → 让前端走「用云端 / 用本地覆盖」
     return conflict(await cloudMeta(env, accountId), origin);
+  }
+
+  try {
+    await evaluateAndGrantRewards(env.DB, accountId, now);
+  } catch (error) {
+    console.error('sync put rewards:', error);
   }
 
   return json({ ok: true, version: nextVersion, updatedAt: now, bytes: payload.length }, 200, origin);

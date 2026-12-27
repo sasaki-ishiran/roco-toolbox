@@ -13,6 +13,11 @@
 import { authenticate, type Env, json, readJson, timingSafeEqual } from '../util';
 import { mergeBotPointsLedger } from '../botPoints';
 import {
+  evaluateAndGrantRewards,
+  handlePointsRewards,
+  mergeRewardPointsLedger,
+} from '../pointsRewards';
+import {
   MarketError,
   type MarketErrorCode,
   type MarketListingKind,
@@ -311,16 +316,35 @@ export async function handlePoints(
     }
     if (rest.length === 1 && rest[0] === 'ledger' && method === 'GET') {
       const ledger = await readLedger(env.DB, accountId);
-      return ok(origin, { ledger: await mergeBotPointsLedger(env.DB, accountId, ledger) });
+      const withBot = await mergeBotPointsLedger(env.DB, accountId, ledger);
+      return ok(origin, { ledger: await mergeRewardPointsLedger(env.DB, accountId, withBot) });
+    }
+    if (
+      (rest.length === 1 && rest[0] === 'rewards' && method === 'GET') ||
+      (rest.length === 2 && rest[0] === 'rewards' && rest[1] === 'claim' && method === 'POST')
+    ) {
+      return handlePointsRewards(request, env, origin);
     }
     if (rest.length === 1 && rest[0] === 'signin' && method === 'POST') {
-      const result = await signIn(env.DB, accountId);
+      const now = Date.now();
+      const result = await signIn(env.DB, accountId, now);
+      let points = result.points;
+      if (result.signedIn) {
+        try {
+          const granted = await evaluateAndGrantRewards(env.DB, accountId, now);
+          if (granted.newlyGrantedTotal > 0) {
+            points = await readPoints(env.DB, accountId, now);
+          }
+        } catch (error) {
+          console.error('points signin rewards:', error);
+        }
+      }
       return ok(origin, {
         signedIn: result.signedIn,
         alreadySignedIn: result.alreadySignedIn,
         pointsAwarded: result.pointsAwarded,
         day: result.day,
-        points: result.points,
+        points,
       });
     }
     throw new MarketError('NOT_FOUND', '没有这个接口');

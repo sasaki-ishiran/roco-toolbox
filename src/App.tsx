@@ -275,8 +275,9 @@ export default function App() {
     cleanupLegacyGroupStorage();
     return installFlushOnHide();
   }, []);
-  // 页签曝光：只在页签名变化时上报（同一次进页不重复），引导期间不上报
-  useTabViewTracking(navigation.page, activeTab, Boolean(tour));
+  // 页签曝光：只在页签名变化时上报（同一次进页不重复），引导期间不上报。
+  // 「附近」顶栏高亮归「我的」，但埋点必须独立记为 nearby，不能折进 profile。
+  useTabViewTracking(navigation.page, navigation.page, Boolean(tour));
   /** 切页签回顶部：横屏页面各自很长，停在上一个页的滚动位置会显得像内容被吞了（2026-11-21）。 */
   useEffect(() => {
     if (typeof window === 'undefined') return;

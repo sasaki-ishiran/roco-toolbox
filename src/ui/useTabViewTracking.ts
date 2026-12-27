@@ -14,6 +14,7 @@ export function useTabViewTracking(page: string, tab: string, tour: boolean): vo
     if (tour) return;
     if (reportedPage.current === page) return;
     reportedPage.current = page;
-    track('tab_view', { tab });
+    const reportedTab = page === 'nearby' ? 'nearby' : tab;
+    track('tab_view', { tab: reportedTab });
   }, [page, tab, tour]);
 }

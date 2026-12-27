@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { track } from '../../api/analytics';
 import { SIGN_IN_POINTS } from '../../domain/market';
 import type { PetTag } from '../../domain/petFilters';
 import {
@@ -923,6 +924,7 @@ export function MarketBuyerP1({
     void actions
       .buy(row.egg, delivery)
       .then(() => {
+        track('market_order_place', { kind: kind === 'free' ? 'free' : 'paid' });
         saveDeliveryDraft(delivery);
         setDeliveryDraft(delivery);
         setSheet((current) =>

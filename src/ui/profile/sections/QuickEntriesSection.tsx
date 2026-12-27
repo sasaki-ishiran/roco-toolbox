@@ -4,6 +4,7 @@ import type { SectionProps } from '../types';
 import { useProfilePoints } from '../points/useProfilePoints';
 import { formatPoints } from '../points/pointsFormat';
 import { BotPointsBindSection } from '../points/BotPointsBindSection';
+import { PointsRewardsSection } from '../points/PointsRewardsSection';
 
 /**
  * 「我的」页四个高频入口（2026-12-07，替换旧的「蛋仓 / 小组」两卡）。
@@ -254,6 +255,7 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
             )}
           </div>
           <BotPointsBindSection accountId={ctx.accountId} />
+          <PointsRewardsSection accountId={ctx.accountId} />
         </div>
       </Card>
 

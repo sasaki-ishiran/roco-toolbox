@@ -1,3 +1,5 @@
+import { track } from '../../api/analytics';
+
 /**
  * 全站画风 store（2026-12-02）。
  *
@@ -118,6 +120,9 @@ export function setTheme(id: ThemeId): void {
   }
   if (changed) beginThemeMotion();
   applyTheme(id);
+  if (changed) {
+    track('theme_change', { theme: current, material: currentMaterial, motion: currentMotion });
+  }
 }
 
 export function getTheme(): ThemeId {
@@ -220,6 +225,7 @@ export function applyMaterial(id: MaterialId): void {
 
 /** 设置并记住材质。材质切换不带主题过渡标记。 */
 export function setMaterial(id: MaterialId): void {
+  const changed = id !== currentMaterial;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(MATERIAL_KEY, id);
@@ -228,6 +234,9 @@ export function setMaterial(id: MaterialId): void {
     }
   }
   applyMaterial(id);
+  if (changed) {
+    track('theme_change', { theme: current, material: currentMaterial, motion: currentMotion });
+  }
 }
 
 export function getMaterial(): MaterialId {
@@ -502,6 +511,7 @@ function bindReduceListener(): void {
 
 /** 设置并记住动效档。 */
 export function setMotion(id: MotionId): void {
+  const changed = id !== currentMotion;
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(MOTION_KEY, id);
@@ -510,6 +520,9 @@ export function setMotion(id: MotionId): void {
     }
   }
   applyMotion(id);
+  if (changed) {
+    track('theme_change', { theme: current, material: currentMaterial, motion: currentMotion });
+  }
 }
 
 export function getMotion(): MotionId {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { track } from '../../api/analytics';
 import type { AccountSnapshot } from '../../domain/parseBackup';
 import {
   beijingDateTime,
@@ -109,6 +110,13 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const prevOpenRef = useRef(false);
+  useEffect(() => {
+    if (open && !prevOpenRef.current) {
+      track('rare_calendar_open');
+    }
+    prevOpenRef.current = open;
+  }, [open]);
   // 系统返回键 / 手机侧滑返回：每层各占一条 history（日历根层 = 1，子弹层 = 2）。
   // 返回一次只退一层：先收子弹层（快速浏览/当天详情/记录异色），再收日历，回到进入日历前的页面，
   // 不会因为 popstate 里补 pushState（部分手机浏览器会拒绝）而直接退出应用。
@@ -372,6 +380,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     if (chosen.length === 0) return;
     const newEntries = chosen.map((c) => pickedEntryOf(c, newRareEntryId('picked')));
     addManualEntries(newEntries);
+    track('rare_calendar_add');
     const latest = [...newEntries].sort((a, b) => (a.occurredAt < b.occurredAt ? 1 : -1))[0];
     setPicked(new Set());
     setPickQuery('');
@@ -410,6 +419,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
       occurredAt: iso,
       note: mNote.trim() || undefined,
     }]);
+    track('rare_calendar_add');
     setMPet(''); setMSpeciesId(null); setMNote(''); setFormError('');
     setAddOpen(false);
     jumpToMonth(mDate.slice(0, 7));

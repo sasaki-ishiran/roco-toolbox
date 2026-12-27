@@ -154,11 +154,11 @@ export interface MarketPoints {
 export interface MarketLedgerEntry {
   id: string;
   delta: number;
-  /** bot = 小阿布 QQ 群扣分 / 退分（服务端合并进来）。 */
-  kind: 'signin' | 'buy' | 'sell' | 'refund' | 'initial' | 'bot';
+  /** bot = 小阿布 QQ 群扣分 / 退分；reward = 过渡礼包 / 新手里程碑 / 周期任务奖励。 */
+  kind: 'signin' | 'buy' | 'sell' | 'refund' | 'initial' | 'bot' | 'reward';
   refId: string | null;
   createdAt: number;
-  /** 小阿布流水的现成文案（如「小阿布 · 生蛋了吗」）。 */
+  /** 小阿布或积分奖励流水的现成文案（如「小阿布 · 生蛋了吗」「老用户过渡礼包」）。 */
   label?: string;
 }
 

@@ -984,3 +984,22 @@ CREATE TABLE IF NOT EXISTS qq_bot_points_events (
 CREATE INDEX IF NOT EXISTS idx_qq_bot_points_events_account_created
   ON qq_bot_points_events(account_id, created_at DESC);
 -- <<< qq-bot-points (2026-12-27)
+
+-- >>> points-rewards (2026-12-28)
+-- 积分制平滑过渡礼包、新手里程碑与轻量周期任务：纯增量新表，绝不改既有 points_ledger 的 CHECK。
+-- 增量文件 functions/migrations/2026-12-28-points-rewards.sql 与本区块一致。
+CREATE TABLE IF NOT EXISTS points_reward_grants (
+  grant_key TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  reward_type TEXT NOT NULL,
+  delta INTEGER NOT NULL CHECK (delta > 0),
+  label TEXT NOT NULL,
+  ref_id TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_points_reward_grants_account
+  ON points_reward_grants(account_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_points_reward_unique_ref
+  ON points_reward_grants(reward_type, ref_id)
+  WHERE ref_id IS NOT NULL;
+-- <<< points-rewards (2026-12-28)

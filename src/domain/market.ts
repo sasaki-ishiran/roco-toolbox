@@ -18,7 +18,9 @@ export type PointsReason =
   /** 每日签到（+50/日，2026-12-06 口径） */
   | 'sign-in'
   /** 群内小阿布功能扣费（-2/次，2026-12-06 口径） */
-  | 'bot-fee';
+  | 'bot-fee'
+  /** 过渡礼包 / 新手里程碑 / 轻量周期任务奖励（2026-12-28） */
+  | 'reward';
 
 export interface PointsEntry {
   id: string;

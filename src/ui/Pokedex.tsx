@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { track } from '../api/analytics';
 import { eggGroupNames } from '../data/catalog';
 import {
   DEFAULT_POKEDEX_FILTERS,
@@ -396,6 +397,8 @@ export function Pokedex({ onNavigate }: PokedexProps) {
   const openEntry = (key: string) => {
     listScrollTopRef.current = typeof window === 'undefined' ? 0 : window.scrollY;
     setSelectedKey(key);
+    const entry = POKEDEX_ENTRIES.find((item) => item.key === key);
+    if (entry) track('pokedex_detail_open', { number: entry.number });
   };
   const backToList = () => {
     restoreScrollTopRef.current = listScrollTopRef.current;

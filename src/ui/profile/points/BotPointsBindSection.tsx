@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { track } from '../../../api/analytics';
 import {
   createBotPointsBindCode,
   fetchBotPointsBinding,
@@ -71,7 +72,10 @@ function BotPointsBindSectionInner({ accountId }: { accountId: string }) {
     setConfirmingUnbind(false);
     setCopied(false);
     createBotPointsBindCode()
-      .then((next) => setCode(next))
+      .then((next) => {
+        setCode(next);
+        track('bot_bind_code_create');
+      })
       .catch((failure: unknown) => setError(marketErrorText(failure)))
       .finally(() => setPending(false));
   };
@@ -107,6 +111,7 @@ function BotPointsBindSectionInner({ accountId }: { accountId: string }) {
         setBinding({ bound: false });
         setCode(null);
         setConfirmingUnbind(false);
+        track('bot_unbind');
       })
       .catch((failure: unknown) => setError(marketErrorText(failure)))
       .finally(() => setPending(false));

@@ -22,6 +22,7 @@ import type { WorkflowEgg } from '../../../src/shared/eggWorkflow';
 import { newId } from '../util';
 import { enqueueMarketEvent, marketEggName } from './events';
 import { notifyDemandWatchesForListing } from './demandWatch';
+import { grantWeeklyTradeReward } from '../pointsRewards';
 
 export const INITIAL_POINTS = 100;
 export const SIGNIN_POINTS = 50;
@@ -1691,6 +1692,17 @@ export async function confirmOrder(
       throw new MarketError('DISPUTE_OPEN', '订单争议处理中，暂不能确认收货');
     }
     throw new MarketError('ORDER_NOT_SHIPPABLE', '订单状态已变化，请刷新后重试');
+  }
+  try {
+    await grantWeeklyTradeReward(db, {
+      sellerAccountId: finalRow.seller_account_id,
+      buyerAccountId: finalRow.buyer_account_id,
+      orderId: finalRow.id,
+      isFree: finalRow.kind === 'free' || finalRow.price <= 0,
+      now,
+    });
+  } catch (error) {
+    console.error('market confirmOrder weekly trade reward:', error);
   }
   return {
     order: await orderView(db, finalRow, accountId),

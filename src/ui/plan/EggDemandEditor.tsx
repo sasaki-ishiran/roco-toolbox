@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { track } from '../../api/analytics';
 import { DEMAND_ALERT_DAILY_LIMIT, DEMAND_BUDGET_MAX, type EggDemand } from '../../shared/eggMatching';
 import { DEMAND_BODIES, DEMAND_VOICES, DEMAND_NATURE_MAX, type DemandBody, type DemandVoice } from '../../shared/collectionGroups';
 import { ModalSurface } from '../primitives/ModalSurface';
@@ -133,12 +134,18 @@ export function EggDemandEditor({ demand, busy, onSave, onClose, inline = false,
     setSpeciesPickerOpen(true);
     speciesInputRef.current?.focus();
   };
-  const saveDrafts = (items: EggDemandDraft[]) =>
-    onSave(items.map((item) => ({
+  const saveDrafts = async (items: EggDemandDraft[]) => {
+    const budgetPoints = budgetInvalid ? null : budgetValue;
+    await onSave(items.map((item) => ({
       ...item,
-      budgetPoints: budgetInvalid ? null : budgetValue,
+      budgetPoints,
       notifyEnabled: notifyValue,
     })));
+    track('plan_demand_save', {
+      notify: notifyValue,
+      hasBudget: budgetPoints !== null,
+    });
+  };
   const canSave = selected.length>0 && selected.length<=50 && !budgetInvalid && !selected.some(([,d])=>!Number.isInteger(d.quantity)||d.quantity<1||d.quantity>99);
   const compactActionClass = 'shrink-0 whitespace-nowrap !px-1.5 !text-[11px]';
   const footerNode = (

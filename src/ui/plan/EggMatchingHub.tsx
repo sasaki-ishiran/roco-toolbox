@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../../api/analytics';
 import type { SpeciesEntry } from '../../domain/types';
 import type { AccountSnapshot } from '../../domain/parseBackup';
 import { groupSpeciesFamilies } from '../../domain/speciesFamily';
@@ -127,6 +128,23 @@ export function EggMatchingHub({
   const [marketTab, setMarketTab] = useState<'browse' | 'mine' | 'orders'>(marketView ?? 'browse');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<'stock' | null>(null);
+  const currentSubview: 'plan' | 'market' | 'stock' | 'shelf' | 'orders' = page === 'stock'
+    ? 'stock'
+    : tab === 'market'
+      ? marketTab === 'mine'
+        ? 'shelf'
+        : marketTab === 'orders'
+          ? 'orders'
+          : 'market'
+      : 'plan';
+  const reportedSubviewRef = useRef<typeof currentSubview | null>(
+    currentSubview === 'plan' ? 'plan' : null,
+  );
+  useEffect(() => {
+    if (reportedSubviewRef.current === currentSubview) return;
+    reportedSubviewRef.current = currentSubview;
+    track('subview_open', { tab: 'groups', view: currentSubview });
+  }, [currentSubview]);
   /** 2026-12-09 恢复计划收集三段筛选：全部 / 计划中 / 已完成 */
   const [planStatus, setPlanStatus] = useState<'all' | 'progress' | 'done'>('all');
   /** 换蛋页计划收集：只给首屏卡片 stagger；切三段筛选时重播当前首屏，滚动加载 / 搜索不重播 */
@@ -615,6 +633,7 @@ export function EggMatchingHub({
                 type="button"
                 data-testid={`demand-alert-${alert.id}`}
                 onClick={() => {
+                  track('demand_alert_click');
                   setMarketIntent({
                     species: [String(alert.eggGameId)],
                     activeOnly: true,

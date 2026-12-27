@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { track } from '../api/analytics';
 import { toggleRareAlert, useRareAlert } from '../collector/rareAlertStore';
 import { isBattleTargetEmpty, useBattleTarget } from '../collector/battleTargetStore';
 import { useCaptureFocus } from '../collector/captureFocusStore';
@@ -57,6 +58,7 @@ export function NearbyAlertCard({ onManageTargets, onManageBattle }: NearbyAlert
 
   const battleSet = !isBattleTargetEmpty(battleTarget);
   const manageTargets = useCallback(() => {
+    track('nearby_alert_action', { action: 'manage_targets' });
     if (onManageTargets) {
       onManageTargets();
       return;
@@ -65,6 +67,7 @@ export function NearbyAlertCard({ onManageTargets, onManageBattle }: NearbyAlert
     (document.querySelector('[data-testid="nearby-target-edit"]') as HTMLButtonElement | null)?.click();
   }, [onManageTargets]);
   const manageBattle = useCallback(() => {
+    track('nearby_alert_action', { action: 'battle_settings' });
     if (onManageBattle) {
       onManageBattle();
       return;

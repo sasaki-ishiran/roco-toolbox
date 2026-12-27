@@ -8,6 +8,7 @@
 import { authenticate, json, sha256Hex } from './util';
 import type { Env } from './util';
 import { ensurePointsAccount, peekPoints } from './market/store';
+import { evaluateAndGrantRewards } from './pointsRewards';
 
 type Row = Record<string, unknown>;
 
@@ -178,6 +179,11 @@ export async function bindQqAccount(
     .first<{ accountId: string }>();
   if (!binding) {
     return { status: 200, body: { ok: false, code: 'invalid_code', error: '绑定码无效或已过期' } };
+  }
+  try {
+    await evaluateAndGrantRewards(db, binding.accountId, now);
+  } catch (error) {
+    console.error('bot points bind rewards:', error);
   }
   const points = await ensurePointsAccount(db, binding.accountId, now);
   return { status: 200, body: { ok: true, balance: points.available } };

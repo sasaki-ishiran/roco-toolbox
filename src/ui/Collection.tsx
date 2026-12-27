@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { buildEggSearchIndex } from '../domain/petFilters';
+import { track } from '../api/analytics';
 import type { OwnedPet } from '../domain/types';
 import { eggGroupNames, species } from '../data/catalog';
 import type { CollectionLocation, NavigationIntent } from './navigation';
@@ -298,6 +299,25 @@ export function Collection({
   const reportInventoryCount = useCallback((count: number) => setInventoryCount(count), []);
 
   const kind: Kind = location.kind;
+  const currentSubview: 'pets' | 'mother' | 'studs' | 'pokedex' | 'sim_backpack' = simBagOpen
+    ? 'sim_backpack'
+    : kind === 'mothers'
+      ? 'mother'
+      : kind === 'studs'
+        ? 'studs'
+        : kind === 'pokedex'
+          ? 'pokedex'
+          : 'pets';
+  const reportedSubviewRef = useRef<typeof currentSubview | null>(
+    currentSubview === 'pets' ? 'pets' : null,
+  );
+  useEffect(() => {
+    if (tourActive) return;
+    if (reportedSubviewRef.current === currentSubview) return;
+    reportedSubviewRef.current = currentSubview;
+    track('subview_open', { tab: 'collection', view: currentSubview });
+  }, [currentSubview, tourActive]);
+
   const switchKind = (next: Kind) => {
     setSimBagOpen(false);
     const target: CollectionLocation =

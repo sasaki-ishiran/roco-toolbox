@@ -39,6 +39,8 @@
  *   GET  /api/points                    可用 / 结算中（需登录）
  *   GET  /api/points/ledger             积分流水（需登录）
  *   POST /api/points/signin             每日签到 +50（需登录，当日幂等）
+ *   GET  /api/points/rewards            积分过渡礼包 / 新手里程碑 / 轻量周期任务进度与自动发放（需登录）
+ *   POST /api/points/rewards/claim      幂等检查并发放当前可领积分奖励（需登录）
  */
 import {
   handleChangePassword,
@@ -61,6 +63,7 @@ import { handleMarket, handleMarketAdmin, handlePoints } from './market/http';
 import { handleMarketTick } from './market/tick';
 import { handleManualPairs } from './manualPairs/http';
 import { handleMotherGroups } from './motherGroups';
+import { handlePointsRewards } from './pointsRewards';
 import { handleSyncGet, handleSyncPut } from './sync';
 import { type Env, corsHeaders, fail, json, resolveOrigin } from './util';
 
@@ -130,6 +133,12 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
   }
   if (pathname === '/api/market' || pathname.startsWith('/api/market/')) {
     return handleMarket(request, env, origin);
+  }
+  if (
+    (pathname === '/api/points/rewards' && method === 'GET') ||
+    (pathname === '/api/points/rewards/claim' && method === 'POST')
+  ) {
+    return handlePointsRewards(request, env, origin);
   }
   if (pathname === '/api/points' || pathname.startsWith('/api/points/')) {
     return handlePoints(request, env, origin);

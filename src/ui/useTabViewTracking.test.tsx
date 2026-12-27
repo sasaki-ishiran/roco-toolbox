@@ -32,4 +32,10 @@ describe('tab_view 上报', () => {
     render(<Harness page="collection" tab="collection" tour />);
     expect(track).not.toHaveBeenCalled();
   });
+
+  test('附近页不被折算成 profile：即使 tab 传 profile 也上报 nearby', () => {
+    render(<Harness page="nearby" tab="profile" />);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('tab_view', { tab: 'nearby' });
+  });
 });

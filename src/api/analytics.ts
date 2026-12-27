@@ -109,7 +109,12 @@ export function deviceId(): string {
 
 export function analyticsEnabled(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.localStorage.getItem(OPT_OUT_KEY) !== '1';
+  try {
+    return window.localStorage.getItem(OPT_OUT_KEY) !== '1';
+  } catch {
+    // 隐私模式 / 存储被禁用时按「不可上报」处理，埋点绝不能影响正常功能。
+    return false;
+  }
 }
 
 /**
@@ -118,7 +123,12 @@ export function analyticsEnabled(): boolean {
  */
 function canSend(): boolean {
   if (typeof window === 'undefined') return false;
-  return import.meta.env.PROD || window.localStorage.getItem('roco.analyticsForce') === '1';
+  if (import.meta.env.PROD) return true;
+  try {
+    return window.localStorage.getItem('roco.analyticsForce') === '1';
+  } catch {
+    return false;
+  }
 }
 
 export function setAnalyticsEnabled(enabled: boolean): void {
@@ -136,17 +146,21 @@ export function platform(): 'apk' | 'pwa' | 'web' {
 }
 
 export function track(name: string, props?: Record<string, unknown>): void {
-  if (!analyticsEnabled() || !canSend() || typeof fetch === 'undefined') return;
-  queue.push({ name, props, ts: Date.now() });
-  if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
-  if (queue.length >= BATCH_SIZE) {
-    void flushEvents();
-    return;
-  }
-  if (timer === null) {
-    timer = setInterval(() => {
+  try {
+    if (!analyticsEnabled() || !canSend() || typeof fetch === 'undefined') return;
+    queue.push({ name, props, ts: Date.now() });
+    if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
+    if (queue.length >= BATCH_SIZE) {
       void flushEvents();
-    }, FLUSH_INTERVAL_MS);
+      return;
+    }
+    if (timer === null) {
+      timer = setInterval(() => {
+        void flushEvents();
+      }, FLUSH_INTERVAL_MS);
+    }
+  } catch {
+    // 统计是旁路能力：任何异常（含存储不可用）都不能冒泡打断页面交互。
   }
 }
 
