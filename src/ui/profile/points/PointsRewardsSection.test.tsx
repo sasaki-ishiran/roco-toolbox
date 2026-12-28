@@ -83,6 +83,7 @@ const SAMPLE_SUMMARY: PointsRewardsSummary = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  document.documentElement.setAttribute('data-motion', 'off');
   mockedApi.fetchPointsRewards.mockResolvedValue(SAMPLE_SUMMARY);
   mockedApi.claimPointsRewards.mockResolvedValue({
     ...SAMPLE_SUMMARY,
@@ -93,25 +94,29 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute('data-motion');
 });
 
-describe('积分卡片 · 积分任务与过渡礼包', () => {
+describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
   test('未登录不渲染、不发请求', () => {
     render(<PointsRewardsSection accountId={null} />);
     expect(screen.queryByTestId('profile-points-rewards')).toBeNull();
     expect(mockedApi.fetchPointsRewards).not.toHaveBeenCalled();
   });
 
-  test('默认折叠展示已领数量与自动发放高亮提示，并刷新服务端积分快照', async () => {
+  test('默认只展示精简入口与自动发放高亮提示，不撑高父卡片', async () => {
     render(<PointsRewardsSection accountId="acc-1" />);
 
     expect(await screen.findByTestId('points-rewards-new-pill')).toHaveTextContent('已自动发放 +150 分');
-    expect(screen.getByTestId('points-rewards-toggle')).toHaveTextContent('积分任务与礼包 · 已领 2 项');
+    const toggle = screen.getByTestId('points-rewards-toggle');
+    expect(toggle).toHaveTextContent('任务与礼包');
+    expect(toggle).toHaveTextContent('2/6');
+    expect(screen.queryByTestId('points-rewards-modal')).toBeNull();
     expect(screen.queryByTestId('points-rewards-panel')).toBeNull();
     await waitFor(() => expect(mockedRefresh).toHaveBeenCalledWith('acc-1'));
   });
 
-  test('展开后展示过渡礼包 / 新手里程碑 / 轻量周期进度，点击不冒泡至父卡片', async () => {
+  test('点击后弹出独立窗口完整展示各组任务、进度与说明，交互与关闭不冒泡至父卡片', async () => {
     const parentClick = vi.fn();
     render(
       <div onClick={parentClick}>
@@ -119,12 +124,18 @@ describe('积分卡片 · 积分任务与过渡礼包', () => {
       </div>,
     );
 
-    const toggle = await screen.findByTestId('points-rewards-toggle');
-    fireEvent.click(toggle);
+    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
 
-    const panel = await screen.findByTestId('points-rewards-panel');
+    const modal = await screen.findByTestId('points-rewards-modal');
+    expect(modal).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '积分任务与礼包' })).toBeInTheDocument();
+
+    const panel = screen.getByTestId('points-rewards-panel');
+    expect(panel).toHaveTextContent('已领 2 / 6 项');
     expect(panel).toHaveTextContent('过渡礼包');
     expect(panel).toHaveTextContent('老用户过渡礼包');
+    expect(panel).toHaveTextContent('老核心多号加成礼包');
+    expect(panel).toHaveTextContent('多号绑定 ≥2 个、累计签到 ≥5 天或有集市记录可领');
     expect(panel).toHaveTextContent('新手里程碑');
     expect(panel).toHaveTextContent('首次采集同步');
     expect(panel).toHaveTextContent('轻量周期');
@@ -136,9 +147,13 @@ describe('积分卡片 · 积分任务与过渡礼包', () => {
     await waitFor(() => expect(mockedApi.claimPointsRewards).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('points-rewards-new-pill')).toBeNull());
     expect(parentClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('points-rewards-close'));
+    await waitFor(() => expect(screen.queryByTestId('points-rewards-modal')).toBeNull());
+    expect(parentClick).not.toHaveBeenCalled();
   });
 
-  test('手动刷新失败时展示错误提示', async () => {
+  test('手动刷新失败时在弹窗底部展示错误提示', async () => {
     mockedApi.claimPointsRewards.mockRejectedValue(new Error('服务繁忙'));
     render(<PointsRewardsSection accountId="acc-1" />);
 
