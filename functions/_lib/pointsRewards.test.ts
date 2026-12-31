@@ -591,13 +591,17 @@ describe('HTTP 路由、流水合并与缺表降级', () => {
     expect(body1.periodic).toHaveLength(5);
     expect(body1.invite).toMatchObject({
       invitedCount: 0,
-      maxInvites: INVITE_REWARD_CAP,
+      maxInvites: null,
       inviterDelta: INVITE_INVITER_DELTA,
       inviteeDelta: INVITE_INVITEE_DELTA,
+      totalEarned: 0,
       canClaim: false,
       claimedCode: null,
       claimStatus: null,
     });
+    expect(INVITE_INVITER_DELTA).toBe(500);
+    expect(INVITE_INVITEE_DELTA).toBe(100);
+    expect(INVITE_REWARD_CAP).toBeNull();
     expect(body1.invite.myCode).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
 
     const claim = await route(
@@ -827,7 +831,7 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
     db.close();
   });
 
-  test('固定邀请码幂等生成且不含 0/O/1/I；新号填码后首同步触发双边发分（邀请人 +80，新人 +50）', async () => {
+  test('固定邀请码幂等生成；新人分步完成 4 项新手任务，邀请人逐项拿 150+100+50+100+100满贯=500 分且幂等', async () => {
     const db = openFullDb();
     const d1 = asD1(db);
     const env = makeEnv(db);
@@ -860,32 +864,175 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
       claimedCode: code1,
       claimStatus: 'pending',
     });
-    // 尚未首次同步，双方都未收到邀请奖励
+    // 尚未完成新手任务，双方都未收到邀请奖励
     expect(await readPoints(d1, 'invitee-1', LAUNCH_DAY)).toEqual({ available: 100, settling: 0 });
     expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY)).toEqual({ available: 100, settling: 0 });
 
-    // 新号完成首次非空采集同步 → 自动触发双边发分
+    // 1) 新人完成首次非空采集同步 → 新人 +50 首同步 +15 日同步 +100 见面礼 = 265；邀请人 +150 = 250
     db.prepare(
       `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
        VALUES ('invitee-1', 1, ?, 'dev', 'non-empty', 9)`,
     ).run(LAUNCH_DAY + HOUR);
 
-    const evalRes = await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + HOUR);
-    expect(evalRes.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+    const step1 = await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + HOUR);
+    expect(step1.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
       ['onboard:sync:invitee-1', 50],
       ['daily:sync:invitee-1:2026-12-28', 15],
-      ['invite:invitee:invitee-1', 50],
+      ['invite:invitee:invitee-1', 100],
     ]);
-    // 新人：100 + 50 + 15 + 50 = 215；邀请人：100 + 80 = 180
-    expect(await readPoints(d1, 'invitee-1', LAUNCH_DAY + HOUR)).toEqual({ available: 215, settling: 0 });
-    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + HOUR)).toEqual({ available: 180, settling: 0 });
+    expect(await readPoints(d1, 'invitee-1', LAUNCH_DAY + HOUR)).toEqual({ available: 265, settling: 0 });
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + HOUR)).toEqual({ available: 250, settling: 0 });
 
-    // 重复评估幂等不重发，邀请人摘要显示已邀 1/10，新人状态为 rewarded
-    expect((await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 2 * HOUR)).newlyGranted).toEqual([]);
-    const inviterSummary = await getPointsRewardsSummary(d1, 'inviter-1', LAUNCH_DAY + 2 * HOUR);
-    expect(inviterSummary.invite.invitedCount).toBe(1);
-    const inviteeSummary = await getPointsRewardsSummary(d1, 'invitee-1', LAUNCH_DAY + 2 * HOUR);
+    // 2) 新人完成首次绑定小阿布 → 邀请人 +100（累计返利 250，余额 350）
+    db.prepare(
+      `INSERT INTO qq_bot_user_bindings (qq_user_id, account_id, qq_group_id, bot_id, bound_at, updated_at)
+       VALUES ('66660001', 'invitee-1', 'g1', 'b1', ?, ?)`,
+    ).run(LAUNCH_DAY + 2 * HOUR, LAUNCH_DAY + 2 * HOUR);
+    await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 2 * HOUR);
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + 2 * HOUR)).toEqual({ available: 350, settling: 0 });
+
+    // 3) 新人首次设定想收目标 → 邀请人 +50（累计返利 300，余额 400）
+    db.prepare(
+      `INSERT INTO market_demand_watches
+         (demand_id, group_id, demander_account_id, egg_game_id, created_at, updated_at)
+       VALUES ('d-inv-1', 'g1', 'invitee-1', 3001, ?, ?)`,
+    ).run(LAUNCH_DAY + 3 * HOUR, LAUNCH_DAY + 3 * HOUR);
+    await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 3 * HOUR);
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + 3 * HOUR)).toEqual({ available: 400, settling: 0 });
+
+    // 4) 新人首次集市上架 → 邀请人 +100（集市）+ 100（4 项全完成满贯奖），累计返利 500，余额 600
+    await createListing(d1, {
+      accountId: 'invitee-1',
+      eggKey: 'egg-invitee-1',
+      eggSnapshot: EGG_SNAPSHOT,
+      price: 20,
+      now: LAUNCH_DAY + 4 * HOUR,
+    });
+    await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 4 * HOUR);
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + 4 * HOUR)).toEqual({ available: 600, settling: 0 });
+
+    // 校验邀请人流水文案与幂等
+    const mirrorRows = db
+      .prepare(
+        `SELECT grant_key, reward_type, delta, label
+           FROM points_reward_grants
+          WHERE account_id = 'inviter-1' AND reward_type = 'invite_mirror'
+          ORDER BY grant_key`,
+      )
+      .all();
+    expect(mirrorRows).toEqual([
+      {
+        grant_key: 'invite:mirror:full_bonus:inviter-1:invitee-1',
+        reward_type: 'invite_mirror',
+        delta: 100,
+        label: '老带新 · 好友完成全部新手任务满贯奖',
+      },
+      {
+        grant_key: 'invite:mirror:onboard_bind_bot:inviter-1:invitee-1',
+        reward_type: 'invite_mirror',
+        delta: 100,
+        label: '老带新 · 好友完成首次绑定小阿布',
+      },
+      {
+        grant_key: 'invite:mirror:onboard_goal:inviter-1:invitee-1',
+        reward_type: 'invite_mirror',
+        delta: 50,
+        label: '老带新 · 好友完成首次设定目标',
+      },
+      {
+        grant_key: 'invite:mirror:onboard_market:inviter-1:invitee-1',
+        reward_type: 'invite_mirror',
+        delta: 100,
+        label: '老带新 · 好友完成首次集市上架/成交',
+      },
+      {
+        grant_key: 'invite:mirror:onboard_sync:inviter-1:invitee-1',
+        reward_type: 'invite_mirror',
+        delta: 150,
+        label: '老带新 · 好友完成首次采集同步',
+      },
+    ]);
+
+    // 双方重复评估均幂等不重发；邀请人摘要显示已邀 1 人、累计 +500，新人状态为 rewarded
+    expect((await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 5 * HOUR)).newlyGranted).toEqual([]);
+    const inviterSummary = await getPointsRewardsSummary(d1, 'inviter-1', LAUNCH_DAY + 5 * HOUR);
+    expect(inviterSummary.newlyGrantedTotal).toBe(0);
+    expect(inviterSummary.invite).toMatchObject({
+      invitedCount: 1,
+      maxInvites: null,
+      totalEarned: 500,
+    });
+    const inviteeSummary = await getPointsRewardsSummary(d1, 'invitee-1', LAUNCH_DAY + 5 * HOUR);
     expect(inviteeSummary.invite.claimStatus).toBe('rewarded');
+    db.close();
+  });
+
+  test('邀请人打开任务弹窗自动补发受邀人已完成的新手里程碑返利与满贯奖并计入 newlyGranted', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'inviter-backfill', BEFORE_CUTOFF);
+    createAccount(db, 'invitee-backfill', LAUNCH_DAY);
+    const code = (await ensureInviteCode(d1, 'inviter-backfill', LAUNCH_DAY))!;
+
+    // 模拟绑定关系已写入且受邀人已在 points_reward_grants 中领完全部 4 项新手任务，但尚未触发邀请人发分
+    db.prepare(
+      `INSERT INTO points_invite_claims
+         (invitee_account_id, inviter_account_id, code, status, created_at, rewarded_at)
+       VALUES ('invitee-backfill', 'inviter-backfill', ?, 'pending', ?, NULL)`,
+    ).run(code, LAUNCH_DAY);
+    await grantReward(d1, {
+      grantKey: 'onboard:sync:invitee-backfill',
+      accountId: 'invitee-backfill',
+      rewardType: 'onboard_sync',
+      delta: 50,
+      label: '首次采集同步奖励',
+      now: LAUNCH_DAY + HOUR,
+    });
+    await grantReward(d1, {
+      grantKey: 'onboard:bind_bot:invitee-backfill',
+      accountId: 'invitee-backfill',
+      rewardType: 'onboard_bind_bot',
+      delta: 50,
+      label: '首次绑定小阿布奖励',
+      now: LAUNCH_DAY + HOUR,
+    });
+    await grantReward(d1, {
+      grantKey: 'onboard:goal:invitee-backfill',
+      accountId: 'invitee-backfill',
+      rewardType: 'onboard_goal',
+      delta: 30,
+      label: '首次设定配窝/想收目标奖励',
+      now: LAUNCH_DAY + HOUR,
+    });
+    await grantReward(d1, {
+      grantKey: 'onboard:market:invitee-backfill',
+      accountId: 'invitee-backfill',
+      rewardType: 'onboard_market',
+      delta: 50,
+      label: '首次集市上架/成交奖励',
+      now: LAUNCH_DAY + HOUR,
+    });
+
+    // 邀请人打开「任务与礼包」→ 自动扫描并补发 150 + 100 + 50 + 100 + 100满贯 = 500 分，计入 newlyGranted
+    const summary = await getPointsRewardsSummary(d1, 'inviter-backfill', LAUNCH_DAY + 2 * HOUR);
+    expect(summary.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+      ['invite:mirror:onboard_sync:inviter-backfill:invitee-backfill', 150],
+      ['invite:mirror:onboard_bind_bot:inviter-backfill:invitee-backfill', 100],
+      ['invite:mirror:onboard_goal:inviter-backfill:invitee-backfill', 50],
+      ['invite:mirror:onboard_market:inviter-backfill:invitee-backfill', 100],
+      ['invite:mirror:full_bonus:inviter-backfill:invitee-backfill', 100],
+    ]);
+    expect(summary.newlyGrantedTotal).toBe(500);
+    expect(summary.balance).toBe(600);
+    expect(summary.invite).toMatchObject({
+      invitedCount: 1,
+      totalEarned: 500,
+    });
+
+    // 再次拉取不再重复发
+    const again = await getPointsRewardsSummary(d1, 'inviter-backfill', LAUNCH_DAY + 3 * HOUR);
+    expect(again.newlyGranted).toEqual([]);
+    expect(again.balance).toBe(600);
     db.close();
   });
 
@@ -921,7 +1068,7 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
       code: 'INVITE_SELF_FORBIDDEN',
     });
 
-    // 已完成首次同步的新号填码 → 当场双边发分
+    // 已完成首次同步的新号填码 → 当场双边发分（邀请人返利首同步 +150，新人见面礼 +100）
     db.prepare(
       `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
        VALUES ('new-synced', 1, ?, 'dev', 'ok', 2)`,
@@ -932,7 +1079,7 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
       expect(okRes.summary.invite.claimStatus).toBe('rewarded');
       expect(okRes.summary.newlyGranted.map((g) => g.grantKey)).toContain('invite:invitee:new-synced');
     }
-    expect(await readPoints(d1, 'inviter-2', LAUNCH_DAY)).toEqual({ available: 180, settling: 0 });
+    expect(await readPoints(d1, 'inviter-2', LAUNCH_DAY)).toEqual({ available: 250, settling: 0 });
 
     // 不能重复绑定
     expect(await claimInviteCode(d1, 'new-synced', inviterCode, LAUNCH_DAY + 1000)).toMatchObject({
@@ -943,7 +1090,7 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
     db.close();
   });
 
-  test('邀请人最多领 10 次邀请奖励（上限 800 分），第 11 人仍给受邀新人发 +50', async () => {
+  test('取消邀请人数上限：第 11 位受邀新人同样正常给邀请人返利，且新人照常得 +100 见面礼', async () => {
     const db = openFullDb();
     const d1 = asD1(db);
     createAccount(db, 'top-inviter', BEFORE_CUTOFF);
@@ -956,22 +1103,54 @@ describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）',
         `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
          VALUES (?, 1, ?, 'dev', 'ok', 2)`,
       ).run(inviteeId, LAUNCH_DAY);
+      db.prepare(
+        `INSERT INTO market_demand_watches
+           (demand_id, group_id, demander_account_id, egg_game_id, created_at, updated_at)
+         VALUES (?, 'g1', ?, 3001, ?, ?)`,
+      ).run(`d-fresh-${i}`, inviteeId, LAUNCH_DAY, LAUNCH_DAY);
       const res = await claimInviteCode(d1, inviteeId, code, LAUNCH_DAY + i * 1000);
       expect(res.ok).toBe(true);
     }
 
-    // 邀请人：100 初始 + 10 * 80 = 900（第 11 人不加分）
+    // 邀请人：100 初始 + 11 * (150 首同步 + 50 设目标) = 2300（第 11 人照常返利，无上限）
     expect(await readPoints(d1, 'top-inviter', LAUNCH_DAY + 20_000)).toEqual({
-      available: 900,
+      available: 2300,
       settling: 0,
     });
-    // 第 11 个受邀人：100 初始 + 50 首同步 + 15 日同步 + 50 受邀 = 215
+    // 第 11 个受邀人：100 初始 + 50 首同步 + 15 日同步 + 30 设目标 + 100 见面礼 = 295
     expect(await readPoints(d1, 'fresh-11', LAUNCH_DAY + 20_000)).toEqual({
-      available: 215,
+      available: 295,
       settling: 0,
     });
     const inviterSummary = await getPointsRewardsSummary(d1, 'top-inviter', LAUNCH_DAY + 20_000);
-    expect(inviterSummary.invite.invitedCount).toBe(10);
+    expect(inviterSummary.newlyGrantedTotal).toBe(0);
+    expect(inviterSummary.balance).toBe(2300);
+    expect(inviterSummary.invite).toMatchObject({
+      invitedCount: 11,
+      maxInvites: null,
+      totalEarned: 2200,
+    });
+    db.close();
+  });
+
+  test('兼容旧版 invite:inviter 奖励记录：不崩溃且累计进 totalEarned', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'legacy-inviter', BEFORE_CUTOFF);
+    await grantReward(d1, {
+      grantKey: 'invite:inviter:legacy-inviter:old-invitee',
+      accountId: 'legacy-inviter',
+      rewardType: 'invite_inviter',
+      delta: 80,
+      label: '邀请新人奖励',
+      now: LAUNCH_DAY,
+    });
+
+    const summary = await getPointsRewardsSummary(d1, 'legacy-inviter', LAUNCH_DAY + HOUR);
+    expect(summary.invite).toMatchObject({
+      invitedCount: 1,
+      totalEarned: 80,
+    });
     db.close();
   });
 

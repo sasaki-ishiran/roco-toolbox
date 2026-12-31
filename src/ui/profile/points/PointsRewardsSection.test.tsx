@@ -83,9 +83,10 @@ const SAMPLE_SUMMARY: PointsRewardsSummary = {
   invite: {
     myCode: 'ROCO2345',
     invitedCount: 2,
-    maxInvites: 10,
-    inviterDelta: 80,
-    inviteeDelta: 50,
+    maxInvites: null,
+    inviterDelta: 500,
+    inviteeDelta: 100,
+    totalEarned: 650,
     canClaim: true,
     claimedCode: null,
     claimStatus: null,
@@ -186,11 +187,11 @@ describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
         {
           grantKey: 'invite:invitee:acc-1',
           rewardType: 'invite_invitee',
-          delta: 50,
+          delta: 100,
           label: '受邀新人首同步奖励',
         },
       ],
-      newlyGrantedTotal: 50,
+      newlyGrantedTotal: 100,
       invite: {
         ...SAMPLE_SUMMARY.invite!,
         canClaim: false,
@@ -204,7 +205,11 @@ describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
 
     expect(await screen.findByTestId('points-invite-section')).toBeInTheDocument();
     expect(screen.getByTestId('points-invite-my-code')).toHaveTextContent('ROCO2345');
-    expect(screen.getByTestId('points-invite-progress')).toHaveTextContent('已邀 2/10');
+    expect(screen.getByTestId('points-invite-progress')).toHaveTextContent('已邀 2 人');
+    expect(screen.getByTestId('points-invite-earned')).toHaveTextContent('累计 +650 分');
+    expect(screen.getByTestId('points-invite-desc')).toHaveTextContent(
+      '好友注册 7 天内填码，每完成 1 项新手任务你即得对应返利，4 项全完成额外加赠 +100 满贯奖（单人最高 +500 分，邀请人数不设上限！好友首同步另得 +100 见面礼）',
+    );
 
     fireEvent.click(screen.getByTestId('points-invite-copy'));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('ROCO2345'));
@@ -215,7 +220,7 @@ describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
 
     await waitFor(() => expect(mockedApi.claimPointsInviteCode).toHaveBeenCalledWith('ABCD6789'));
     expect(await screen.findByTestId('points-invite-claimed-status')).toHaveTextContent(
-      '已绑定邀请码 ABCD6789，受邀奖励 +50 已到账',
+      '已绑定邀请码 ABCD6789，受邀奖励 +100 已到账',
     );
   });
 

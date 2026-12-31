@@ -1,4 +1,4 @@
-export type SponsorChannelId = 'wechat' | 'alipay';
+export type SponsorChannelId = 'qq-group' | 'wechat' | 'alipay';
 
 export interface SponsorChannel {
   readonly id: SponsorChannelId;
@@ -25,34 +25,26 @@ export interface SponsorConfig {
 }
 
 /**
- * 「支持小布 / 赞助开发」集中配置。
- * - 将收款码图片放到 `public/sponsor/wechat-pay.png` 与 `public/sponsor/alipay.png` 即可自动展示；
- * - 图片尚未上传或加载失败时，弹窗会自动降级为柔和占位卡，不会出现裂图。
+ * 首页工具区「交流换蛋群 / 支持小布」集中配置。
+ * - 当前展示官方 QQ 换蛋群二维码（`public/sponsor/qq-group-qr.jpg`），待收款码就绪后可按需切回或增加渠道；
+ * - 图片加载失败时弹窗自动降级为柔和占位卡，不会出现裂图。
  */
 export const SPONSOR_CONFIG: SponsorConfig = {
-  title: '支持小布',
+  title: '交流换蛋群',
   intro:
-    '小布助手核心功能永久免费、无广告。服务器、域名与数据接口均有持续开销，如果觉得好用，欢迎请开发者喝杯奶茶，支持项目持续更新。',
-  promise: '赞助完全自愿，不影响任何功能的正常使用。',
+    '欢迎加入小布助手官方 QQ 换蛋群（群号：1124313894），和训练家们一起换蛋、互助赐福、用小阿布查蛋与自动盯蛋。',
+  promise: '有任何使用问题或功能建议，也欢迎直接在群里反馈交流。',
   channels: [
     {
-      id: 'wechat',
-      label: '微信赞赏',
-      qrImage: '/sponsor/wechat-pay.png',
-      hint: '微信扫一扫或长按保存赞赏码',
-      placeholderTitle: '微信赞赏码筹备中',
-      placeholderDesc: '赞赏码图片暂未上传，感谢你的这份心意。',
-    },
-    {
-      id: 'alipay',
-      label: '支付宝',
-      qrImage: '/sponsor/alipay.png',
-      hint: '支付宝扫一扫或长按保存收款码',
-      placeholderTitle: '支付宝收款码筹备中',
-      placeholderDesc: '收款码图片暂未上传，感谢你的这份心意。',
+      id: 'qq-group',
+      label: '官方 QQ 换蛋群',
+      qrImage: 'sponsor/qq-group-qr.jpg',
+      hint: 'QQ 扫一扫或长按保存二维码，也可搜索群号 1124313894 加入',
+      placeholderTitle: '群二维码加载失败',
+      placeholderDesc: '请直接在 QQ 搜索群号 1124313894 加入「小布助手换蛋群」。',
     },
   ],
   supporters: [],
-  emptySupportersText: '首批鸣谢名单虚位以待，感谢每一位反馈建议与支持小布的训练家。',
-  footerNote: '每一份支持都会用于服务器续费与功能迭代，感谢一路陪伴。',
+  emptySupportersText: '',
+  footerNote: '进群后可绑定游戏 UID 与小布积分账号，解锁小阿布查蛋与订单提醒。',
 };

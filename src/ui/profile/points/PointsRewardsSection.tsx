@@ -139,12 +139,22 @@ function InviteSection({
     <section data-testid="points-invite-section" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-meta font-semibold text-ink-muted">邀请新人</h3>
-        <span
-          data-testid="points-invite-progress"
-          className="rounded-chip bg-surface-sunken px-1.5 py-0.5 text-caption font-semibold text-ink-muted tabular-nums"
-        >
-          已邀 {invite.invitedCount}/{invite.maxInvites}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {invite.totalEarned > 0 ? (
+            <span
+              data-testid="points-invite-earned"
+              className="rounded-chip bg-accent-soft px-1.5 py-0.5 text-caption font-semibold text-accent-strong tabular-nums"
+            >
+              累计 +{invite.totalEarned} 分
+            </span>
+          ) : null}
+          <span
+            data-testid="points-invite-progress"
+            className="rounded-chip bg-surface-sunken px-1.5 py-0.5 text-caption font-semibold text-ink-muted tabular-nums"
+          >
+            已邀 {invite.invitedCount} 人
+          </span>
+        </div>
       </div>
 
       <div className="space-y-3 rounded-xl border border-line bg-surface p-3">
@@ -168,8 +178,8 @@ function InviteSection({
           </button>
         </div>
 
-        <p className="text-meta leading-relaxed text-ink-muted">
-          好友注册 7 天内填码并完成首次采集同步，你得 +{invite.inviterDelta}、好友得 +{invite.inviteeDelta}（上限 {invite.maxInvites} 人）
+        <p data-testid="points-invite-desc" className="text-meta leading-relaxed text-ink-muted">
+          好友注册 7 天内填码，每完成 1 项新手任务你即得对应返利，4 项全完成额外加赠 +100 满贯奖（单人最高 +{invite.inviterDelta} 分，邀请人数不设上限！好友首同步另得 +{invite.inviteeDelta} 见面礼）
         </p>
 
         {invite.claimStatus === 'rewarded' ? (

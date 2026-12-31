@@ -193,27 +193,18 @@ describe('首页工作台配方', () => {
     expect(onGoHome).toHaveBeenCalledTimes(1);
   });
 
-  test('工具宫格「支持小布」打开弹窗，支持双渠道切换与图片缺失优雅降级', () => {
+  test('工具宫格「交流换蛋群」打开弹窗，展示官方群二维码且图片缺失时优雅降级', () => {
     render(<ProfileHome ctx={makeCtx()} />);
 
     expect(screen.queryByTestId('sponsor-dialog')).toBeNull();
     fireEvent.click(screen.getByTestId('home-tool-sponsor'));
 
     const dialog = screen.getByTestId('sponsor-dialog');
-    expect(dialog).toHaveTextContent('小布助手核心功能永久免费');
-    expect(screen.getByTestId('sponsor-thanks')).toHaveTextContent('特别鸣谢');
+    expect(dialog).toHaveTextContent('1124313894');
 
-    // 默认微信赞赏：图片加载失败后自动降级为占位提示
-    const wechatImg = screen.getByTestId('sponsor-qr-image');
-    expect(wechatImg.getAttribute('src')).toBe('/sponsor/wechat-pay.png');
-    fireEvent.error(wechatImg);
-    expect(screen.getByTestId('sponsor-qr-placeholder')).toHaveTextContent('微信赞赏码筹备中');
-
-    // 切换到支付宝：默认显示支付宝收款码，失败同样降级
-    fireEvent.click(screen.getByTestId('sponsor-tab-alipay'));
-    const alipayImg = screen.getByTestId('sponsor-qr-image');
-    expect(alipayImg.getAttribute('src')).toBe('/sponsor/alipay.png');
-    fireEvent.error(alipayImg);
-    expect(screen.getByTestId('sponsor-qr-placeholder')).toHaveTextContent('支付宝收款码筹备中');
+    const groupImg = screen.getByTestId('sponsor-qr-image');
+    expect(groupImg.getAttribute('src')).toContain('sponsor/qq-group-qr.jpg');
+    fireEvent.error(groupImg);
+    expect(screen.getByTestId('sponsor-qr-placeholder')).toHaveTextContent('1124313894');
   });
 });

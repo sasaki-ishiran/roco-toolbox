@@ -238,7 +238,7 @@ describe.each(STATES)('首页工作台 AC · $name', ({ name, build }) => {
       '账号管理',
       '使用教程',
       '版本与关于',
-      '支持小布',
+      '交流换蛋群',
     ]) {
       expectText(new RegExp(label));
     }
