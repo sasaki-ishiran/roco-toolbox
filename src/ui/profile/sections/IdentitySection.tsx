@@ -3,7 +3,6 @@ import { fetchBotPointsBinding } from '../../../api/botPoints';
 import {
   claimPointsRewards,
   fetchPointsRewards,
-  type PointsRewardItem,
   type PointsRewardsSummary,
 } from '../../../api/pointsRewards';
 import { ImportOutcomeNotice } from '../../ImportOutcomeNotice';
@@ -12,6 +11,7 @@ import { refreshServerMarket } from '../../market/serverMarketStore';
 import { ModalSurface } from '../../primitives/ModalSurface';
 import { ProfileHeader } from '../../ProfileHeader';
 import { BotPointsBindSection } from '../points/BotPointsBindSection';
+import { PointsRewardGroup, type PointsTaskAction } from '../points/PointsRewardsSection';
 import { formatPoints } from '../points/pointsFormat';
 import { useProfilePoints } from '../points/useProfilePoints';
 import { toggleIdentityPanel, useProfilePanels } from '../profilePanelStore';
@@ -23,64 +23,6 @@ import {
   SwitchPanel,
   SyncPanel,
 } from './IdentityPanels';
-
-function rewardStatusText(status: PointsRewardItem['status']): string {
-  if (status === 'claimed') return '已领';
-  if (status === 'available') return '可领';
-  return '待完成';
-}
-
-function RewardGroup({ title, items }: { title: string; items: PointsRewardItem[] }) {
-  if (items.length === 0) return null;
-  return (
-    <section className="space-y-2">
-      <h3 className="text-meta font-semibold text-ink-muted">{title}</h3>
-      <div className="space-y-2">
-        {items.map((item) => (
-          <div
-            key={item.id}
-            data-testid="points-reward-item"
-            data-reward-id={item.id}
-            data-status={item.status}
-            className="rounded-xl border border-line bg-surface p-3"
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-body font-semibold leading-snug text-ink-strong">
-                    {item.title}
-                  </span>
-                  {item.progress ? (
-                    <span className="rounded-chip bg-surface-sunken px-1.5 py-0.5 text-caption font-semibold text-ink-muted tabular-nums">
-                      {item.progress.current}/{item.progress.target}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <span className="flex shrink-0 items-center gap-1.5">
-                <span className="text-body font-bold text-accent-strong tabular-nums">
-                  +{item.delta}
-                </span>
-                <span
-                  className={`rounded-chip px-2 py-0.5 text-caption font-semibold ${
-                    item.status === 'claimed'
-                      ? 'bg-accent-soft text-accent-strong'
-                      : item.status === 'available'
-                        ? 'bg-accent text-on-accent'
-                        : 'bg-surface-sunken text-ink-muted'
-                  }`}
-                >
-                  {rewardStatusText(item.status)}
-                </span>
-              </span>
-            </div>
-            <p className="mt-1.5 text-meta leading-relaxed text-ink-muted">{item.hint}</p>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 /**
  * 顶部身份卡区块（2026-12-29 首页工作台改版）：
@@ -196,6 +138,49 @@ export function IdentitySection({ ctx }: SectionProps) {
       return;
     }
     setBotOpen(true);
+  };
+
+  const canHandleTaskAction = (taskAction: PointsTaskAction): boolean => {
+    switch (taskAction) {
+      case 'blessing':
+        return Boolean(ctx.onGoBlessing);
+      case 'goal':
+        return Boolean(ctx.onGoDashboard);
+      case 'shelf':
+      case 'bind_bot':
+      case 'sync':
+      case 'market':
+      case 'signin':
+        return true;
+    }
+  };
+
+  const handleTaskAction = (taskAction: PointsTaskAction) => {
+    setRewardsOpen(false);
+    switch (taskAction) {
+      case 'blessing':
+        ctx.onGoBlessing?.();
+        break;
+      case 'shelf':
+        ctx.onGoShelf();
+        break;
+      case 'bind_bot':
+        setBotOpen(true);
+        break;
+      case 'sync':
+        if (action !== 'sync') openIdentity('sync');
+        break;
+      case 'goal':
+        ctx.onGoDashboard?.();
+        break;
+      case 'market':
+        if (ctx.onGoMarket) ctx.onGoMarket();
+        else ctx.onGoShelf();
+        break;
+      case 'signin':
+        ctx.onGoPoints();
+        break;
+    }
   };
 
   const closeBotModal = () => {
@@ -405,9 +390,24 @@ export function IdentitySection({ ctx }: SectionProps) {
                   <span className="text-caption text-ink-muted">达标后自动发放</span>
                 )}
               </div>
-              <RewardGroup title="过渡礼包" items={rewards.migration} />
-              <RewardGroup title="新手里程碑" items={rewards.onboarding} />
-              <RewardGroup title="轻量周期" items={rewards.periodic} />
+              <PointsRewardGroup
+                title="过渡礼包"
+                items={rewards.migration}
+                onTaskAction={handleTaskAction}
+                canHandleAction={canHandleTaskAction}
+              />
+              <PointsRewardGroup
+                title="新手里程碑"
+                items={rewards.onboarding}
+                onTaskAction={handleTaskAction}
+                canHandleAction={canHandleTaskAction}
+              />
+              <PointsRewardGroup
+                title="轻量周期"
+                items={rewards.periodic}
+                onTaskAction={handleTaskAction}
+                canHandleAction={canHandleTaskAction}
+              />
             </>
           ) : (
             <p className="py-6 text-center text-meta text-ink-muted">正在读取任务与礼包…</p>

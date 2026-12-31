@@ -713,7 +713,7 @@ export async function evaluateAndGrantRewards(
       `daily:community:${accountId}:${facts.shanghaiDay}`,
       'daily_community',
       DAILY_COMMUNITY_DELTA,
-      '每日社区互动奖励',
+      '每日赐福/上架蛋奖励',
     );
   }
   const effectiveWeeklySyncDays = facts.weeklyDailySyncCount + (dailySyncJustGranted ? 1 : 0);
@@ -1322,11 +1322,11 @@ export async function getPointsRewardsSummary(
     },
     {
       id: 'daily_community',
-      title: '每日社区互动',
+      title: '每日赐福 / 上架蛋',
       delta: DAILY_COMMUNITY_DELTA,
       status: statusOf(dailyCommunityKey, eligible.dailyCommunity),
       progress: { current: dailyCommunityClaimed ? 1 : 0, target: 1 },
-      hint: '当日发布 1 条精灵赐福或在集市上架 1 颗蛋',
+      hint: '今天发布 1 条精灵赐福，或在集市上架 1 颗蛋即可自动到账',
     },
     {
       id: 'weekly_sync3',

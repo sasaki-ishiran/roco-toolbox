@@ -236,4 +236,122 @@ describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
       '邀请码不存在，请核对后再试',
     );
   });
+
+  test('未传 onTaskAction 时不渲染直达按钮，避免破坏历史调用方', async () => {
+    render(<PointsRewardsSection accountId="acc-1" />);
+    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
+    await screen.findByTestId('points-rewards-panel');
+
+    expect(screen.queryByTestId('points-task-action-onboard_bind_bot-bind_bot')).toBeNull();
+    expect(screen.queryByTestId('points-task-action-weekly_signin5-signin')).toBeNull();
+  });
+
+  test('未领取任务展示对应直达按钮（含每日赐福 / 上架蛋双按钮），点击后自动关闭弹窗并触发回调', async () => {
+    const richSummary: PointsRewardsSummary = {
+      ...SAMPLE_SUMMARY,
+      migration: [
+        {
+          id: 'migration_qq',
+          title: 'QQ群老友绑定迁移礼',
+          delta: 100,
+          status: 'locked',
+          hint: '14 天内绑定小阿布可领（同 QQ 限领 1 次）',
+        },
+      ],
+      onboarding: [
+        {
+          id: 'onboard_sync',
+          title: '首次采集同步',
+          delta: 50,
+          status: 'claimed',
+          hint: '完成 1 次游戏数据采集同步',
+        },
+        {
+          id: 'onboard_bind_bot',
+          title: '首次绑定小阿布',
+          delta: 50,
+          status: 'locked',
+          hint: '在 QQ 群发送绑定码完成绑定',
+        },
+        {
+          id: 'onboard_goal',
+          title: '首次设定配窝/想收目标',
+          delta: 30,
+          status: 'locked',
+          hint: '添加 1 条手动配窝或集市想收提醒',
+        },
+        {
+          id: 'onboard_market',
+          title: '首次集市上架/成交',
+          delta: 50,
+          status: 'locked',
+          hint: '在集市上架 1 颗蛋或完成 1 笔订单',
+        },
+      ],
+      periodic: [
+        {
+          id: 'daily_sync',
+          title: '每日采集同步',
+          delta: 15,
+          status: 'locked',
+          progress: { current: 0, target: 1 },
+          hint: '当日采集同步成功自动到账',
+        },
+        {
+          id: 'daily_community',
+          title: '每日赐福 / 上架蛋',
+          delta: 10,
+          status: 'locked',
+          progress: { current: 0, target: 1 },
+          hint: '今天发布 1 条精灵赐福，或在集市上架 1 颗蛋即可自动到账',
+        },
+        {
+          id: 'weekly_signin5',
+          title: '本周累计签到满 5 天',
+          delta: 80,
+          status: 'locked',
+          progress: { current: 2, target: 5 },
+          hint: '本周累计签到 5 天自动发放',
+        },
+      ],
+    };
+    mockedApi.fetchPointsRewards.mockResolvedValue(richSummary);
+    const onTaskAction = vi.fn();
+
+    render(<PointsRewardsSection accountId="acc-1" onTaskAction={onTaskAction} />);
+
+    // 1) 打开弹窗，校验「每日赐福 / 上架蛋」文案与双按钮、以及已领任务不显示按钮
+    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
+    const panel = await screen.findByTestId('points-rewards-panel');
+    expect(panel).toHaveTextContent('每日赐福 / 上架蛋');
+    expect(screen.queryByTestId('points-task-action-onboard_sync-sync')).toBeNull();
+    expect(screen.getByTestId('points-task-action-daily_community-blessing')).toHaveTextContent('去赐福');
+    expect(screen.getByTestId('points-task-action-daily_community-shelf')).toHaveTextContent('去上架');
+    expect(screen.getByTestId('points-task-action-migration_qq-bind_bot')).toHaveTextContent('去绑定');
+    expect(screen.getByTestId('points-task-action-onboard_bind_bot-bind_bot')).toHaveTextContent('去绑定');
+    expect(screen.getByTestId('points-task-action-onboard_goal-goal')).toHaveTextContent('去设定');
+    expect(screen.getByTestId('points-task-action-onboard_market-market')).toHaveTextContent('去集市');
+    expect(screen.getByTestId('points-task-action-daily_sync-sync')).toHaveTextContent('去同步');
+    expect(screen.getByTestId('points-task-action-weekly_signin5-signin')).toHaveTextContent('去签到');
+
+    // 2) 依次验证点击「去赐福」「去上架」「去绑定」「去集市」「去签到」会关闭弹窗并触发回调
+    const cases: Array<[string, string]> = [
+      ['points-task-action-daily_community-blessing', 'blessing'],
+      ['points-task-action-daily_community-shelf', 'shelf'],
+      ['points-task-action-onboard_bind_bot-bind_bot', 'bind_bot'],
+      ['points-task-action-onboard_market-market', 'market'],
+      ['points-task-action-weekly_signin5-signin', 'signin'],
+    ];
+
+    for (const [testId, expectedAction] of cases) {
+      if (!screen.queryByTestId('points-rewards-modal')) {
+        fireEvent.click(screen.getByTestId('points-rewards-toggle'));
+        await screen.findByTestId('points-rewards-modal');
+      }
+      fireEvent.click(screen.getByTestId(testId));
+      expect(onTaskAction).toHaveBeenLastCalledWith(expectedAction);
+      await waitFor(() => expect(screen.queryByTestId('points-rewards-modal')).toBeNull());
+    }
+    expect(onTaskAction).toHaveBeenCalledTimes(cases.length);
+  });
 });

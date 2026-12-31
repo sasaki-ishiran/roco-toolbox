@@ -728,9 +728,17 @@ describe('日常活跃任务升级（每日社区互动 + 本周采集同步满 
     ).run(LAUNCH_DAY, LAUNCH_DAY);
 
     const day1 = await evaluateAndGrantRewards(d1, 'comm-u', LAUNCH_DAY + HOUR);
-    expect(day1.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
-      ['daily:community:comm-u:2026-12-28', 10],
+    expect(day1.newlyGranted.map((g) => [g.grantKey, g.delta, g.label])).toEqual([
+      ['daily:community:comm-u:2026-12-28', 10, '每日赐福/上架蛋奖励'],
     ]);
+
+    const day1Summary = await getPointsRewardsSummary(d1, 'comm-u', LAUNCH_DAY + HOUR);
+    expect(day1Summary.periodic.find((i) => i.id === 'daily_community')).toMatchObject({
+      id: 'daily_community',
+      title: '每日赐福 / 上架蛋',
+      status: 'claimed',
+      hint: '今天发布 1 条精灵赐福，或在集市上架 1 颗蛋即可自动到账',
+    });
 
     // 同日再上架 1 颗蛋：只触发首次集市 +50，不重复发 daily_community
     await createListing(d1, {

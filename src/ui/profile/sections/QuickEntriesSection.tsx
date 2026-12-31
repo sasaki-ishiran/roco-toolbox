@@ -4,7 +4,7 @@ import type { SectionProps } from '../types';
 import { useProfilePoints } from '../points/useProfilePoints';
 import { formatPoints } from '../points/pointsFormat';
 import { BotPointsBindSection } from '../points/BotPointsBindSection';
-import { PointsRewardsSection } from '../points/PointsRewardsSection';
+import { PointsRewardsSection, type PointsTaskAction } from '../points/PointsRewardsSection';
 
 /**
  * 「我的」页四个高频入口（2026-12-07，替换旧的「蛋仓 / 小组」两卡）。
@@ -160,6 +160,45 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
   const listed = ctx.todos.eggListed ?? 0;
   const orderCount = points.toShip + points.toConfirm;
 
+  const canHandleTaskAction = (taskAction: PointsTaskAction): boolean => {
+    switch (taskAction) {
+      case 'blessing':
+        return Boolean(ctx.onGoBlessing);
+      case 'goal':
+        return Boolean(ctx.onGoDashboard);
+      case 'shelf':
+      case 'market':
+      case 'signin':
+        return true;
+      case 'bind_bot':
+      case 'sync':
+        return false;
+    }
+  };
+
+  const handleTaskAction = (taskAction: PointsTaskAction) => {
+    switch (taskAction) {
+      case 'blessing':
+        ctx.onGoBlessing?.();
+        break;
+      case 'shelf':
+        ctx.onGoShelf();
+        break;
+      case 'goal':
+        ctx.onGoDashboard?.();
+        break;
+      case 'market':
+        if (ctx.onGoMarket) ctx.onGoMarket();
+        else ctx.onGoShelf();
+        break;
+      case 'signin':
+        ctx.onGoPoints();
+        break;
+      default:
+        break;
+    }
+  };
+
   return (
     <div data-section="quick-entries" data-testid="profile-quick-entries" className={GRID}>
       <CardShell testId="profile-egg-card" label="我的蛋仓" onClick={ctx.onGoEggStock}>
@@ -255,7 +294,11 @@ export function QuickEntriesSection({ ctx }: SectionProps) {
             )}
           </div>
           <BotPointsBindSection accountId={ctx.accountId} />
-          <PointsRewardsSection accountId={ctx.accountId} />
+          <PointsRewardsSection
+            accountId={ctx.accountId}
+            onTaskAction={handleTaskAction}
+            canHandleAction={canHandleTaskAction}
+          />
         </div>
       </Card>
 
