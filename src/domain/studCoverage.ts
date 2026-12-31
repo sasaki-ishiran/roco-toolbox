@@ -1,4 +1,4 @@
-import { classifyGrade, type PetGrade, type TargetMode } from './petFilters';
+import { matchesTargetGrade, type TargetGrade, type TargetMode } from './petFilters';
 import { isBreedableGroup } from './eggs';
 import { buildCanBreedMale } from './breedAbility';
 import type { OwnedPet, SpeciesEntry } from './types';
@@ -30,7 +30,8 @@ export interface CoverageSlot {
   groupId: number;
   natureId: number;
   natureName: string;
-  grade: PetGrade;
+  /** 双牌 / 满分为四组合；单牌为选中的单奖牌（大块头 / 小不点 / 婉转声 / +100 / 粗嗓门 / -100）。 */
+  grade: TargetGrade;
 }
 
 export interface CoverageCell extends CoverageSlot {
@@ -167,7 +168,7 @@ export function matchedPetsOfCell(
 ): OwnedPet[] {
   return owned.filter(
     (pet) =>
-      classifyGrade(pet, mode) === slot.grade &&
+      matchesTargetGrade(pet, slot.grade, mode) &&
       (index.gameToEggGroups.get(pet.gameId) ?? []).includes(slot.groupId),
   );
 }
@@ -181,8 +182,25 @@ export function computeStudCoverage(
 ): StudCoverageResult {
   const index = buildCoverageIndex(species);
 
+  // 档位决定哪些个体合格，蛋组决定它们在哪些行。性格列只改变判定，不重扫背包。
+  const buckets = new Map<TargetGrade, Map<number, OwnedPet[]>>();
+  for (const { grade, groupId } of slots) {
+    const rows = buckets.get(grade) ?? new Map<number, OwnedPet[]>();
+    if (!rows.has(groupId)) rows.set(groupId, []);
+    buckets.set(grade, rows);
+  }
+  for (const [grade, rows] of buckets) {
+    for (const pet of owned) {
+      if (!matchesTargetGrade(pet, grade, mode)) continue;
+      const groups = index.gameToEggGroups.get(pet.gameId) ?? [];
+      groups.forEach((groupId, i) => {
+        // 保持 includes 的语义，图鉴重复蛋组也只放一次。
+        if (groups.indexOf(groupId) === i) rows.get(groupId)?.push(pet);
+      });
+    }
+  }
   const cells: CoverageCell[] = slots.map((slot) => {
-    const matched = matchedPetsOfCell(owned, index, slot, mode);
+    const matched = buckets.get(slot.grade)!.get(slot.groupId)!.slice();
     return {
       ...slot,
       matched,

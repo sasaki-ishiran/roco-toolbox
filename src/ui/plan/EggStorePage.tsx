@@ -1,3 +1,4 @@
+import './hubResponsive.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { SpeciesEntry } from '../../domain/types';
@@ -1110,7 +1111,7 @@ function BirthTab({
     return <p data-testid="birth-log-empty" className="py-6 text-center text-xs text-slate-500">还没有生蛋记录</p>;
   }
   return (
-    <div className="flex min-w-0 flex-col gap-1.5" data-testid="birth-log-page">
+    <div className="birth-log-grid min-w-0" data-testid="birth-log-page">
       {records.map((record) => {
         const mothers = record.parents.mother ? [record.parents.mother] : [];
         const fathers = record.parents.fathers ?? [];

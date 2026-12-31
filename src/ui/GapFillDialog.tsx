@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useBackStackEntry } from './historyBackStack';
 import { useLockBodyScroll } from './primitives/useLockBodyScroll';
 import {
   bodyMedalIcon,
@@ -28,6 +29,8 @@ export interface GapTargetView {
   gameId: number | null;
   /** 目标性格（卡右上角，最多两个） */
   natures: readonly string[];
+  /** 异色条件开启时目标卡用异色头像 */
+  shiny?: boolean;
   eggGroupLabels: readonly string[];
   /** 右上角状态：未收集 / 推荐 / 缺口 */
   tag: string;
@@ -149,7 +152,7 @@ function TargetCard({ target }: { target: GapTargetView }) {
         </div>
       </header>
       <div className="absolute left-1/2 top-[8px] flex h-11 w-11 -translate-x-1/2 items-center justify-center">
-        <PetAvatar gameId={target.gameId} name={target.name} size={44} />
+        <PetAvatar gameId={target.gameId} name={target.name} shiny={target.shiny} size={44} />
       </div>
       <h4
         className="absolute inset-x-1 truncate text-center text-[11px] font-bold leading-[14px] text-slate-900"
@@ -352,6 +355,8 @@ export function GapFillDialog({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [target, onClose]);
+
+  useBackStackEntry(target !== null, onClose, 'gap-fill');
 
   if (!target) return null;
 

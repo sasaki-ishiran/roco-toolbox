@@ -172,8 +172,8 @@ export function startStepsFor(env: TourStartEnv): TourStep[] {
       id: 'start-profile',
       title: '先让数据进来',
       body:
-        '这个工具的一切都按你采集 / 同步进来的数据算，没有数据等于全空。先到「我的」：' +
-        '最上面是身份卡，下面是蛋仓 / 积分 / 货架 / 订单四个入口，最下面是设置。',
+        '这个工具的一切都按你采集 / 同步进来的数据算，没有数据等于全空。首页最上面是身份卡，' +
+        '中间是实时工作台与常用功能宫格，最下面是工具与设置。',
       // 顶部页签是动态渲染的（data-tour={`tab-${id}`}），框整条导航比框单个页签稳
       anchor: 'tab-nav',
     },
@@ -354,10 +354,10 @@ export const TOUR_SEGMENTS: Record<TourSegment, TourStep[]> = {
   profile: [
     {
       id: 'profile-identity',
-      title: '身份卡：先看登录态',
+      title: '身份卡与快捷栏',
       body:
-        '最上面是身份卡：未登录点「注册」「登录」；已登录点「同步」→「立即同步」拉云端，或「切换账号」。' +
-        '下面一行是角色 chips，点开能备注、删除、手动添加。',
+        '最上面是身份卡：未登录点「注册」「登录」；已登录点「同步」拉云端，或「切换账号」。' +
+        '下方三等分快捷栏可直达我的积分、任务与礼包、绑定小阿布。',
       profileSection: 'data',
       anchor: 'profile-identity',
     },
@@ -365,7 +365,7 @@ export const TOUR_SEGMENTS: Record<TourSegment, TourStep[]> = {
       id: 'profile-collect',
       title: '单次采集就地看进度',
       body:
-        '采集卡上点「单次采集」：进度面板就在卡下展开，角色 / 背包 / 蛋仓三项检查都看得到；' +
+        '在实时工作台点「单次采集」：进度面板就在卡下展开，角色 / 背包 / 蛋仓三项检查都看得到；' +
         '走满自动停止、保存并导入，不跳页。',
       profileSection: 'data',
       anchor: 'profile-collect-card',
@@ -374,24 +374,24 @@ export const TOUR_SEGMENTS: Record<TourSegment, TourStep[]> = {
       id: 'profile-live',
       title: '持续采集：卡下实时面板',
       body:
-        '「持续采集」也在卡下展开实时面板：当前模式、已采大小、三项检查；点「停止并保存」结束。' +
+        '「持续采集」也在卡下展开实时面板：当前模式、已采大小、三项检查；点「停止」保存记录。' +
         '跑图和战斗采的内容不同，面板跟着你选的模式走。',
       profileSection: 'data',
       anchor: 'profile-collect-live',
     },
     {
       id: 'profile-overlay',
-      title: '悬浮窗跟着模式走',
+      title: '附近雷达一步直达',
       body:
-        '「战斗 / 跑图」也决定悬浮窗显示什么：战斗时只显示战斗卡；跑图时显示附近列表和小地图。',
+        '点「附近雷达 ›」或常用功能里的「附近奇遇」可直达完整附近列表与雷达；战斗 / 跑图也决定悬浮窗显示内容。',
       profileSection: 'data',
       anchor: 'profile-nearby-card',
     },
     {
       id: 'profile-settings',
-      title: '设置在这四行',
+      title: '工具与设置宫格',
       body:
-        '最下面是设置：新手引导（重看一遍）、导出 / 数据来源、使用统计、清空本机数据。',
+        '最下面是工具与设置宫格：家园记录、外观材质、数据备份、账号管理、使用教程、版本与关于都在这里。',
       profileSection: 'data',
       anchor: 'profile-settings-list',
     },

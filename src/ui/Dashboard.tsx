@@ -1,11 +1,18 @@
 import { useMemo, useRef, useState } from 'react';
-import { TARGET_MODE_LABELS, type TargetMode } from '../domain/petFilters';
+import {
+  DEFAULT_SINGLE_MEDAL,
+  TARGET_MODE_LABELS,
+  TARGET_MODE_ORDER,
+  type SingleMedal,
+  type TargetMode,
+} from '../domain/petFilters';
 import {
   effectiveMotherVoices,
   isChainCollected,
   type MotherCriteria,
 } from '../domain/motherCriteria';
 import { isStudCoverageComplete } from '../domain/studCoverage';
+import { computeShinyCollectionProgress } from '../domain/shinyCollection';
 import {
   computeStudRecommendations,
   findUncataloguedCount,
@@ -28,15 +35,17 @@ import { GapFillDialog, type GapTargetView } from './GapFillDialog';
 import { findStudGapFill, type GapFill } from '../domain/gapFill';
 import { mergeMotherPlan } from './motherPlanStore';
 import { useMotherSuggestions } from './useMotherSuggestions';
+import { useCoverageSlots } from './useCoverageSlots';
 import { useLandscape } from './useWideLandscape';
 import { useInertialScroll } from './primitives/useInertialScroll';
 import { useSlidePanel } from './primitives/useSlidePanel';
 import './primitives/slidePanel.css';
 import { SegmentedControl } from './primitives/SegmentedControl';
+import { setShinyTarget, useShinyTarget } from './shinyTargetStore';
 import { useOwnedPets } from './useOwnedPets';
 import { sortAccountNames } from './accountOrder';
 import { useCollectionSummary } from './useCollectionSummary';
-import { setTargetGrade, useCoverageFilter } from './coverageFilterStore';
+import { setSingleMedal, setTargetGrade, useCoverageFilter } from './coverageFilterStore';
 import { useMotherCriteria } from './motherCriteriaStore';
 import { setTargetMode } from './targetModeStore';
 import { toggleAccount, toggleAllAccounts, useAccountFilter } from './accountFilterStore';
@@ -122,6 +131,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const [listHost, setListHost] = useState<HTMLElement | null>(null);
   /** 奖牌口径说明默认收起：点「追双牌」右边的问号再展开（2026-11-20 用户口径） */
   const [targetHelpOpen, setTargetHelpOpen] = useState(false);
+  const shinyTarget = useShinyTarget();
   /**
    * 「母本缺口怎么补」悬浮窗（2026-11-19 用户口径）：点缺口卡打开，
    * 内容是目标卡 + 小组求助卡 + 本号直配 / 跨号传蛋两段。
@@ -144,7 +154,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   } | null>(null);
 
   const { owned, allOwned, motherGroups, mode, stud, coverageByAccount, plans } =
-    useCollectionSummary();
+    useCollectionSummary({ skipNestPlans: shinyTarget });
   const { accounts: rawAccounts } = useOwnedPets();
   /**
    * 母本详情悬浮窗用**全账号**背包：待补母本要判断别的号缺不缺这颗蛋（2026-12-05 家园口径）。
@@ -181,7 +191,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   } = useMotherSuggestions(
     { owned, allOwned, mode, coverageByAccount, plans },
     selectedAccountNames,
-    { enabled: motherSuggestionsLoaded },
+    { enabled: motherSuggestionsLoaded && !shinyTarget },
   );
   const motherCriteria = useMotherCriteria();
   /**
@@ -210,6 +220,30 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     [motherGroups, owned, motherEffectiveCriteria, naturesOf],
   );
   const collectedMothers = motherGroups.length - missingMothers.length;
+  const coverageSlots = useCoverageSlots();
+  /** 异色常驻开关打开时，顶部两张全收集卡只统计异色个体，字样同步改成异色口径。 */
+  const shinyProgress = useMemo(
+    () =>
+      shinyTarget
+        ? computeShinyCollectionProgress({
+            owned,
+            species,
+            eggGroupNames,
+            slots: coverageSlots,
+            mode,
+            motherCriteria: motherEffectiveCriteria,
+            naturesOf,
+          })
+        : null,
+    [
+      shinyTarget,
+      owned,
+      coverageSlots,
+      mode,
+      motherEffectiveCriteria,
+      naturesOf,
+    ],
+  );
   /** 母本缺口卡（移进配窝卡的「缺口」横条，2026-11-20 用户口径） */
   /**
    * 缺口按号各算（2026-11-18 修正）：种公是成体、不能传，合并所有号算出来的「还差几个」
@@ -253,6 +287,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
   const studRecommendationsByAccount = useMemo(() => {
     const byGameId = new Map(species.map((entry) => [entry.gameId, entry]));
     const map = new Map<string, ReturnType<typeof computeStudRecommendations>>();
+    if (shinyTarget) return map;
     for (const [account, coverage] of coverageByAccount) {
       const accountOwned = owned.filter((pet) => pet.account === account);
       const ownedEggGameIds = new Set<number>();
@@ -272,7 +307,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
       map.set(account, computeStudRecommendations(wishes));
     }
     return map;
-  }, [coverageByAccount, owned, mode]);
+  }, [coverageByAccount, owned, mode, shinyTarget]);
   /** 每个号已经收齐的蛋组：配窝卡里的蛋组标签标绿（2026-11-18 用户口径） */
   const collectedGroupsByAccount = useMemo(() => {
     const map = new Map<string, Set<number>>();
@@ -352,29 +387,39 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               data-tour="dashboard-nest"
             >
               <NestPlanCard
-                plans={plans}
-                emptyNote={nestEmptyNote}
-                gapsByAccount={gapsByAccountMap}
-                studCompleteAccounts={studCompleteAccounts}
-                studRecommendationsByAccount={studRecommendationsByAccount}
-                onOpenStudRecommendation={(account, group) => openStudGap(group, [account])}
-                collectedGroupIdsByAccount={collectedGroupsByAccount}
-                motherSuggestions={motherSuggestions}
-                selectedAccounts={selectedAccountNames}
-                accountFilterActive={selectedAccountCount < accounts.length}
-                section={section}
-                tone="studio"
-                targetBodyMedal={gapTargetBody}
-                targetVoiceDb={gapTargetVoiceDb}
-                onOpenMother={openMotherDetail}
-                listHost={landscape && !leftCollapsed ? listHost : null}
-                cardsOnly={landscape && leftCollapsed}
-                motherTab={motherTab}
-                onMotherTabChange={setMotherTab}
-                studTab={studTab}
-                onStudTabChange={setStudTab}
+                    shiny={
+                      shinyTarget
+                        ? {
+                            owned,
+                            accounts: selectedAccountNames,
+                            mode,
+                            coverageSlots,
+                            motherCriteria: motherEffectiveCriteria,
+                            targetGrade: selectedGrade,
+                          }
+                        : null
+                    }
+                    plans={plans}
+                    emptyNote={nestEmptyNote}
+                    gapsByAccount={gapsByAccountMap}
+                    studCompleteAccounts={studCompleteAccounts}
+                    studRecommendationsByAccount={studRecommendationsByAccount}
+                    onOpenStudRecommendation={(account, group) => openStudGap(group, [account])}
+                    collectedGroupIdsByAccount={collectedGroupsByAccount}
+                    motherSuggestions={motherSuggestions}
+                    selectedAccounts={selectedAccountNames}
+                    accountFilterActive={selectedAccountCount < accounts.length}
+                    section={section}
+                    tone="studio"
+                    onOpenMother={openMotherDetail}
+                    listHost={landscape && !leftCollapsed ? listHost : null}
+                    cardsOnly={landscape && leftCollapsed}
+                    motherTab={motherTab}
+                    onMotherTabChange={setMotherTab}
+                    studTab={studTab}
+                    onStudTabChange={setStudTab}
               />
-              {transferTasks.length > 0 ? (
+              {!shinyTarget && transferTasks.length > 0 ? (
                 <div
                   className="mt-2 border-t border-dashed border-slate-200 pt-2"
                   data-testid="transfer-task-list"
@@ -424,6 +469,7 @@ export function Dashboard({ onNavigate }: DashboardProps) {
     </button>
   );
   /** 配窝建议卡：横屏展开右栏时放进右侧信息栏，右栏收起 / 竖屏时留在主区 */
+  /** 异色看板页的种公推荐 / 母本缺口直接复用普通的配窝面板。 */
   const nestPanel = owned.length > 0 ? nestCard(actionPanel) : null;
   /** 账号选择浮层：竖屏挂在顶部摘要按钮下；横屏挂到最右账号按钮左侧，共用同一套选项样式 */
   const accountSelectorPanel = accountSelectorOpen && accounts.length > 0 ? (
@@ -486,16 +532,9 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         data-side="right"
         data-open={landscape && accountRailOpen ? 'true' : 'false'}
       >
-      {noSelectedAccounts ? (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800" data-testid="dashboard-empty-accounts">
-          当前未选中任何账号，请在下方「账号」里选择。
-        </p>
-      ) : null}
-
       <section
         className={`${STUDIO.hero} border border-line-soft p-4`}
         data-testid="target-mode"
-        data-tour="dashboard-target"
       >
         <div
           className="relative flex items-center gap-2"
@@ -527,10 +566,14 @@ export function Dashboard({ onNavigate }: DashboardProps) {
         </div>
           <div className="mt-3 grid grid-cols-2 gap-3" data-testid="dashboard-collect-stats">
           <ProgressCard
-            title="种公全收集"
-            numerator={stud.passedGroups}
-            denominator={stud.groupCount}
-            hint={`${coverageFilter.groupIds.length} 个蛋组 · 组内目标全达标才算通`}
+            title={shinyTarget ? '异色种公' : '种公全收集'}
+            numerator={shinyProgress ? shinyProgress.studPassedGroups : stud.passedGroups}
+            denominator={shinyProgress ? shinyProgress.studGroupCount : stud.groupCount}
+            hint={
+              shinyTarget
+                ? `仅统计异色种公 · ${coverageFilter.groupIds.length} 个蛋组 · 组内目标全达标才算通`
+                : `${coverageFilter.groupIds.length} 个蛋组 · 组内目标全达标才算通`
+            }
             onClick={() =>
               onNavigate({ type: 'open-collection', location: { kind: 'studs', view: 'coverage' } })
             }
@@ -538,10 +581,14 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             tone="studio-dark"
           />
           <ProgressCard
-            title="母本全收集"
-            numerator={collectedMothers}
-            denominator={motherGroups.length}
-            hint="已收集 = 有达标母本的蛋；达标条件可自定义"
+            title={shinyTarget ? '异色母本' : '母本全收集'}
+            numerator={shinyProgress ? shinyProgress.motherCollected : collectedMothers}
+            denominator={shinyProgress ? shinyProgress.motherTotal : motherGroups.length}
+            hint={
+              shinyTarget
+                ? '已收集 = 有达标异色母本的蛋；达标条件可自定义'
+                : '已收集 = 有达标母本的蛋；达标条件可自定义'
+            }
             onClick={() =>
               onNavigate({ type: 'open-collection', location: { kind: 'mothers', status: 'missing' } })
             }
@@ -553,15 +600,16 @@ export function Dashboard({ onNavigate }: DashboardProps) {
 
       <section
         className={`${STUDIO.card} p-3`}
+        data-tour="dashboard-target"
         data-testid="dashboard-target-grades"
       >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-[11px] tracking-[0.06em] text-ink-muted">目标奖牌组合</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="shrink-0 whitespace-nowrap text-[11px] tracking-[0.06em] text-ink-muted">目标奖牌</h2>
           <div className="flex shrink-0 items-center gap-2">
             <SegmentedControl
               label="目标模式"
               value={mode}
-              options={(['perfect', 'medal'] as TargetMode[]).map((value) => ({
+              options={TARGET_MODE_ORDER.map((value) => ({
                 value,
                 label: TARGET_MODE_LABELS[value],
               }))}
@@ -569,8 +617,35 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               optionTestId={(value) => `target-mode-${value}`}
               sliderTestId="dashboard-target-mode-slider"
               tone="studio"
-              className="w-[120px] shrink-0"
+              className="w-[160px] shrink-0"
             />
+
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={shinyTarget}
+              aria-label="异色"
+              title="目标条件包含异色蛋（可与单牌 / 双牌 / 满分双牌叠加）"
+              data-testid="dashboard-shiny-toggle"
+              onClick={() => setShinyTarget(!shinyTarget)}
+              className={`flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium ${
+                shinyTarget
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-line bg-surface text-ink-muted'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`flex h-3.5 w-3.5 items-center justify-center rounded border text-[9px] leading-none ${
+                  shinyTarget
+                    ? 'border-emerald-500 bg-emerald-500 text-white'
+                    : 'border-slate-300 bg-white text-transparent'
+                }`}
+              >
+                ✓
+              </span>
+              异色
+            </button>
 
             <button
               type="button"
@@ -581,8 +656,8 @@ export function Dashboard({ onNavigate }: DashboardProps) {
               data-testid="dashboard-target-help"
               className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-[12px] font-semibold ${
                 targetHelpOpen
-                  ? 'border-ink/20 bg-surface-sunken text-ink'
-                  : 'border-line bg-surface text-ink-muted'
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                  : 'border-slate-300 bg-white text-slate-600'
               }`}
             >
               ?
@@ -595,13 +670,20 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             data-testid="dashboard-target-help-panel"
           >
             <p data-testid="dashboard-target-voice-note">
-              {mode === 'perfect'
-                ? '追满分即满声：婉转声 +100、粗嗓门 -100。'
-                : '追双牌按声音奖牌判定：婉转声 ≥96、粗嗓门 ≤-96。'}
+              {mode === 'single'
+                ? `单牌：只按选中的单奖牌判定（当前：${coverageFilter.singleMedal ?? DEFAULT_SINGLE_MEDAL}）。`
+                : mode === 'perfect'
+                  ? '满分双牌即满声：婉转声 +100、粗嗓门 -100。'
+                  : '双牌按声音奖牌判定：婉转声 ≥96、粗嗓门 ≤-96。'}
             </p>
             <p data-testid="dashboard-target-body-note">
               大块头对应身高 100%，小不点对应身高 0%。
             </p>
+            {shinyTarget ? (
+              <p data-testid="dashboard-shiny-target-note">
+                已勾选异色：在{TARGET_MODE_LABELS[mode]}目标上叠加异色蛋条件。
+              </p>
+            ) : null}
           </div>
         ) : null}
         <div className="mt-2" data-testid="dashboard-target-combinations">
@@ -609,12 +691,14 @@ export function Dashboard({ onNavigate }: DashboardProps) {
             mode={mode}
             selectedGrades={selectedGrade ? [selectedGrade] : []}
             onSelect={(grade) => setTargetGrade(grade)}
+            singleMedal={coverageFilter.singleMedal}
+            onSingleMedalChange={(medal: SingleMedal) => setSingleMedal(medal)}
             label="目标奖牌组合（公母共用）"
             tone="studio"
             testIdPrefix="dashboard-target"
           />
         </div>
-        {coverageFilter.grades.length === 0 ? (
+        {mode !== 'single' && coverageFilter.grades.length === 0 ? (
           <p className="mt-1 text-[11px] text-amber-600" data-testid="target-grade-empty">
             未选体型或声音目标：种公覆盖度与配窝没有槽位；母本按旧默认（四档全含）计算。
           </p>
@@ -729,7 +813,16 @@ export function Dashboard({ onNavigate }: DashboardProps) {
           不再只给一个「去配窝」入口；收集页的完整视图仍然保留。
           2026-11-22：种公推荐网格已从这里撤掉（去「收集 → 种公」看）。 */}
           <div className="dashboard-panel">
-      {!landscape || leftCollapsed ? nestPanel : null}
+            {noSelectedAccounts ? (
+              <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800" data-testid="dashboard-empty-accounts">
+                当前未选中任何账号，请先选择账号。
+              </p>
+            ) : owned.length === 0 ? (
+              <p className={`${STUDIO.card} p-4 text-center text-xs text-ink-muted`} data-testid="dashboard-empty-pets">
+                {accounts.length === 0 ? '暂无账号数据' : '所选账号暂无精灵'}
+              </p>
+            ) : null}
+            {!landscape || leftCollapsed ? nestPanel : null}
             {landscape && !leftCollapsed ? (
               <div
                 ref={setListHost}

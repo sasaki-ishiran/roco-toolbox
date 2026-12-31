@@ -1,4 +1,10 @@
-import { GRADE_BODY, classifyGrade, type PetGrade, type TargetMode } from './petFilters';
+import {
+  classifyGrade,
+  matchesTargetGrade,
+  targetBodyOfGrade,
+  type TargetGrade,
+  type TargetMode,
+} from './petFilters';
 import { isBreedableGroup } from './eggs';
 import { speciesDisplayName } from './speciesName';
 import {
@@ -87,7 +93,7 @@ export interface NestPairing {
   /** 这一窝能补的缺口蛋组 */
   groupIds: number[];
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   account: string;
   father: NestPet;
   mother: NestPet;
@@ -129,7 +135,7 @@ export interface BlockedLink {
 export interface DelegatedItem {
   groupId: number;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   byAccount: string;
 }
 
@@ -162,7 +168,7 @@ export type UnfilledReason = 'no-room' | 'has-mother' | 'to-collect' | 'male-sca
 export interface UnfilledItem {
   groupId: number;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   reason: UnfilledReason;
 }
 
@@ -171,7 +177,7 @@ export interface CandidateOption {
   tier: NestTier;
   groupIds: number[];
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   mother: NestPet;
   father: NestPet;
   /** 学院档：学院小窝那只（普通档为 null） */
@@ -192,7 +198,7 @@ export interface CandidateOption {
 export interface NestPin {
   account: string;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   /** 取自 `CandidateOption.pairKey` */
   pairKey: string;
 }
@@ -215,7 +221,7 @@ export interface NestPlanInput {
 interface Candidate {
   tier: NestTier;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   groupIds: number[];
   /** 学院档：学院小窝那只；普通档：null */
   academy: OwnedPet | null;
@@ -223,7 +229,7 @@ interface Candidate {
   p2: OwnedPet;
 }
 
-const cellKey = (natureName: string, grade: PetGrade, groupId: number): string =>
+const cellKey = (natureName: string, grade: TargetGrade, groupId: number): string =>
   `${natureName}|${grade}|${groupId}`;
 
 /** 排一个号时用到的格子：只关心蛋组 / 性格 / 档位（供蛋格来自别的号的缺口，不带覆盖状态）。 */
@@ -362,14 +368,33 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
     );
 
     // —— 候选配对（用来决定「该放哪些精灵」；最终连线由几何决定）——
+    // 同账号、档位、目标蛋组共用一份亲本池。缺口判因保留未知性别，配对时再排除。
+    const grades = new Map<TargetGrade, OwnedPet[]>();
+    const pools = new Map<string, { matched: OwnedPet[]; graded: OwnedPet[] }>();
+    const poolFor = (grade: TargetGrade, groupId: number) => {
+      const key = grade + ':' + groupId;
+      const cached = pools.get(key);
+      if (cached) return cached;
+      let all = grades.get(grade);
+      if (!all) {
+        all = accountOwned.filter((pet) => matchesTargetGrade(pet, grade, mode));
+        grades.set(grade, all);
+      }
+      const matched = all.filter((pet) => inGroup(pet, groupId));
+      // 后代蛋组随母方。公本允许通过母本的另一个蛋组配对，不能只看 matched。
+      const graded = all.filter((pet) => pet.gender === '公' ||
+        (pet.gender === '母' && inGroup(pet, groupId) && motherProducesStud(pet)));
+      const pool = { matched, graded };
+      pools.set(key, pool);
+      return pool;
+    };
     const byPair = new Map<string, Candidate>();
     for (const cell of cells) {
       const { groupId, grade, natureName } = cell;
-      // 性别未知的精灵配不了，直接排除（否则会当选「学院那只」却一条线也产不出）
-      const graded = accountOwned.filter(
-        (pet) => pet.gender !== '未知' && classifyGrade(pet, mode) === grade,
-      );
-      const carriers = graded.filter((pet) => pet.nature === natureName);
+      const { graded } = poolFor(grade, groupId);
+      const carriers: number[] = [];
+      graded.forEach((pet, i) => { if (pet.nature === natureName) carriers.push(i); });
+      if (!carriers.length) continue;
 
       const push = (tier: NestTier, academy: OwnedPet | null, p1: OwnedPet, p2: OwnedPet) => {
         const key = `${tier}|${natureName}|${grade}|${keyOf(p1)}|${keyOf(p2)}`;
@@ -382,31 +407,26 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
       };
 
       // 学院小窝：带目标性格的那只 + 异性配对方
-      for (const academy of carriers) {
+      for (const i of carriers) {
+        const academy = graded[i];
         for (const partner of graded) {
           if (partner === academy) continue;
-          if (partner.gender === '未知' || partner.gender === academy.gender) continue;
-          if (!sharesGroup(partner, academy)) continue;
-          const mother = academy.gender === '母' ? academy : partner;
-          // 母方必须在目标蛋组，且**本身出得了公**（出不了公 → 永远孵不出种公，别白占窝）
-          if (!inGroup(mother, groupId) || !motherProducesStud(mother)) continue;
+          if (partner.gender === academy.gender || !sharesGroup(partner, academy)) continue;
           push('academy', academy, academy, partner);
         }
       }
 
-      // 普通小窝：一对普通窝（双方至少一方带目标性格，否则概率 0 不生成）
-      for (let i = 0; i < graded.length; i += 1) {
-        for (let j = i + 1; j < graded.length; j += 1) {
-          const a = graded[i];
+      // 普通小窝保留原始 i、j 顺序。前者不带目标性格时，只需检查其后的携带者。
+      for (let i = 0; i < graded.length; i++) {
+        const a = graded[i];
+        const aCarrier = a.nature === natureName;
+        const count = aCarrier ? graded.length : carriers.length;
+        for (let k = aCarrier ? i + 1 : 0; k < count; k++) {
+          const j = aCarrier ? k : carriers[k];
+          if (j <= i) continue;
           const b = graded[j];
-          if (a.gender === '未知' || b.gender === '未知' || a.gender === b.gender) continue;
-          if (!sharesGroup(a, b)) continue;
-          const mother = a.gender === '母' ? a : b;
-          if (!inGroup(mother, groupId) || !motherProducesStud(mother)) continue;
-          const aCarrier = a.nature === natureName;
-          const bCarrier = b.nature === natureName;
-          if (!aCarrier && !bCarrier) continue;
-          push(aCarrier && bCarrier ? 'normal60' : 'normal30', null, a, b);
+          if (a.gender === b.gender || !sharesGroup(a, b)) continue;
+          push(aCarrier && b.nature === natureName ? 'normal60' : 'normal30', null, a, b);
         }
       }
     }
@@ -797,7 +817,6 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
     }
     const components = [...componentPets.values()];
 
-    const gradeOf = (pet: OwnedPet): PetGrade | null => classifyGrade(pet, mode);
     const natureChanceFor = (mother: OwnedPet, father: OwnedPet, natureName: string): number => {
       // 学院小窝 100% 遗传的是「学院那只**自己的**性格」，不是任意目标性格
       if (academyPet === mother || academyPet === father) {
@@ -810,19 +829,25 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
       return 0;
     };
     /** 这条连线会不会产出目标蛋（用于标出摆位图里的非目标连线；建议本身不再由几何决定） */
+    // 摆位会反复给同一对亲本试位置，是否命中目标与位置无关。
+    const targetLinks = new Map<string, boolean>();
     const isTargetLink = (mother: OwnedPet, father: OwnedPet): boolean => {
-      const grade = gradeOf(mother);
-      if (grade === null || gradeOf(father) !== grade) return false;
+      const key = pairKeyOfPets(mother, father);
+      const hit = targetLinks.get(key);
+      if (hit !== undefined) return hit;
       const motherGroups = groupsOf(mother);
       // 2026-10-06 修复（m1）：这里要按**全部目标格**判断（coverage.cells），
       // 不能只看本账号认领的分工格——分工格是「谁来补」的归属，不是「什么是目标线」的定义；
       // 用窄了的 cells 会把合法目标连线误标成 blockedLink。
-      return coverage.cells.some(
+      const target = coverage.cells.some(
         (cell) =>
-          cell.grade === grade &&
           motherGroups.includes(cell.groupId) &&
-          natureChanceFor(mother, father, cell.natureName) > 0,
+          natureChanceFor(mother, father, cell.natureName) > 0 &&
+          matchesTargetGrade(mother, cell.grade, mode) &&
+          matchesTargetGrade(father, cell.grade, mode),
       );
+      targetLinks.set(key, target);
+      return target;
     };
 
     // —— 摆位（2026-10-06 重做）——
@@ -928,7 +953,7 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
         expected: {
           species: mother.name,
           nature: candidate.natureName,
-          body: GRADE_BODY[candidate.grade],
+          body: targetBodyOfGrade(candidate.grade) ?? '',
           voice: String(averageVoice(fatherPet.voiceDb ?? 0, motherPet.voiceDb ?? 0)),
         },
       });
@@ -974,9 +999,7 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
      * 这个缺口为什么没排上 —— 判定和覆盖度/换蛋**共用 `cellStateFor`**，不再各算一套。
      */
     const reasonFor = (cell: (typeof cells)[number]): UnfilledReason => {
-      const matched = accountOwned.filter(
-        (pet) => classifyGrade(pet, mode) === cell.grade && groupsOf(pet).includes(cell.groupId),
-      );
+      const { matched } = poolFor(cell.grade, cell.groupId);
       if (matched.length === 0) return 'to-collect';
       // 有带性格的母，但没有任何母方物种能出公（0 公 / 2:8）→ 这个组根本孵不出种公
       const motherCarriers = matched.filter((pet) => pet.gender === '母');
@@ -1009,7 +1032,7 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
     const equivalenceKey = (
       tier: NestTier,
       natureName: string,
-      grade: PetGrade,
+      grade: TargetGrade,
       mother: NestPet,
       father: NestPet,
     ): string =>
@@ -1054,7 +1077,7 @@ export function buildNestPlans(input: NestPlanInput): NestPlan[] {
         expected: {
           species: mother.name,
           nature: candidate.natureName,
-          body: GRADE_BODY[candidate.grade],
+          body: targetBodyOfGrade(candidate.grade) ?? '',
           voice: String(averageVoice(fatherPet.voiceDb ?? 0, motherPet.voiceDb ?? 0)),
         },
       };

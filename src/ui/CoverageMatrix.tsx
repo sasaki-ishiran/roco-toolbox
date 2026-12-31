@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import type { CoverageState, StudCoverageResult } from '../domain/studCoverage';
 import type { CoverageCellDetail, PetRef } from '../domain/coverageDetail';
-import { groupRecommendedNatures } from '../domain/coverageTargets';
+import { groupRecommendedNatures, type CoverageNatureMode } from '../domain/coverageTargets';
 import { gradeLabel } from '../domain/petFilters';
 import { targetNatures } from '../data/catalog';
 import { GenderMark } from './GenderMark';
@@ -128,7 +128,7 @@ export interface CoverageMatrixProps {
   groupNatures?: Record<number, string[]>;
   onToggleGroupNature?: (groupId: number, natureName: string) => void;
   /** 自选性格模式下隐藏组内性格开关（性格由全局面板统管） */
-  natureMode?: 'eight' | 'recommended' | 'custom';
+  natureMode?: CoverageNatureMode;
 }
 
 /** 一行精灵：左侧角色标签 + 名字 + 性别 + 性格 + 位置（位置淡色，不抢视线） */
@@ -148,7 +148,7 @@ function PetRow({ label, pet, testId }: { label: string; pet: PetRef; testId?: s
           {label}
         </span>
       </span>
-      <PetAvatar gameId={pet.gameId} name={pet.name} size={20} />
+      <PetAvatar gameId={pet.gameId} name={pet.name} shiny={pet.isShiny} size={20} />
       <span className="font-medium">{pet.name}</span>
       <GenderMark gender={pet.gender} />
       <span className="rounded bg-amber-50 px-1 py-0.5 text-[10px] leading-none text-amber-700">

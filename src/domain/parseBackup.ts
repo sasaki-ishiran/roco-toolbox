@@ -319,6 +319,8 @@ export function parseBackup(raw: unknown, importedAt: string): AccountSnapshot {
       partnerName: asOptionalString(item.partnerName),
       partnerGameId: asOptionalNumber(item.partnerGameId),
       evolutionEvents: evolutionEventsOfItem(item),
+      specialityId: asOptionalNumber(item.specialityId),
+      specialityText: asOptionalString(item.specialityText),
       isShiny: asBoolean(item.isShiny),
       // 炫彩：直接从导入内容读（备份 JSON 里是平铺的 isColorful 字段）——用户拍板不依赖采集器新字段
       isColorful: item.isColorful === true,

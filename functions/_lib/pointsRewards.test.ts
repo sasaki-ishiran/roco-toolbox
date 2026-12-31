@@ -15,8 +15,13 @@ import {
 } from './market/store';
 import { asD1, openFullDb, type SqliteDatabase } from './market/testing/sqliteD1';
 import {
+  INVITE_INVITEE_DELTA,
+  INVITE_INVITER_DELTA,
+  INVITE_REWARD_CAP,
   POINTS_CUTOFF_TS,
   QQ_MIGRATION_WINDOW_END_TS,
+  claimInviteCode,
+  ensureInviteCode,
   evaluateAndGrantRewards,
   getPointsRewardsSummary,
   grantReward,
@@ -33,6 +38,14 @@ const MIGRATION_SQL = readFileSync(
   path.resolve(
     path.dirname(fileURLToPath(import.meta.url)),
     '../migrations/2026-12-28-points-rewards.sql',
+  ),
+  'utf8',
+);
+
+const INVITE_MIGRATION_SQL = readFileSync(
+  path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../migrations/2027-01-01-points-invite.sql',
   ),
   'utf8',
 );
@@ -302,7 +315,7 @@ describe('4 项一次性新手里程碑', () => {
       ['onboard:goal:newbie', 30],
     ]);
 
-    // 4) 集市上架 → +50
+    // 4) 集市上架 → 首次集市 +50 + 每日社区互动 +10
     await createListing(d1, {
       accountId: 'newbie',
       eggKey: 'egg-newbie-1',
@@ -313,10 +326,11 @@ describe('4 项一次性新手里程碑', () => {
     const step4 = await evaluateAndGrantRewards(d1, 'newbie', LAUNCH_DAY);
     expect(step4.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
       ['onboard:market:newbie', 50],
+      ['daily:community:newbie:2026-12-28', 10],
     ]);
 
-    // 总计：100 初始 + 50 + 15 + 100 + 50 + 30 + 50 = 395
-    expect(await readPoints(d1, 'newbie', LAUNCH_DAY)).toEqual({ available: 395, settling: 0 });
+    // 总计：100 初始 + 50 + 15 + 100 + 50 + 30 + 50 + 10 = 405
+    expect(await readPoints(d1, 'newbie', LAUNCH_DAY)).toEqual({ available: 405, settling: 0 });
     db.close();
   });
 
@@ -574,7 +588,17 @@ describe('HTTP 路由、流水合并与缺表降级', () => {
     });
     expect(body1.migration).toHaveLength(2);
     expect(body1.onboarding).toHaveLength(4);
-    expect(body1.periodic).toHaveLength(3);
+    expect(body1.periodic).toHaveLength(5);
+    expect(body1.invite).toMatchObject({
+      invitedCount: 0,
+      maxInvites: INVITE_REWARD_CAP,
+      inviterDelta: INVITE_INVITER_DELTA,
+      inviteeDelta: INVITE_INVITEE_DELTA,
+      canClaim: false,
+      claimedCode: null,
+      claimStatus: null,
+    });
+    expect(body1.invite.myCode).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
 
     const claim = await route(
       new Request('https://example.com/api/points/rewards/claim', {
@@ -678,6 +702,296 @@ describe('HTTP 路由、流水合并与缺表降级', () => {
 
     // 切分点之前也不发分
     expect(POINTS_CUTOFF_TS).toBe(Date.parse('2026-12-28T00:00:00+08:00'));
+    db.close();
+  });
+});
+
+describe('日常活跃任务升级（每日社区互动 + 本周采集同步满 3 天）', () => {
+  test('每日社区互动：当日发布赐福或集市上架触发 +10，同日幂等、次日可再领', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'comm-u', AFTER_CUTOFF);
+
+    // 当日无记录 → 不发
+    expect((await evaluateAndGrantRewards(d1, 'comm-u', LAUNCH_DAY)).newlyGranted).toEqual([]);
+
+    // 当日发布 1 条赐福 → 触发 daily_community +10
+    db.prepare(
+      `INSERT INTO blessings
+         (id, owner_id, pet_key, game_account, species_id, species_name, is_shiny, nature,
+          nature_by_item, speciality, speciality_id, bonuses_json, note, created_at, updated_at)
+       VALUES ('b-1', 'comm-u', 'pet-1', 'uid1', 1001, '火花', 0, '平和', 0, '强壮', 10, '[]', '', ?, ?)`,
+    ).run(LAUNCH_DAY, LAUNCH_DAY);
+
+    const day1 = await evaluateAndGrantRewards(d1, 'comm-u', LAUNCH_DAY + HOUR);
+    expect(day1.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+      ['daily:community:comm-u:2026-12-28', 10],
+    ]);
+
+    // 同日再上架 1 颗蛋：只触发首次集市 +50，不重复发 daily_community
+    await createListing(d1, {
+      accountId: 'comm-u',
+      eggKey: 'egg-comm-1',
+      eggSnapshot: EGG_SNAPSHOT,
+      price: 20,
+      now: LAUNCH_DAY + 2 * HOUR,
+    });
+    const day1Again = await evaluateAndGrantRewards(d1, 'comm-u', LAUNCH_DAY + 2 * HOUR);
+    expect(day1Again.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+      ['onboard:market:comm-u', 50],
+    ]);
+
+    // 次日未操作：不发
+    const day2 = LAUNCH_DAY + DAY;
+    expect((await evaluateAndGrantRewards(d1, 'comm-u', day2)).newlyGranted).toEqual([]);
+
+    // 次日上架 1 颗蛋：再次获得 daily_community +10
+    await createListing(d1, {
+      accountId: 'comm-u',
+      eggKey: 'egg-comm-2',
+      eggSnapshot: EGG_SNAPSHOT,
+      price: 20,
+      now: day2 + HOUR,
+    });
+    const day2Res = await evaluateAndGrantRewards(d1, 'comm-u', day2 + HOUR);
+    expect(day2Res.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+      ['daily:community:comm-u:2026-12-29', 10],
+    ]);
+    db.close();
+  });
+
+  test('本周采集同步满 3 天：前 2 天累计进度，第 3 天当次自动发 +40，跨周重置', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    const env = makeEnv(db);
+    createAccount(db, 'sync3-u', AFTER_CUTOFF);
+    await addToken(db, 'sync3-u', 'tok-sync3-u');
+
+    const put = (baseVersion: number, at: number) =>
+      handleSyncPut(
+        new Request('https://example.com/api/sync', {
+          method: 'PUT',
+          headers: {
+            Authorization: 'Bearer tok-sync3-u',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ baseVersion, payload: `payload-${baseVersion}`, deviceId: 'dev-1' }),
+        }),
+        env,
+        null,
+        at,
+      );
+
+    // 周一、周二各同步 1 次：进度 2/3，未发周同步奖
+    expect((await put(0, LAUNCH_DAY)).status).toBe(200);
+    expect((await put(1, LAUNCH_DAY + DAY)).status).toBe(200);
+    const midSummary = await getPointsRewardsSummary(d1, 'sync3-u', LAUNCH_DAY + DAY + HOUR);
+    expect(midSummary.periodic.find((i) => i.id === 'weekly_sync3')).toMatchObject({
+      status: 'locked',
+      progress: { current: 2, target: 3 },
+    });
+
+    // 周四同步第 3 天：当次即发 daily_sync +15 与 weekly_sync3 +40
+    const thu = LAUNCH_DAY + 3 * DAY;
+    expect((await put(2, thu)).status).toBe(200);
+    const doneSummary = await getPointsRewardsSummary(d1, 'sync3-u', thu + HOUR);
+    expect(doneSummary.periodic.find((i) => i.id === 'weekly_sync3')).toMatchObject({
+      status: 'claimed',
+      progress: { current: 3, target: 3 },
+    });
+    // 100 初始 + 50 首次同步 + 3*15 每日同步 + 40 周同步3天 = 235
+    expect(doneSummary.balance).toBe(235);
+
+    // 下周一（2027-W01）同步 1 次：新周期进度重置为 1/3
+    const nextMon = Date.parse('2027-01-04T10:00:00+08:00');
+    expect((await put(3, nextMon)).status).toBe(200);
+    const nextSummary = await getPointsRewardsSummary(d1, 'sync3-u', nextMon + HOUR);
+    expect(nextSummary.periodic.find((i) => i.id === 'weekly_sync3')).toMatchObject({
+      status: 'locked',
+      progress: { current: 1, target: 3 },
+    });
+    db.close();
+  });
+});
+
+describe('邀请新人奖励体系（防刷、上限、HTTP 与缺表降级）', () => {
+  test('points-invite migration 可重复执行且索引完整', () => {
+    const db = openFullDb();
+    expect(() => db.exec(INVITE_MIGRATION_SQL)).not.toThrow();
+    expect(() => db.exec(INVITE_MIGRATION_SQL)).not.toThrow();
+    const indexes = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'points_invite_claims'")
+      .all()
+      .map((row) => String(row.name));
+    expect(indexes).toContain('idx_points_invite_claims_inviter');
+    db.close();
+  });
+
+  test('固定邀请码幂等生成且不含 0/O/1/I；新号填码后首同步触发双边发分（邀请人 +80，新人 +50）', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    const env = makeEnv(db);
+    createAccount(db, 'inviter-1', BEFORE_CUTOFF);
+    createAccount(db, 'invitee-1', LAUNCH_DAY);
+    await addToken(db, 'invitee-1', 'tok-invitee-1');
+
+    const code1 = await ensureInviteCode(d1, 'inviter-1', LAUNCH_DAY);
+    const code2 = await ensureInviteCode(d1, 'inviter-1', LAUNCH_DAY + 1000);
+    expect(code1).toBeTruthy();
+    expect(code1).toBe(code2);
+    expect(code1).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
+
+    // 新号通过 HTTP 填写邀请码（支持小写与空格）→ pending
+    const claimResp = await route(
+      new Request('https://example.com/api/points/rewards/invite/claim', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer tok-invitee-1',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ code: ` ${code1!.toLowerCase()} ` }),
+      }),
+      env,
+    );
+    expect(claimResp.status).toBe(200);
+    const claimBody = (await claimResp.json()) as Record<string, any>;
+    expect(claimBody.invite).toMatchObject({
+      canClaim: false,
+      claimedCode: code1,
+      claimStatus: 'pending',
+    });
+    // 尚未首次同步，双方都未收到邀请奖励
+    expect(await readPoints(d1, 'invitee-1', LAUNCH_DAY)).toEqual({ available: 100, settling: 0 });
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY)).toEqual({ available: 100, settling: 0 });
+
+    // 新号完成首次非空采集同步 → 自动触发双边发分
+    db.prepare(
+      `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
+       VALUES ('invitee-1', 1, ?, 'dev', 'non-empty', 9)`,
+    ).run(LAUNCH_DAY + HOUR);
+
+    const evalRes = await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + HOUR);
+    expect(evalRes.newlyGranted.map((g) => [g.grantKey, g.delta])).toEqual([
+      ['onboard:sync:invitee-1', 50],
+      ['daily:sync:invitee-1:2026-12-28', 15],
+      ['invite:invitee:invitee-1', 50],
+    ]);
+    // 新人：100 + 50 + 15 + 50 = 215；邀请人：100 + 80 = 180
+    expect(await readPoints(d1, 'invitee-1', LAUNCH_DAY + HOUR)).toEqual({ available: 215, settling: 0 });
+    expect(await readPoints(d1, 'inviter-1', LAUNCH_DAY + HOUR)).toEqual({ available: 180, settling: 0 });
+
+    // 重复评估幂等不重发，邀请人摘要显示已邀 1/10，新人状态为 rewarded
+    expect((await evaluateAndGrantRewards(d1, 'invitee-1', LAUNCH_DAY + 2 * HOUR)).newlyGranted).toEqual([]);
+    const inviterSummary = await getPointsRewardsSummary(d1, 'inviter-1', LAUNCH_DAY + 2 * HOUR);
+    expect(inviterSummary.invite.invitedCount).toBe(1);
+    const inviteeSummary = await getPointsRewardsSummary(d1, 'invitee-1', LAUNCH_DAY + 2 * HOUR);
+    expect(inviteeSummary.invite.claimStatus).toBe('rewarded');
+    db.close();
+  });
+
+  test('新人已完成首次同步后再填码当场发分；校验自填/老号/重复/无效码', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'inviter-2', BEFORE_CUTOFF);
+    createAccount(db, 'old-acct', LAUNCH_DAY - 8 * DAY);
+    createAccount(db, 'new-synced', LAUNCH_DAY - 2 * DAY);
+
+    const inviterCode = (await ensureInviteCode(d1, 'inviter-2', LAUNCH_DAY))!;
+    const selfCode = (await ensureInviteCode(d1, 'new-synced', LAUNCH_DAY))!;
+
+    // 各种防刷拦截
+    expect(await claimInviteCode(d1, 'new-synced', 'BAD', LAUNCH_DAY)).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'INVALID_INVITE_CODE',
+    });
+    expect(await claimInviteCode(d1, 'old-acct', inviterCode, LAUNCH_DAY)).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'INVITE_NOT_NEW_ACCOUNT',
+    });
+    expect(await claimInviteCode(d1, 'new-synced', 'ZZZZZZZZ', LAUNCH_DAY)).toMatchObject({
+      ok: false,
+      status: 404,
+      code: 'INVITE_CODE_NOT_FOUND',
+    });
+    expect(await claimInviteCode(d1, 'new-synced', selfCode, LAUNCH_DAY)).toMatchObject({
+      ok: false,
+      status: 400,
+      code: 'INVITE_SELF_FORBIDDEN',
+    });
+
+    // 已完成首次同步的新号填码 → 当场双边发分
+    db.prepare(
+      `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
+       VALUES ('new-synced', 1, ?, 'dev', 'ok', 2)`,
+    ).run(LAUNCH_DAY - DAY);
+    const okRes = await claimInviteCode(d1, 'new-synced', inviterCode, LAUNCH_DAY);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.summary.invite.claimStatus).toBe('rewarded');
+      expect(okRes.summary.newlyGranted.map((g) => g.grantKey)).toContain('invite:invitee:new-synced');
+    }
+    expect(await readPoints(d1, 'inviter-2', LAUNCH_DAY)).toEqual({ available: 180, settling: 0 });
+
+    // 不能重复绑定
+    expect(await claimInviteCode(d1, 'new-synced', inviterCode, LAUNCH_DAY + 1000)).toMatchObject({
+      ok: false,
+      status: 409,
+      code: 'INVITE_ALREADY_CLAIMED',
+    });
+    db.close();
+  });
+
+  test('邀请人最多领 10 次邀请奖励（上限 800 分），第 11 人仍给受邀新人发 +50', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'top-inviter', BEFORE_CUTOFF);
+    const code = (await ensureInviteCode(d1, 'top-inviter', LAUNCH_DAY))!;
+
+    for (let i = 1; i <= 11; i += 1) {
+      const inviteeId = `fresh-${i}`;
+      createAccount(db, inviteeId, LAUNCH_DAY);
+      db.prepare(
+        `INSERT INTO snapshots (account_id, version, updated_at, device_id, payload, bytes)
+         VALUES (?, 1, ?, 'dev', 'ok', 2)`,
+      ).run(inviteeId, LAUNCH_DAY);
+      const res = await claimInviteCode(d1, inviteeId, code, LAUNCH_DAY + i * 1000);
+      expect(res.ok).toBe(true);
+    }
+
+    // 邀请人：100 初始 + 10 * 80 = 900（第 11 人不加分）
+    expect(await readPoints(d1, 'top-inviter', LAUNCH_DAY + 20_000)).toEqual({
+      available: 900,
+      settling: 0,
+    });
+    // 第 11 个受邀人：100 初始 + 50 首同步 + 15 日同步 + 50 受邀 = 215
+    expect(await readPoints(d1, 'fresh-11', LAUNCH_DAY + 20_000)).toEqual({
+      available: 215,
+      settling: 0,
+    });
+    const inviterSummary = await getPointsRewardsSummary(d1, 'top-inviter', LAUNCH_DAY + 20_000);
+    expect(inviterSummary.invite.invitedCount).toBe(10);
+    db.close();
+  });
+
+  test('邀请表缺失时 summary 与 evaluate 优雅降级、claim 返回 503 不抛错', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    createAccount(db, 'degrade-u', LAUNCH_DAY);
+    db.exec('DROP TABLE points_invite_claims; DROP TABLE points_invite_codes;');
+
+    const summary = await getPointsRewardsSummary(d1, 'degrade-u', LAUNCH_DAY);
+    expect(summary.invite).toMatchObject({
+      myCode: null,
+      invitedCount: 0,
+      canClaim: false,
+      claimedCode: null,
+      claimStatus: null,
+    });
+
+    const claim = await claimInviteCode(d1, 'degrade-u', 'ABCD2345', LAUNCH_DAY);
+    expect(claim).toMatchObject({ ok: false, status: 503, code: 'INVITE_UNAVAILABLE' });
     db.close();
   });
 });

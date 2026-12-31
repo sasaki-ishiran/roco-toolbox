@@ -123,6 +123,7 @@ function HomeRefreshBar({ refresh }: { refresh: HomeRefreshController }) {
       >
         <div className="roco-collapse-inner rounded-lg border border-slate-200 bg-white p-2 text-[11px] text-slate-600 shadow-lg">
           {hint}
+          采集时可切换楼层、打开小窝，退出家园后再结束采集。
         </div>
       </div>
     </div>
@@ -426,12 +427,11 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
   ) : !activeSnapshot?.home ? (
     <section className={CARD} data-testid="home-no-capture">
       <div className="flex items-start justify-between gap-2">
-        <h2 className={TITLE}>这份数据里没有家园记录</h2>
+        <h2 className={TITLE}>暂无家园记录</h2>
         {refreshBar}
       </div>
       <p className={`${HINT} mt-1`}>
-        家园数据来自抓包里的家园场景。采集时要进入家园走一圈（最好切一次楼层、打开一次小窝），
-        再退出并结束采集；否则抓包里没有家园。
+        采集时请进入家园。
       </p>
     </section>
   ) : (
@@ -483,7 +483,7 @@ export function HomeLand({ onGoImport, onGoAccount }: HomeLandProps = {}) {
               aria-expanded={accountPickerOpen}
               aria-controls={accountPickerOpen ? 'home-account-options' : undefined}
               title={activeAccount}
-              className="flex min-h-[36px] w-auto max-w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-left text-sm text-slate-700 shadow-sm"
+              className="flex min-h-[36px] w-auto max-w-full items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left text-sm text-slate-700 shadow-sm"
               data-testid="home-account-summary"
             >
               <span className="truncate">{activeAccount}</span>

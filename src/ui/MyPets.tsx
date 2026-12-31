@@ -806,7 +806,6 @@ export function MyPets({
             onToggle={toggle}
             onClear={() => clearTagKind('body')}
             compact
-            disableZeroCount={false}
           />
           <FilterOptionRow
             kind="voice"
@@ -819,7 +818,6 @@ export function MyPets({
             onToggle={toggle}
             onClear={() => clearTagKind('voice')}
             compact
-            disableZeroCount={false}
           />
         </div>
       </FilterPanel>

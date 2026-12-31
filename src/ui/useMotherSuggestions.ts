@@ -1,5 +1,12 @@
 import { useMemo } from 'react';
-import { GRADE_BODY, GRADE_VOICE, gradeLabel, type PetGrade } from '../domain/petFilters';
+import {
+  DEFAULT_SINGLE_MEDAL,
+  GRADE_VOICE,
+  gradeLabel,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
+  type TargetGrade,
+} from '../domain/petFilters';
 import { effectiveMotherVoices, type MotherCriteria } from '../domain/motherCriteria';
 import { buildMotherNestSuggestions, type MotherNestAccount } from '../domain/motherNest';
 import { createNaturesResolver } from '../domain/recommendedNatures';
@@ -22,7 +29,7 @@ import type { CollectionSummary } from './useCollectionSummary';
  * 悬浮窗的目标说明，母本达标判定另有 `motherCriteriaStore` 一份。
  */
 export interface MotherSuggestionsView {
-  selectedGrade: PetGrade | null;
+  selectedGrade: TargetGrade | null;
   effectiveCriteria: MotherCriteria;
   naturesOf: (gameId: number) => readonly string[];
   suggestions: ReadonlyMap<string, MotherNestAccount>;
@@ -55,7 +62,10 @@ export function useMotherSuggestions(
   const motherCriteria = useMotherCriteria();
   const natureOverrides = useNatureOverrides();
 
-  const selectedGrade = coverageFilter.grades[coverageFilter.grades.length - 1] ?? null;
+  const selectedGrade: TargetGrade | null =
+    mode === 'single'
+      ? (coverageFilter.singleMedal ?? DEFAULT_SINGLE_MEDAL)
+      : (coverageFilter.grades[coverageFilter.grades.length - 1] ?? null);
 
   /**
    * 「已收集」判定必须和看板卡、母本页同一份（2026-12-02 用户口径：两处共用一档），
@@ -122,21 +132,23 @@ export function useMotherSuggestions(
     enabled,
   ]);
 
-  const bodyMedal = selectedGrade ? GRADE_BODY[selectedGrade] : null;
+  const bodyMedal = selectedGrade ? targetBodyOfGrade(selectedGrade) : null;
   const targetLabel = selectedGrade
     ? // 用档位简称（满分大婉 / 满分大粗 / 双牌大婉…），不再写「大块头 · 婉转声」那串有歧义的拆解
       `目标 ${gradeLabel(selectedGrade, mode)}`
     : '目标未选';
   /**
-   * 目标声音（与需求卡同一套标签）：追满分是 ±100，追双牌是 婉转声 / 粗嗓门。
+   * 目标声音（与需求卡同一套标签）：满分双牌是 ±100，双牌 / 单牌是 婉转声 / 粗嗓门。
    * 悬浮窗用它选奖牌图，不能只看 dB —— 大粗以前被算成 +100，图标一直是婉转声。
    */
   const voiceTarget = selectedGrade
-    ? mode === 'perfect'
-      ? GRADE_VOICE[selectedGrade] === '婉转声'
-        ? '+100'
-        : '-100'
-      : GRADE_VOICE[selectedGrade]
+    ? mode === 'single'
+      ? targetVoiceOfGrade(selectedGrade)
+      : mode === 'perfect'
+        ? GRADE_VOICE[selectedGrade as keyof typeof GRADE_VOICE] === '婉转声'
+          ? '+100'
+          : '-100'
+        : GRADE_VOICE[selectedGrade as keyof typeof GRADE_VOICE]
     : null;
   const voiceDb = voiceTarget === '+100' ? 100 : voiceTarget === '-100' ? -100 : null;
 

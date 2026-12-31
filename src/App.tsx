@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { AcceptanceNav } from './ui/dev/AcceptancePanel';
 import { installFlushOnHide, platform, track } from './api/analytics';
 import { CHANGELOG, markChangelogSeen, pendingChangelog, readChangelogSeen } from './data/changelog';
@@ -27,6 +27,7 @@ import { PageErrorBoundary } from './ui/PageErrorBoundary';
 import { useNearbyOverlayPush } from './nearby/useNearbyOverlayPush';
 import { TabNav } from './ui/TabNav';
 import {
+  blessingOpenPending,
   eggStockPending,
   focusPending,
   initialNavigation,
@@ -50,6 +51,7 @@ import { useLandscape } from './ui/useWideLandscape';
 import { useTabViewTracking } from './ui/useTabViewTracking';
 import { SnapshotRefreshNotice } from './ui/SnapshotRefreshNotice';
 import { cleanupLegacyGroupStorage } from './ui/groupsLegacyCleanup';
+import { useBackStackEntry } from './ui/historyBackStack';
 
 /**
  * 页面级错误边界的兜底文案用页面名（2026-11-29 摘取 friend PR #24）。
@@ -60,20 +62,19 @@ const PAGE_NAMES: Record<AppPage, string> = {
   home: '家园页',
   collection: '收集页',
   groups: '换蛋页',
-  profile: '我的页',
-  nearby: '我的页',
+  profile: '首页',
+  nearby: '首页',
 };
 
 /**
- * 主导航页签顺序（与 TabNav 的 TABS、navigation.ts 的 AppPage 声明顺序一致）。
- * 「附近」不再是独立页签，挂在「我的 · 游戏数据」下，归 profile 不参与排序。
+ * 主导航页签顺序（2026-12-29 收敛为 4 主 Tab：首页 / 看板 / 收集 / 换蛋）。
+ * 「附近」与「家园」不再是独立顶栏页签，由首页直达，归 profile 不参与主导航排序。
  */
 export const MAIN_TAB_ORDER: readonly AppPage[] = [
+  'profile',
   'dashboard',
-  'home',
   'collection',
   'groups',
-  'profile',
 ];
 
 const LazyAcceptancePanel =
@@ -89,9 +90,9 @@ const LazyProfile = lazy(() => import('./ui/Profile').then((m) => ({ default: m.
 
 export type NavDirection = 'forward' | 'backward';
 
-/** 主导航序号；nearby 归 profile，未知页返回 -1。 */
+/** 主导航序号；nearby / home 归 profile，未知页返回 -1。 */
 function mainTabIndex(page: AppPage): number {
-  const normalized: AppPage = page === 'nearby' ? 'profile' : page;
+  const normalized: AppPage = page === 'nearby' || page === 'home' ? 'profile' : page;
   return MAIN_TAB_ORDER.indexOf(normalized);
 }
 
@@ -100,6 +101,62 @@ export function navDirection(prev: AppPage, next: AppPage): NavDirection {
   const from = mainTabIndex(prev);
   const to = mainTabIndex(next);
   return from >= 0 && to >= 0 && to < from ? 'backward' : 'forward';
+}
+
+/**
+ * 页面方向转场舞台（2026-12-29）：
+ * `roco-page-in-forward/backward` 在入场瞬间会施加 ±12px 横向位移，未裁切时会在
+ * 320/375/390/1280 视口撑出 12px 横向溢出。这里只在动画运行期间给外层挂
+ * `overflow-x: clip`，动画结束立即移除，避免掩盖稳态横向溢出，也不破坏 `position: sticky`。
+ */
+function PageTransitionStage({
+  pageKey,
+  navDir,
+  children,
+}: {
+  pageKey: string;
+  navDir: NavDirection;
+  children: ReactNode;
+}) {
+  const [transitioning, setTransitioning] = useState(true);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el || typeof el.getAnimations !== 'function') {
+      setTransitioning(false);
+      return;
+    }
+    const running = el
+      .getAnimations()
+      .filter((anim) => anim.playState === 'running');
+    if (running.length === 0) {
+      setTransitioning(false);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all(running.map((anim) => anim.finished.catch(() => undefined))).then(() => {
+      if (!cancelled) setTransitioning(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [pageKey]);
+
+  return (
+    <div className="roco-page-stage" data-transitioning={transitioning ? 'true' : undefined}>
+      <div
+        ref={innerRef}
+        className="roco-page-in"
+        data-nav-dir={navDir}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setTransitioning(false);
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
@@ -174,8 +231,19 @@ export default function App() {
   useHideOnScrollHeader(headerRef, { enabled: !landscape && hideHeaderOn });
   // 点击涟漪等全站级动效（按组件开关实时生效）。
   useGlobalMotionEffects();
-  // 「附近」不再是独立页签：它挂在「我的 · 游戏数据」下，顶栏高亮算作「我的」。
-  const activeTab = navigation.page === 'nearby' ? 'profile' : navigation.page;
+  // 「附近」与「家园」不再是独立页签：由首页进入，顶栏高亮算作「首页」。
+  const activeTab =
+    navigation.page === 'nearby' || navigation.page === 'home' ? 'profile' : navigation.page;
+  // 首页二级页（附近 / 家园 / 身份 / 积分）接入全局返回栈：侧滑或鼠标返回先回首页，不直接退出应用
+  const inProfileSubpage =
+    navigation.page === 'nearby' ||
+    navigation.page === 'home' ||
+    (navigation.page === 'profile' && navigation.profileSection !== 'data');
+  useBackStackEntry(
+    inProfileSubpage,
+    () => navigate({ type: 'open-profile', section: 'data' }),
+    'app-profile-subpage',
+  );
   /** 手动刷新按钮的忙碌态（真正刷新会让页面重载，这里只防连点） */
   const [refreshing, setRefreshing] = useState(false);
   const { snapshots, loaded, refreshError, refreshedAt } = useSnapshots();
@@ -368,15 +436,27 @@ export default function App() {
         {/* 页面切换动画（2026-12-10 用户确认；2026-12-22 加方向转场）：只包路由内容。
             key 用 navigation.page，切页才会重播；data-nav-dir 供 index.css 决定
             forward（序号变大）/ backward（序号变小）的位移方向。顶部标题 / 页签 / 悬浮球 / 导入提示都在这层外面。 */}
-        <div key={navigation.page} className="roco-page-in" data-nav-dir={navDir}>
+        <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
           <Suspense fallback={null}>
             {navigation.page === 'dashboard' ? (
               <Dashboard onNavigate={navigate} />
             ) : navigation.page === 'home' ? (
-              <LazyHomeLand
-                onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
-                onGoAccount={() => navigate({ type: 'open-profile', section: 'identity' })}
-              />
+              <div>
+                <div className="mx-auto max-w-2xl px-4 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => navigate({ type: 'tab', page: 'profile' })}
+                    data-testid="home-back-to-profile"
+                    className="flex min-h-[40px] items-center gap-1 rounded-tile px-1.5 text-left text-body font-medium text-accent-strong transition-colors active:bg-surface-sunken"
+                  >
+                    ← 返回首页
+                  </button>
+                </div>
+                <LazyHomeLand
+                  onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
+                  onGoAccount={() => navigate({ type: 'open-profile', section: 'identity' })}
+                />
+              </div>
             ) : navigation.page === 'profile' || navigation.page === 'nearby' ? (
               <LazyProfile
                 section={navigation.page === 'nearby' ? 'data' : navigation.profileSection}
@@ -390,8 +470,12 @@ export default function App() {
                 marketView={navigation.marketView}
                 openEggStock={eggStockPending(navigation)}
                 openPlanDraft={planOpenPending(navigation)}
+                openBlessing={blessingOpenPending(navigation)}
                 onPlanOpened={() =>
                   navigate({ type: 'consume-plan-open', revision: navigation.planOpenRevision })
+                }
+                onBlessingOpened={() =>
+                  navigate({ type: 'consume-blessing-open', revision: navigation.blessingOpenRevision })
                 }
                 onEggStockOpened={() =>
                   navigate({ type: 'consume-egg-stock', revision: navigation.eggStockRevision })
@@ -414,7 +498,7 @@ export default function App() {
               />
             )}
           </Suspense>
-        </div>
+        </PageTransitionStage>
       </PageErrorBoundary>
       {changelog.length > 0 ? <ChangelogModal entries={changelog} onClose={closeChangelog} /> : null}
       {/* 首启自动走「先导入一次」主线；其余分段在第一次进入对应页时弹，顶部「教程」重播当前页 */}

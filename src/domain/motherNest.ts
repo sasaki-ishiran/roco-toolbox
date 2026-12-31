@@ -1,4 +1,4 @@
-import { classifyGrade, type PetGrade, type TargetMode } from './petFilters';
+import { matchesTargetGrade, type TargetGrade, type TargetMode } from './petFilters';
 import { isQualifiedMother, type MotherCriteria } from './motherCriteria';
 import { genderFactorOf, genderShareOf } from './genderRatio';
 import { isBreedableGroup } from './eggs';
@@ -57,7 +57,7 @@ export const MIN_NATURE_CHANCE = 0.6;
  */
 export interface MotherNestPairing {
   account: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   eggGameId: number;
   eggName: string;
   /** 这枚蛋的蛋组（后代随母方，蛋组也就是母方的蛋组） */
@@ -89,7 +89,7 @@ export interface MotherNestPairing {
 export interface MotherNestTask {
   /** 目标号（需要这只母本的账号） */
   account: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   eggGameId: number;
   eggName: string;
   groupIds: number[];
@@ -159,7 +159,7 @@ export interface MotherNestInput {
   owned: OwnedPet[];
   mode: TargetMode;
   /** 当前目标档位；母本和公都要这个档位（体型 + 声音） */
-  grade: PetGrade;
+  grade: TargetGrade;
   /**
    * 判定「已收集」的母本达标条件，应与母本页同一份（推荐性格开关也在这里）。
    * 配窝档位由 `grade` 单独决定：页面可能按更宽的达标条件算已收集，
@@ -170,7 +170,7 @@ export interface MotherNestInput {
   /** 每个号的种公覆盖度（同种双收要找未覆盖的种公格） */
   coverageByAccount: ReadonlyMap<
     string,
-    { cells: ReadonlyArray<{ groupId: number; natureName: string; grade: PetGrade; state: string }> }
+    { cells: ReadonlyArray<{ groupId: number; natureName: string; grade: TargetGrade; state: string }> }
   >;
   /** 每个号已排的种公方案：用来算新占几个窝，以及「这个号已有同种种公」 */
   plans?: readonly MotherNestPlanUsage[];
@@ -259,7 +259,7 @@ const buildIndex = (
   pets: OwnedPet[],
   byGameId: ReadonlyMap<number, SpeciesEntry>,
   mode: TargetMode,
-  grade: PetGrade,
+  grade: TargetGrade,
   criteria: MotherCriteria,
   naturesOf: (gameId: number) => readonly string[],
   plan: MotherNestPlanUsage | undefined,
@@ -273,7 +273,7 @@ const buildIndex = (
     const egg = eggOf(pet, byGameId);
     if (egg == null) continue;
     if (pet.gender === '母' && isQualifiedMother(pet, criteria, naturesOf)) qualifiedEggs.add(egg);
-    if (classifyGrade(pet, mode) !== grade) continue;
+    if (!matchesTargetGrade(pet, grade, mode)) continue;
     if (pet.gender === '母') {
       const list = femalesByEgg.get(egg) ?? [];
       list.push(pet);
@@ -308,7 +308,7 @@ const bestPairForEgg = (
   mothers: OwnedPet[],
   account: AccountIndex,
   byGameId: ReadonlyMap<number, SpeciesEntry>,
-  grade: PetGrade,
+  grade: TargetGrade,
   recommendedNatures: string[],
   uncoveredCells: ReadonlySet<string>,
   eggGroups: number[],

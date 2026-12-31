@@ -39,8 +39,14 @@
  *   GET  /api/points                    可用 / 结算中（需登录）
  *   GET  /api/points/ledger             积分流水（需登录）
  *   POST /api/points/signin             每日签到 +50（需登录，当日幂等）
- *   GET  /api/points/rewards            积分过渡礼包 / 新手里程碑 / 轻量周期任务进度与自动发放（需登录）
+ *   GET  /api/points/rewards            积分过渡礼包 / 新手里程碑 / 轻量周期任务与邀请进度（需登录）
  *   POST /api/points/rewards/claim      幂等检查并发放当前可领积分奖励（需登录）
+ *   POST /api/points/rewards/invite/claim 填写好友邀请码（注册 7 天内新号，需登录）
+ *   GET  /api/blessings                 精灵赐福公共池列表（登录可选，带登录返回 mine）
+ *   POST /api/blessings                 发布可赐福精灵（需登录）
+ *   PATCH /api/blessings/:id            手动改性格并标注「使用道具修改」（仅发布者）
+ *   DELETE /api/blessings/:id           下架可赐福精灵（仅发布者）
+ *   POST /api/blessings/revoke          批量撤回自己发布的精灵（仅发布者，最多 500/次）
  */
 import {
   handleChangePassword,
@@ -54,6 +60,7 @@ import {
   handleSetup,
   handleSignup,
 } from './auth';
+import { handleBlessings } from './blessings';
 import { handleBotPointsUser } from './botPoints';
 import { handleCollectionGroups } from './collectionGroups';
 import { handleEggBotBridge } from './eggBotBridge';
@@ -63,6 +70,7 @@ import { handleMarket, handleMarketAdmin, handlePoints } from './market/http';
 import { handleMarketTick } from './market/tick';
 import { handleManualPairs } from './manualPairs/http';
 import { handleMotherGroups } from './motherGroups';
+import { handleOnlineStatus } from './onlineStatus';
 import { handlePointsRewards } from './pointsRewards';
 import { handleSyncGet, handleSyncPut } from './sync';
 import { type Env, corsHeaders, fail, json, resolveOrigin } from './util';
@@ -122,6 +130,11 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
     return handleManualPairs(request, env, origin);
   }
 
+  // 精灵赐福公共池（2026-12-28）：发布/改性格/下架需登录，浏览可选登录
+  if (pathname === '/api/blessings' || pathname.startsWith('/api/blessings/')) {
+    return handleBlessings(request, env, origin);
+  }
+
   // 集市一期：挂单 / 订单 / 积分（全部需登录，权限在 handler 内判定）
   // tick 走独立密钥，不要求登录态，必须在 handleMarket 之前拦。
   if (pathname === '/api/market/tick') {
@@ -136,7 +149,8 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
   }
   if (
     (pathname === '/api/points/rewards' && method === 'GET') ||
-    (pathname === '/api/points/rewards/claim' && method === 'POST')
+    (pathname === '/api/points/rewards/claim' && method === 'POST') ||
+    (pathname === '/api/points/rewards/invite/claim' && method === 'POST')
   ) {
     return handlePointsRewards(request, env, origin);
   }
@@ -146,6 +160,10 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
   // 小阿布 QQ 群积分：绑定码 / 绑定查看与解除（需登录；机器人桥接在 /api/egg-bot/ 下）
   if (pathname === '/api/bot-points' || pathname.startsWith('/api/bot-points/')) {
     return handleBotPointsUser(request, env, origin);
+  }
+  // 付费查游戏在线状态（10 分钟全站共享缓存，命中免费，实时查 5 积分，需登录）
+  if (pathname === '/api/online-status' || pathname === '/api/online-status/query') {
+    return handleOnlineStatus(request, env, origin);
   }
 
   return fail('没有这个接口', 404, origin);

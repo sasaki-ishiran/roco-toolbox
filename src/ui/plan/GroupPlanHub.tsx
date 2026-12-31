@@ -25,6 +25,9 @@ export interface GroupPlanHubProps {
   /** 2026-12-23 M3：「发布想收」→ 计划收集开新需求编辑器。 */
   openPlanDraft?: boolean;
   onPlanOpened?: () => void;
+  /** 2026-12-31：首页「精灵赐福」直达换蛋 → 赐福。 */
+  openBlessing?: boolean;
+  onBlessingOpened?: () => void;
   onStockOpened?: () => void;
   /** 蛋仓屏「返回」的去向（2026-11-25 U3）：透传给蛋仓屏，不传 = 回换蛋页 */
   onStockBack?: () => void;
@@ -41,6 +44,8 @@ export function GroupPlanHub({
   marketView,
   openPlanDraft,
   onPlanOpened,
+  openBlessing,
+  onBlessingOpened,
   onStockOpened,
   onStockBack,
   stockBackLabel,
@@ -57,6 +62,8 @@ export function GroupPlanHub({
         marketView={marketView}
         openPlanDraft={openPlanDraft}
         onPlanOpened={onPlanOpened}
+        openBlessing={openBlessing}
+        onBlessingOpened={onBlessingOpened}
         onStockOpened={onStockOpened}
         onStockBack={onStockBack}
         stockBackLabel={stockBackLabel}

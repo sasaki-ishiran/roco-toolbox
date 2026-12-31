@@ -12,6 +12,13 @@ const state = { ...emptyEggWorkflow(), demands: [createDemand({ id: 'd', groupId
   eggGameId: 3227, natures: ['固执','保守'], body: '大块头', voice: '婉转声', quantity: 2 })] };
 vi.mock('./useEggMatching', () => ({ useEggMatching: () => ({ data: { version: 0, state }, loading: false,
   busy: false, error: null, refresh: vi.fn(), mutate }) }));
+vi.mock('../../api/blessings', () => ({
+  fetchBlessings: vi.fn().mockResolvedValue([]),
+  publishBlessings: vi.fn().mockResolvedValue([]),
+  updateBlessingNature: vi.fn(),
+  deleteBlessing: vi.fn(),
+  revokeBlessings: vi.fn(),
+}));
 const props = { groupId: 'g', viewerAccountId: 'a', species: [{ gameId: 3227, eggGameId: 3227, name: '菊花梨',
   key: '3227', number: '1', eggGroups: [2] }], snapshots: [] };
 
@@ -122,6 +129,49 @@ test('EC1d：主列表空态只剩「去计划添加」按钮，点它调用 onG
   }
 });
 
+test('换蛋页「赐福」入口：点击后显示赐福，不再显示计划收集内容', async () => {
+  render(<EggMatchingHub {...props} />);
+  fireEvent.click(screen.getByTestId('egg-hub-tab-blessing'));
+  expect(await screen.findByTestId('blessing-pane')).toBeTruthy();
+  expect(screen.getByTestId('blessing-rules')).toHaveTextContent('3 个祝福项坠');
+  expect(screen.queryByTestId('egg-hub-search-row')).toBeNull();
+});
+
+test('openBlessing：从首页直达换蛋 → 赐福并回调 onBlessingOpened', async () => {
+  const onBlessingOpened = vi.fn();
+  render(<EggMatchingHub {...props} openBlessing onBlessingOpened={onBlessingOpened} />);
+  expect(onBlessingOpened).toHaveBeenCalledTimes(1);
+  expect(await screen.findByTestId('blessing-pane')).toBeTruthy();
+});
+
+test('RV-183：横屏进入赐福后保留右侧 RailNav，可随时切回计划收集', async () => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes('landscape'),
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia;
+  try {
+    render(<EggMatchingHub {...props} />);
+    const rail = screen.getByTestId('egg-hub-rail');
+    fireEvent.click(within(rail).getByTestId('egg-hub-tab-blessing'));
+    expect(await screen.findByTestId('blessing-pane')).toBeTruthy();
+    // 横屏右侧 RailNav 仍保留在页面中，且可切回计划收集
+    const railAfter = screen.getByTestId('egg-hub-rail');
+    expect(within(railAfter).getByTestId('egg-hub-tab-blessing')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(railAfter).getByTestId('egg-hub-tab-mine'));
+    expect(screen.queryByTestId('blessing-pane')).toBeNull();
+    expect(within(screen.getByTestId('egg-hub-main')).getByText('菊花梨')).toBeTruthy();
+  } finally {
+    window.matchMedia = original;
+  }
+});
+
 test('竖屏搜索框与「去计划添加」在同一行', () => {
   render(<EggMatchingHub {...props} onGoPlan={() => {}} />);
   const row = screen.getByTestId('egg-hub-search-row');
@@ -129,7 +179,7 @@ test('竖屏搜索框与「去计划添加」在同一行', () => {
   expect(within(row).getByRole('button', { name: '去计划添加' })).toBeTruthy();
 });
 
-test('竖屏五个入口合并为一行：计划收集 / 集市 / 蛋仓 / 货架 / 订单', () => {
+test('竖屏六个入口合并为一行：计划收集 / 集市 / 蛋仓 / 货架 / 订单 / 赐福', () => {
   render(<EggMatchingHub {...props} />);
   const nav = screen.getByTestId('egg-hub-nav');
   expect(within(nav).getByTestId('egg-hub-tab-mine')).toHaveTextContent('计划收集');
@@ -137,6 +187,7 @@ test('竖屏五个入口合并为一行：计划收集 / 集市 / 蛋仓 / 货�
   expect(within(nav).getByTestId('egg-hub-entry-stock')).toHaveTextContent('蛋仓');
   expect(within(nav).getByTestId('egg-hub-entry-shelf')).toHaveTextContent('货架');
   expect(within(nav).getByTestId('egg-hub-entry-orders')).toHaveTextContent('订单');
+  expect(within(nav).getByTestId('egg-hub-tab-blessing')).toHaveTextContent('赐福');
   fireEvent.click(within(nav).getByTestId('egg-hub-entry-stock'));
   // 换蛋页蛋仓必须走新页（EggStorePage），不再渲染旧 EggStockPanel
   expect(screen.getByTestId('egg-store-page')).toBeInTheDocument();
@@ -160,15 +211,15 @@ test('竖屏五个入口合并为一行：计划收集 / 集市 / 蛋仓 / 货�
 
 /**
  * 用户 07:5x 口述的四条口径（覆盖朋友版的「两行计数 + 小箭头 + 旧标签」）：
- * 1) 一行五个，标签 = 计划收集 / 集市 / 蛋仓 / 货架 / 订单；
+ * 1) 一行（2026-12-28 起六个：追加「赐福」），标签 = 计划收集 / 集市 / 蛋仓 / 货架 / 订单 / 赐福；
  * 2) 计数与名字同一行（不是名字下方）；
  * 3) 蛋仓 / 货架 / 订单 后面的小 `›` 全部去掉。
  */
-test('口径：一行五个入口、计数与名字同一行、后面不带 ›', () => {
+test('口径：一行六个入口、计数与名字同一行、后面不带 ›', () => {
   render(<EggMatchingHub {...props} />);
   const nav = screen.getByTestId('egg-hub-nav');
-  expect(nav.className).toContain('grid-cols-5');
-  expect(within(nav).getAllByRole('button')).toHaveLength(5);
+  expect(nav.className).toContain('grid-cols-6');
+  expect(within(nav).getAllByRole('button')).toHaveLength(6);
   expect(within(nav).queryByText('我的收集')).toBeNull();
   expect(within(nav).queryByText('我的货架')).toBeNull();
   expect(within(nav).queryByText('我的订单')).toBeNull();
@@ -831,7 +882,7 @@ describe('EggMatchingHub 横屏（2026-11-22 三栏）', () => {
     }
   });
 
-  test('横屏右栏五个入口合并为同一个 RailNav：顺序固定，任意时刻只有一个激活', () => {
+  test('横屏右栏六个入口合并为同一个 RailNav：顺序固定，任意时刻只有一个激活', () => {
     setOrientation(true);
     render(<EggMatchingHub {...props} />);
     const entries = screen.getByTestId('egg-hub-entries');
@@ -847,6 +898,7 @@ describe('EggMatchingHub 横屏（2026-11-22 三栏）', () => {
       'egg-hub-entry-stock',
       'egg-hub-entry-shelf',
       'egg-hub-entry-orders',
+      'egg-hub-tab-blessing',
     ]);
     const pressed = () =>
       within(screen.getByTestId('egg-hub-entries'))

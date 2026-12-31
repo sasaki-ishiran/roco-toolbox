@@ -80,6 +80,8 @@ export interface PokedexEntry {
   officialName: string;
   /** 没形态的物种为空字符串（与 pets.json 对齐）。 */
   form: string;
+  /** 形态级进化链标识；同链的多个图鉴形态共享同一个值。 */
+  evolutionId: string;
   number: string;
   stage: number | null;
   types: string[];
@@ -104,24 +106,38 @@ export interface PokedexEntry {
 
 export type PokedexOwnedFilter = 'all' | 'owned' | 'unowned';
 
+/** 同维度多个值的匹配方式：多选取并集（命中任一），双选取交集（需同时命中）。 */
+export type PokedexMatchMode = 'multi' | 'dual';
+
+/** 图鉴列表排序字段：编号或六维中的一项。 */
+export type PokedexSortKey = 'number' | keyof PokedexStats;
+export type PokedexSortDirection = 'asc' | 'desc';
+
 /** 图鉴筛选条件；多个条件之间是 AND。 */
 export interface PokedexFilters {
   query: string;
-  type: string | null;
-  eggGroup: number | null;
+  types: string[];
+  typeMode: PokedexMatchMode;
+  eggGroups: number[];
+  eggGroupMode: PokedexMatchMode;
   owned: PokedexOwnedFilter;
   stage: number | null;
   /** 命中 recommendedNatures 或 eggRecommendedNatures 任一即算命中。 */
   nature: string | null;
+  /** 只看可异色的形态（PokedexEntry.hasShiny）。 */
+  shinyOnly: boolean;
 }
 
 export const DEFAULT_POKEDEX_FILTERS: PokedexFilters = {
   query: '',
-  type: null,
-  eggGroup: null,
+  types: [],
+  typeMode: 'multi',
+  eggGroups: [],
+  eggGroupMode: 'multi',
   owned: 'all',
   stage: null,
   nature: null,
+  shinyOnly: false,
 };
 
 export const POKEDEX_ATTRIBUTION = {
@@ -137,6 +153,11 @@ export const POKEDEX_STAT_LABELS: ReadonlyArray<{ key: keyof PokedexStats; label
   { key: 'spa', label: '魔攻' },
   { key: 'spd', label: '魔防' },
   { key: 'spe', label: '速度' },
+];
+
+export const POKEDEX_SORT_OPTIONS: ReadonlyArray<{ value: PokedexSortKey; label: string }> = [
+  { value: 'number', label: '编号' },
+  ...POKEDEX_STAT_LABELS.map(({ key, label }) => ({ value: key, label })),
 ];
 
 type RawRecord = Record<string, unknown>;
@@ -287,6 +308,7 @@ function buildEntryFromSpecies(item: SpeciesEntry, rawValue: unknown): PokedexEn
     name: asString(item.name) || asString(raw.name),
     officialName: asString(item.officialName),
     form: asString(item.form),
+    evolutionId: asString(item.evolutionId),
     number: asString(item.number) || asString(raw.number),
     stage: asFiniteNumber(item.stage),
     types: asStringArray(raw.types),
@@ -317,6 +339,7 @@ function buildEntryFromRaw(raw: RawRecord): PokedexEntry {
     name: asString(raw.name),
     officialName: '',
     form: asString(raw.form),
+    evolutionId: '',
     number: asString(raw.number),
     stage: asFiniteNumber(raw.stage),
     types: asStringArray(raw.types),
@@ -382,14 +405,14 @@ function buildPokedexEntries(): PokedexEntry[] {
     .map(({ entry }) => entry);
 }
 
-/** 惰性模块级缓存：674 条合并结果只构建一次。 */
+/** 惰性模块级缓存：685 条合并结果只构建一次。 */
 let cachedEntries: PokedexEntry[] | null = null;
 export function getPokedexEntries(): PokedexEntry[] {
   if (cachedEntries === null) cachedEntries = buildPokedexEntries();
   return cachedEntries;
 }
 
-/** 674 个形态条目（按编号升序）。 */
+/** 685 个形态条目（按编号升序）。 */
 export const POKEDEX_ENTRIES: PokedexEntry[] = getPokedexEntries();
 
 /** 每个图鉴条目所属家族（同 evolutionId / eggGameId）的全部名称、形态、官方名、编号文本。 */
@@ -456,6 +479,71 @@ export function natureMatches(entry: PokedexEntry, nature: string): boolean {
   return entry.recommendedNatures.includes(nature) || entry.eggRecommendedNatures.includes(nature);
 }
 
+/** 双选搭配表：同一图鉴条目里同时出现过的系别/蛋组互为可搭配的下一项。 */
+function buildDualPartners(
+  entries: readonly PokedexEntry[],
+  valuesOf: (entry: PokedexEntry) => readonly (string | number)[],
+): Map<string, ReadonlySet<string>> {
+  const pairs = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    const values = [...new Set(valuesOf(entry).map(String))];
+    for (const value of values) {
+      const partners = pairs.get(value) ?? new Set<string>();
+      for (const other of values) partners.add(other);
+      pairs.set(value, partners);
+    }
+  }
+  return pairs;
+}
+
+/** 系别双选搭配表：键为系别名，值为可与它成对出现的系别集合（含自身）。 */
+export const POKEDEX_TYPE_PARTNERS: ReadonlyMap<string, ReadonlySet<string>> = buildDualPartners(
+  POKEDEX_ENTRIES,
+  (entry) => entry.types,
+);
+
+/** 蛋组双选搭配表：键/值为字符串化的蛋组 id（含自身）。 */
+export const POKEDEX_EGG_GROUP_PARTNERS: ReadonlyMap<string, ReadonlySet<string>> =
+  buildDualPartners(POKEDEX_ENTRIES, (entry) => entry.eggGroups);
+
+/** 双选时隐藏的蛋组（字符串化 id）：未发现组不能与任何蛋组配对，不出现在双组面板里。 */
+export const POKEDEX_DUAL_HIDDEN_EGG_GROUPS: string[] = POKEDEX_EGG_GROUPS.filter(
+  (group) => group.name === '未发现',
+).map((group) => String(group.id));
+
+/** 双选模式下，已选一项时判断候选是否能作为下一项（与已选项存在于同一条目）。 */
+export function canPairWithSelection(
+  partners: ReadonlyMap<string, ReadonlySet<string>>,
+  candidate: string,
+  chosen: readonly string[],
+): boolean {
+  if (chosen.length !== 1) return true;
+  return partners.get(chosen[0])?.has(candidate) ?? false;
+}
+
+/** 把多选结果收敛成合法的双选（去掉隐藏项以及与首项不搭配的后续项）。 */
+export function sanitizeDualSelection<T extends string | number>(
+  values: readonly T[],
+  partners: ReadonlyMap<string, ReadonlySet<string>>,
+  hidden: readonly string[] = [],
+): T[] {
+  const hiddenSet = new Set(hidden);
+  const kept: T[] = [];
+  for (const value of values) {
+    const key = String(value);
+    if (hiddenSet.has(key)) continue;
+    if (kept.length === 0) {
+      kept.push(value);
+      continue;
+    }
+    if (kept.length === 1) {
+      if (partners.get(String(kept[0]))?.has(key)) kept.push(value);
+      continue;
+    }
+  }
+  return kept;
+}
+
 /**
  * 按拥有精灵统计每个图鉴条目的拥有数量（Map<entry.key, count>）。
  * 匹配规则：`pet.gameId === entry.gameId` 且（`pet.form` 为空 或 等于 `entry.form`）。
@@ -487,9 +575,53 @@ export function ownedCountsByEntry(
 }
 
 /**
- * 图鉴筛选：搜索词（按同进化链/同蛋家族聚合的名称/形态/官方名/编号，去首尾空格、忽略大小写）
- * + 各条件 AND。
+ * 某个图鉴条目对应的已拥有精灵（用于详情页精灵蛋下方展示背包卡片）。
+ * 匹配口径与 ownedCountsByEntry 保持一致：
+ * `pet.gameId === entry.gameId` 且（`pet.form` 为空 或 等于 `entry.form`）。
+ * 保留传入 `owned` 的顺序；同一只精灵的形态为空时会同时展示在多形态条目下。
  */
+export function ownedPetsForEntry(
+  entry: PokedexEntry,
+  owned: readonly OwnedPet[],
+): OwnedPet[] {
+  return owned.filter((pet) => {
+    if (pet.gameId !== entry.gameId) return false;
+    const petForm = pet.form ?? '';
+    return petForm === '' || petForm === entry.form;
+  });
+}
+
+/**
+ * 详情页「我的精灵」：展示同一进化链下所有图鉴形态对应的已拥有精灵。
+ * 匹配口径：精灵的 gameId + 形态（空形态视为通配）命中链上任一形态条目；
+ * 保留传入 `owned` 的顺序，同一只精灵不会重复出现。链标识缺失时退化为按当前条目匹配。
+ */
+export function ownedPetsForEvolutionChain(
+  entry: PokedexEntry,
+  owned: readonly OwnedPet[],
+  entries: readonly PokedexEntry[] = POKEDEX_ENTRIES,
+): OwnedPet[] {
+  if (!entry.evolutionId) return ownedPetsForEntry(entry, owned);
+  const formsByGameId = new Map<number, Set<string>>();
+  for (const candidate of entries) {
+    if (candidate.evolutionId !== entry.evolutionId) continue;
+    const forms = formsByGameId.get(candidate.gameId);
+    if (forms) forms.add(candidate.form);
+    else formsByGameId.set(candidate.gameId, new Set([candidate.form]));
+  }
+  if (formsByGameId.size === 0) {
+    const forms = new Set([entry.form]);
+    formsByGameId.set(entry.gameId, forms);
+  }
+  return owned.filter((pet) => {
+    const forms = formsByGameId.get(pet.gameId);
+    if (!forms) return false;
+    const petForm = pet.form ?? '';
+    return petForm === '' || forms.has(petForm);
+  });
+}
+
+/** 图鉴筛选：搜索词（按同进化链/同蛋家族聚合名称/形态/官方名/编号，去首尾空格、忽略大小写）+ 各条件 AND。 */
 export function filterPokedex(
   entries: readonly PokedexEntry[],
   filters: PokedexFilters,
@@ -507,14 +639,65 @@ export function filterPokedex(
         if (!haystacks.some((value) => value.toLowerCase().includes(query))) return false;
       }
     }
-    if (filters.type !== null && !entry.types.includes(filters.type)) return false;
-    if (filters.eggGroup !== null && !entry.eggGroups.includes(filters.eggGroup)) return false;
+    if (filters.types.length > 0) {
+      const typeHit =
+        filters.typeMode === 'dual'
+          ? filters.types.every((type) => entry.types.includes(type))
+          : filters.types.some((type) => entry.types.includes(type));
+      if (!typeHit) return false;
+    }
+    if (filters.eggGroups.length > 0) {
+      const eggHit =
+        filters.eggGroupMode === 'dual'
+          ? filters.eggGroups.every((group) => entry.eggGroups.includes(group))
+          : filters.eggGroups.some((group) => entry.eggGroups.includes(group));
+      if (!eggHit) return false;
+    }
     if (filters.owned === 'owned' && ownedCount(entry.key) <= 0) return false;
     if (filters.owned === 'unowned' && ownedCount(entry.key) > 0) return false;
     if (filters.stage !== null && entry.stage !== filters.stage) return false;
-    if (filters.nature !== null && !natureMatches(entry, filters.nature)) return false;
+    if (filters.nature != null && !natureMatches(entry, filters.nature)) return false;
+    if (filters.shinyOnly && !entry.hasShiny) return false;
     return true;
   });
+}
+
+function pokedexNumberOrder(entry: PokedexEntry): number {
+  const parsed = Number.parseInt(entry.number, 10);
+  return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * 图鉴列表排序（不修改入参）：
+ * - 编号按数字比较；六维按对应数值比较；
+ * - 缺六维数据的条目无论正序倒序都排在最后；
+ * - 同值条目保持传入顺序（默认即编号升序、同编号按形态原顺序）。
+ */
+export function sortPokedex(
+  entries: readonly PokedexEntry[],
+  key: PokedexSortKey,
+  direction: PokedexSortDirection,
+): PokedexEntry[] {
+  const sign = direction === 'asc' ? 1 : -1;
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => {
+      if (key === 'number') {
+        const diff = (pokedexNumberOrder(a.entry) - pokedexNumberOrder(b.entry)) * sign;
+        return diff !== 0 ? diff : a.index - b.index;
+      }
+      const aValue = a.entry.stats?.[key];
+      const bValue = b.entry.stats?.[key];
+      const aMissing = aValue === null || aValue === undefined;
+      const bMissing = bValue === null || bValue === undefined;
+      if (aMissing || bMissing) {
+        if (aMissing && bMissing) return a.index - b.index;
+        return aMissing ? 1 : -1;
+      }
+      const diff = (aValue - bValue) * sign;
+      return diff !== 0 ? diff : a.index - b.index;
+    })
+    .map(({ entry }) => entry);
 }
 
 /** 10 分制性别比例 → 百分比（公 + 母恒为 100）；缺数据 / 全 0 / 非法返回 null。 */

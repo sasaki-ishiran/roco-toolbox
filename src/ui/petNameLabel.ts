@@ -31,6 +31,12 @@ export function compactPetName(fullName: string, maxLength = 7): string {
   }
   short = short.trim();
   if (!short) return base;
-  const compact = `${base}·${short}`;
+  let compact = `${base}·${short}`;
+  // 超长时先把「两只/单只」压成「双/单」（加油蟹_两只海葵的样子 → 加油蟹·双海葵），
+  // 保留区分子形态的后缀；仍放不下才退回基础名。
+  if (compact.length > maxLength) {
+    const brief = short.replace(/^两只/, '双').replace(/^单只/, '单');
+    if (brief !== short) compact = `${base}·${brief}`;
+  }
   return compact.length > maxLength ? base : compact;
 }

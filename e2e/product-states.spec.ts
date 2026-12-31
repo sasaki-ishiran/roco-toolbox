@@ -11,8 +11,8 @@ import { importFixtures, sendCapture } from './helpers/importFixture';
 test('我的：身份 / 游戏数据各自可达，同步在身份卡里', async ({ page }) => {
   await page.goto('/');
 
-  // 2026-11-29 Phase 1.5：无数据也常驻卡片（不再有大虚线空态）+ 登录同步入口
-  await expect(page.getByTestId('profile-collect-card')).toContainText('暂无采集记录');
+  // 2026-12-29 首页工作台：无数据也常驻实时工作台卡片，空态芯片写「待采集」+ 登录同步入口
+  await expect(page.getByTestId('profile-collect-card')).toContainText('待采集');
   await expect(page.getByTestId('import-button')).toHaveCount(0);
 
   // 2026-12-08：身份改成悬浮窗（不再切二级分区）

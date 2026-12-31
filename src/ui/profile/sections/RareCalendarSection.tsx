@@ -52,7 +52,7 @@ export function RareCalendarSection({ ctx }: SectionProps) {
   };
 
   return (
-    <>
+    <div data-section="rare-calendar">
       <Card
         role="button"
         tabIndex={0}
@@ -96,6 +96,6 @@ export function RareCalendarSection({ ctx }: SectionProps) {
         </div>
       </Card>
       <RareCalendarOverlay open={open} onClose={() => setOpen(false)} snapshots={ctx.snapshots} />
-    </>
+    </div>
   );
 }

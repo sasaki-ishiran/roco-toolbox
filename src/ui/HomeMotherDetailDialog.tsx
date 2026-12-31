@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { useBackStackEntry } from './historyBackStack';
 import { useLockBodyScroll } from './primitives/useLockBodyScroll';
 import { species } from '../data/catalog';
 import { pendingMothersForStuds } from '../domain/pendingMothers';
@@ -90,6 +91,7 @@ export function HomeMotherDetailDialog({
   onClose,
 }: HomeMotherDetailDialogProps) {
   useLockBodyScroll(true);
+  useBackStackEntry(true, onClose, 'home-mother-detail');
   // 手机没有键盘，桌面 / 网页端用 Esc 关
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

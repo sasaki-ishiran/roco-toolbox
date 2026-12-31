@@ -1,4 +1,4 @@
-import type { PetGrade, TargetMode } from './petFilters';
+import type { TargetGrade, TargetMode } from './petFilters';
 import {
   buildCoverageIndex,
   matchedPetsOfCell,
@@ -20,6 +20,9 @@ export interface PetRef {
   voiceDb: number | null;
   medalBody: string;
   nature: string;
+  /** 个体是否异色（头像按它走异色立绘） */
+  isShiny?: boolean;
+  isColorful?: boolean;
 }
 
 export interface CoverageCellDetail {
@@ -27,7 +30,7 @@ export interface CoverageCellDetail {
   natureId: number;
   natureName: string;
   /** 这条目标要求的档位（大婉 / 小婉 / 大粗 / 小粗；追满分时显示为「满分XX」） */
-  grade: PetGrade;
+  grade: TargetGrade;
   state: CoverageState;
   /** 已有种公时：**所有**命中该格的种公（2026-10-05 用户拍板：不只展示一只） */
   studs: PetRef[];
@@ -60,6 +63,8 @@ const toRef = (pet: OwnedPet, label: string): PetRef => ({
   voiceDb: pet.voiceDb,
   medalBody: pet.medalBody,
   nature: pet.nature,
+  ...(pet.isShiny && { isShiny: true }),
+  ...(pet.isColorful && { isColorful: true }),
 });
 
 /**

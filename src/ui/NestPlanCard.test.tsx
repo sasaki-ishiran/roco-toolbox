@@ -207,7 +207,7 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
     screen.getByTestId('mother-high-list'),
   ];
 
-  test('默认平铺：两处列表不挂 sc-list / sc-focus，保留 sc-glass，无控制器标记；页签条上没有布局开关', () => {
+  test('默认平铺：两处列表不挂 sc-list，保留 sc-glass，无堆叠层标记；页签条上没有布局开关', () => {
     renderBoth();
     expect(screen.getByTestId('mother-high')).toBeInTheDocument();
     expect(screen.getByTestId('mother-high-list').parentElement).toBe(
@@ -222,16 +222,16 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
       expect(list.className).not.toContain('sc-list');
       expect(list.className).not.toContain('sc-focus');
       expect(list.className).toContain('sc-glass');
-      expect(list.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+      expect(list.querySelectorAll('[data-sc-layer]')).toHaveLength(0);
     }
   });
 
-  test('切堆叠后种公 / 母本两处列表 class 生效并持久；重新挂载保持；切回平铺清除 class 且 [data-sc-role] 清空', () => {
+  test('切堆叠后种公 / 母本两处列表 class 生效并持久；重新挂载保持；切回平铺清除 class 且 [data-sc-layer] 清空', () => {
     const view = renderBoth();
     act(() => setNestCardLayout('stack'));
     for (const list of layoutLists()) {
       expect(list.className).toContain('sc-list');
-      expect(list.className).toContain('sc-focus');
+      expect(list.className).not.toContain('sc-focus');
       expect(list.className).toContain('sc-glass');
     }
     expect(localStorage.getItem(NEST_CARD_LAYOUT_STORAGE_KEY)).toBe('"stack"');
@@ -241,7 +241,7 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
     renderBoth();
     for (const list of layoutLists()) {
       expect(list.className).toContain('sc-list');
-      expect(list.className).toContain('sc-focus');
+      expect(list.className).not.toContain('sc-focus');
       expect(list.className).toContain('sc-glass');
     }
     // 切回平铺：两处同步关闭堆叠，列表卸掉堆叠 class 并还原控制器写入的行内标记
@@ -250,7 +250,7 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
       expect(list.className).not.toContain('sc-list');
       expect(list.className).not.toContain('sc-focus');
       expect(list.className).toContain('sc-glass');
-      expect(list.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+      expect(list.querySelectorAll('[data-sc-layer]')).toHaveLength(0);
     }
     expect(localStorage.getItem(NEST_CARD_LAYOUT_STORAGE_KEY)).toBe('"flat"');
   });
@@ -261,14 +261,14 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
     fireEvent.click(screen.getByTestId('stud-tab-duo'));
     expect(screen.getByTestId('stud-duo-card')).toBeInTheDocument();
     expect(screen.getByTestId('breed-list').className).toContain('sc-list');
-    expect(screen.getByTestId('breed-list').className).toContain('sc-focus');
+    expect(screen.getByTestId('breed-list').className).not.toContain('sc-focus');
 
     fireEvent.click(screen.getByTestId('mother-tab-duo'));
     expect(screen.getByTestId('mother-duo')).toBeInTheDocument();
     const duo = screen.getByTestId('mother-duo');
     expect(duo.className).not.toContain('sc-list');
     expect(duo.className).not.toContain('sc-focus');
-    expect(duo.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    expect(duo.querySelectorAll('[data-sc-layer]')).toHaveLength(0);
     expect(screen.queryByTestId('mother-high-list')).toBeNull();
 
     fireEvent.click(screen.getByTestId('mother-tab-high'));
@@ -283,7 +283,7 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
     expect(breedList.className).not.toContain('sc-list');
     expect(breedList.className).not.toContain('sc-focus');
     expect(breedList.className).not.toContain('sc-glass');
-    expect(breedList.querySelectorAll('[data-sc-role]')).toHaveLength(0);
+    expect(breedList.querySelectorAll('[data-sc-layer]')).toHaveLength(0);
     const motherHigh = screen.getByTestId('mother-high');
     expect(screen.queryByTestId('mother-high-list')).toBeNull();
     expect(within(motherHigh).getAllByTestId('mother-pairing').length).toBeGreaterThan(0);
@@ -295,7 +295,7 @@ describe('配窝卡布局 · 平铺/堆叠（竖屏列表）', () => {
     renderBoth();
     for (const list of layoutLists()) {
       expect(list.className).toContain('sc-list');
-      expect(list.className).toContain('sc-focus');
+      expect(list.className).not.toContain('sc-focus');
       expect(list.className).toContain('sc-glass');
     }
   });
@@ -2388,5 +2388,161 @@ describe('母本缺口 · 一公二母同级分组（2026-12-19）', () => {
     rerender(<Host collapsed />);
     expect(screen.getByTestId('mother-tab-low')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('mother-low')).toBeTruthy();
+  });
+});
+
+// 2026-12-26 口径（T-20261226-01）：配窝紧凑卡可选「三项个体在上、盒位在下」，不传时默认行为与 DOM 不变。
+describe('配窝卡可选布局：个体在上、盒位在下（statsAboveBox）', () => {
+  const cardPet = (extra: Partial<PairCardPet> = {}): PairCardPet => ({
+    key: 'shiny-1',
+    gameId: 3001,
+    name: '甲兽',
+    gender: '母',
+    nature: '固执',
+    voiceDb: 100,
+    medalBody: '大块头',
+    heightPercent: 99,
+    weightPercent: 100,
+    box: '3盒2行4列',
+    ...extra,
+  });
+
+  /** 从 className 里取 `top-[NNpx]` / `h-[NNpx]` / `h-N` / `leading-[NNpx]` 的像素值 */
+  const pxOf = (element: Element, prefix: 'top-' | 'h-' | 'leading-'): number => {
+    const token = (element.getAttribute('class') ?? '')
+      .split(/\s+/)
+      .find((name) => name.startsWith(prefix));
+    if (!token) throw new Error(`缺少 ${prefix} 类：${element.outerHTML.slice(0, 120)}`);
+    const arbitrary = token.match(/\[(\d+)px\]$/);
+    if (arbitrary) return Number(arbitrary[1]);
+    const scale = token.match(/-(\d+)$/);
+    if (scale) return Number(scale[1]) * 4;
+    throw new Error(`无法解析尺寸类 ${token}`);
+  };
+
+  test('不传 statsAboveBox：仍是 86px 高、盒位在 top-[72px]、不渲染个体行（反向-4 默认不变）', () => {
+    render(<PairingPetCard pet={cardPet({ individualBonuses: [{ name: '生命', value: 9 }] })} collectedGroupIds={new Set()} />);
+    const card = screen.getByTestId('breed-pet-card');
+    expect(card.className).toContain('h-[86px]');
+    expect(card.className).not.toContain('h-[96px]');
+    const heading = card.querySelector('h4')!;
+    expect(heading.className).toContain('top-[56px]');
+    expect(screen.queryByTestId('breed-pet-individuals')).toBeNull();
+    expect(screen.queryByTestId('breed-pet-stats')).toBeNull();
+    expect(screen.queryByTestId('breed-pet-box')).toBeNull();
+    // 默认卡底盒位仍是原来的 p 元素（不带新的 data-testid）
+    const box = Array.from(card.querySelectorAll('p')).find((node) => node.textContent === '3盒2行4列')!;
+    expect(box.className).toContain('top-[72px]');
+    expect(box.className).toContain('truncate');
+    expect(box.getAttribute('title')).toBe('3盒2行4列');
+  });
+
+  test('传 statsAboveBox：三项个体按固定顺序取最多三项，排在盒位上方；盒位照常显示', () => {
+    render(
+      <PairingPetCard
+        pet={cardPet({
+          individualBonuses: [
+            { name: '速度', value: 10 },
+            { name: '魔防', value: 9 },
+            { name: '物攻', value: 5 },
+            { name: '生命', value: 9 },
+          ],
+        })}
+        collectedGroupIds={new Set()}
+        statsAboveBox
+      />,
+    );
+    expect([0, 1, 2].map((index) => screen.getByTestId(`breed-pet-individual-${index}`).textContent)).toEqual([
+      '生命+9',
+      '物攻+5',
+      '魔防+9',
+    ]);
+    expect(screen.getByTestId('breed-pet-individuals').getAttribute('title')).toBe('生命+9 物攻+5 魔防+9');
+    expect(screen.getByTestId('breed-pet-box').textContent).toBe('3盒2行4列');
+    const pattern = /^[1-9]\d*盒[1-5]行[1-6]列$/;
+    expect(screen.getByTestId('breed-pet-box').textContent).toMatch(pattern);
+    // 家园版个体行不混入配窝卡新布局
+    expect(screen.queryByTestId('breed-pet-stats')).toBeNull();
+  });
+
+  test('缺项留空、全无写「—」并带既有未采集说明；盒位仍在最下方', () => {
+    const { rerender } = render(
+      <PairingPetCard
+        pet={cardPet({ individualBonuses: [{ name: '魔防', value: 9 }] })}
+        collectedGroupIds={new Set()}
+        statsAboveBox
+      />,
+    );
+    expect([0, 1, 2].map((index) => screen.getByTestId(`breed-pet-individual-${index}`).textContent)).toEqual([
+      '魔防+9',
+      '',
+      '',
+    ]);
+    expect(screen.getByTestId('breed-pet-individuals').getAttribute('title')).toBe('魔防+9');
+
+    rerender(<PairingPetCard pet={cardPet({ individualBonuses: undefined })} collectedGroupIds={new Set()} statsAboveBox />);
+    expect([0, 1, 2].map((index) => screen.getByTestId(`breed-pet-individual-${index}`).textContent)).toEqual([
+      '—',
+      '—',
+      '—',
+    ]);
+    expect(screen.getByTestId('breed-pet-individuals').getAttribute('title')).toBe('该快照未采集个体三维');
+    expect(screen.getByTestId('breed-pet-box').textContent).toBe('3盒2行4列');
+
+    rerender(<PairingPetCard pet={cardPet({ individualBonuses: [] })} collectedGroupIds={new Set()} statsAboveBox />);
+    expect(screen.getByTestId('breed-pet-individuals').getAttribute('title')).toBe('该快照未采集个体三维');
+  });
+
+  test('纵向排布合同：名字 → 个体行 → 盒位行依次不重叠，盒位行落在卡内（390/375 两列也不挤压）', () => {
+    render(
+      <PairingPetCard
+        pet={cardPet({ individualBonuses: [{ name: '生命', value: 9 }, { name: '魔防', value: 9 }, { name: '速度', value: 10 }] })}
+        collectedGroupIds={new Set()}
+        statsAboveBox
+      />,
+    );
+    const card = screen.getByTestId('breed-pet-card');
+    expect(card.className).toContain('h-[96px]');
+    const innerHeight = pxOf(card, 'h-');
+    const heading = card.querySelector('h4')!;
+    const individuals = screen.getByTestId('breed-pet-individuals');
+    const box = screen.getByTestId('breed-pet-box');
+
+    const headingTop = pxOf(heading, 'top-');
+    const headingHeight = pxOf(heading, 'leading-');
+    const individualsTop = pxOf(individuals, 'top-');
+    const individualsHeight = pxOf(individuals, 'h-');
+    const boxTop = pxOf(box, 'top-');
+    const boxHeight = pxOf(box, 'leading-');
+
+    // 名字在下、个体在上、盒位在下：三段纵向区间严格递增且不重叠。
+    expect(headingTop + headingHeight).toBeLessThanOrEqual(individualsTop);
+    expect(individualsTop + individualsHeight).toBeLessThanOrEqual(boxTop);
+    // 盒位行底边不超出卡片内高（边框 1px）。
+    expect(boxTop + boxHeight).toBeLessThanOrEqual(innerHeight - 2);
+    // 个体行固定三等分不换行，盒位行 truncate + title，不会互相挤压成多行。
+    expect(individuals.className).toContain('flex');
+    expect(individuals.className).not.toContain('flex-wrap');
+    for (let index = 0; index < 3; index += 1) {
+      const cell = screen.getByTestId(`breed-pet-individual-${index}`);
+      expect(cell.className).toContain('w-1/3');
+      expect(cell.className).toContain('whitespace-nowrap');
+    }
+    expect(box.className).toContain('truncate');
+  });
+
+  test('家园版即使传了 statsAboveBox 也走原家园底部个体条，不叠加新布局', () => {
+    render(
+      <PairingPetCard
+        pet={cardPet({ individualBonuses: [{ name: '生命', value: 9 }] })}
+        collectedGroupIds={new Set()}
+        home
+        statsAboveBox
+      />,
+    );
+    const card = screen.getByTestId('breed-pet-card');
+    expect(card.className).toContain('h-[86px]');
+    expect(screen.getByTestId('breed-pet-stats')).toBeTruthy();
+    expect(screen.queryByTestId('breed-pet-individuals')).toBeNull();
   });
 });

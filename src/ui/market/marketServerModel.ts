@@ -163,6 +163,7 @@ const LEDGER_REASON: Record<MarketLedgerEntry['kind'], PointsEntry['reason']> = 
   refund: 'refund',
   bot: 'bot-fee',
   reward: 'reward',
+  'online-status': 'online-status',
 };
 
 export function serverLedgerToDomain(entry: MarketLedgerEntry, accountId: string): PointsEntry {

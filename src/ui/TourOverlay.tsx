@@ -1,4 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useBackStackEntry } from './historyBackStack';
 import { TOUR_ANCHOR_ATTR, type TourStep } from './tour';
 
 /**
@@ -87,6 +88,8 @@ export function TourOverlay({ steps, onClose, onEnter, importReady = false }: To
     onEnterRef.current = onEnter;
     onCloseRef.current = onClose;
   });
+
+  useBackStackEntry(true, () => onCloseRef.current(), 'tour-overlay');
 
   // 无障碍（对照 primitives/ModalSurface 的既有做法）：聚焦卡片、Esc 关闭、关闭后还原焦点
   useEffect(() => {

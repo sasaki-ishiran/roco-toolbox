@@ -6,11 +6,16 @@ import {
   classifyGrade,
   classifyMother,
   computeFacetCounts,
+  countTargetMedals,
   DEFAULT_HEIGHT_RANGE,
   filterByTags,
   gradeLabel,
   groupMothersByEgg,
+  matchesTargetGrade,
   matchesHeightRange,
+  singleMedalsOfPet,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
 } from './petFilters';
 import { species as realSpecies } from '../data/catalog';
 import { bodyGradeOf, breedingBodyGradeOf } from '../shared/bodySize.js';
@@ -20,6 +25,11 @@ const speciesByGameId = new Map<number, SpeciesEntry>([
   { key: 'a', gameId: 101, name: 'A', number: '001', eggGroups: [2], eggGameId: 101 },
   { key: 'b', gameId: 102, name: 'B', number: '002', eggGroups: [5, 6], eggGameId: 102 }, // 双蛋组
   { key: 'c', gameId: 103, name: 'C', number: '003', eggGroups: [1], eggGameId: 103 }, // 未发现组
+  { key: 's1', gameId: 301, name: 'S1', number: '004', eggGroups: [2], eggGameId: 301 },
+  { key: 's2', gameId: 302, name: 'S2', number: '005', eggGroups: [2], eggGameId: 302 },
+  { key: 's3', gameId: 303, name: 'S3', number: '006', eggGroups: [2], eggGameId: 303 },
+  { key: 'r1', gameId: 304, name: 'R1', number: '007', eggGroups: [2], eggGameId: 301, form: '枯水期' },
+  { key: 'l1', gameId: 305, name: 'L1', number: '008', eggGroups: [2], eggGameId: 305, isLordEvolution: true, form: '首领形态' },
 ].map((s) => [s.gameId, s] as const));
 
 const eggGroupNames: Record<number, string> = {
@@ -85,6 +95,21 @@ describe('buildTagIndex', () => {
     expect(filterByTags(result.index, ['shiny:异色炫彩'])).toEqual([0]);
     expect(result.tagCounts['shiny:炫彩']).toBe(2);
     expect(result.tagCounts['shiny:异色']).toBe(2);
+  });
+
+  test('异色口径：地区形态异色是合法异色，首领异色不算异色', () => {
+    const normalShiny = pet({ gameId: 303, isShiny: true, isColorful: false, account: '账号E' });
+    const regionShiny = pet({ gameId: 304, isShiny: true, isColorful: false, account: '账号E' });
+    const lordShiny = pet({ gameId: 305, isShiny: true, isColorful: true, account: '账号E' });
+    const plain = pet({ gameId: 101, isShiny: false, account: '账号E' });
+    const result = buildTagIndex([normalShiny, regionShiny, lordShiny, plain], speciesByGameId, eggGroupNames);
+
+    expect(result.index['shiny:异色']).toEqual([0, 1]);
+    expect(result.index['shiny:异色炫彩']).toEqual([]);
+    // 首领炫彩只按普通炫彩算，不进异色
+    expect(result.index['shiny:炫彩']).toEqual([2]);
+    expect(filterByTags(result.index, ['shiny:异色'])).toEqual([0, 1]);
+    expect(filterByTags(result.index, ['shiny:炫彩'])).toEqual([2]);
   });
 
   test('粗嗓门标签命中 ≤-96 分贝，且 -100 单独成一档（2026-10-05 修正过宽）', () => {
@@ -585,5 +610,69 @@ describe('chainKeyOf（取精灵所属进化链的键）', () => {
     expect(chainKeyOf({ key: 'k', gameId: 1, name: 'x', number: '1', eggGroups: [2], evolutionId: 'evo_x' }, 1)).toBe('evo_x');
     expect(chainKeyOf({ key: 'k', gameId: 2, name: 'x', number: '2', eggGroups: [2] }, 2)).toBe('k');
     expect(chainKeyOf(undefined, 3)).toBe('3');
+  });
+});
+
+describe('单牌六奖牌（单牌模式直接按单奖牌判定）', () => {
+  const bigOnly = pet({ medalBody: '大块头', voiceDb: 90, heightPercent: 80, weightPercent: 99 });
+  const fullSweet = pet({ medalBody: '', voiceDb: 100, heightPercent: 50, weightPercent: 50 });
+  const fullRough = pet({ medalBody: '', voiceDb: -100, heightPercent: 60, weightPercent: 60 });
+
+  test('拥有哪张单奖牌就命中哪张，不再被四组合方向带跑', () => {
+    expect(singleMedalsOfPet(bigOnly)).toEqual(['大块头']);
+    expect(matchesTargetGrade(bigOnly, '大块头', 'single')).toBe(true);
+    expect(matchesTargetGrade(bigOnly, '小不点', 'single')).toBe(false);
+    expect(matchesTargetGrade(bigOnly, '婉转声', 'single')).toBe(false);
+    expect(matchesTargetGrade(fullSweet, '+100', 'single')).toBe(true);
+    expect(matchesTargetGrade(fullSweet, '婉转声', 'single')).toBe(true);
+    expect(matchesTargetGrade(fullSweet, '大块头', 'single')).toBe(false);
+    expect(matchesTargetGrade(fullRough, '-100', 'single')).toBe(true);
+    expect(matchesTargetGrade(fullRough, '粗嗓门', 'single')).toBe(true);
+    expect(matchesTargetGrade(fullRough, '+100', 'single')).toBe(false);
+  });
+
+  test('单牌目标的体型 / 声音标签互不污染', () => {
+    expect(targetBodyOfGrade('大块头')).toBe('大块头');
+    expect(targetBodyOfGrade('婉转声')).toBeNull();
+    expect(targetVoiceOfGrade('+100')).toBe('+100');
+    expect(targetVoiceOfGrade('小不点')).toBeNull();
+    expect(gradeLabel('大块头', 'single')).toBe('大块头');
+    expect(gradeLabel('婉转声', 'single')).toBe('婉转声');
+  });
+
+  test('双牌 / 满分双牌的旧四组合仍按组合判定', () => {
+    const combo = pet({ medalBody: '大块头', voiceDb: 98, heightPercent: 80, weightPercent: 99 });
+    expect(matchesTargetGrade(combo, '大婉', 'medal')).toBe(true);
+    expect(matchesTargetGrade(combo, '大婉', 'perfect')).toBe(false);
+  });
+});
+
+describe('countTargetMedals（目标奖牌真实数量）', () => {
+  test('单牌模式一张精灵可同时计入多张奖牌；双牌 / 满分按方向组合计数，并可按性别过滤', () => {
+    const fullSweetMale = pet({ gender: '公', medalBody: '大块头', voiceDb: 100, weightPercent: 100 });
+    const fullSweetFemale = pet({ gender: '母', medalBody: '大块头', voiceDb: 100, weightPercent: 100 });
+    const bigOnlyMale = pet({ gender: '公', medalBody: '大块头', voiceDb: 80, weightPercent: 100 });
+    const smallRoughFemale = pet({ gender: '母', medalBody: '小不点', voiceDb: -96, weightPercent: 0 });
+    const pets = [fullSweetMale, fullSweetFemale, bigOnlyMale, smallRoughFemale];
+
+    const single = countTargetMedals(pets, 'single');
+    expect(single['大块头']).toBe(3);
+    expect(single['小不点']).toBe(1);
+    expect(single['婉转声']).toBe(2);
+    expect(single['+100']).toBe(2);
+    expect(single['粗嗓门']).toBe(1);
+    expect(single['-100']).toBe(0);
+    expect(countTargetMedals(pets, 'single', '公')['大块头']).toBe(2);
+
+    const medal = countTargetMedals(pets, 'medal');
+    expect(medal['大婉']).toBe(2);
+    expect(medal['小粗']).toBe(1);
+    expect(medal['大粗']).toBe(0);
+    expect(medal['小婉']).toBe(0);
+    expect(countTargetMedals(pets, 'medal', '母')).toMatchObject({ 大婉: 1, 小粗: 1, 大粗: 0 });
+
+    const perfect = countTargetMedals(pets, 'perfect');
+    expect(perfect['大婉']).toBe(2);
+    expect(perfect['小粗']).toBe(0);
   });
 });

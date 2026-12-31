@@ -20,7 +20,9 @@ export type PointsReason =
   /** 群内小阿布功能扣费（-2/次，2026-12-06 口径） */
   | 'bot-fee'
   /** 过渡礼包 / 新手里程碑 / 轻量周期任务奖励（2026-12-28） */
-  | 'reward';
+  | 'reward'
+  /** 付费查游戏在线状态（-5/次，2027-01-01） */
+  | 'online-status';
 
 export interface PointsEntry {
   id: string;

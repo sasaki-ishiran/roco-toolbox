@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react';
 import type { AccountSnapshot } from '../../domain/parseBackup';
 import type { ProfileAvatarPet } from '../../api/profileAvatar';
+import type { CollectionLocation } from '../navigation';
 import type { ProfileTodos } from './useProfileTodos';
 
 /**
@@ -41,8 +42,20 @@ export interface ProfilePageContext {
   onGoOrders: () => void;
   onGoIdentity: () => void;
   onGoNearby: () => void;
-  /** 采集历史「看看板」：跳到看板页（2026-11-29 我的页 Phase 1） */
+  /** 采集历史「看看板」/ 常用宫格「配窝看板」：跳到看板页 */
   onGoDashboard?: () => void;
+  /** 常用宫格直达收集页子视图（图鉴 / 背包 / 母本 / 种公） */
+  onGoCollection?: (location: CollectionLocation) => void;
+  /** 常用宫格直达换蛋集市 */
+  onGoMarket?: () => void;
+  /** 常用宫格直达换蛋 → 精灵赐福 */
+  onGoBlessing?: () => void;
+  /** 工具宫格直达家园记录 */
+  onGoHome?: () => void;
+  /** 工具宫格打开「版本与关于」弹窗 */
+  onOpenAbout?: () => void;
+  /** 是否有新版本可更新（用于在「版本与关于」图标上显示角标提示） */
+  hasAppUpdate?: boolean;
   onStartTour?: () => void;
   autoConflict: import('../../api/session').CloudMeta | null;
   onAutoConflictHandled: () => void;

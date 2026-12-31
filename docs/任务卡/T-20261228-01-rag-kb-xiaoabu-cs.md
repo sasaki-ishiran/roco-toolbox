@@ -1,17 +1,23 @@
 ---
-id: T-20261228-01
-title: 推广期规划：小布助手 RAG 知识库与 @小阿布 智能客服联动
+id: T-20261228-04
+title: 小布助手 RAG 知识库与 @小阿布 智能客服联动
 type: L
-state: planned
-stage: wait_user
+state: done
+stage: done
 priority: P2
 owner: lead
+executor: lead + slot-1
 created: 2026-12-28
-updated: 2026-12-28
+updated: 2026-12-29
+next_check: 2026-12-29
+acceptance: node tools/sync-kb.mjs；小阿布知识库检索与受控自学习闭环验收
 source: D:\QQBot\abu-work\lead\docs\任务卡\提案-小布助手RAG知识库与小阿布客服联动.md
 ---
 
-# T-20261228-01 · 小布助手 RAG 知识库与 @小阿布 智能客服联动（推广期排期）
+# T-20261228-04（原 T-20261228-01）· 小布助手 RAG 知识库与 @小阿布 智能客服联动
+
+## 落地状态
+- 知识库（`docs/知识库/xiaobu-kb-bundle.md` + `tools/sync-kb.mjs` 秒级热同步）、`@小阿布` 智能客服与受控自学习已落地。
 
 ## 排期口径
 - 团长 2026-12-28 确认：方案已入库留档，待当前核心功能完善并稳定发正式站后，纳入下一阶段**推广计划**启动实现。

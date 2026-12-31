@@ -1,7 +1,12 @@
 import type { DemandBody, DemandCriteria } from '../shared/collectionGroups';
 import { matchesParentGrade } from './demandCriteria';
 import { isBreedableGroup } from './eggs';
-import { GRADE_BODY, type PetGrade } from './petFilters';
+import {
+  isSingleMedal,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
+  type TargetGrade,
+} from './petFilters';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /**
@@ -42,13 +47,28 @@ interface AccountIndex {
 }
 
 /** 当前档位对应的亲本口径：体型 + 声音。 */
-const parentCriteriaOf = (grade: PetGrade): DemandCriteria => ({
-  eggGameId: 0,
-  nature: '',
-  gender: '',
-  body: GRADE_BODY[grade] as DemandBody,
-  voice: grade === '大婉' || grade === '小婉' ? '+100' : '-100',
-});
+const parentCriteriaOf = (grade: TargetGrade): DemandCriteria => {
+  const voice = targetVoiceOfGrade(grade);
+  const voiceTarget: DemandCriteria['voice'] =
+    voice === '婉转声'
+      ? isSingleMedal(grade)
+        ? '婉转声'
+        : '+100'
+      : voice === '粗嗓门'
+        ? isSingleMedal(grade)
+          ? '粗嗓门'
+          : '-100'
+        : voice === '+100' || voice === '-100'
+          ? voice
+          : '';
+  return {
+    eggGameId: 0,
+    nature: '',
+    gender: '',
+    body: (targetBodyOfGrade(grade) ?? '') as DemandBody,
+    voice: voiceTarget,
+  };
+};
 
 const addTo = <T>(map: Map<number, T[]>, key: number, value: T): void => {
   const list = map.get(key);
@@ -58,7 +78,7 @@ const addTo = <T>(map: Map<number, T[]>, key: number, value: T): void => {
 
 const buildIndex = (
   pets: readonly OwnedPet[],
-  grade: PetGrade,
+  grade: TargetGrade,
   speciesByGameId: ReadonlyMap<number, SpeciesEntry>,
 ): AccountIndex => {
   const criterion = parentCriteriaOf(grade);
@@ -147,7 +167,7 @@ const pairsForAccount = (
 export function transferPairsForCells(
   pets: readonly OwnedPet[],
   cells: readonly { groupId: number; natureName: string }[],
-  grade: PetGrade,
+  grade: TargetGrade,
   species: readonly SpeciesEntry[],
 ): Map<string, StudTransferPair[]> {
   const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));

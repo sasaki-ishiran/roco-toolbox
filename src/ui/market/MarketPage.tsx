@@ -41,6 +41,7 @@ import { marketErrorText } from './marketServerModel';
 import { ShelfV4 } from './ShelfV4';
 import { MarketBuyerP1 } from './MarketBuyerP1';
 import { MarketOrderExtras } from './MarketOrderExtras';
+import { extractGameUid } from '../../api/onlineStatus';
 import { orderProgressOf, orderTodoCounts } from './marketUpgradeModel';
 import {
   BODY_OPTIONS,
@@ -2022,6 +2023,11 @@ export function MarketPage({
               key={activeOrder.id}
               order={activeOrder}
               side={activeOrderSide}
+              counterpartyUid={
+                activeOrderSide === 'buy'
+                  ? extractGameUid(activeOrderRow?.egg?.gameAccountKey)
+                  : extractGameUid(activeOrder.buyerRole) ?? extractGameUid(activeOrder.buyerContact)
+              }
               actions={actions}
             />
           </div>

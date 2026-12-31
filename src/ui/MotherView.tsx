@@ -1,5 +1,13 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GRADE_BODY, GRADE_VOICE, type MotherGroup, type PetGrade, type TargetMode } from '../domain/petFilters';
+import {
+  countTargetMedals,
+  DEFAULT_SINGLE_MEDAL,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
+  type MotherGroup,
+  type TargetGrade,
+  type TargetMode,
+} from '../domain/petFilters';
 import type { OwnedPet } from '../domain/types';
 import { species as catalogSpecies } from '../data/catalog';
 import {
@@ -115,8 +123,13 @@ export interface MotherViewProps {
   };
   /** 收集中页的返回 / 去换蛋引导 */
   onNavigate?: (intent: NavigationIntent) => void;
+  /** 母本页异色条件开启：未收集等目标卡用异色头像，跳转背包带上异色条件。 */
+  shinyOnly?: boolean;
   /** 收集页右侧筛选栏是否收起：收起后才考虑把蛋组排成三列（2026-11-21 用户口径） */
   filterCollapsed?: boolean;
+  /** 仅限母本：勾选只算母的；取消后公母都算收集。不传时由本组件内部维护。 */
+  onlyMother?: boolean;
+  onOnlyMotherChange?: (next: boolean) => void;
 }
 
 /** 链清单的收/未收开关（2026-10-06 用户拍板：由「只看未收集」开关改成两态分段） */
@@ -179,8 +192,15 @@ export function MotherView({
   accountNames = EMPTY_ACCOUNT_NAMES,
   gapTarget,
   onNavigate,
+  shinyOnly = false,
   filterCollapsed = false,
+  onlyMother,
+  onOnlyMotherChange,
 }: MotherViewProps) {
+  /** 「仅限母本」：默认勾选（沿用只算母本的口径）；取消后公母都算收集。 */
+  const [innerOnlyMother, setInnerOnlyMother] = useState(true);
+  const effectiveOnlyMother = onlyMother ?? innerOnlyMother;
+  const changeOnlyMother = onOnlyMotherChange ?? setInnerOnlyMother;
   const railPanelRef = useRef<HTMLDivElement>(null);
   const railSlide = useCollapsibleRailContext();
   useCollapsibleRailPanel(railPanelRef);
@@ -190,12 +210,17 @@ export function MotherView({
   );
   const plan = useMotherPlan();
   const criteria = useMotherCriteria();
+  /** 母本页目标奖牌右上角的真实数量：只数当前账号下、当前异色口径内的母本。 */
+  const medalCounts = useMemo(() => countTargetMedals(owned, mode, '母'), [owned, mode]);
   /**
    * 2026-12-02 用户口径：母本达标判定与看板「目标奖牌组合」共用同一档。
    * 共享档位为空（旧数据 / 云端清空）时才回退到母本自己的旧口径。
    */
   const coverageFilter = useCoverageFilter();
-  const sharedGrade = (coverageFilter.grades[0] ?? null) as PetGrade | null;
+  const sharedGrade: TargetGrade | null =
+    mode === 'single'
+      ? (coverageFilter.singleMedal ?? DEFAULT_SINGLE_MEDAL)
+      : (coverageFilter.grades[0] ?? null);
   const natureOverrides = useNatureOverrides();
   /** 推荐性格解析器：蛋覆盖 → 图鉴 PVP → 种族值兜底（与小组同一口径） */
   const naturesOf = useMemo(
@@ -278,9 +303,9 @@ export function MotherView({
     [criteria, activeVoices.join(','), sharedGrade, mode],
   );
   const isQualifiedMother = (pet: OwnedPet): boolean =>
-    isQualifiedMotherBy(pet, effectiveCriteria, naturesOf);
+    isQualifiedMotherBy(pet, effectiveCriteria, naturesOf, effectiveOnlyMother);
   const isChainCollected = (group: MotherGroup): boolean =>
-    chainCollectedBy(group, owned, effectiveCriteria, naturesOf);
+    chainCollectedBy(group, owned, effectiveCriteria, naturesOf, effectiveOnlyMother);
 
   /**
    * 「查看」带到精灵背包的公共条件：按钮上显示的那一档奖牌（强制单选）。
@@ -291,15 +316,20 @@ export function MotherView({
    * 两个标签同属 body 类，`filterByTags` 内取并集，所以不再额外设身高范围。
    */
   const jumpBase = useMemo(() => {
-    const grade = sharedGrade ?? selectedGradesFor(criteria, mode)[0] ?? '大婉';
-    const body = GRADE_BODY[grade];
-    const voice =
-      mode === 'medal' ? GRADE_VOICE[grade] : GRADE_VOICE[grade] === '婉转声' ? '+100' : '-100';
+    const grade: TargetGrade = sharedGrade ?? selectedGradesFor(criteria, mode)[0] ?? '大婉';
+    const body = targetBodyOfGrade(grade);
+    const rawVoice = targetVoiceOfGrade(grade);
+    const voice = mode === 'perfect' && rawVoice ? (rawVoice === '婉转声' ? '+100' : '-100') : rawVoice;
     const heightTag = body === '大块头' ? 'body:满身高' : 'body:零身高';
     return {
-      tags: ['gender:母', `body:${body}`, heightTag, `voice:${voice}`],
+      tags: [
+        ...(effectiveOnlyMother ? ['gender:母'] : []),
+        ...(shinyOnly ? ['shiny:异色'] : []),
+        ...(body ? [`body:${body}`, heightTag] : []),
+        ...(voice ? [`voice:${voice}`] : []),
+      ],
     };
-  }, [criteria, mode, sharedGrade]);
+  }, [criteria, mode, sharedGrade, shinyOnly, effectiveOnlyMother]);
 
   const plannedSet = useMemo(() => new Set(plan), [plan]);
 
@@ -350,7 +380,7 @@ export function MotherView({
       );
     }
     return map;
-  }, [motherGroups, owned, effectiveCriteria, naturesOf, naturesByEgg]);
+  }, [motherGroups, owned, effectiveCriteria, naturesOf, naturesByEgg, effectiveOnlyMother]);
 
   /** 物种 → 图鉴条目：按蛋血脉归拢「别的号已收的性格」时要用 */
   const speciesByGameId = useMemo(
@@ -370,14 +400,14 @@ export function MotherView({
     for (const pet of allOwned ?? owned) {
       const eggGameId = speciesByGameId.get(pet.gameId)?.eggGameId;
       if (eggGameId == null) continue;
-      if (!isQualifiedMotherBy(pet, effectiveCriteria, naturesOf)) continue;
+      if (!isQualifiedMotherBy(pet, effectiveCriteria, naturesOf, effectiveOnlyMother)) continue;
       if (!pet.nature) continue;
       const bucket = map.get(eggGameId) ?? new Set<string>();
       bucket.add(pet.nature);
       map.set(eggGameId, bucket);
     }
     return map;
-  }, [allOwned, owned, speciesByGameId, effectiveCriteria, naturesOf]);
+  }, [allOwned, owned, speciesByGameId, effectiveCriteria, naturesOf, effectiveOnlyMother]);
 
   /** 搜索（进化链全员命中）+ 蛋组筛选：同时作用于已收集 / 计划 / 待补齐 */
   const keyword = query.trim().toLowerCase();
@@ -431,7 +461,7 @@ export function MotherView({
     }
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [motherGroups, owned, effectiveCriteria, naturesOf]);
+  }, [motherGroups, owned, effectiveCriteria, naturesOf, effectiveOnlyMother]);
 
   /** 每张卡的蛋组名标签：同样预计算成稳定数组（memo 行浅比较需要） */
   const eggGroupLabelsByChain = useMemo(() => {
@@ -449,7 +479,7 @@ export function MotherView({
   const collectedChainCount = useMemo(
     () => matchedGroups.filter(isChainCollected).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [matchedGroups, owned, effectiveCriteria, naturesOf],
+    [matchedGroups, owned, effectiveCriteria, naturesOf, effectiveOnlyMother],
   );
 
   /**
@@ -513,7 +543,7 @@ export function MotherView({
       if (!route.self && uncollected.has(eggGameId)) count += 1;
     }
     return count;
-  }, [fillRoutes, matchedGroups, owned, effectiveCriteria, naturesOf]);
+  }, [fillRoutes, matchedGroups, owned, effectiveCriteria, naturesOf, effectiveOnlyMother]);
 
   /**
    * 链清单（按蛋组分区、图鉴号排序；每行四张精灵卡）：
@@ -658,7 +688,7 @@ export function MotherView({
     }
     return sections;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, natureOverrides, eggGroupNames, eggGroupCapacity]);
+  }, [matchedGroups, chainFilter, chainSort, owned, effectiveCriteria, naturesOf, natureOverrides, eggGroupNames, eggGroupCapacity, effectiveOnlyMother]);
 
   /**
    * 2026-12-19 PERF3：长列表行级虚拟化（替代 2026-11-25 的「首帧 2 组 + 骨架，空闲补齐」）。
@@ -963,10 +993,11 @@ export function MotherView({
         kind: 'mother',
         name,
         number: group.number,
-        gameId: group.eggGameId,
+        gameId: group.formGameId ?? group.eggGameId,
         natures: [...naturesOfEgg(group.eggGameId)],
         eggGroupLabels: group.eggGroups.map((groupId) => eggGroupNames[groupId] ?? `蛋组${groupId}`),
         tag: '未收集',
+        shiny: shinyOnly,
         targetLabel: gapTarget.label,
         bodyMedal: gapTarget.bodyMedal,
         voiceTarget: gapTarget.voiceTarget ?? null,
@@ -975,7 +1006,7 @@ export function MotherView({
       },
       fill: findMotherGapFill(group.eggGameId, motherSuggestions ?? EMPTY_SUGGESTIONS, accountNames),
     });
-  }, [gapTarget, naturesOfEgg, eggGroupNames, motherSuggestions, accountNames]);
+  }, [gapTarget, naturesOfEgg, eggGroupNames, motherSuggestions, accountNames, shinyOnly]);
 
   /** 行回调按 chainKey 传参且引用稳定：点计划 / 开悬浮窗不重建所有行的闭包 props */
   const handleTogglePlan = useCallback((chainKey: string) => toggleMotherPlan(chainKey), []);
@@ -1011,7 +1042,7 @@ export function MotherView({
           label="搜索母本"
           value={query}
           onValueChange={setQuery}
-          placeholder="搜索母本名称或图鉴号（支持进化链）"
+          placeholder="搜索名称或图鉴号"
           testId="mother-search"
         />
         <InlineMultiSelect
@@ -1030,7 +1061,7 @@ export function MotherView({
       </div>
 
       {/* 2026-12-02 用户口径：母本与看板共用同一档奖牌，这里换档等于改看板 / 覆盖度的目标档位 */}
-      <MotherCriteriaMedals testIdPrefix="mother-criteria" />
+      <MotherCriteriaMedals testIdPrefix="mother-criteria" counts={medalCounts} />
         <div className="flex flex-wrap items-center justify-between gap-1 px-1">
           {/* 2026-12-14 设计检查：承载正文的统计数字原 slate-400 对比 2.45:1 */}
           <span className="text-meta text-ink-muted" data-testid="mother-chain-summary">
@@ -1081,6 +1112,31 @@ export function MotherView({
                 optionTestId={(value) => `mother-sort-${value}`}
                 className="flex-1"
               />
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={effectiveOnlyMother}
+                aria-label="仅限母本"
+                data-testid="mother-only-toggle"
+                onClick={() => changeOnlyMother(!effectiveOnlyMother)}
+                className={`flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium ${
+                  effectiveOnlyMother
+                    ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                    : 'border-line bg-surface text-ink-muted'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border text-[9px] leading-none ${
+                    effectiveOnlyMother
+                      ? 'border-emerald-500 bg-emerald-500 text-white'
+                      : 'border-slate-300 bg-white text-transparent'
+                  }`}
+                >
+                  ✓
+                </span>
+                仅限母本
+              </button>
             </div>
           ) : null}
         </div>
@@ -1109,6 +1165,7 @@ export function MotherView({
             targetBody={targetBody}
             targetVoice={targetVoice}
             mode={mode}
+            shinyOnly={shinyOnly}
             onNavigate={onNavigate ?? (() => {})}
           />
         ) : chainSections.length === 0 ? (
@@ -1162,7 +1219,7 @@ export function MotherView({
               ref={(el) => {
                 sectionElsRef.current[sectionIndex] = el;
               }}
-              className="overflow-hidden rounded-2xl bg-white shadow-sm"
+              className="overflow-hidden rounded-2xl"
               data-testid={`mother-chain-group-${section.groupId === -1 ? 'all' : section.groupId}`}
             >
               {/* 2026-12-02 用户口径：每个蛋组一条独立标题，横跨它自己的卡片；左组名、右 x/y */}
@@ -1250,6 +1307,7 @@ export function MotherView({
                     chainKey={group.chainKey}
                     eggName={group.formLabel || '未知精灵'}
                     eggGameId={group.eggGameId}
+                    avatarGameId={group.formGameId ?? group.eggGameId}
                     number={group.number}
                     recommendedNatures={naturesOfEgg(group.eggGameId)}
                     mothers={mothersByChain.get(group.chainKey) ?? EMPTY_PETS}
@@ -1259,6 +1317,7 @@ export function MotherView({
                     onTogglePlan={handleTogglePlan}
                     jumpBase={jumpBase}
                     fill={fillRoutes.get(group.eggGameId) ?? null}
+                    shiny={shinyOnly}
                     onOpenInventory={onOpenInventory}
                     onOpenGap={gapTarget ? handleOpenGap : undefined}
                   />
@@ -1317,6 +1376,7 @@ const MotherEggRow = memo(function MotherEggRow({
   chainKey,
   eggName,
   eggGameId,
+  avatarGameId,
   number,
   recommendedNatures,
   mothers,
@@ -1326,12 +1386,15 @@ const MotherEggRow = memo(function MotherEggRow({
   onTogglePlan,
   jumpBase,
   fill,
+  shiny = false,
   onOpenInventory,
   onOpenGap,
 }: {
   chainKey: string;
   eggName: string;
   eggGameId: number;
+  /** 卡面头像用：异色形态链按具体形态（如加油蟹单只海葵）画，不按蛋基物种画。 */
+  avatarGameId?: number;
   number: string;
   recommendedNatures: readonly string[];
   mothers: readonly OwnedPet[];
@@ -1343,6 +1406,8 @@ const MotherEggRow = memo(function MotherEggRow({
   jumpBase: { tags: string[] };
   /** 这条未收集母本怎么补（本号直配 / 其他号传蛋）；null = 没有过线的线 */
   fill?: MotherFillRoute | null;
+  /** 异色条件下，目标卡与已收集卡都展示异色头像 */
+  shiny?: boolean;
   onOpenInventory?: (jump: MotherInventoryJump) => void;
   /** 未收集的卡点开「怎么补」悬浮窗 */
   onOpenGap?: (chainKey: string) => void;
@@ -1385,7 +1450,7 @@ const MotherEggRow = memo(function MotherEggRow({
         size="gap"
         status={cardStatus}
         fitName
-        avatar={<PetAvatar gameId={eggGameId} name={eggName} size={48} />}
+        avatar={<PetAvatar gameId={avatarGameId ?? eggGameId} name={eggName} shiny={shiny} size={48} />}
         eggGroupsTestId="mother-card-egg-groups"
         naturesTestId="mother-card-natures"
         title={collected || !gapClick ? eggName : `${eggName} · 点卡片看怎么补`}

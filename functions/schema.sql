@@ -1003,3 +1003,80 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_points_reward_unique_ref
   ON points_reward_grants(reward_type, ref_id)
   WHERE ref_id IS NOT NULL;
 -- <<< points-rewards (2026-12-28)
+
+-- >>> blessings (2026-12-28)
+-- 精灵赐福公共池：登录用户手动发布的「可赐福精灵」；只保存展示与筛选所需字段。
+-- 归属账号注销时级联删除；同一登录账号 + pet_key 唯一（重复发布 = 更新原条目）。
+CREATE TABLE IF NOT EXISTS blessings (
+  id              TEXT PRIMARY KEY,
+  owner_id        TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  pet_key         TEXT NOT NULL,
+  game_account    TEXT NOT NULL DEFAULT '',
+  species_id      INTEGER NOT NULL CHECK(species_id > 0),
+  species_name    TEXT NOT NULL,
+  is_shiny        INTEGER NOT NULL DEFAULT 0 CHECK(is_shiny IN (0, 1)),
+  nature          TEXT NOT NULL,
+  nature_by_item  INTEGER NOT NULL DEFAULT 0 CHECK(nature_by_item IN (0, 1)),
+  speciality      TEXT NOT NULL DEFAULT '',
+  speciality_id   INTEGER,
+  bonuses_json    TEXT NOT NULL DEFAULT '[]',
+  note            TEXT NOT NULL DEFAULT '',
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  CHECK(length(pet_key) BETWEEN 1 AND 160),
+  CHECK(length(game_account) <= 40),
+  CHECK(length(species_name) BETWEEN 1 AND 40),
+  CHECK(length(nature) BETWEEN 1 AND 8),
+  CHECK(length(speciality) <= 12),
+  CHECK(length(note) <= 80)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uniq_blessings_owner_pet
+  ON blessings(owner_id, pet_key);
+CREATE INDEX IF NOT EXISTS idx_blessings_created
+  ON blessings(created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_blessings_species
+  ON blessings(species_id, is_shiny);
+-- <<< blessings (2026-12-28)
+
+-- >>> points-invite (2027-01-01)
+-- 积分任务「邀请新人」奖励体系：纯增量新表，绝不改既有表结构或 points_ledger 的 CHECK 约束。
+-- 增量文件 functions/migrations/2027-01-01-points-invite.sql 与本区块一致。
+CREATE TABLE IF NOT EXISTS points_invite_codes (
+  account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  code       TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS points_invite_claims (
+  invitee_account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  inviter_account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  code               TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rewarded')),
+  created_at         INTEGER NOT NULL,
+  rewarded_at        INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_points_invite_claims_inviter
+  ON points_invite_claims(inviter_account_id, status, created_at DESC);
+-- <<< points-invite (2027-01-01)
+
+-- >>> online-status (2027-01-01)
+-- 付费查游戏在线状态：10 分钟全站共享缓存 + 按次扣分记账（纯增量新表，不改 points_ledger CHECK 约束）。
+-- 增量文件 functions/migrations/2027-01-01-online-status.sql 与本区块一致。
+CREATE TABLE IF NOT EXISTS online_status_cache (
+  game_uid    TEXT PRIMARY KEY,
+  online      INTEGER NOT NULL CHECK (online IN (0, 1)),
+  status_text TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}',
+  checked_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS online_status_queries (
+  request_id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL,
+  game_uid   TEXT NOT NULL,
+  cost       INTEGER NOT NULL CHECK (cost > 0),
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_online_status_queries_account_time
+  ON online_status_queries(account_id, created_at DESC);
+-- <<< online-status (2027-01-01)

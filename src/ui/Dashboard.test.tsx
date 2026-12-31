@@ -6,6 +6,7 @@ import type { NestPet, NestPlan } from '../domain/nestPlan';
 import { toggleAllAccounts } from './accountFilterStore';
 import { getCoverageFilter, setTargetGrade, toggleFilterGrade } from './coverageFilterStore';
 import { setTargetMode } from './targetModeStore';
+import { resetShinyTargetForTest } from './shinyTargetStore';
 import { DEFAULT_MOTHER_CRITERIA } from '../domain/motherCriteria';
 import { setMotherCriteria } from './motherCriteriaStore';
 import {
@@ -101,6 +102,7 @@ const demoPlan: NestPlan = {
 
 beforeEach(() => {
   window.localStorage.clear();
+  resetShinyTargetForTest();
   resetStudTransferTasksForTest();
   resetNestPicksForTest();
   motherNestCalls.count = 0;
@@ -156,6 +158,15 @@ beforeEach(() => {
 });
 
 describe('Dashboard（看板）', () => {
+  test('普通看板未导入时两种视图均有账号空态', () => {
+    h.accounts = [];
+    h.summary = { ...h.summary, owned: [], recommendations: [] };
+    render(<Dashboard onNavigate={vi.fn()} />);
+    expect(screen.getByText('暂无账号数据')).toBeVisible();
+    fireEvent.click(screen.getByText('母本缺口'));
+    expect(screen.getByText('暂无账号数据')).toBeVisible();
+  });
+
   test('看板账号默认全选，单账号不能取消最后一个选择', () => {
     h.summary = { ...h.summary, owned: [], recommendations: [] };
     render(<Dashboard onNavigate={vi.fn()} />);
@@ -647,6 +658,27 @@ describe('Dashboard（看板）', () => {
     expect(screen.getByTestId('breed-list')).toBeTruthy();
   });
 
+  test('母本缺口按需加载：停在种公推荐时不计算，首次打开才计算并复用结果', () => {
+    setTargetMode('perfect');
+    setTargetGrade('大婉');
+    h.summary = { ...h.summary, plans: [demoPlan], allOwned: h.summary.owned };
+    render(<Dashboard onNavigate={vi.fn()} />);
+
+    expect(screen.getByTestId('breed-list')).toBeTruthy();
+    expect(motherNestCalls.count).toBe(0);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-mothers'));
+    expect(motherNestCalls.count).toBe(1);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-studs'));
+    expect(screen.getByTestId('breed-list')).toBeTruthy();
+    expect(motherNestCalls.count).toBe(1);
+
+    fireEvent.click(screen.getByTestId('dashboard-action-mothers'));
+    expect(screen.queryByTestId('breed-list')).toBeNull();
+    expect(motherNestCalls.count).toBe(1);
+  });
+
   test('横屏右侧标题栏：账号名在顶、收起右栏贴上方、两块面板切换', () => {
     h.landscape = true;
     h.summary = { ...h.summary, plans: [demoPlan] };
@@ -703,6 +735,154 @@ describe('Dashboard（看板）', () => {
       mothers.compareDocumentPosition(collapseToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(screen.getByTestId('dashboard-account-selector')).toBeVisible();
+  });
+
+  test('横屏右栏默认展开：旧版留下的收起记录不再生效，新版的主动收起仍会记住', () => {
+    h.landscape = true;
+    window.localStorage.setItem('roco.dashboardLeftCollapsed', '1');
+    const view = render(<Dashboard onNavigate={vi.fn()} />);
+
+    const page = screen.getByTestId('dashboard-page');
+    expect(page).toHaveAttribute('data-account-open', 'true');
+    expect(page).toHaveAttribute('data-left-collapsed', 'false');
+    expect(screen.getByTestId('dashboard-rail-toggle')).toHaveTextContent('收起右栏');
+
+    fireEvent.click(screen.getByTestId('dashboard-rail-toggle'));
+    expect(window.localStorage.getItem('roco.dashboardLeftCollapsed.v2')).toBe('1');
+    view.unmount();
+
+    render(<Dashboard onNavigate={vi.fn()} />);
+    expect(screen.getByTestId('dashboard-page')).toHaveAttribute('data-left-collapsed', 'true');
+    expect(screen.getByTestId('dashboard-rail-toggle')).toHaveTextContent('展开右栏');
+  });
+
+  test('横屏右栏开合保留滑入滑出，滑动内容裁在自己的列槽里', () => {
+    h.landscape = true;
+    render(<Dashboard onNavigate={vi.fn()} />);
+
+    const panel = document.querySelector<HTMLElement>('.dashboard-left');
+    expect(panel?.parentElement).toHaveClass('dashboard-left-slot');
+    expect(panel?.style.getPropertyValue('--sp-duration')).toBe('320ms');
+  });
+
+  test('异色是可叠加条件：单牌、双牌、满分双牌都可勾选并跨档保留', () => {
+    setTargetMode('single');
+    h.summary = { ...h.summary, mode: 'single' };
+    const view = render(<Dashboard onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('dashboard-target-help'));
+    const toggle = () => screen.getByTestId('dashboard-shiny-toggle');
+    expect(screen.getByTestId('target-mode-single')).toHaveAttribute('aria-pressed', 'true');
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('dashboard-shiny-target-note')).toHaveTextContent('在单牌目标上叠加异色蛋条件');
+
+    // 切到双牌：收集摘要回传 mode，异色条件保留
+    setTargetMode('medal');
+    h.summary = { ...h.summary, mode: 'medal' };
+    view.rerender(<Dashboard onNavigate={vi.fn()} />);
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('dashboard-shiny-target-note')).toHaveTextContent('在双牌目标上叠加异色蛋条件');
+
+    // 切到满分双牌：仍可叠加
+    setTargetMode('perfect');
+    h.summary = { ...h.summary, mode: 'perfect' };
+    view.rerender(<Dashboard onNavigate={vi.fn()} />);
+    expect(toggle()).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('dashboard-shiny-target-note')).toHaveTextContent('在满分双牌目标上叠加异色蛋条件');
+
+    // 取消勾选：条件撤回，说明同步消失
+    fireEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByTestId('dashboard-shiny-target-note')).toBeNull();
+  });
+
+  test('迭代路线不再单独占页签：勾选异色后看板种公推荐 / 母本缺口改用异色迭代面板', () => {
+    render(<Dashboard onNavigate={vi.fn()} />);
+    expect(screen.queryByTestId('dashboard-action-shiny')).toBeNull();
+    expect(screen.queryByTestId('dashboard-rail-shiny')).toBeNull();
+    const switchEl = screen.getByTestId('dashboard-action-switch');
+    expect(within(switchEl).getAllByRole('button')).toHaveLength(2);
+    expect(within(switchEl).queryByText('迭代路线')).toBeNull();
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    expect(screen.getByTestId('nest-summary')).toContainElement(screen.getByTestId('shiny-nest-panel'));
+    expect(screen.getByTestId('shiny-nest-panel')).toHaveAttribute('data-shiny-focus', 'studs');
+    fireEvent.click(screen.getByTestId('dashboard-action-mothers'));
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    expect(screen.getByTestId('shiny-nest-panel')).toHaveAttribute('data-shiny-focus', 'mothers');
+    fireEvent.click(screen.getByTestId('dashboard-action-studs'));
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    expect(screen.getByTestId('shiny-nest-panel')).toHaveAttribute('data-shiny-focus', 'studs');
+  });
+
+  test('勾选异色后种公推荐 / 母本缺口改用异色迭代面板，不混入常规配窝与普通传蛋任务', () => {
+    h.summary = { ...h.summary, plans: [demoPlan] };
+    addStudTransferTask({
+      targetAccount: '测试甲',
+      sourceAccount: '云舟',
+      eggGameId: 3002,
+      motherGameId: 3002,
+      motherName: '水蓝蓝',
+      motherNature: '聪明',
+      fatherGameId: 3003,
+      fatherName: '火花',
+      fatherNature: '固执',
+      natureName: '聪明',
+      grade: '大婉',
+      groupIds: [2],
+      chance: 0.3,
+    });
+    render(<Dashboard onNavigate={vi.fn()} />);
+    // 未勾选时常规配窝与传蛋任务照常显示
+    expect(screen.getByTestId('nest-summary')).toHaveTextContent('母兽');
+    expect(screen.getByTestId('transfer-task-list')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    // 勾选后改用异色迭代面板：常规配窝卡与普通传蛋任务不混入
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    expect(screen.getByTestId('nest-summary')).toContainElement(screen.getByTestId('shiny-nest-panel'));
+    expect(screen.getByTestId('nest-summary')).not.toHaveTextContent('母兽');
+    expect(screen.queryByTestId('transfer-task-list')).toBeNull();
+
+    // 取消勾选恢复常规配窝
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    expect(screen.getByTestId('nest-summary')).toHaveTextContent('母兽');
+    expect(screen.getByTestId('transfer-task-list')).toBeInTheDocument();
+  });
+
+  test('横屏右栏只有种公推荐与母本缺口，勾选异色后改用异色迭代面板', () => {
+    h.landscape = true;
+    render(<Dashboard onNavigate={vi.fn()} />);
+    const rail = screen.getByTestId('dashboard-rail');
+    expect(within(rail).queryByTestId('dashboard-rail-shiny')).toBeNull();
+    expect(within(rail).getByTestId('dashboard-rail-studs')).toBeTruthy();
+    expect(within(rail).getByTestId('dashboard-rail-mothers')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    expect(screen.getByTestId('nest-summary')).toContainElement(screen.getByTestId('shiny-nest-panel'));
+    expect(screen.queryByTestId('nest-shiny-routes')).toBeNull();
+    fireEvent.click(within(rail).getByTestId('dashboard-rail-mothers'));
+    expect(screen.getByTestId('shiny-nest-panel')).toHaveAttribute('data-shiny-focus', 'mothers');
+  });
+
+  test('横屏异色筛选沿用普通页签，列表空态挂入主栏', () => {
+    h.landscape = true;
+    render(<Dashboard onNavigate={vi.fn()} />);
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    const controls = within(screen.getByTestId('nest-summary'));
+    const main = within(screen.getByTestId('dashboard-main-cards'));
+    expect(controls.getByTestId('stud-tab-high')).toHaveClass('bg-emerald-600');
+    expect(controls.queryByTestId('shiny-target-note')).toBeNull();
+    expect(controls.queryByTestId('shiny-group-summary')).toBeNull();
+    expect(main.getByTestId('shiny-empty')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('dashboard-rail-mothers'));
+    fireEvent.click(controls.getByTestId('mother-tab-duo'));
+    expect(controls.getByTestId('mother-tab-duo')).toHaveClass('bg-amber-700');
+    expect(main.getByTestId('shiny-empty')).toBeTruthy();
   });
 
   test('横屏标注：配窝卡移到右侧信息栏，隐藏顶部账号摘要，右栏不显示「等 N 个」', () => {
@@ -783,5 +963,22 @@ describe('Dashboard（看板）', () => {
     const panel = document.querySelector<HTMLElement>('.dashboard-left');
     expect(panel?.parentElement).toHaveClass('dashboard-left-slot');
     expect(panel?.style.getPropertyValue('--sp-duration')).toBe('320ms');
+  });
+
+  test('异色常驻开关影响顶部全收集卡：标题改成异色口径，取消后恢复', () => {
+    render(<Dashboard onNavigate={vi.fn()} />);
+    const stats = () => screen.getByTestId('dashboard-collect-stats');
+    expect(within(stats()).getByText('种公全收集')).toBeInTheDocument();
+    expect(within(stats()).getByText('母本全收集')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    expect(within(stats()).getByText('异色种公')).toBeInTheDocument();
+    expect(within(stats()).getByText('异色母本')).toBeInTheDocument();
+    expect(within(stats()).queryByText('母本全收集')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('dashboard-shiny-toggle'));
+    expect(within(stats()).getByText('种公全收集')).toBeInTheDocument();
+    expect(within(stats()).getByText('母本全收集')).toBeInTheDocument();
+    expect(within(stats()).queryByText('异色母本')).toBeNull();
   });
 });

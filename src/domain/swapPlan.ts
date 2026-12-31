@@ -1,4 +1,10 @@
-import { GRADE_BODY, classifyGrade, type PetGrade, type TargetMode } from './petFilters';
+import {
+  matchesTargetGrade,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
+  type TargetGrade,
+  type TargetMode,
+} from './petFilters';
 import { isBreedableGroup } from './eggs';
 import { swappableNaturesForSpecies } from './studRecommendations';
 import { speciesDisplayName } from './speciesName';
@@ -29,7 +35,7 @@ export interface SwapWish {
   fillGroups: number[];
   groupLabels: string[];
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   /** = fillGroups.length，换一只蛋能补掉的目标数 */
   score: number;
   /** 建议去要的蛋：优先「未拥有」里图鉴号最小的物种 */
@@ -75,22 +81,32 @@ const candidatePet = (
   item: SpeciesEntry,
   gender: '公' | '母',
   nature: string,
-  grade: PetGrade,
-): OwnedPet => ({
-  gameId: item.gameId,
-  name: item.name,
-  gender,
-  nature,
-  voiceDb: grade === '大婉' || grade === '小婉' ? 100 : -100,
-  medalBody: GRADE_BODY[grade],
-  isShiny: false,
-  account: '__candidate__',
-});
+  grade: TargetGrade,
+): OwnedPet => {
+  const targetVoice = targetVoiceOfGrade(grade);
+  const voiceDb =
+    targetVoice === '婉转声' || targetVoice === '+100'
+      ? 100
+      : targetVoice === '粗嗓门' || targetVoice === '-100'
+        ? -100
+        : 100;
+  return {
+    gameId: item.gameId,
+    name: item.name,
+    gender,
+    nature,
+    voiceDb,
+    // 单牌的声音目标不限定体型；留空才不会让它误命中体型单牌。
+    medalBody: targetBodyOfGrade(grade) ?? '',
+    isShiny: false,
+    account: '__candidate__',
+  };
+};
 
 interface Bucket {
   fillGroups: number[];
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   /** 物种名 → 该物种的代表条目（同物种的多个形态只留一只） */
   options: Map<string, SwapOption>;
   /** 物种名 → 换上它之后**马上能配**的缺口 key 列表 */
@@ -103,7 +119,7 @@ export function rankSwapWishes(input: RankSwapWishesInput): SwapWish[] {
   // 槽位状态索引与「每个组选中的目标性格」都来自覆盖度结果，保证两处口径一致
   const stateBySlot = new Map<string, CoverageState>();
   const naturesByGroup = new Map<number, Set<string>>();
-  const grades = new Set<PetGrade>();
+  const grades = new Set<TargetGrade>();
   for (const cell of coverage.cells) {
     stateBySlot.set(`${cell.groupId}:${cell.natureName}:${cell.grade}`, cell.state);
     const natures = naturesByGroup.get(cell.groupId) ?? new Set<string>();
@@ -122,13 +138,14 @@ export function rankSwapWishes(input: RankSwapWishesInput): SwapWish[] {
   const matchedIndex = new Map<string, OwnedPet[]>();
   /** 母方物种能不能出公（后代随母方，出不了公就永远孵不出种公） */
   const canBreedMale = (pet: OwnedPet): boolean => maleCapableGameIds.has(pet.gameId);
-  const matchedFor = (groupId: number, grade: PetGrade): OwnedPet[] => {
+  const matchedFor = (groupId: number, grade: TargetGrade): OwnedPet[] => {
     const key = `${groupId}|${grade}`;
     const cached = matchedIndex.get(key);
     if (cached) return cached;
     const list = owned.filter(
       (pet) =>
-        classifyGrade(pet, mode) === grade && (gameToEggGroups.get(pet.gameId) ?? []).includes(groupId),
+        matchesTargetGrade(pet, grade, mode) &&
+        (gameToEggGroups.get(pet.gameId) ?? []).includes(groupId),
     );
     matchedIndex.set(key, list);
     return list;
@@ -141,7 +158,7 @@ export function rankSwapWishes(input: RankSwapWishesInput): SwapWish[] {
   const unlockedByCandidate = (
     item: SpeciesEntry,
     natureName: string,
-    grade: PetGrade,
+    grade: TargetGrade,
   ): string[] => {
     const groups = (item.eggGroups ?? []).filter(isBreedableGroup);
     const ready: string[] = [];

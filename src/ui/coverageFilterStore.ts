@@ -2,9 +2,16 @@ import {
   ALL_EGG_GROUP_IDS,
   ALL_GRADES,
   buildDefaultFilter,
+  COVERAGE_NATURE_MODES,
   type CoverageFilter,
+  type CoverageNatureMode,
 } from '../domain/coverageTargets';
-import type { PetGrade } from '../domain/petFilters';
+import {
+  DEFAULT_SINGLE_MEDAL,
+  isSingleMedal,
+  type PetGrade,
+  type SingleMedal,
+} from '../domain/petFilters';
 import { allNatureNames, targetNatureNames, targetNatures, targetNaturePool } from '../data/catalog';
 import { createModuleStore } from './createModuleStore';
 
@@ -38,9 +45,9 @@ const sortNatures = (names: string[]): string[] =>
 const isGrade = (value: unknown): value is PetGrade =>
   (ALL_GRADES as readonly string[]).includes(value as string);
 
-/** 性格模式合法性校验：只认三种模式，其它（含缺失 / 云同步脏值）都算「没选过」 */
-const isNatureMode = (value: unknown): value is CoverageFilter['natureMode'] =>
-  value === 'eight' || value === 'recommended' || value === 'custom';
+/** 性格模式合法性校验：只认已登记的五种模式，其它（含缺失 / 云同步脏值）都算「没选过」 */
+const isNatureMode = (value: unknown): value is CoverageNatureMode =>
+  COVERAGE_NATURE_MODES.some((item) => item.value === value);
 
 /** 只保留合法的可孵蛋组 id；`undefined`/非数组返回 null 表示「字段缺失」 */
 const toGroupIds = (value: unknown): number[] | null => {
@@ -82,6 +89,7 @@ const store = createModuleStore<CoverageFilter>(buildDefaultFilter(targetNatures
         // 奖牌目标改成单选（2026-11-18）：旧数据 / 云同步里残留的多个档位只保留最后一个
         ? loaded.grades.filter(isGrade).slice(-1)
         : defaults.grades,
+      singleMedal: isSingleMedal(loaded.singleMedal) ? loaded.singleMedal : DEFAULT_SINGLE_MEDAL,
       // 2026-11-22：默认改成「推荐性格」，并且**用户显式选过的模式一律保留**。
       // 旧实现把非自选的值统一改写成「八大」，等于每次打开都吞掉用户的选择（选推荐 → 重启变八大），
       // 这正是"老玩家要反复切回八大"的成因。现在只有缺失 / 脏值才回落到新默认。
@@ -100,7 +108,11 @@ export function getCoverageFilter(): CoverageFilter {
  * **档位不动**（2026-10-06）：它是全局口径、入口在看板，覆盖度页的「恢复默认」不该偷偷改看板。
  */
 export function resetCoverageFilter(): void {
-  store.set({ ...buildDefaultFilter(targetNatures), grades: store.get().grades });
+  store.set({
+    ...buildDefaultFilter(targetNatures),
+    grades: store.get().grades,
+    singleMedal: store.get().singleMedal,
+  });
 }
 
 export function toggleFilterGroup(groupId: number): void {
@@ -121,6 +133,12 @@ export function setTargetGrade(grade: PetGrade | null): void {
   store.set({ ...store.get(), grades: grade ? [grade] : [] });
 }
 
+/** 单牌模式用图标单选一种单奖牌（大块头 / 小不点 / 婉转声 / +100 / 粗嗓门 / -100）。 */
+export function setSingleMedal(medal: SingleMedal): void {
+  if (!isSingleMedal(medal)) return;
+  store.set({ ...store.get(), singleMedal: medal });
+}
+
 /** 某个蛋组自己的性格加减（展开蛋组行时用，仅推荐模式有意义）。 */
 export function toggleGroupNature(groupId: number, natureName: string): void {
   const filter = store.get();
@@ -137,7 +155,7 @@ export function toggleGroupNature(groupId: number, natureName: string): void {
  * 切到自选时，若还没勾过任何性格，就先预选八大性格（2026-11-19 用户口径：
  * 「自选」是从八大全集里挑，不是从空白开始）。
  */
-export function setNatureMode(mode: 'eight' | 'recommended' | 'custom'): void {
+export function setNatureMode(mode: CoverageNatureMode): void {
   const filter = store.get();
   const customNatures =
     mode === 'custom' && filter.customNatures.length === 0

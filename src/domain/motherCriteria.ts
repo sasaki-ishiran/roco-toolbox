@@ -1,8 +1,8 @@
 import {
-  classifyGrade,
   matchesVoiceOption,
+  matchesTargetGrade,
   type MotherGroup,
-  type PetGrade,
+  type TargetGrade,
   type TargetMode,
 } from './petFilters';
 import { breedingBodyGradeOf } from '../shared/bodySize.js';
@@ -24,7 +24,7 @@ export interface MotherCriteria {
   voices: MotherVoice[];
   bodies: MotherBody[];
   /** 精确组合选择；缺失时按旧版体型 / 声音条件解释，空数组表示没有选中组合。 */
-  grades?: PetGrade[];
+  grades?: TargetGrade[];
   /** 计算 grades 时使用的全局档位模式，仅作为计算参数，不持久化。 */
   targetMode?: TargetMode;
   /**
@@ -83,11 +83,12 @@ export function isQualifiedMother(
   pet: OwnedPet,
   criteria: MotherCriteria,
   naturesOf?: (gameId: number) => readonly string[],
+  onlyMother = true,
 ): boolean {
-  if (pet.gender !== '母') return false;
+  if (onlyMother && pet.gender !== '母') return false;
   if (criteria.grades !== undefined) {
-    const grade = classifyGrade(pet, criteria.targetMode ?? 'perfect');
-    if (!grade || !criteria.grades.includes(grade)) return false;
+    const targetMode = criteria.targetMode ?? 'perfect';
+    if (!criteria.grades.some((grade) => matchesTargetGrade(pet, grade, targetMode))) return false;
   } else {
     if (!matchesMotherBody(pet, criteria.bodies)) return false;
     if (criteria.voices.length > 0 && (pet.voiceDb == null || !matchesMotherVoice(pet.voiceDb, criteria.voices))) return false;
@@ -105,8 +106,11 @@ export function isChainCollected(
   owned: OwnedPet[],
   criteria: MotherCriteria,
   naturesOf?: (gameId: number) => readonly string[],
+  onlyMother = true,
 ): boolean {
-  return group.memberIndexes.some((index) => isQualifiedMother(owned[index], criteria, naturesOf));
+  return group.memberIndexes.some((index) =>
+    isQualifiedMother(owned[index], criteria, naturesOf, onlyMother),
+  );
 }
 
 /** 已收集的蛋数（看板卡与母本页共用这一个计数）。 */
@@ -115,6 +119,7 @@ export function countQualifiedMotherChains(
   owned: OwnedPet[],
   criteria: MotherCriteria,
   naturesOf?: (gameId: number) => readonly string[],
+  onlyMother = true,
 ): number {
-  return groups.filter((group) => isChainCollected(group, owned, criteria, naturesOf)).length;
+  return groups.filter((group) => isChainCollected(group, owned, criteria, naturesOf, onlyMother)).length;
 }

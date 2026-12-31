@@ -1,5 +1,5 @@
 import type { SwapWish } from './swapPlan';
-import type { PetGrade } from './petFilters';
+import type { TargetGrade } from './petFilters';
 
 /** 优质种公推荐里的一条：一只「性格精灵（组别）」的待办 */
 export interface StudRecommendation {
@@ -11,7 +11,7 @@ export interface StudRecommendation {
   groupIds: number[];
   groupLabels: string[];
   /** 想换的这个性格蛋产出的档位 */
-  grade: PetGrade;
+  grade: TargetGrade;
   gameId: number;
 }
 

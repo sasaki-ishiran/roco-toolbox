@@ -93,6 +93,18 @@ describe('覆盖矩阵的筛选与槽位', () => {
     expect(slots).toHaveLength(3);
   });
 
+  test('单牌模式按选中的单奖牌生成槽位', () => {
+    const filter = {
+      ...buildDefaultFilter(targets),
+      groupIds: [2],
+      singleMedal: '+100' as const,
+    };
+    const slots = buildCoverageSlots(filter, pool, 'single');
+
+    expect(slots).toHaveLength(3);
+    expect(slots.every((slot) => slot.grade === '+100')).toBe(true);
+  });
+
   test('性格池里没有的名字给出 id 0，不会崩', () => {
     const filter = {
       ...buildDefaultFilter([]),

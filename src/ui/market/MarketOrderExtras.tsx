@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { MarketOrder } from '../../domain/market';
 import type { MarketActions } from './MarketPage';
+import { OnlineStatusBadge } from '../OnlineStatusBadge';
 import { Button } from '../primitives/Button';
 import { marketErrorText } from './marketServerModel';
 import {
@@ -28,6 +29,8 @@ export interface MarketOrderExtrasProps {
   order: MarketOrder;
   side: 'buy' | 'sell';
   actions?: OrderExtraActions;
+  /** 可选：对方游戏数字 UID（买方取卖家蛋快照 UID，卖方取买家收蛋信息中的 UID）。 */
+  counterpartyUid?: string | null;
   /** 供测试或调用方注入当前时间（保留位，不参与纯展示）。 */
   now?: number;
 }
@@ -36,7 +39,7 @@ export interface MarketOrderExtrasProps {
  * 2026-12-23 订单弹层扩展：买家收蛋信息快照、挂单说明、备注时间线、
  * 卖家快捷备注、买家申诉与评价。新动作都从可选 actions 读取，缺失时不渲染入口。
  */
-export function MarketOrderExtras({ order, side, actions }: MarketOrderExtrasProps) {
+export function MarketOrderExtras({ order, side, actions, counterpartyUid }: MarketOrderExtrasProps) {
   const [noteDraft, setNoteDraft] = useState('');
   const [noteError, setNoteError] = useState('');
   const [noteNotice, setNoteNotice] = useState('');
@@ -136,7 +139,14 @@ export function MarketOrderExtras({ order, side, actions }: MarketOrderExtrasPro
   return (
     <div className="flex flex-col gap-2" data-testid="market-order-extras">
       <section className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] leading-4" data-testid="market-order-delivery-info">
-        <strong className="block text-slate-800">买家收蛋信息</strong>
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <strong className="text-slate-800">买家收蛋信息</strong>
+          <OnlineStatusBadge
+            uid={counterpartyUid}
+            compact
+            testId="market-order-online-status"
+          />
+        </div>
         <dl className="mt-1 flex flex-col gap-0.5">
           <div className="flex gap-1.5">
             <dt className="shrink-0 text-slate-500">收蛋角色</dt>

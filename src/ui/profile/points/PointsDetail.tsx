@@ -99,9 +99,24 @@ export function PointsDetail({
             ‹ 我的
           </button>
         ) : null}
-        <h1 className="text-[16px] font-semibold text-ink-strong" data-testid="profile-points-title">
+        <h1 className="min-w-0 flex-1 text-[16px] font-semibold text-ink-strong" data-testid="profile-points-title">
           积分明细
         </h1>
+        {points.available != null ? (
+          <button
+            type="button"
+            data-testid="points-detail-signin"
+            disabled={points.signedToday || points.pending}
+            onClick={() => points.signIn()}
+            className={`inline-flex min-h-7 shrink-0 items-center justify-center rounded-tile px-2.5 text-meta font-semibold transition-colors ${
+              points.signedToday
+                ? 'border border-line bg-surface-sunken text-ink-muted'
+                : 'border border-accent bg-accent text-on-accent active:opacity-80'
+            }`}
+          >
+            {points.signedToday ? '今日已签' : points.pending ? '签到中…' : '签到 +50'}
+          </button>
+        ) : null}
       </div>
 
       {points.error ? (

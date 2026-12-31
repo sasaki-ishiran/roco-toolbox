@@ -4,6 +4,7 @@ import type { AccountSnapshot } from '../../domain/parseBackup';
 import type { OwnedPet } from '../../domain/types';
 import { makeCtx } from '../profile/testContext';
 import { RareCalendarSection } from '../profile/sections/RareCalendarSection';
+import { BACK_STACK_STATE_KEY, resetBackStack } from '../historyBackStack';
 import { resetManualEntriesCache } from './rareManualStore';
 
 const pet = (over: Partial<OwnedPet>): OwnedPet => ({
@@ -46,6 +47,7 @@ const SNAPSHOTS: AccountSnapshot[] = [
 beforeEach(() => {
   localStorage.clear();
   resetManualEntriesCache();
+  resetBackStack();
   document.body.innerHTML = '';
   // 每个用例从干净的历史状态开始（上一用例关闭日历时异步回退的条目不会把 depth 带过来）
   window.history.replaceState({}, '');
@@ -178,13 +180,13 @@ describe('珍稀刷新日历（我的页入口卡 + 整屏日历）', () => {
     render(<RareCalendarSection ctx={makeCtx({ snapshots: SNAPSHOTS })} />);
     fireEvent.click(screen.getByTestId('rare-calendar-card'));
     expect(screen.getByTestId('rare-calendar-overlay')).toBeTruthy();
-    expect((window.history.state as { rocoRareCalendar?: number }).rocoRareCalendar).toBe(1);
+    expect((window.history.state as Record<string, unknown>)[BACK_STACK_STATE_KEY]).toBe(1);
     fireEvent.click(screen.getByTestId('rare-add-open'));
     expect(screen.getByTestId('rare-add-sheet')).toBeTruthy();
-    expect((window.history.state as { rocoRareCalendar?: number }).rocoRareCalendar).toBe(2);
+    expect((window.history.state as Record<string, unknown>)[BACK_STACK_STATE_KEY]).toBe(2);
     // 第一次侧滑返回：退掉子弹层，日历还在
     act(() => {
-      window.history.replaceState({ ...(window.history.state as object), rocoRareCalendar: 1 }, '');
+      window.history.replaceState({ ...(window.history.state as object), [BACK_STACK_STATE_KEY]: 1 }, '');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     await waitFor(() => expect(screen.queryByTestId('rare-add-sheet')).toBeNull());

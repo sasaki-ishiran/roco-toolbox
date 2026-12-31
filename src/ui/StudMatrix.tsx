@@ -3,7 +3,7 @@ import { setMarketIntent } from './market/marketIntent';
 import { gapMarketIntentOf } from './market/gapMarketIntent';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLockBodyScroll } from './primitives/useLockBodyScroll';
-import { gradeLabel, type PetGrade, type TargetMode } from '../domain/petFilters';
+import { gradeLabel, type TargetGrade, type TargetMode } from '../domain/petFilters';
 import {
   buildStudMatrix,
   representativeOf,
@@ -12,9 +12,11 @@ import {
   type StudMatrixPet,
 } from '../domain/studMatrix';
 import type { CoverageSlot } from '../domain/studCoverage';
+import type { NatureColumnGroup } from '../domain/coverageTargets';
 import { transferPairsForCells, type StudTransferPair } from '../domain/studTransfer';
 import type { StudRecommendation } from '../domain/suggestions';
 import { recommendedNaturesForSpecies } from '../domain/studRecommendations';
+import { buildPriorityStuds, priorityStudRank } from '../domain/studPriority';
 import { isBreedableGroup } from '../domain/eggs';
 import { rarityIcon } from '../domain/petIcons';
 import { speciesDisplayName } from '../domain/speciesName';
@@ -27,13 +29,6 @@ import { buildStudCandidates } from '../domain/studCandidates';
 import { findStudGapFill } from '../domain/gapFill';
 import { EmptyState } from './EmptyState';
 
-
-const GRADE_LABEL: Record<PetGrade, string> = {
-  大婉: '大婉',
-  小婉: '小婉',
-  大粗: '大粗',
-  小粗: '小粗',
-};
 
 /**
  * 列宽 / 格子高度（2026-10-29 用户要求「左侧蛋组太占地方，卡片再收缩一点」）：
@@ -68,6 +63,10 @@ export interface StudMatrixProps {
   accountNames?: readonly string[];
   /** 去集市筛选（2026-12-08） */
   onNavigate?: (intent: NavigationIntent) => void;
+  /** 「六大类 / 表情」聚合列：分组名作列头，任一底层性格的种公都命中该格。 */
+  natureGroups?: readonly NatureColumnGroup[];
+  /** 只看异色：缺口格的推荐种公头像也走异色立绘。 */
+  shinyOnly?: boolean;
 }
 
 export interface StudDemandGroup {
@@ -76,7 +75,7 @@ export interface StudDemandGroup {
 }
 
 interface PickerState {
-  grade: PetGrade;
+  grade: TargetGrade;
   cell: StudMatrixCell;
 }
 
@@ -123,20 +122,56 @@ export function StudMatrix({
   plans = [],
   accountNames = [],
   onNavigate,
+  natureGroups,
+  shinyOnly = false,
 }: StudMatrixProps) {
   const grades = useMemo(() => {
-    const order: PetGrade[] = ['大婉', '小婉', '大粗', '小粗'];
+    const order: TargetGrade[] = [
+      '大婉',
+      '小婉',
+      '大粗',
+      '小粗',
+      '大块头',
+      '小不点',
+      '婉转声',
+      '+100',
+      '粗嗓门',
+      '-100',
+    ];
     return order.filter((grade) => slots.some((slot) => slot.grade === grade));
   }, [slots]);
 
-  const [activeGrade, setActiveGrade] = useState<PetGrade>(grades[0] ?? '大婉');
+  const [activeGrade, setActiveGrade] = useState<TargetGrade>(grades[0] ?? '大婉');
   const grade = grades.includes(activeGrade) ? activeGrade : grades[0] ?? '大婉';
 
   const { picks } = useStudMatrixPicks();
+  const groupByLabel = useMemo(
+    () => new Map((natureGroups ?? []).map((group) => [group.label, group.natures])),
+    [natureGroups],
+  );
+  const labelOfNature = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const group of natureGroups ?? []) {
+      for (const name of group.natures) {
+        if (!map.has(name)) map.set(name, group.label);
+      }
+    }
+    return map;
+  }, [natureGroups]);
+  const hasGrouping = Boolean(natureGroups?.length);
   const matrix = useMemo(
     () =>
-      buildStudMatrix({ slots, owned, species, speciesByGameId, eggGroupNames, mode, grade }),
-    [slots, owned, species, speciesByGameId, eggGroupNames, mode, grade],
+      buildStudMatrix({
+        slots,
+        owned,
+        species,
+        speciesByGameId,
+        eggGroupNames,
+        mode,
+        grade,
+        natureGroups,
+      }),
+    [slots, owned, species, speciesByGameId, eggGroupNames, mode, grade, natureGroups],
   );
 
   /**
@@ -184,22 +219,56 @@ export function StudMatrix({
     const cells = matrix.rows.flatMap((row) =>
       row.cells
         .filter((cell) => cell.targeted && cell.candidates.length === 0)
-        .map((cell) => ({ groupId: cell.groupId, natureName: cell.natureName })),
+        .flatMap((cell) => {
+          const names = groupByLabel.get(cell.natureName) ?? [cell.natureName];
+          return names.map((natureName) => ({ groupId: cell.groupId, natureName }));
+        }),
     );
     return transferPairsForCells(transferPets, cells, grade, species);
-  }, [transferPets, matrix, grade, species]);
+  }, [transferPets, groupByLabel, matrix, grade, species]);
   /** 还没收集的格子填什么推荐种公：按「蛋组 + 性格 + 当前档位」对上。 */
   const recommendationByCell = useMemo(() => {
     const map = new Map<string, StudRecommendation>();
     for (const rec of recommendations) {
       if (rec.grade !== grade) continue;
       for (const groupId of rec.groupIds) {
-        const key = `${groupId}::${rec.natureName}`;
+        const column = hasGrouping ? labelOfNature.get(rec.natureName) ?? rec.natureName : rec.natureName;
+        const key = `${groupId}::${column}`;
         if (!map.has(key)) map.set(key, rec);
       }
     }
     return map;
-  }, [recommendations, grade]);
+  }, [recommendations, grade, hasGrouping, labelOfNature]);
+
+  /**
+   * 用户 2026-12-26 给定的优先推荐清单：7 只桥接种公优先填缺口格，
+   * 覆盖该蛋组且推荐性格对得上列的排前面；不在清单里的蛋组回退到原推荐。
+   */
+  const priorityByCell = useMemo(() => {
+    const entries = buildPriorityStuds(species);
+    const map = new Map<string, CellRecommendation>();
+    if (entries.length === 0) return map;
+    for (const row of matrix.rows) {
+      for (const cell of row.cells) {
+        if (!cell.targeted) continue;
+        const covers = entries.filter((item) => item.groups.includes(cell.groupId));
+        if (covers.length === 0) continue;
+        const columnNatures = groupByLabel.get(cell.natureName);
+        const pick =
+          covers.find((item) => {
+            const recommended = recommendedNaturesForSpecies(item.entry);
+            return columnNatures
+              ? recommended.some((name) => columnNatures.includes(name))
+              : recommended.includes(cell.natureName);
+          }) ?? covers[0];
+        map.set(`${cell.groupId}::${cell.natureName}`, {
+          gameId: pick.gameId,
+          displayName: pick.displayName,
+        });
+      }
+    }
+    return map;
+  }, [matrix.rows, groupByLabel, species]);
 
   /**
    * 精确推荐只覆盖「有物种把该性格列为推荐」的格子；剩下的缺口按蛋组兜底挑一只
@@ -222,7 +291,11 @@ export function StudMatrix({
         byGroup.set(groupId, list);
       }
     }
-    for (const list of byGroup.values()) list.sort((a, b) => a.gameId - b.gameId);
+    for (const list of byGroup.values()) {
+      list.sort(
+        (a, b) => priorityStudRank(a.gameId) - priorityStudRank(b.gameId) || a.gameId - b.gameId,
+      );
+    }
 
     const map = new Map<string, CellRecommendation>();
     for (const row of matrix.rows) {
@@ -235,8 +308,14 @@ export function StudMatrix({
         // 优先未拥有的；同组里优先「推荐性格里包含这个性格」的物种
         const unowned = candidates.filter((entry) => !ownedEggIds.has(entry.gameId));
         const pool = unowned.length > 0 ? unowned : candidates;
+        const columnNatures = groupByLabel.get(cell.natureName);
         const entry =
-          pool.find((item) => recommendedNaturesForSpecies(item).includes(cell.natureName)) ??
+          pool.find((item) => {
+            const recommended = recommendedNaturesForSpecies(item);
+            return columnNatures
+              ? recommended.some((name) => columnNatures.includes(name))
+              : recommended.includes(cell.natureName);
+          }) ??
           pool[0];
         map.set(key, {
           gameId: entry.gameId,
@@ -245,10 +324,10 @@ export function StudMatrix({
       }
     }
     return map;
-  }, [matrix.rows, recommendationByCell, species, speciesByGameId, owned]);
+  }, [matrix.rows, recommendationByCell, groupByLabel, species, speciesByGameId, owned]);
   const [picker, setPicker] = useState<PickerState | null>(null);
   /** 点缺口格看「怎么补」：堆叠卡切换种公（性格由格子锁定） */
-  const [gapCell, setGapCell] = useState<{ grade: PetGrade; cell: StudMatrixCell } | null>(null);
+  const [gapCell, setGapCell] = useState<{ grade: TargetGrade; cell: StudMatrixCell } | null>(null);
 
   return (
     <section
@@ -271,7 +350,7 @@ export function StudMatrix({
                 item === grade ? 'bg-emerald-600 text-on-accent' : 'bg-slate-100 text-slate-500'
               }`}
             >
-              {GRADE_LABEL[item]}
+              {gradeLabel(item, mode)}
             </button>
           ))}
           <span className="ml-auto truncate text-[10px] text-slate-400" data-testid="stud-matrix-hint">
@@ -324,6 +403,7 @@ export function StudMatrix({
                   <th
                     key={nature}
                     className="px-0.5 pb-1 text-center font-medium text-slate-500"
+                    title={groupByLabel.get(nature)?.join(' / ')}
                   >
                     {nature}
                   </th>
@@ -348,11 +428,14 @@ export function StudMatrix({
                           grade={grade}
                           picks={picks}
                           recommendation={
-                            recommendationByCell.get(cellKey) ?? fallbackByCell.get(cellKey)
+                            priorityByCell.get(cellKey) ??
+                            recommendationByCell.get(cellKey) ??
+                            fallbackByCell.get(cellKey)
                           }
                           onOpen={() => setPicker({ grade, cell })}
                           onGap={() => setGapCell({ grade, cell })}
                           transferFill={transferByCell.has(cellKey)}
+                          recommendationShiny={shinyOnly}
                         />
                       </td>
                     );
@@ -377,7 +460,7 @@ export function StudMatrix({
               kind: 'stud',
               name: `${label} · ${gapCell.cell.natureName}`,
               gameId: null,
-              natures: [gapCell.cell.natureName],
+              natures: [...(groupByLabel.get(gapCell.cell.natureName) ?? [gapCell.cell.natureName])],
               eggGroupLabels: [label],
               tag: '缺口',
               targetLabel: gradeLabel(gapCell.grade, mode),
@@ -413,6 +496,7 @@ export function StudMatrix({
       {picker ? (
         <PickerSheet
           grade={picker.grade}
+          mode={mode}
           cell={picker.cell}
           picks={picks}
           onClose={() => setPicker(null)}
@@ -428,14 +512,17 @@ function MatrixCell({
   grade,
   picks,
   recommendation,
+  recommendationShiny = false,
   transferFill,
   onOpen,
   onGap,
 }: {
   cell: StudMatrixCell;
-  grade: PetGrade;
+  grade: TargetGrade;
   picks: Record<string, string>;
   recommendation?: CellRecommendation;
+  /** 推荐种公头像是否走异色立绘（勾选异色时）。 */
+  recommendationShiny?: boolean;
   /** 其他号能出这个格子需要的蛋（2026-11-02，单账号视角才可能为真）。 */
   transferFill?: boolean;
   onOpen: () => void;
@@ -468,7 +555,12 @@ function MatrixCell({
       const recName = studMatrixCellName(recommendation.displayName);
       const body = (
         <>
-          <PetAvatar gameId={recommendation.gameId} name={recName} size={32} />
+          <PetAvatar
+            gameId={recommendation.gameId}
+            name={recName}
+            shiny={recommendationShiny}
+            size={32}
+          />
           <span className="w-full truncate text-center text-[9px] leading-tight text-amber-800">
             {recName}
           </span>
@@ -552,11 +644,13 @@ function MatrixCell({
 
 function PickerSheet({
   grade,
+  mode,
   cell,
   picks,
   onClose,
 }: {
-  grade: PetGrade;
+  grade: TargetGrade;
+  mode: TargetMode;
   cell: StudMatrixCell;
   picks: Record<string, string>;
   onClose: () => void;
@@ -585,7 +679,7 @@ function PickerSheet({
         <header className="flex items-baseline justify-between gap-2">
           <h3 className="text-sm font-semibold text-slate-900">选择代表种公</h3>
           <span className="text-[10px] text-slate-400">
-            {cell.natureName} · {GRADE_LABEL[grade]} · {cell.candidates.length} 只
+            {cell.natureName} · {gradeLabel(grade, mode)} · {cell.candidates.length} 只
           </span>
         </header>
         <ul className="mt-2 max-h-[52vh] space-y-1 overflow-y-auto">

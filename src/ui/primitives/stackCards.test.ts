@@ -1,463 +1,187 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stackCards } from './stackCards';
+import { applyMotion, applyMotionComponents, getMotionComponents } from '../theme/themeStore';
 
-/** 控制器现在写标准 transform: scale()（兼容性更好）；测试从 transform 里读缩放值 */
-const scaleOf = (el: HTMLElement): string => {
-  const match = /scale\(([^)]+)\)/.exec(el.style.transform);
-  return match ? match[1] : '';
-};
+const frames = new Map<number, FrameRequestCallback>();
+let nextFrame = 0;
+let clock = 0;
+const controllers: ReturnType<typeof stackCards>[] = [];
 
-/** jsdom 没有 matchMedia / ResizeObserver / 真实布局，这里给可控替身。 */
-function makeList(count: number): HTMLElement {
-  const list = document.createElement('ul');
-  for (let i = 0; i < count; i += 1) list.appendChild(document.createElement('li'));
-  document.body.appendChild(list);
-  return list;
-}
-
-function setCard(card: Element, { top, height, width = 340 }: { top: number; height: number; width?: number }) {
-  Object.defineProperty(card, 'offsetHeight', { configurable: true, value: height });
-  Object.defineProperty(card, 'offsetWidth', { configurable: true, value: width });
-  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
-    top,
-    bottom: top + height,
-    width,
-    height,
-  } as DOMRect);
-}
-
-function setReducedMotion(matches: boolean) {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('prefers-reduced-motion') ? matches : false,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }));
-}
-
-/**
- * 模拟页面滚动状态（root=window 时 isAtScrollEnd 读 window.scrollY / innerHeight /
- * document.scrollingElement.scrollHeight）。afterEach 里清掉这些 own property 还原。
- */
-function setScrollState(scrollY: number, innerHeight: number, scrollHeight: number) {
-  vi.stubGlobal('innerHeight', innerHeight);
-  Object.defineProperty(window, 'scrollY', { configurable: true, value: scrollY });
-  Object.defineProperty(document.documentElement, 'scrollHeight', {
-    configurable: true,
-    value: scrollHeight,
-  });
-  if (document.body) {
-    Object.defineProperty(document.body, 'scrollHeight', { configurable: true, value: scrollHeight });
+function settle() {
+  for (let i = 0; i < 125; i++) {
+    const callbacks = [...frames.values()];
+    frames.clear();
+    clock += 16;
+    callbacks.forEach(callback => callback(clock));
   }
 }
 
-const originalRequestFrame = globalThis.requestAnimationFrame;
-const originalCancelFrame = globalThis.cancelAnimationFrame;
-let frameCbs: FrameRequestCallback[];
-let frameId: number;
+function mount(count: number, columns = 1) {
+  const root = document.body.appendChild(document.createElement('div'));
+  root.style.cssText = 'overflow-y:auto;position:relative;height:480px';
+  const list = root.appendChild(document.createElement('ul'));
+  const cards: HTMLElement[] = [];
+  const width = columns * 328;
+  const height = () => Math.max(0, Math.ceil(cards.length / columns) * 108 - 8);
+  root.getBoundingClientRect = () => new DOMRect(0, 60, width, 480);
+  list.getBoundingClientRect = () => new DOMRect(0, 60 - root.scrollTop, width, height());
+  Object.defineProperties(root, {
+    clientHeight: { value: 480 }, offsetHeight: { value: 480 }, clientWidth: { value: width },
+    scrollHeight: { get: () => Math.max(height(), 480) },
+  });
+  Object.defineProperties(list, {
+    offsetHeight: { get: height }, offsetWidth: { value: width }, offsetParent: { value: root },
+  });
+  function add(n: number) {
+    for (let i = 0; i < n; i++) {
+      const card = document.createElement('li');
+      const left = (cards.length % columns) * 328;
+      const top = Math.floor(cards.length / columns) * 108;
+      card.getBoundingClientRect = () => new DOMRect(left, 60 + top - root.scrollTop, 320, 100);
+      Object.defineProperties(card, {
+        offsetTop: { value: top }, offsetLeft: { value: left }, offsetParent: { value: root },
+        offsetHeight: { value: 100 }, offsetWidth: { value: 320 },
+      });
+      cards.push(list.appendChild(card));
+    }
+  }
+  add(count);
+  const ctl = stackCards(list, { root });
+  controllers.push(ctl);
+  function scroll(y: number) {
+    root.scrollTop = Math.min(y, root.scrollHeight - root.clientHeight);
+    root.dispatchEvent(new Event('scroll'));
+    settle();
+  }
+  settle();
+  return { list, cards, ctl, add, scroll };
+}
+
+function expectRest(card: HTMLElement) {
+  expect(card.style.transform).toBe('');
+  expect(card.style.opacity).toBe('');
+  expect(card.style.top).toBe('');
+  expect(card.style.zIndex).toBe('');
+  expect(card.style.willChange).toBe('');
+}
+
+function shifted(cards: HTMLElement[]) {
+  return cards.filter(card => card.style.transform && card.style.transform !== 'none');
+}
 
 beforeEach(() => {
-  document.body.innerHTML = '';
-  frameCbs = [];
-  frameId = 0;
-  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
-    frameCbs.push(cb);
-    frameId += 1;
-    return frameId;
+  vi.stubGlobal('matchMedia', (media: string) => ({
+    media, matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  }));
+  applyMotion('full');
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    frames.set(++nextFrame, callback);
+    return nextFrame;
   });
-  vi.stubGlobal('cancelAnimationFrame', vi.fn());
-  vi.stubGlobal('ResizeObserver', class {
-    observe() {}
-    disconnect() {}
-  });
-  setReducedMotion(false);
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
 });
 
 afterEach(() => {
-  delete (window as unknown as { scrollY?: number }).scrollY;
-  delete (document.documentElement as unknown as { scrollHeight?: number }).scrollHeight;
-  if (document.body) delete (document.body as unknown as { scrollHeight?: number }).scrollHeight;
-  vi.restoreAllMocks();
+  controllers.splice(0).forEach(ctl => ctl.destroy());
+  frames.clear();
+  document.body.replaceChildren();
   vi.unstubAllGlobals();
-  globalThis.requestAnimationFrame = originalRequestFrame;
-  globalThis.cancelAnimationFrame = originalCancelFrame;
+  applyMotion('full');
 });
 
-describe('stackCards', () => {
-  it('按序写错开的 top（默认 top 24 / offset 16），可传参覆盖', () => {
-    const list = makeList(3);
-    const ctl = stackCards(list);
-    const cards = [...list.children] as HTMLElement[];
-    expect(cards.map((c) => c.style.top)).toEqual(['24px', '40px', '56px']);
-    ctl.destroy();
+describe('stackCards 视口底部持续堆叠', () => {
+  it.each([0, 1, 2, 4])('%i 张卡完全可见时保持平铺', count => {
+    const { cards } = mount(count);
+    cards.forEach(expectRest);
+    expect(frames.size).toBe(0);
   });
 
-  it('按两张卡的上边距算缩放，最后一张从不缩放', () => {
-    const list = makeList(3);
-    const [a, b, c] = [...list.children];
-    // 卡高 100、露边 16 → room=84；a 与 b 上边差 16 → q=1 → 0.94
-    setCard(a, { top: 24, height: 100 });
-    setCard(b, { top: 40, height: 100 });
-    setCard(c, { top: 56, height: 100 });
-    const ctl = stackCards(list);
-
-    expect(scaleOf(a as HTMLElement)).toBe('0.9400');
-    expect(scaleOf(b as HTMLElement)).toBe('0.9400');
-    expect(scaleOf(c as HTMLElement)).toBe('');
-    ctl.destroy();
+  it.each(['full', 'soft'] as const)('%s 静止时上方正常、底部持续叠放；上滑展开、回滑重叠、到底平铺', motion => {
+    applyMotion(motion);
+    const { cards, scroll } = mount(14);
+    cards.slice(0, 2).forEach(expectRest);
+    const initial = shifted(cards);
+    expect(initial.length).toBeGreaterThan(0);
+    expect(initial[0].offsetTop).toBeGreaterThanOrEqual(324);
+    expect(initial[0].offsetTop).toBeLessThanOrEqual(540);
+    settle();
+    expect(shifted(cards)).toEqual(initial);
+    expect(frames.size).toBe(0);
+    scroll(540);
+    expectRest(initial[0]);
+    expect(shifted(cards).length).toBeGreaterThan(0);
+    expect(shifted(cards)[0].offsetTop).toBeGreaterThan(initial[0].offsetTop);
+    scroll(Infinity);
+    cards.forEach(expectRest);
+    scroll(0);
+    expect(shifted(cards)).toEqual(initial);
   });
 
-  it('没盖住时不缩放（q=0 → scale 清空），不覆盖卡原有的 transform', () => {
-    const list = makeList(2);
-    const [a, b] = [...list.children] as HTMLElement[];
-    a.style.transform = 'translateY(3px)';
-    // 上边差 200 > 卡高，q=0
-    setCard(a, { top: 0, height: 100 });
-    setCard(b, { top: 200, height: 100 });
-    const ctl = stackCards(list);
-
-    expect(scaleOf(a)).toBe('');
-    expect(a.style.transform).toBe('translateY(3px)');
-    ctl.destroy();
-  });
-
-  it('一次滚动只排一次逐帧更新', () => {
-    const list = makeList(2);
-    stackCards(list);
-    for (let i = 0; i < 5; i += 1) window.dispatchEvent(new Event('scroll'));
-    expect(frameCbs).toHaveLength(1);
-    frameCbs[0](0);
-    window.dispatchEvent(new Event('scroll'));
-    expect(frameCbs).toHaveLength(2);
-  });
-
-  it('减少动态 + 完整档：按轻柔档执行（保留堆叠缩放、无过冲，吸附 176ms）', () => {
-    setReducedMotion(true);
-    const list = makeList(2);
-    const [a, b] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 24, height: 100 });
-    setCard(b, { top: 40, height: 100 });
-    const ctl = stackCards(list);
-
-    expect(a.style.top).toBe('24px');
-    expect(b.style.top).toBe('40px');
-    expect(scaleOf(a)).toBe('0.9400');
-    expect(list.getAttribute('data-sc-motion')).toBe('soft');
-    expect(list.style.getPropertyValue('--sc-snap-ms')).toBe('176ms');
-    window.dispatchEvent(new Event('scroll'));
-    expect(frameCbs).toHaveLength(1);
-    ctl.destroy();
-  });
-
-  it('焦点模式：中间四张（中间卡及其下方未入堆卡）放大，上方堆叠区旧卡缩小', () => {
-    vi.stubGlobal('innerHeight', 1000); // midline 500
-    const list = makeList(4);
-    const [a, b, c, d] = [...list.children] as HTMLElement[];
-    // 卡高 100 → 卡心 110 / 300 / 490 / 680；离中线由近到远：c(10) > d(180) > b(200) > a(390)
-    setCard(a, { top: 60, height: 100 });
-    setCard(b, { top: 250, height: 100 });
-    setCard(c, { top: 440, height: 100 });
-    setCard(d, { top: 630, height: 100 });
-    const ctl = stackCards(list, { focus: true });
-
-    expect(c.getAttribute('data-sc-active')).toBe('true');
-    expect([a, b, c].map((el) => el.getAttribute('data-sc-role'))).toEqual(['stack', 'stack', 'stack']);
-    // 上下关系：最新交棒的 b 在最上面 24px，更旧的 a 依次往下 40px，中间卡 c 也是 24px
-    expect([a, b, c].map((el) => el.style.top)).toEqual(['40px', '24px', '24px']);
-    // 中间卡下方的 d 不堆叠：role=below、不吸顶（不写 top）
-    expect(d.getAttribute('data-sc-role')).toBe('below');
-    expect(d.style.top).toBe('');
-    // 中间四张 = 中间卡 c + 下方未入堆的 d：c=1.12 / d=1.09；
-    // 上方堆叠区旧卡不放大，按 10px/层缩：b 0.9412 / a 0.8824
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-    expect(scaleOf(b)).toBe('0.9412');
-    expect(scaleOf(a)).toBe('0.8824');
-    ctl.destroy();
-    expect([a, b, c, d].every((el) => el.getAttribute('data-sc-role') === null)).toBe(true);
-  });
-
-  it('焦点模式：中间放大区 4 张放大，外围上方堆叠卡按 10px/层缩小；上限 5 张、下方不堆叠、滚过中线跟着换', () => {
-    vi.stubGlobal('innerHeight', 1000); // midline 500
-    const list = makeList(7);
-    const cards = [...list.children] as HTMLElement[];
-    // 卡心 74/90/106/122/138/380/850 → 离中线由近到远：5(120) > 6(350) > 4(362) > 3(378) > 2(394)…
-    [24, 40, 56, 72, 88, 330, 800].forEach((top, i) => setCard(cards[i], { top, height: 100 }));
-    const ctl = stackCards(list, { focus: true });
-
-    expect(cards[5].getAttribute('data-sc-active')).toBe('true');
-    // 上限 5 张：start = 5-4 = 1 → index 0 隐藏；index 1..5 占槽位 24/40/56/72/88
-    expect(cards[0].getAttribute('data-sc-role')).toBe('hidden');
-    expect(cards[0].getAttribute('data-sc-active')).toBeNull();
-    expect(cards[0].style.top).toBe('');
-    expect([1, 2, 3, 4, 5].map((i) => cards[i].getAttribute('data-sc-role'))).toEqual(['stack', 'stack', 'stack', 'stack', 'stack']);
-    // 最新交棒的 index4 在最上面 24px，index3=40，index2=56，最旧 index1=72；中间卡 index5=24
-    expect([1, 2, 3, 4, 5].map((i) => cards[i].style.top)).toEqual(['72px', '56px', '40px', '24px', '24px']);
-    // 放大区只取中间卡及其下方尚未入堆的卡（离中线最近）：index5(active)=1.12 / index6=1.09
-    expect(cards[6].getAttribute('data-sc-role')).toBe('below');
-    expect(cards[6].style.top).toBe('');
-    expect(scaleOf(cards[5])).toBe('1.1200');
-    expect(scaleOf(cards[6])).toBe('1.0900');
-    // 中间卡上方的堆叠区旧卡全部缩小：每远一层左右各缩 10px（340 宽）
-    expect(scaleOf(cards[4])).toBe('0.9412');
-    expect(scaleOf(cards[3])).toBe('0.8824');
-    expect(scaleOf(cards[2])).toBe('0.8235');
-    expect(scaleOf(cards[1])).toBe('0.7647');
-    expect(scaleOf(cards[0])).toBe('0.7200'); // 隐藏卡保持下限 0.72，不清空
-
-    // 继续滚：index 6 的卡心来到中线附近（510），成为新的中间卡；它下方没有更多卡 → 放大区只有 [6]
-    [24, 40, 56, 72, 88, 200, 460].forEach((top, i) => setCard(cards[i], { top, height: 100 }));
-    ctl.update();
-    expect(cards[6].getAttribute('data-sc-active')).toBe('true');
-    expect(scaleOf(cards[6])).toBe('1.1200');
-    expect(scaleOf(cards[5])).toBe('0.9412');
-    expect(scaleOf(cards[4])).toBe('0.8824');
-    expect(scaleOf(cards[3])).toBe('0.8235');
-    expect(scaleOf(cards[2])).toBe('0.7647');
-    expect(cards[6].getAttribute('data-sc-role')).toBe('stack');
-    expect(cards[6].style.top).toBe('24px');
-    // 窗口前移：原最旧卡 index1 立即隐藏、立即让出槽位，
-    // index 2..6 立即落到槽位 24..88；index2 在堆叠区按层级缩 0.7647
-    expect(cards[1].getAttribute('data-sc-role')).toBe('hidden');
-    expect(cards[1].getAttribute('data-sc-active')).toBeNull();
-    expect(cards[1].style.top).toBe('');
-    expect([2, 3, 4, 5, 6].map((i) => cards[i].style.top)).toEqual(['72px', '56px', '40px', '24px', '24px']);
-    expect(scaleOf(cards[2])).toBe('0.7647');
-    ctl.destroy();
-    expect(cards.every((el) => el.getAttribute('data-sc-role') === null)).toBe(true);
-  });
-
-  it('destroy 还原行内 top / scale，之后 update 不再生效', () => {
-    const list = makeList(2);
-    const [a, b] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 24, height: 100 });
-    setCard(b, { top: 40, height: 100 });
-    const ctl = stackCards(list);
-    expect(scaleOf(a)).toBe('0.9400');
-
-    ctl.destroy();
-    expect(a.style.top).toBe('');
-    expect(b.style.top).toBe('');
-    expect(scaleOf(a)).toBe('');
-
-    ctl.update();
-    expect(scaleOf(a)).toBe('');
-  });
-
-  it('焦点模式：初进非底部保持堆叠/放大，停 1s 也不铺开（不再有「停滚 160ms 全平」）', () => {
-    vi.useFakeTimers();
-    setScrollState(0, 1000, 3000); // midline 500；还没到底
-    const list = makeList(4);
-    const [a, b, c, d] = [...list.children] as HTMLElement[];
-    // 卡高 100；4 张里 c=1.12 / d=1.09 在放大区，b=0.9412 / a=0.8824 在堆叠区
-    setCard(a, { top: 60, height: 100 });
-    setCard(b, { top: 250, height: 100 });
-    setCard(c, { top: 440, height: 100 });
-    setCard(d, { top: 630, height: 100 });
-    const ctl = stackCards(list, { focus: true });
-
-    expect(c.getAttribute('data-sc-active')).toBe('true');
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-    expect(scaleOf(b)).toBe('0.9412');
-
-    // 旧 T-19 行为：停滚 160ms 就全平。现在停 1s 仍保留堆叠 / 放大（用户 08:15 口径）
-    vi.advanceTimersByTime(1000);
-    expect(c.getAttribute('data-sc-active')).toBe('true');
-    expect(c.getAttribute('data-sc-role')).toBe('stack');
-    expect(d.getAttribute('data-sc-role')).toBe('below');
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-    expect(scaleOf(b)).toBe('0.9412');
-    ctl.destroy();
-    vi.useRealTimers();
-  });
-
-  it('焦点模式：中途停滚 1s 仍保留堆叠；只有拉到底才铺平；向上离开底部重新接上动效', () => {
-    vi.useFakeTimers();
-    setScrollState(0, 1000, 3000);
-    const list = makeList(4);
-    const [a, b, c, d] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 60, height: 100 });
-    setCard(b, { top: 250, height: 100 });
-    setCard(c, { top: 440, height: 100 });
-    setCard(d, { top: 630, height: 100 });
-    const ctl = stackCards(list, { focus: true });
-
-    // 中途停滚（900 + 1000 < 3000，还没到底）：停 1s 也不铺开
-    setScrollState(900, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    expect(c.getAttribute('data-sc-active')).toBe('true');
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-    expect(b.getAttribute('data-sc-role')).toBe('stack');
-    vi.advanceTimersByTime(1000);
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-
-    // 拉到底（2000 + 1000 >= 3000）：全部铺平
-    setScrollState(2000, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    for (const el of [a, b, c, d]) {
-      expect(el.getAttribute('data-sc-role')).toBe('below');
-      expect(el.getAttribute('data-sc-active')).toBeNull();
-      expect(el.getAttribute('data-sc-next')).toBeNull();
-      expect(el.style.top).toBe('');
-      expect(scaleOf(el)).toBe('');
+  it('双列各自在底部堆叠，等高同排卡片保持一致', () => {
+    const { list, cards, scroll } = mount(28, 2);
+    expect([...list.children]).toEqual(cards);
+    for (const y of [0, 270, 540]) {
+      scroll(y);
+      const left = shifted(cards.filter((_, i) => !(i % 2)));
+      const right = shifted(cards.filter((_, i) => i % 2));
+      expect(left.length).toBeGreaterThan(0);
+      expect(left.map(card => card.offsetTop)).toEqual(right.map(card => card.offsetTop));
+      expect(left.map(card => card.style.transform)).toEqual(right.map(card => card.style.transform));
     }
-
-    // 向上离开底部（1800 + 1000 < 3000）：堆叠 / 放大重新接上
-    setScrollState(1800, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    expect(c.getAttribute('data-sc-active')).toBe('true');
-    expect(scaleOf(c)).toBe('1.1200');
-    expect(scaleOf(d)).toBe('1.0900');
-    expect(b.getAttribute('data-sc-role')).toBe('stack');
-
-    // 再拉到底：再次铺平
-    setScrollState(2000, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    expect(c.getAttribute('data-sc-active')).toBeNull();
-    expect(c.getAttribute('data-sc-role')).toBe('below');
-    expect(scaleOf(c)).toBe('');
-    expect(scaleOf(d)).toBe('');
-    ctl.destroy();
-    vi.useRealTimers();
+    scroll(Infinity);
+    cards.forEach(expectRest);
   });
 
-  it('焦点模式：内容本来就滚不动（scrollHeight <= innerHeight）时直接平铺，不需要滚动', () => {
-    setScrollState(0, 1000, 900);
-    const list = makeList(4);
-    const [a, b, c, d] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 60, height: 100 });
-    setCard(b, { top: 250, height: 100 });
-    setCard(c, { top: 440, height: 100 });
-    setCard(d, { top: 630, height: 100 });
-    const ctl = stackCards(list, { focus: true });
-    for (const el of [a, b, c, d]) {
-      expect(el.getAttribute('data-sc-role')).toBe('below');
-      expect(el.getAttribute('data-sc-active')).toBeNull();
-      expect(el.getAttribute('data-sc-next')).toBeNull();
-      expect(el.style.top).toBe('');
-      expect(scaleOf(el)).toBe('');
+  it('底部追加后重新叠放，说明与哨兵不参与，销毁时还原', async () => {
+    const { list, cards, ctl, add, scroll } = mount(4);
+    const description = document.createElement('p');
+    list.prepend(description);
+    add(8);
+    const sentinel = list.appendChild(document.createElement('div'));
+    await Promise.resolve();
+    settle();
+    expectRest(cards[0]);
+    expectRest(description);
+    expectRest(sentinel);
+    expect(shifted(cards).length).toBeGreaterThan(0);
+    ctl.destroy();
+    scroll(324);
+    cards.forEach(expectRest);
+    expect(frames.size).toBe(0);
+  });
+
+  it('系统减少动态效果时，长列表在滚动前后都保持平铺', () => {
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media, matches: media.includes('prefers-reduced-motion'),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    }));
+    const { cards, scroll } = mount(14);
+    cards.forEach(expectRest);
+    scroll(324);
+    cards.forEach(expectRest);
+    expect(frames.size).toBe(0);
+  });
+
+  it('运行中关闭动效立即还原，滚动保持平铺', () => {
+    const { cards, scroll } = mount(14);
+    expect(shifted(cards).length).toBeGreaterThan(0);
+    applyMotion('off');
+    cards.forEach(expectRest);
+    scroll(432);
+    cards.forEach(expectRest);
+  });
+
+  it('自定义档单独关闭堆叠时保持普通列表', () => {
+    applyMotion('custom');
+    const preferences = getMotionComponents();
+    try {
+      applyMotionComponents({ ...preferences, stack: false });
+      const { cards, scroll } = mount(14);
+      scroll(324);
+      cards.forEach(expectRest);
+      expect(frames.size).toBe(0);
+    } finally {
+      applyMotionComponents(preferences);
     }
-    // 没有可滚内容时原地触发 scroll 也还是平铺
-    window.dispatchEvent(new Event('scroll'));
-    expect(c.getAttribute('data-sc-active')).toBeNull();
-    expect(scaleOf(c)).toBe('');
-    ctl.destroy();
-  });
-
-  it('焦点模式：只有 1 张卡时即使页面还能滚也直接平铺（没有可堆叠的对象）', () => {
-    setScrollState(0, 1000, 3000); // 页面可滚，但列表里只有 1 张卡
-    const list = makeList(1);
-    const [only] = [...list.children] as HTMLElement[];
-    setCard(only, { top: 900, height: 124 });
-    const ctl = stackCards(list, { focus: true });
-    expect(only.getAttribute('data-sc-role')).toBe('below');
-    expect(only.getAttribute('data-sc-active')).toBeNull();
-    expect(only.getAttribute('data-sc-next')).toBeNull();
-    expect(only.style.top).toBe('');
-    expect(scaleOf(only)).toBe('');
-
-    // 滚到中途也保持平铺，不会因为滚动又缩起来
-    setScrollState(1200, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    expect(only.getAttribute('data-sc-role')).toBe('below');
-    expect(scaleOf(only)).toBe('');
-    ctl.destroy();
-  });
-
-  it('焦点模式：贴底卡（装不下缩到 0.72）中途保持缩放动效，拉到底才恢复平铺原高', () => {
-    vi.useFakeTimers();
-    setScrollState(0, 1000, 3000);
-    const list = makeList(2);
-    const [a, b] = [...list.children] as HTMLElement[];
-    // b 的顶边在 960：视口底部只剩 40px → 装不下按 focusMinScale 缩到 0.72
-    setCard(a, { top: 930, height: 124 });
-    setCard(b, { top: 960, height: 124 });
-    const ctl = stackCards(list, { focus: true });
-    expect(scaleOf(b)).toBe('0.7200');
-    vi.advanceTimersByTime(1000);
-    expect(scaleOf(b)).toBe('0.7200'); // 中途停滚不铺开（保留动效）
-
-    setScrollState(2000, 1000, 3000);
-    window.dispatchEvent(new Event('scroll'));
-    expect(scaleOf(a)).toBe('');
-    expect(scaleOf(b)).toBe('');
-    expect(a.getAttribute('data-sc-role')).toBe('below');
-    expect(b.getAttribute('data-sc-role')).toBe('below');
-    ctl.destroy();
-    vi.useRealTimers();
-  });
-
-  it('焦点模式：滚动容器是元素（root）时用它的 scrollTop/clientHeight/scrollHeight 判到底', () => {
-    const list = makeList(2);
-    const [a, b] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 100, height: 100, width: 340 });
-    setCard(b, { top: 500, height: 100, width: 340 });
-    const box = document.createElement('div');
-    Object.defineProperty(box, 'clientHeight', { configurable: true, value: 1000 });
-    Object.defineProperty(box, 'clientWidth', { configurable: true, value: 500 });
-    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 3000 });
-    Object.defineProperty(box, 'scrollTop', { configurable: true, writable: true, value: 0 });
-    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({
-      top: 0,
-      bottom: 1000,
-      left: 0,
-      right: 500,
-      width: 500,
-      height: 1000,
-      x: 0,
-      y: 0,
-      toJSON: () => ({}),
-    } as DOMRect);
-    const ctl = stackCards(list, { focus: true, root: box });
-    // 不是底部：照常堆叠/放大（b 卡心 550 离 500 中线最近 → active）
-    expect(b.getAttribute('data-sc-active')).toBe('true');
-    expect(scaleOf(b)).toBe('1.1200');
-    expect(scaleOf(a)).not.toBe('');
-
-    box.scrollTop = 2000; // 2000 + 1000 >= 3000 → 到底
-    window.dispatchEvent(new Event('scroll'));
-    expect(b.getAttribute('data-sc-active')).toBeNull();
-    expect(b.getAttribute('data-sc-role')).toBe('below');
-    expect(scaleOf(b)).toBe('');
-    expect(scaleOf(a)).toBe('');
-
-    box.scrollTop = 1500;
-    window.dispatchEvent(new Event('scroll'));
-    expect(scaleOf(b)).toBe('1.1200');
-    ctl.destroy();
-  });
-
-  it('同一列表重复调用先拆旧的', () => {
-    const list = makeList(2);
-    stackCards(list);
-    const ctl2 = stackCards(list);
-    const [a] = [...list.children] as HTMLElement[];
-    // 旧的被拆，只剩新的一个控制器；top 仍正确
-    expect(a.style.top).toBe('24px');
-    ctl2.destroy();
-  });
-
-  it('卡增删后自愈：新卡纳入错开、被摘卡还原', () => {
-    const holder: { cb: (() => void) | null } = { cb: null };
-    vi.stubGlobal('MutationObserver', class {
-      constructor(cb: () => void) { holder.cb = cb; }
-      observe() {}
-      disconnect() { holder.cb = null; }
-    });
-    const list = makeList(2);
-    const ctl = stackCards(list);
-    const [first, removed] = [...list.children] as HTMLElement[];
-    const added = document.createElement('li');
-    list.removeChild(removed);
-    list.appendChild(added);
-    holder.cb?.();
-
-    expect(added.style.top).toBe('40px');
-    expect(removed.style.top).toBe('');
-    expect(first.style.top).toBe('24px');
-    ctl.destroy();
   });
 });

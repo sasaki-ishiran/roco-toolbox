@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { SpeciesEntry } from '../../domain/types';
 import type { EggParentInfo, EggParentsInfo } from '../../shared/eggMatching';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
@@ -201,69 +201,7 @@ export function EggParentPicker({ open, eggGameId, species, pool, targetEggs, on
     }
   }, [open, eggGameId]);
 
-  /**
-   * 全屏选择亲本页（以及蛋详情里的旧选择亲本弹窗）进出浏览器历史栈：
-   * - 打开时 push 一条带 `rocoEggParentPicker` 标记的 entry，保留原 history.state 字段；
-   * - 系统返回 / 手势触发 popstate：只关闭本层（onCancel），页面本身留在待标注/详情；
-   * - 页面内取消 / 关闭 / Esc / 保存成功（父组件 open=false）：当前 entry 仍是本层标记时
-   *   才 back 一次，把历史栈还原；若已被系统返回消费，则不再 back；
-   * - 用 ref 防止同一次打开多次 push、主动 back 后的 popstate 再次关闭 / 二次 back。
-   */
-  const onCancelRef = useRef(onCancel);
-  useEffect(() => {
-    onCancelRef.current = onCancel;
-  }, [onCancel]);
-  const historyOpenRef = useRef(false);
-  const historyClosingRef = useRef(false);
-
-  useEffect(() => {
-    if (open) {
-      if (historyOpenRef.current) return;
-      const previous = window.history.state && typeof window.history.state === 'object'
-        ? window.history.state as Record<string, unknown>
-        : {};
-      try {
-        window.history.pushState({ ...previous, rocoEggParentPicker: true }, '');
-        historyOpenRef.current = true;
-        historyClosingRef.current = false;
-      } catch {
-        historyOpenRef.current = false;
-      }
-      return;
-    }
-    if (!historyOpenRef.current) return;
-    historyOpenRef.current = false;
-    const current = window.history.state;
-    const ours = current && typeof current === 'object'
-      && (current as { rocoEggParentPicker?: boolean }).rocoEggParentPicker === true;
-    if (!ours) return;
-    historyClosingRef.current = true;
-    try {
-      window.history.back();
-    } catch {
-      historyClosingRef.current = false;
-    }
-  }, [open]);
-
-  useEffect(() => {
-    const onPopState = () => {
-      if (historyClosingRef.current) {
-        // 这次 popstate 是我们页面内关闭后主动 history.back() 的回声：只清标记，不再关一次。
-        historyClosingRef.current = false;
-        return;
-      }
-      if (!historyOpenRef.current) return;
-      const state = window.history.state;
-      const marker = state && typeof state === 'object'
-        && (state as { rocoEggParentPicker?: boolean }).rocoEggParentPicker === true;
-      if (marker) return;
-      // 系统返回把本层 entry 退掉了：只关选择亲本层，不 history.back()。
-      historyOpenRef.current = false;
-      onCancelRef.current();
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  // 历史返回栈统一由内部 ModalSurface 经 useBackStackEntry 托管，不再手写独立 popstate 监听器。
 
   const mothers = useMemo(() => {
     if (!pendingMode) return pool.filter((item) => item.gameId === eggGameId && item.gender === '母');

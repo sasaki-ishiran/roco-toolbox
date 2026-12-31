@@ -55,8 +55,8 @@ test('看板首页展示两块进度卡与署名', async ({ page }) => {
 
 test('导入抓包数据后看板给出进度与建议', async ({ page }) => {
   await page.goto('/');
-  // 2026-11-29 Phase 1.5：「我的」页 S0 不再有大虚线空态，卡片常驻写「暂无」
-  await expect(page.getByTestId('profile-collect-card')).toContainText('暂无采集记录');
+  // 2026-12-29 首页工作台：无数据也常驻实时工作台卡片，空态芯片写「待采集」
+  await expect(page.getByTestId('profile-collect-card')).toContainText('待采集');
 
   await importFixtures(page, ['src/domain/__fixtures__/backup-sample.json']);
 
@@ -96,14 +96,16 @@ test('「清空本机数据」一键清空已导入的数据（设置里二次�
   // 导入后母本全收集不再是 0（分子 > 0）
   expect((await progressOf(page, 'progress-card-action-mother')).numerator).toBeGreaterThan(0);
 
-  // 清空入口在「我的 · 设置与帮助」，弹层二次确认
-  await openTab(page, '我的');
+  // 清空入口在「首页 · 工具与设置 → 数据备份」弹窗内，二次确认
+  await openTab(page, '首页');
+  await openSettings(page);
   await page.getByTestId('profile-settings-clear').click();
   await expect(page.getByTestId('clear-local-dialog')).toContainText('此操作不可撤销');
   await page.getByTestId('clear-local-confirm').click();
+  await page.getByTestId('profile-settings-close').click();
 
-  // 2026-11-29 Phase 1.5：清空后卡片照常渲染（0 / 暂无），不再有大虚线空态
-  await expect(page.getByTestId('profile-collect-card')).toContainText('暂无采集记录');
+  // 清空后卡片照常渲染（状态回到「待采集」），不再有大虚线空态
+  await expect(page.getByTestId('profile-collect-card')).toContainText('待采集');
   // 清空后回到看板：两块进度归零
   await openTab(page, '看板');
   await expectProgressZero(page);
@@ -115,7 +117,7 @@ test('切页签不再闪"正在读取本地数据"', async ({ page }) => {
   await expect(page.getByText('还没有数据')).toHaveCount(0);
 
   // 四个页签来回切，加载文案都不应再出现（数据已在内存缓存里）
-  for (const tab of ['收集', '换蛋', '我的', '看板', '收集', '换蛋']) {
+  for (const tab of ['收集', '换蛋', '首页', '看板', '收集', '换蛋']) {
     await page.getByRole('button', { name: tab, exact: true }).click();
     await expect(page.getByText('正在读取本地数据')).toHaveCount(0);
   }
@@ -125,7 +127,7 @@ test('导出全部数据（离线备份）：下载文件名正确，清空后�
   await page.goto('/');
   await importFixtures(page, ['src/domain/__fixtures__/backup-sample.json']);
 
-  await openTab(page, '我的');
+  await openTab(page, '首页');
   await openSettings(page);
   await openMoreData(page);
   const [download] = await Promise.all([
@@ -136,12 +138,12 @@ test('导出全部数据（离线备份）：下载文件名正确，清空后�
   expect(await download.path()).not.toBeNull();
 
   // CLEAN2：合并导入已删除，备份只用于离线留档；清空后应用内不能再用文件恢复
-  await page.getByTestId('profile-settings-close').click();
-  await expect(page.getByTestId('profile-settings-dialog')).toHaveCount(0);
   await page.getByTestId('profile-settings-clear').click();
   await page.getByTestId('clear-local-confirm').click();
-  // 2026-11-29 Phase 1.5：清空后卡片照常渲染（0 / 暂无），不再有大虚线空态
-  await expect(page.getByTestId('profile-collect-card')).toContainText('暂无采集记录');
+  await page.getByTestId('profile-settings-close').click();
+  await expect(page.getByTestId('profile-settings-dialog')).toHaveCount(0);
+  // 清空后卡片照常渲染（状态回到「待采集」），不再有大虚线空态
+  await expect(page.getByTestId('profile-collect-card')).toContainText('待采集');
 
   await openTab(page, '看板');
   await expectProgressZero(page);
@@ -162,14 +164,14 @@ test('当前模式：看板开关切到追双牌，全程序跟着换', async ({
   // 2026-11-22：精灵库那个「按代表档位查看」次入口已下线（MotherGradeInventory 没有挂载点了），
   // 这里只验模式切换本身；奖牌标签不带「满分」前缀由 MotherCriteriaMedals 单测覆盖。
 
-  // 覆盖度页显示当前模式
+  // 覆盖度页显示当前模式（现行标签为「双牌」）
   await openTab(page, '收集');
   await page.getByTestId('collection-kind-studs').click();
-  await expect(page.getByTestId('coverage-mode')).toContainText('追双牌');
+  await expect(page.getByTestId('coverage-mode')).toContainText('双牌');
 
   // 刷新后模式还在（持久化在本机）；页签也留在原处（关后台回来不丢位置）
   await page.reload();
-  await expect(page.getByTestId('coverage-mode')).toContainText('追双牌');
+  await expect(page.getByTestId('coverage-mode')).toContainText('双牌');
   await openTab(page, '看板');
   await expect(page.getByTestId('target-mode-medal')).toHaveAttribute('aria-pressed', 'true');
 });
@@ -305,7 +307,7 @@ test.describe('本次导入新增', () => {
     await expect(page.getByTestId('import-result-stud').first()).toBeVisible();
 
     // 再走一次采集入库（同一份数据），回看板看结果
-    await openTab(page, '我的');
+    await openTab(page, '首页');
     await importFixtures(page, ['src/domain/__fixtures__/backup-sample.json']);
     await openTab(page, '看板');
     await expect(page.getByTestId('import-result-empty')).toBeVisible();
@@ -319,20 +321,25 @@ test.describe('本次导入新增', () => {
     await openTab(page, '看板');
     await expect(page.getByTestId('import-result')).toBeVisible();
 
-    // 收起：只隐藏正文
+    // 收起：ANIM2 常驻 DOM 折叠，只隐藏正文（data-open="false" + aria-hidden="true"）
+    const collapseBody = page.locator('[data-testid="import-result"] .roco-collapse-body');
     await page.getByTestId('import-result-dismiss').click();
     await expect(page.getByTestId('import-result-dismiss')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('import-result-stud')).toHaveCount(0);
+    await expect(collapseBody).toHaveAttribute('data-open', 'false');
+    await expect(collapseBody).toHaveAttribute('aria-hidden', 'true');
 
     // 切到别的页签再回看板：仍保持收起（以前展开态在组件里，回来会自己弹开）
     await openTab(page, '收集');
     await page.getByTestId('collection-kind-studs').click();
     await openTab(page, '看板');
     await expect(page.getByTestId('import-result-dismiss')).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('import-result-stud')).toHaveCount(0);
+    await expect(collapseBody).toHaveAttribute('data-open', 'false');
+    await expect(collapseBody).toHaveAttribute('aria-hidden', 'true');
 
     // 再展开：内容回来
     await page.getByTestId('import-result-dismiss').click();
+    await expect(collapseBody).toHaveAttribute('data-open', 'true');
+    await expect(collapseBody).toHaveAttribute('aria-hidden', 'false');
     await expect(page.getByTestId('import-result-stud').first()).toBeVisible();
   });
 });

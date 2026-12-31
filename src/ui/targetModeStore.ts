@@ -2,7 +2,7 @@ import { createModuleStore } from './createModuleStore';
 import type { TargetMode } from '../domain/petFilters';
 
 /**
- * 全局目标模式（追满分 / 追双牌）——模块级 store，与覆盖度筛选同一套路子。
+ * 全局目标模式（单牌 / 双牌 / 满分双牌）——模块级 store，与覆盖度筛选同一套路子。
  *
  * 看板上的开关写它，覆盖度 / 换什么 / 我的精灵 / 配窝 / 待补母本都读它，
  * 保证全程序只用一个口径。
@@ -19,7 +19,8 @@ const CHOSEN_KEY = 'roco.targetModeChosen';
 
 const readMode = (): TargetMode => {
   try {
-    return window.localStorage.getItem(MODE_KEY) === 'medal' ? 'medal' : 'perfect';
+    const saved = window.localStorage.getItem(MODE_KEY);
+    return saved === 'single' || saved === 'medal' || saved === 'perfect' ? saved : 'perfect';
   } catch {
     return 'perfect';
   }

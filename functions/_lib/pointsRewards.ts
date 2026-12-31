@@ -9,7 +9,7 @@
  */
 import { shanghaiDayKey } from '../../src/domain/market';
 import { ensurePointsAccount, peekPoints } from './market/store';
-import { authenticate, type Env, json } from './util';
+import { authenticate, type Env, json, readJson } from './util';
 
 const SHANGHAI_OFFSET_MS = 8 * 3_600_000;
 const DAY_MS = 24 * 3_600_000;
@@ -27,10 +27,20 @@ export const ONBOARD_BIND_BOT_DELTA = 50;
 export const ONBOARD_GOAL_DELTA = 30;
 export const ONBOARD_MARKET_DELTA = 50;
 export const DAILY_SYNC_DELTA = 15;
+export const DAILY_COMMUNITY_DELTA = 10;
+export const WEEKLY_SYNC3_DELTA = 40;
+export const WEEKLY_SYNC3_TARGET = 3;
 export const WEEKLY_SIGNIN5_DELTA = 80;
 export const WEEKLY_SIGNIN5_TARGET = 5;
 export const WEEKLY_TRADE_DELTA = 20;
 export const WEEKLY_TRADE_WEEKLY_CAP = 3;
+export const INVITE_INVITER_DELTA = 80;
+export const INVITE_INVITEE_DELTA = 50;
+export const INVITE_REWARD_CAP = 10;
+export const INVITE_NEW_ACCOUNT_WINDOW_MS = 7 * DAY_MS;
+
+const INVITE_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const INVITE_CODE_LENGTH = 8;
 
 export type PointsRewardStatus = 'claimed' | 'available' | 'locked';
 
@@ -50,6 +60,17 @@ export interface GrantedRewardItem {
   label: string;
 }
 
+export interface PointsInviteSummary {
+  myCode: string | null;
+  invitedCount: number;
+  maxInvites: number;
+  inviterDelta: number;
+  inviteeDelta: number;
+  canClaim: boolean;
+  claimedCode: string | null;
+  claimStatus: 'pending' | 'rewarded' | null;
+}
+
 export interface PointsRewardsSummary {
   balance: number;
   newlyGranted: GrantedRewardItem[];
@@ -57,6 +78,7 @@ export interface PointsRewardsSummary {
   migration: PointsRewardItem[];
   onboarding: PointsRewardItem[];
   periodic: PointsRewardItem[];
+  invite: PointsInviteSummary;
 }
 
 export interface RewardLedgerEntry {
@@ -106,6 +128,18 @@ function formatUtcYmd(utcMs: number): string {
   const month = String(date.getUTCMonth() + 1).padStart(2, '0');
   const day = String(date.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+/** 计算给定时间戳对应的北京时间自然日起止毫秒 `[dayStartTs, dayEndTs)`。 */
+function shanghaiDayBounds(at: number): { dayStartTs: number; dayEndTs: number } {
+  const shifted = new Date(at + SHANGHAI_OFFSET_MS);
+  const dayStartShiftedMs = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate(),
+  );
+  const dayStartTs = dayStartShiftedMs - SHANGHAI_OFFSET_MS;
+  return { dayStartTs, dayEndTs: dayStartTs + DAY_MS };
 }
 
 /** 计算给定时间戳对应的北京时间自然周（周一 00:00 ~ 周日 23:59:59.999）与 ISO 周号（YYYY-Www）。 */
@@ -221,11 +255,14 @@ interface AccountRewardFacts {
   distinctGameAccounts: number;
   totalSigninCount: number;
   weeklySigninCount: number;
+  weeklyDailySyncCount: number;
+  hasDailyCommunityAction: boolean;
   hasMarketListing: boolean;
   hasAnyMarketOrder: boolean;
   hasCompletedMarketOrder: boolean;
   hasManualPairOrWatch: boolean;
   activeQqUserId: string | null;
+  pendingInviteInviterId: string | null;
   shanghaiDay: string;
   week: ShanghaiWeekInfo;
 }
@@ -236,6 +273,7 @@ async function collectAccountFacts(
   now: number,
 ): Promise<AccountRewardFacts> {
   const shanghaiDay = shanghaiDayKey(now);
+  const { dayStartTs, dayEndTs } = shanghaiDayBounds(now);
   const week = shanghaiIsoWeek(now);
 
   const [
@@ -247,12 +285,16 @@ async function collectAccountFacts(
     motherGroupKeys,
     totalSigninRow,
     weeklySigninRow,
+    weeklyDailySyncRow,
+    dailyBlessingRow,
+    dailyListingRow,
     listingRow,
     anyOrderRow,
     completedOrderRow,
     manualPairRow,
     demandWatchRow,
     qqBindingRow,
+    pendingInviteRow,
   ] = await Promise.all([
     safeFirst<{ created_at: number | null }>(db, 'SELECT created_at FROM accounts WHERE id = ?', accountId),
     safeFirst<{ bytes: number; updated_at: number }>(
@@ -306,6 +348,39 @@ async function collectAccountFacts(
       week.weekStartTs,
       week.weekEndTs,
     ),
+    safeFirst<{ n: number }>(
+      db,
+      `SELECT COUNT(*) AS n FROM points_reward_grants
+        WHERE account_id = ?
+          AND reward_type = 'daily_sync'
+          AND created_at >= ?
+          AND created_at < ?`,
+      accountId,
+      week.weekStartTs,
+      week.weekEndTs,
+    ),
+    safeFirst<{ found: number }>(
+      db,
+      `SELECT 1 AS found FROM blessings
+        WHERE owner_id = ?
+          AND created_at >= ?
+          AND created_at < ?
+        LIMIT 1`,
+      accountId,
+      dayStartTs,
+      dayEndTs,
+    ),
+    safeFirst<{ found: number }>(
+      db,
+      `SELECT 1 AS found FROM market_listings
+        WHERE account_id = ?
+          AND created_at >= ?
+          AND created_at < ?
+        LIMIT 1`,
+      accountId,
+      dayStartTs,
+      dayEndTs,
+    ),
     safeFirst<{ found: number }>(
       db,
       'SELECT 1 AS found FROM market_listings WHERE account_id = ? LIMIT 1',
@@ -343,6 +418,14 @@ async function collectAccountFacts(
         LIMIT 1`,
       accountId,
     ),
+    safeFirst<{ inviter_account_id: string }>(
+      db,
+      `SELECT inviter_account_id FROM points_invite_claims
+        WHERE invitee_account_id = ?
+          AND status = 'pending'
+        LIMIT 1`,
+      accountId,
+    ),
   ]);
 
   const gameAccounts = new Set<string>();
@@ -366,11 +449,14 @@ async function collectAccountFacts(
     distinctGameAccounts: gameAccounts.size,
     totalSigninCount: Number(totalSigninRow?.n ?? 0),
     weeklySigninCount: Number(weeklySigninRow?.n ?? 0),
+    weeklyDailySyncCount: Number(weeklyDailySyncRow?.n ?? 0),
+    hasDailyCommunityAction: dailyBlessingRow !== null || dailyListingRow !== null,
     hasMarketListing: listingRow !== null,
     hasAnyMarketOrder: anyOrderRow !== null,
     hasCompletedMarketOrder: completedOrderRow !== null,
     hasManualPairOrWatch: manualPairRow !== null || demandWatchRow !== null,
     activeQqUserId: qqBindingRow?.qq_user_id ?? null,
+    pendingInviteInviterId: pendingInviteRow?.inviter_account_id ?? null,
     shanghaiDay,
     week,
   };
@@ -385,6 +471,8 @@ interface EligibilityFlags {
   onboardGoal: boolean;
   onboardMarket: boolean;
   dailySync: boolean;
+  dailyCommunity: boolean;
+  weeklySync3: boolean;
   weeklySignin5: boolean;
 }
 
@@ -412,6 +500,8 @@ function computeEligibility(facts: AccountRewardFacts, now: number): Eligibility
     facts.hasNonEmptySnapshot &&
     facts.snapshotUpdatedAt !== null &&
     shanghaiDayKey(facts.snapshotUpdatedAt) === facts.shanghaiDay;
+  const dailyCommunity = facts.hasDailyCommunityAction;
+  const weeklySync3 = facts.weeklyDailySyncCount >= WEEKLY_SYNC3_TARGET;
   const weeklySignin5 = facts.weeklySigninCount >= WEEKLY_SIGNIN5_TARGET;
 
   return {
@@ -423,6 +513,8 @@ function computeEligibility(facts: AccountRewardFacts, now: number): Eligibility
     onboardGoal,
     onboardMarket,
     dailySync,
+    dailyCommunity,
+    weeklySync3,
     weeklySignin5,
   };
 }
@@ -523,12 +615,41 @@ export async function evaluateAndGrantRewards(
       '首次集市上架/成交奖励',
     );
   }
+  let dailySyncJustGranted = false;
   if (eligible.dailySync) {
+    const res = await grantReward(db, {
+      grantKey: `daily:sync:${accountId}:${facts.shanghaiDay}`,
+      accountId,
+      rewardType: 'daily_sync',
+      delta: DAILY_SYNC_DELTA,
+      label: '每日采集同步奖励',
+      now,
+    });
+    if (res.granted) {
+      dailySyncJustGranted = true;
+      newlyGranted.push({
+        grantKey: `daily:sync:${accountId}:${facts.shanghaiDay}`,
+        rewardType: 'daily_sync',
+        delta: res.delta,
+        label: '每日采集同步奖励',
+      });
+    }
+  }
+  if (eligible.dailyCommunity) {
     await tryGrant(
-      `daily:sync:${accountId}:${facts.shanghaiDay}`,
-      'daily_sync',
-      DAILY_SYNC_DELTA,
-      '每日采集同步奖励',
+      `daily:community:${accountId}:${facts.shanghaiDay}`,
+      'daily_community',
+      DAILY_COMMUNITY_DELTA,
+      '每日社区互动奖励',
+    );
+  }
+  const effectiveWeeklySyncDays = facts.weeklyDailySyncCount + (dailySyncJustGranted ? 1 : 0);
+  if (effectiveWeeklySyncDays >= WEEKLY_SYNC3_TARGET) {
+    await tryGrant(
+      `weekly:sync3:${accountId}:${facts.week.isoWeek}`,
+      'weekly_sync3',
+      WEEKLY_SYNC3_DELTA,
+      '本周累计采集同步满3天奖励',
     );
   }
   if (eligible.weeklySignin5) {
@@ -538,6 +659,47 @@ export async function evaluateAndGrantRewards(
       WEEKLY_SIGNIN5_DELTA,
       '本周累计签到满5天奖励',
     );
+  }
+
+  // 邀请新人双边发分：受邀新人完成首次非空采集同步时自动发放
+  if (facts.hasNonEmptySnapshot && facts.pendingInviteInviterId) {
+    const inviterId = facts.pendingInviteInviterId;
+    await tryGrant(
+      `invite:invitee:${accountId}`,
+      'invite_invitee',
+      INVITE_INVITEE_DELTA,
+      '受邀新人首同步奖励',
+    );
+
+    const inviterCountRow = await safeFirst<{ n: number }>(
+      db,
+      "SELECT COUNT(*) AS n FROM points_reward_grants WHERE account_id = ? AND reward_type = 'invite_inviter'",
+      inviterId,
+    );
+    const inviterCount = Number(inviterCountRow?.n ?? 0);
+    if (inviterCount < INVITE_REWARD_CAP) {
+      await grantReward(db, {
+        grantKey: `invite:inviter:${inviterId}:${accountId}`,
+        accountId: inviterId,
+        rewardType: 'invite_inviter',
+        delta: INVITE_INVITER_DELTA,
+        label: '邀请新人奖励',
+        now,
+      });
+    }
+
+    try {
+      await db
+        .prepare(
+          `UPDATE points_invite_claims
+              SET status = 'rewarded', rewarded_at = ?
+            WHERE invitee_account_id = ? AND status = 'pending'`,
+        )
+        .bind(now, accountId)
+        .run();
+    } catch (error) {
+      if (!isMissingTableError(error)) throw error;
+    }
   }
 
   const newlyGrantedTotal = newlyGranted.reduce((sum, item) => sum + item.delta, 0);
@@ -683,6 +845,189 @@ export async function mergeRewardPointsLedger<T extends { id: string; createdAt:
     .slice(0, Math.max(1, Math.min(200, Math.trunc(limit))));
 }
 
+function generateInviteCode(): string {
+  const bytes = new Uint8Array(INVITE_CODE_LENGTH);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  for (let i = 0; i < INVITE_CODE_LENGTH; i += 1) {
+    out += INVITE_CODE_ALPHABET[bytes[i] % INVITE_CODE_ALPHABET.length];
+  }
+  return out;
+}
+
+export function normalizeInviteCode(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+/**
+ * 读取或幂等生成当前账号的固定邀请码（8 位大写易读，不含 0/O/1/I）。
+ * 邀请表尚未迁移时静默返回 null。
+ */
+export async function ensureInviteCode(
+  db: D1Database,
+  accountId: string,
+  now = Date.now(),
+): Promise<string | null> {
+  const existing = await safeFirst<{ code: string }>(
+    db,
+    'SELECT code FROM points_invite_codes WHERE account_id = ?',
+    accountId,
+  );
+  if (existing?.code) return existing.code;
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const candidate = generateInviteCode();
+    try {
+      const inserted = await db
+        .prepare(
+          `INSERT OR IGNORE INTO points_invite_codes (account_id, code, created_at)
+           VALUES (?, ?, ?)`,
+        )
+        .bind(accountId, candidate, now)
+        .run();
+      if ((inserted.meta.changes ?? 0) === 1) {
+        return candidate;
+      }
+    } catch (error) {
+      if (isMissingTableError(error)) return null;
+      throw error;
+    }
+
+    const raceRow = await safeFirst<{ code: string }>(
+      db,
+      'SELECT code FROM points_invite_codes WHERE account_id = ?',
+      accountId,
+    );
+    if (raceRow?.code) return raceRow.code;
+  }
+
+  return null;
+}
+
+export type ClaimInviteResult =
+  | { ok: true; summary: PointsRewardsSummary }
+  | { ok: false; status: number; code: string; error: string };
+
+/**
+ * 新用户填写好友邀请码：
+ * - 仅限注册 7 天内且尚未绑定过邀请人的账号；
+ * - 不能填自己的邀请码；
+ * - 绑定后记录为 pending，并立即评估一次：若新人已完成首次非空采集同步，当场触发双边发分。
+ */
+export async function claimInviteCode(
+  db: D1Database,
+  inviteeAccountId: string,
+  rawCode: unknown,
+  now = Date.now(),
+): Promise<ClaimInviteResult> {
+  const code = normalizeInviteCode(rawCode);
+  if (code.length < 6 || code.length > 8) {
+    return { ok: false, status: 400, code: 'INVALID_INVITE_CODE', error: '邀请码格式不正确' };
+  }
+
+  const accountRow = await safeFirst<{ created_at: number | null }>(
+    db,
+    'SELECT created_at FROM accounts WHERE id = ?',
+    inviteeAccountId,
+  );
+  const createdAt =
+    typeof accountRow?.created_at === 'number' && Number.isFinite(accountRow.created_at)
+      ? accountRow.created_at
+      : null;
+  if (createdAt === null || now - createdAt > INVITE_NEW_ACCOUNT_WINDOW_MS) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVITE_NOT_NEW_ACCOUNT',
+      error: '仅限注册 7 天内的新账号填写邀请码',
+    };
+  }
+
+  let existingClaim: { inviter_account_id: string; code: string; status: string } | null;
+  try {
+    existingClaim =
+      (await db
+        .prepare(
+          'SELECT inviter_account_id, code, status FROM points_invite_claims WHERE invitee_account_id = ?',
+        )
+        .bind(inviteeAccountId)
+        .first<{ inviter_account_id: string; code: string; status: string }>()) ?? null;
+  } catch (error) {
+    if (isMissingTableError(error)) {
+      return { ok: false, status: 503, code: 'INVITE_UNAVAILABLE', error: '邀请功能暂未开启' };
+    }
+    throw error;
+  }
+
+  if (existingClaim) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'INVITE_ALREADY_CLAIMED',
+      error: '已填写过邀请码，不能重复绑定',
+    };
+  }
+
+  let inviterRow: { account_id: string; code: string } | null;
+  try {
+    inviterRow =
+      (await db
+        .prepare('SELECT account_id, code FROM points_invite_codes WHERE code = ?')
+        .bind(code)
+        .first<{ account_id: string; code: string }>()) ?? null;
+  } catch (error) {
+    if (isMissingTableError(error)) {
+      return { ok: false, status: 503, code: 'INVITE_UNAVAILABLE', error: '邀请功能暂未开启' };
+    }
+    throw error;
+  }
+
+  if (!inviterRow) {
+    return {
+      ok: false,
+      status: 404,
+      code: 'INVITE_CODE_NOT_FOUND',
+      error: '邀请码不存在，请核对后再试',
+    };
+  }
+  if (inviterRow.account_id === inviteeAccountId) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVITE_SELF_FORBIDDEN',
+      error: '不能填写自己的邀请码',
+    };
+  }
+
+  try {
+    const inserted = await db
+      .prepare(
+        `INSERT OR IGNORE INTO points_invite_claims
+           (invitee_account_id, inviter_account_id, code, status, created_at, rewarded_at)
+         VALUES (?, ?, ?, 'pending', ?, NULL)`,
+      )
+      .bind(inviteeAccountId, inviterRow.account_id, inviterRow.code, now)
+      .run();
+    if ((inserted.meta.changes ?? 0) !== 1) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'INVITE_ALREADY_CLAIMED',
+        error: '已填写过邀请码，不能重复绑定',
+      };
+    }
+  } catch (error) {
+    if (isMissingTableError(error)) {
+      return { ok: false, status: 503, code: 'INVITE_UNAVAILABLE', error: '邀请功能暂未开启' };
+    }
+    throw error;
+  }
+
+  const summary = await getPointsRewardsSummary(db, inviteeAccountId, now);
+  return { ok: true, summary };
+}
+
 /**
  * 评估并发放当前可领奖励后，返回前端展示所需的结构化进度摘要。
  */
@@ -817,9 +1162,20 @@ export async function getPointsRewardsSummary(
   ];
 
   const dailySyncKey = `daily:sync:${accountId}:${facts.shanghaiDay}`;
+  const dailyCommunityKey = `daily:community:${accountId}:${facts.shanghaiDay}`;
+  const weeklySync3Key = `weekly:sync3:${accountId}:${facts.week.isoWeek}`;
   const weeklySigninKey = `weekly:signin5:${accountId}:${facts.week.isoWeek}`;
   const dailySyncClaimed = claimedKeys.has(dailySyncKey);
+  const dailyCommunityClaimed = claimedKeys.has(dailyCommunityKey);
+  const weeklySync3Claimed = claimedKeys.has(weeklySync3Key);
   const weeklySigninClaimed = claimedKeys.has(weeklySigninKey);
+
+  const weeklySyncDays = accountGrants.filter(
+    (row) =>
+      row.reward_type === 'daily_sync' &&
+      row.created_at >= facts.week.weekStartTs &&
+      row.created_at < facts.week.weekEndTs,
+  ).length;
 
   const periodic: PointsRewardItem[] = [
     {
@@ -829,6 +1185,27 @@ export async function getPointsRewardsSummary(
       status: statusOf(dailySyncKey, eligible.dailySync),
       progress: { current: dailySyncClaimed ? 1 : 0, target: 1 },
       hint: '当日采集同步成功自动到账',
+    },
+    {
+      id: 'daily_community',
+      title: '每日社区互动',
+      delta: DAILY_COMMUNITY_DELTA,
+      status: statusOf(dailyCommunityKey, eligible.dailyCommunity),
+      progress: { current: dailyCommunityClaimed ? 1 : 0, target: 1 },
+      hint: '当日发布 1 条精灵赐福或在集市上架 1 颗蛋',
+    },
+    {
+      id: 'weekly_sync3',
+      title: '本周采集同步满 3 天',
+      delta: WEEKLY_SYNC3_DELTA,
+      status: statusOf(weeklySync3Key, weeklySyncDays >= WEEKLY_SYNC3_TARGET),
+      progress: {
+        current: weeklySync3Claimed
+          ? WEEKLY_SYNC3_TARGET
+          : Math.min(weeklySyncDays, WEEKLY_SYNC3_TARGET),
+        target: WEEKLY_SYNC3_TARGET,
+      },
+      hint: '本周累计 3 天完成采集同步自动发放',
     },
     {
       id: 'weekly_signin5',
@@ -856,6 +1233,39 @@ export async function getPointsRewardsSummary(
     },
   ];
 
+  const [myInviteCode, myInviteClaim] = await Promise.all([
+    ensureInviteCode(db, accountId, now),
+    safeFirst<{ code: string; status: string }>(
+      db,
+      'SELECT code, status FROM points_invite_claims WHERE invitee_account_id = ?',
+      accountId,
+    ),
+  ]);
+  const invitedCount = Math.min(
+    accountGrants.filter((row) => row.reward_type === 'invite_inviter').length,
+    INVITE_REWARD_CAP,
+  );
+  const canClaimInvite =
+    myInviteCode !== null &&
+    myInviteClaim === null &&
+    facts.accountCreatedAt !== null &&
+    now - facts.accountCreatedAt <= INVITE_NEW_ACCOUNT_WINDOW_MS;
+  const invite: PointsInviteSummary = {
+    myCode: myInviteCode,
+    invitedCount,
+    maxInvites: INVITE_REWARD_CAP,
+    inviterDelta: INVITE_INVITER_DELTA,
+    inviteeDelta: INVITE_INVITEE_DELTA,
+    canClaim: canClaimInvite,
+    claimedCode: myInviteClaim?.code ?? null,
+    claimStatus:
+      myInviteClaim?.status === 'rewarded'
+        ? 'rewarded'
+        : myInviteClaim?.status === 'pending'
+          ? 'pending'
+          : null,
+  };
+
   // 读取余额：若已有账户或刚发了分则确保账户存在，否则也按常规积分账户返回余额
   const points =
     evaluated.newlyGrantedTotal > 0
@@ -877,6 +1287,7 @@ export async function getPointsRewardsSummary(
     migration,
     onboarding,
     periodic,
+    invite,
   };
 }
 
@@ -901,6 +1312,32 @@ export async function handlePointsRewards(
   ) {
     const summary = await getPointsRewardsSummary(env.DB, accountId, now);
     const response = json({ ok: true, ...summary }, 200, origin);
+    response.headers.set('Cache-Control', 'no-store');
+    return response;
+  }
+
+  if (pathname === '/api/points/rewards/invite/claim' && method === 'POST') {
+    const body = await readJson<{ code?: unknown }>(request);
+    if (!body || typeof body !== 'object') {
+      const response = json(
+        { ok: false, code: 'INVALID_INPUT', error: '请求格式不正确' },
+        400,
+        origin,
+      );
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
+    }
+    const result = await claimInviteCode(env.DB, accountId, body.code, now);
+    if (!result.ok) {
+      const response = json(
+        { ok: false, code: result.code, error: result.error },
+        result.status,
+        origin,
+      );
+      response.headers.set('Cache-Control', 'no-store');
+      return response;
+    }
+    const response = json({ ok: true, ...result.summary }, 200, origin);
     response.headers.set('Cache-Control', 'no-store');
     return response;
   }

@@ -39,26 +39,21 @@ const CLAIMED_DEMAND = {
   updatedAt: 1_760_000_000_000,
 };
 
-test('首启任务线：采集 → 登录同步 → 缺口 → 怎么补 → 蛋仓 → 收尾（7 步）', async ({ page }) => {
+test('首启任务线：网页版无采集桥（登录同步合并进第 2 步）→ 缺口 → 怎么补 → 蛋仓 → 收尾（6 步）', async ({ page }) => {
   await page.goto('/');
 
   const root = page.getByTestId('tour-root');
   await expect(root).toBeVisible();
-  await expect(page.getByTestId('tour-progress')).toHaveText('第 1 / 7 步');
+  await expect(page.getByTestId('tour-progress')).toHaveText('第 1 / 6 步');
   await expect(page.getByTestId('tour-title')).toHaveText('先让数据进来');
   // 第 1 步框住顶部页签导航
   await expect(page.getByTestId('tour-spotlight')).toBeVisible();
 
   await page.getByTestId('tour-next').click();
-  // preview 没有采集桥 → 讲「网页版怎么拿到数据」；不卡在等导入
+  // preview 没有采集桥 → 讲「网页版怎么拿到数据」（登录同步已合并进此步）；不卡在等导入
   await expect(page.getByTestId('tour-title')).toHaveText('网页版怎么拿到数据');
   await expect(page.getByTestId('tour-next')).toBeEnabled();
   await expect(page.getByTestId('tour-wait')).toHaveCount(0);
-
-  // 第 3 步：登录同一账号同步（会切到「我的身份」）
-  await page.getByTestId('tour-next').click();
-  await expect(page.getByTestId('tour-title')).toHaveText('登录同一账号同步');
-  await expect(page.getByTestId('profile-identity-intro')).toBeVisible();
 
   // 缺口 → 怎么补 → 蛋仓入口 → 收尾
   await page.getByTestId('tour-next').click();
@@ -117,37 +112,42 @@ test('顶部「教程」直接重播当前页那一段', async ({ page }) => {
   );
 });
 
-test('引导进行中点弹窗外：点击被遮罩吃掉并关闭引导，不穿透到下面的页签', async ({ page }) => {
+test('引导进行中点聚光区外：点击被遮罩拦截，不穿透到下面的控件也不误关引导', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tour-root')).toBeVisible();
   await expect(page.getByTestId('tour-title')).toHaveText('先让数据进来');
-  const activeBefore = await page.locator('[aria-current="page"]').first().textContent();
 
-  // 点在说明卡外的下层页签上：原生坐标点击用于验证遮罩是否真的挡住穿透
-  // （locator.click 会先等可点，抓不到「点了外面却跳到收集页」这种回归）。
-  const box = await page.getByRole('button', { name: '收集', exact: true }).boundingBox();
-  expect(box).not.toBeNull();
-  await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  // 第 1 步聚光区框住顶部页签导航（tab-nav）；点聚光区外的下层按钮（如顶部「教程」或页面内设置入口）
+  // 应被遮罩拦截，既不触发该按钮也不关闭引导（TourOverlay 现行防误触口径）。
+  const outside = await page.getByTestId('profile-settings-more').boundingBox();
+  expect(outside).not.toBeNull();
+  await page.mouse.click(outside!.x + outside!.width / 2, outside!.y + outside!.height / 2);
 
-  await expect(page.getByTestId('tour-root')).toHaveCount(0);
-  await expect(page.locator('[aria-current="page"]').first()).toHaveText(activeBefore ?? '');
+  await expect(page.getByTestId('tour-root')).toHaveCount(1);
+  await expect(page.getByTestId('profile-settings-dialog')).toHaveCount(0);
 });
 
-test('引导进行中点「教程」：先关闭当前段，关闭后再点可重播当前页且不叠层', async ({ page }) => {
+test('引导进行中点「教程」：被遮罩拦截不叠层，点跳过关闭后再点可重播当前页', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('tour-root')).toBeVisible();
   await expect(page.getByTestId('tour-title')).toHaveText('先让数据进来');
 
-  // 新口径：说明卡外的「教程」按钮也被遮罩接管，第一次点只关闭引导
+  // 现行口径：说明卡外的「教程」按钮被遮罩拦截，既不叠层也不误关引导
   const guide = await page.getByTestId('guide-open').boundingBox();
   expect(guide).not.toBeNull();
   await page.mouse.click(guide!.x + guide!.width / 2, guide!.y + guide!.height / 2);
+  await expect(page.getByTestId('tour-root')).toHaveCount(1);
+  await expect(page.getByTestId('tour-title')).toHaveText('先让数据进来');
+
+  // 显式跳过关闭首启段（先到收尾提示步，再点知道了关闭）
+  await page.getByTestId('tour-skip').click();
+  await page.getByTestId('tour-done').click();
   await expect(page.getByTestId('tour-root')).toHaveCount(0);
 
-  // 关闭后「教程」入口恢复可用：落在「我的」页 → 重播「我的」那一段
+  // 关闭后「教程」入口恢复可用：落在「首页」→ 重播「首页」那一段
   await page.getByTestId('guide-open').click();
   await expect(page.getByTestId('tour-root')).toHaveCount(1);
-  await expect(page.getByTestId('tour-title')).toHaveText('身份卡：先看登录态');
+  await expect(page.getByTestId('tour-title')).toHaveText('身份卡与快捷栏');
 });
 
 test('家园段讲「两块」并框住家园页头（生蛋记录入口在页头右侧）', async ({ page }) => {
@@ -157,7 +157,7 @@ test('家园段讲「两块」并框住家园页头（生蛋记录入口在页�
   await page.goto('/');
   await importFixtures(page, ['src/domain/__fixtures__/backup-breed-pair.json']);
 
-  await page.getByRole('button', { name: '家园', exact: true }).click();
+  await page.getByTestId('home-tool-homeland').click();
   await expect(page.getByTestId('tour-title')).toHaveText('家园两块');
   await expect(page.getByTestId('tour-body')).toHaveText(
     '家园现状（窝和实际配对）/ 生蛋记录（手上的蛋）。',

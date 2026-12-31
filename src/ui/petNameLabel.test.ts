@@ -24,6 +24,11 @@ describe('compactPetName（卡片精简名）', () => {
     expect(compactPetName('海盔虫_本来的样子')).toBe('海盔虫·本来');
   });
 
+  test('超长形态先压缩「两只/单只」保留区分子形态的后缀', () => {
+    expect(compactPetName('加油蟹_单只海葵的样子')).toBe('加油蟹·单海葵');
+    expect(compactPetName('加油蟹_两只海葵的样子')).toBe('加油蟹·双海葵');
+  });
+
   test('下划线后为空时不留下多余的点', () => {
     expect(compactPetName('布是石_')).toBe('布是石');
     expect(compactPetName('布是石_的样子')).toBe('布是石');

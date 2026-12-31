@@ -1,5 +1,10 @@
 import { eggGroupNames, targetNaturePool } from '../data/catalog';
-import { ALL_EGG_GROUP_IDS } from '../domain/coverageTargets';
+import {
+  ALL_EGG_GROUP_IDS,
+  COVERAGE_NATURE_MODES,
+  coverageNatureGroups,
+  type CoverageNatureMode,
+} from '../domain/coverageTargets';
 import { DEFAULT_MOTHER_CRITERIA, motherVoicesForMode } from '../domain/motherCriteria';
 import {
   resetCoverageFilter,
@@ -15,7 +20,6 @@ import { useTargetMode } from './targetModeStore';
 import { Button } from './primitives/Button';
 import { ModalSurface } from './primitives/ModalSurface';
 import { ScopeSummary } from './primitives/ScopeSummary';
-import { SegmentedControl } from './primitives/SegmentedControl';
 import { MotherCriteriaMedals } from './MotherCriteriaMedals';
 
 export type CollectionTargetSection = 'studs' | 'mothers';
@@ -42,8 +46,7 @@ export function CollectionTargetEditor({ open, section, onClose }: CollectionTar
   const mode = useTargetMode();
   const filter = useCoverageFilter();
 
-  const toggleNatureMode = (next: string) =>
-    setNatureMode(next === 'custom' ? 'custom' : next === 'recommended' ? 'recommended' : 'eight');
+  const toggleNatureMode = (next: CoverageNatureMode) => setNatureMode(next);
 
   return (
     <ModalSurface
@@ -97,17 +100,25 @@ export function CollectionTargetEditor({ open, section, onClose }: CollectionTar
 
             <div>
               <p className="mb-1 text-xs font-medium text-slate-600">性格</p>
-              <SegmentedControl
-                label="性格模式"
-                value={filter.natureMode}
-                options={[
-                  { value: 'recommended', label: '推荐性格' },
-                  { value: 'eight', label: '八大性格' },
-                  { value: 'custom', label: '自选性格' },
-                ]}
-                onValueChange={toggleNatureMode}
-                optionTestId={(value) => `editor-nature-mode-${value}`}
-              />
+              <div className="grid grid-cols-3 gap-1" role="group" aria-label="性格模式">
+                {COVERAGE_NATURE_MODES.map((item) => {
+                  const active = filter.natureMode === item.value;
+                  return (
+                    <button
+                      key={item.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleNatureMode(item.value)}
+                      data-testid={`editor-nature-mode-${item.value}`}
+                      className={`${CHIP} ${
+                        active ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-700' : CHIP_OFF
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
               {filter.natureMode === 'custom' ? (
                 <div className="mt-2">
                   <div className="flex flex-wrap gap-1.5">
@@ -139,6 +150,13 @@ export function CollectionTargetEditor({ open, section, onClose }: CollectionTar
               ) : filter.natureMode === 'eight' ? (
                 <p className="mt-1 text-xs text-slate-400">
                   八大性格全集（{targetNaturePool.length} 个）：所有蛋组都按同一组性格算。
+                </p>
+              ) : coverageNatureGroups(filter.natureMode) ? (
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  {filter.natureMode === 'six' ? '六大类' : '表情'}聚合列：
+                  {(coverageNatureGroups(filter.natureMode) ?? [])
+                    .map((group) => `${group.label}（${group.natures.join('、')}）`)
+                    .join('；')}
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-slate-400">每组用图鉴推荐的前 3 个性格；组内增减在覆盖度页。</p>

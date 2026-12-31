@@ -61,7 +61,8 @@ export function staleShadowKeys(
  * 模式已经编进 criteriaId（`motherResourceCriteriaIdOf()`，见 src/shared/motherGroups.ts），
  * 这里只做反推，给信封的 `mode` 列用。旧库里绝大多数是 `all-mothers-v4-perfect`。
  */
-export function modeOfCriteriaId(criteriaId: string): 'perfect' | 'medal' {
+export function modeOfCriteriaId(criteriaId: string): 'single' | 'perfect' | 'medal' {
+  if (/-single$/.test(criteriaId)) return 'single';
   return /-medal$/.test(criteriaId) ? 'medal' : 'perfect';
 }
 

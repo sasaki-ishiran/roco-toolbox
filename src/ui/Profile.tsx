@@ -2,6 +2,7 @@ import type { NavigationIntent, ProfileSection } from './navigation';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { appUpdateSnapshot, checkAppUpdate, hasAppUpdateShell, installAppUpdateBridge, seedAppUpdate, subscribeAppUpdate } from '../collector/appUpdate';
 import { readAccountId, subscribeSession } from '../api/session';
+import { CHANGELOG } from '../data/changelog';
 import { AccountPanel } from './AccountPanel';
 import { useAccountName } from './accountMe';
 import { collectAvatarCandidates } from './avatarCandidates';
@@ -87,6 +88,7 @@ export function Profile({
   // 2026-12-08 标注：我的积分 / 我的身份 改成悬浮窗，不再切二级页
   const [pointsOpen, setPointsOpen] = useState(false);
   const [identityOpen, setIdentityOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const versionTaps = useRef<number[]>([]);
   /**
    * 采集入口（头像弹层的「去导入」等）：递增请求号，采集卡收到就展开本机采集面板。
@@ -159,29 +161,32 @@ export function Profile({
     onGoOrders: () => onNavigate({ type: 'open-market', view: 'orders' }),
     onGoIdentity: () => setIdentityOpen(true),
     onGoNearby: () => onNavigate({ type: 'tab', page: 'nearby' }),
-    // 采集历史（2026-11-29 我的页 Phase 1）：看看板真跳；「重新导入」在本页就地打开采集面板
     onGoDashboard: () => onNavigate({ type: 'tab', page: 'dashboard' }),
+    onGoCollection: (location) => onNavigate({ type: 'open-collection', location }),
+    onGoMarket: () => onNavigate({ type: 'open-market', view: 'browse' }),
+    onGoBlessing: () => onNavigate({ type: 'open-blessing' }),
+    onGoHome: () => onNavigate({ type: 'tab', page: 'home' }),
+    onOpenAbout: () => setAboutOpen(true),
+    hasAppUpdate: updateSupported && update.state === 'available',
     onStartTour,
     autoConflict,
     onAutoConflictHandled: () => setSyncConflict(null),
   };
-  /** 二级分区（小组 / 我的身份）左上角的返回行；就是回到「我的」首页（数据视图）。 */
+  /** 二级分区（附近 / 身份）左上角的返回行；回到首页工作台。 */
   const backRow = (
     <button
       type="button"
       onClick={backToProfile}
       data-testid="profile-section-data"
-      className="flex min-h-[44px] w-full items-center gap-1 px-1 text-left text-body font-medium text-emerald-700 transition-colors active:bg-surface-sunken"
+      className="flex min-h-[44px] w-full items-center gap-1 rounded-tile px-1 text-left text-body font-medium text-accent-strong transition-colors active:bg-surface-sunken"
     >
-      ‹ 返回我的
+      ← 返回首页
     </button>
   );
 
   return (
-    // 原型页面壳（2026-11-29 第三轮用户要求全站白底）：背景 #ffffff、左右 16px /
-    // 上 12px / 下 20px、区块间距 10px（`gap-2.5`）
     <main
-      className="mx-auto min-h-dvh max-w-md space-y-2.5 bg-surface px-4 pb-5 pt-3"
+      className="mx-auto min-h-dvh max-w-2xl space-y-2.5 bg-surface px-4 pb-5 pt-3"
       data-testid="profile-page"
     >
       {/* 切 section 的淡入（2026-11-28 FX1 ④）：120ms 只做透明度，不做位移——位移会和滚动打架。
@@ -218,52 +223,17 @@ export function Profile({
       ) : null}
       </div>
 
-      {/* 更新入口只属于「我的」主页（data / import）；积分明细等二级页不渲染（2026-12-07 标注 1）。 */}
-      {updateSupported && section === 'data' && dataView === 'import' ? (
-        <section className="flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm" data-testid="app-update-card">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="text-body font-semibold text-slate-800">检查更新</p>
-              {envBadge}
-            </div>
-            <p className="text-xs text-slate-500">当前版本 {update.current || '—'}</p>
-            {update.state === 'available' ? (
-              <p className="text-xs text-emerald-700">发现新版本 {update.latest}</p>
-            ) : update.state === 'latest' ? (
-              <p className="text-xs text-slate-400">已是最新版本</p>
-            ) : update.state === 'failed' ? (
-              <p className="text-xs text-rose-600">{update.message ?? '检查失败，请稍后重试'}</p>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            onClick={() => { checkAppUpdate(); }}
-            disabled={update.state === 'checking'}
-            data-testid="app-update-button"
-            className="min-h-[28px] shrink-0 rounded-lg border border-slate-200 px-2 text-xs text-slate-600 transition-colors active:bg-surface-sunken disabled:text-slate-300"
-          >
-            {update.state === 'available' ? '更新' : update.state === 'checking' ? '检查中' : '检查'}
-          </button>
-        </section>
-      ) : null}
-
-      {/* 构建时间（原顶栏版本标记）：排障时确认「拿到的是不是最新一版」。
-          原型 `version` 是一行居中事实：`版本 … · 自定义`，环境角标跟在同一行。 */}
+      {/* 构建时间（排障核对版本，连点 5 次可打开内测服务器地址面板）。 */}
       <div
         className="flex flex-wrap items-center justify-center gap-1 rounded-tile px-s3 pt-1 transition-colors active:bg-surface-sunken"
         data-testid="app-version"
         onClick={onVersionTap}
       >
-        {/* 2026-12-14 设计检查：版本号 / 分隔符原 ink-faint 对比 2.56:1 */}
         <span className="text-caption text-ink-muted">版本 {__APP_BUILD__}</span>
-        {updateSupported ? null : (
-          <>
-            <span aria-hidden className="text-caption text-ink-muted">
-              ·
-            </span>
-            {envBadge}
-          </>
-        )}
+        <span aria-hidden className="text-caption text-ink-muted">
+          ·
+        </span>
+        {envBadge}
       </div>
 
       {section === 'data' && dataView === 'import' ? (
@@ -288,7 +258,7 @@ export function Profile({
       ) : null}
 
       {identityOpen ? (
-        <ModalSurface open title="我的身份" onClose={() => setIdentityOpen(false)} size="md">
+        <ModalSurface open title="账号管理" onClose={() => setIdentityOpen(false)} size="md">
           <div className="p-3">
             <AccountPanel
               section="identity"
@@ -303,6 +273,88 @@ export function Profile({
         <ModalSurface open title="我的积分" onClose={() => setPointsOpen(false)} size="lg">
           <div className="p-3">
             <PointsDetail accountId={accountId} />
+          </div>
+        </ModalSurface>
+      ) : null}
+
+      {aboutOpen ? (
+        <ModalSurface
+          open
+          title="版本与关于"
+          onClose={() => setAboutOpen(false)}
+          size="md"
+          testId="about-dialog"
+          closeTestId="about-close"
+        >
+          <div className="space-y-3 p-4">
+            <div
+              className="flex items-center justify-between gap-2 rounded-card border border-line bg-surface-sunken p-3"
+              onClick={onVersionTap}
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-body font-semibold text-ink-strong">小布助手</span>
+                  {envBadge}
+                </div>
+                <p className="mt-0.5 text-caption text-ink-muted">构建版本 {__APP_BUILD__}</p>
+              </div>
+              {updateSupported ? (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    checkAppUpdate();
+                  }}
+                  disabled={update.state === 'checking'}
+                  data-testid="app-update-button"
+                  className="min-h-8 shrink-0 rounded-tile border border-accent-line bg-accent-soft px-3 text-meta font-semibold text-accent-strong transition-colors active:opacity-80 disabled:opacity-50"
+                >
+                  {update.state === 'available'
+                    ? `更新至 ${update.latest}`
+                    : update.state === 'checking'
+                      ? '检查中…'
+                      : '检查更新'}
+                </button>
+              ) : null}
+            </div>
+
+            {updateSupported && update.state !== 'idle' ? (
+              <p className="text-caption text-ink-muted" data-testid="app-update-card">
+                {update.state === 'available'
+                  ? `发现新版本 ${update.latest}（当前 ${update.current || '—'}）`
+                  : update.state === 'latest'
+                    ? `已是最新版本（${update.current || '—'}）`
+                    : update.state === 'failed'
+                      ? (update.message ?? '检查更新失败，请稍后重试')
+                      : '正在检查更新…'}
+              </p>
+            ) : null}
+
+            <div className="space-y-2 border-t border-line-soft pt-3">
+              <p className="text-meta font-semibold text-ink-strong">最近更新</p>
+              <div className="space-y-2">
+                {CHANGELOG.slice(0, 4).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="rounded-tile border border-line-soft bg-surface-sunken/60 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-meta font-semibold text-ink-strong">{entry.title}</span>
+                      <span className="shrink-0 text-caption text-ink-muted">{entry.id}</span>
+                    </div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-caption text-ink-muted">
+                      {entry.items.slice(0, 3).map((item) => (
+                        <li key={item}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="border-t border-line-soft pt-3 text-caption leading-relaxed text-ink-muted">
+              支持安卓版 / 电脑版客户端本机采集，网页版登录同一账号即可云端同步查看。遇到问题可在交流群反馈。
+            </div>
           </div>
         </ModalSurface>
       ) : null}

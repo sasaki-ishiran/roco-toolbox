@@ -1,15 +1,20 @@
 import {
   GRADE_BODY,
   GRADE_VOICE,
+  isSingleMedal,
+  TARGET_MODE_LABELS,
+  TARGET_MODE_ORDER,
   type PetGrade,
   type TargetMode,
+  type TargetMedalCounts,
 } from '../domain/petFilters';
 import {
   effectiveMotherVoices,
   type MotherCriteria,
   type MotherVoice,
 } from '../domain/motherCriteria';
-import { setTargetGrade, useCoverageFilter } from './coverageFilterStore';
+import { setSingleMedal, setTargetGrade, useCoverageFilter } from './coverageFilterStore';
+import { CollectionShinyToggle } from './CollectionShinyToggle';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { setTargetMode, useTargetMode } from './targetModeStore';
 import { TargetGradeSelector } from './TargetGradeSelector';
@@ -21,6 +26,8 @@ const DEFAULT_GRADE: PetGrade = '大婉';
 
 export interface MotherCriteriaMedalsProps {
   testIdPrefix: string;
+  /** 各奖牌命中的真实母本数量（由已按账号/异色过滤的 owned 计算）。 */
+  counts?: Partial<TargetMedalCounts>;
 }
 
 /**
@@ -30,7 +37,7 @@ export interface MotherCriteriaMedalsProps {
  * 现在只看 `coverageFilter.grades` 这一个共享档位，母本页换档等于看板换档。
  * 仍然强制单选：点一个换一个，点已选中的保持选中，不会清空。
  */
-export function MotherCriteriaMedals({ testIdPrefix }: MotherCriteriaMedalsProps) {
+export function MotherCriteriaMedals({ testIdPrefix, counts }: MotherCriteriaMedalsProps) {
   const mode = useTargetMode();
   const filter = useCoverageFilter();
   const selectedGrades = filter.grades.slice(0, 1) as PetGrade[];
@@ -49,24 +56,31 @@ export function MotherCriteriaMedals({ testIdPrefix }: MotherCriteriaMedalsProps
 
   return (
     <div className="space-y-2" data-testid={`${testIdPrefix}-medals`}>
-      <SegmentedControl
-        label="母本达标模式"
-        value={mode}
-        options={[
-          { value: 'perfect', label: '追满分' },
-          { value: 'medal', label: '追双牌' },
-        ]}
-        onValueChange={changeMode}
-        optionTestId={(value) => `${testIdPrefix}-mode-${value}`}
-      />
+      <div className="flex items-center gap-2">
+        <SegmentedControl
+          label="母本达标模式"
+          value={mode}
+          options={TARGET_MODE_ORDER.map((value) => ({
+            value,
+            label: TARGET_MODE_LABELS[value],
+          }))}
+          onValueChange={changeMode}
+          optionTestId={(value) => `${testIdPrefix}-mode-${value}`}
+          className="min-w-0 flex-1"
+        />
+        <CollectionShinyToggle />
+      </div>
       <TargetGradeSelector
         mode={mode}
         selectedGrades={selectedGrades}
         onSelect={selectGrade}
+        singleMedal={filter.singleMedal}
+        onSingleMedalChange={setSingleMedal}
         label="母本达标奖牌组合"
         testIdPrefix={testIdPrefix}
+        counts={counts}
       />
-      {selectedGrades.length === 0 ? (
+      {mode !== 'single' && selectedGrades.length === 0 ? (
         <p className="text-[11px] text-slate-400" data-testid={`${testIdPrefix}-grade-unset`}>
           未设置组合：当前按体型 / 声音条件判定。
         </p>
@@ -81,7 +95,8 @@ export function MotherCriteriaMedals({ testIdPrefix }: MotherCriteriaMedalsProps
  */
 export function selectedGradesFor(criteria: MotherCriteria, mode: TargetMode): PetGrade[] {
   if (criteria.grades !== undefined) {
-    return [criteria.grades[0] ?? DEFAULT_GRADE];
+    const combo = criteria.grades.find((grade): grade is PetGrade => !isSingleMedal(grade));
+    return [combo ?? DEFAULT_GRADE];
   }
 
   const voices = effectiveMotherVoices(criteria.voices, mode);
@@ -99,6 +114,6 @@ function voiceOptionFor(
   voice: (typeof GRADE_VOICE)[PetGrade],
   mode: TargetMode,
 ): MotherVoice {
-  if (mode === 'medal') return voice;
-  return voice === '婉转声' ? '+100' : '-100';
+  if (mode === 'perfect') return voice === '婉转声' ? '+100' : '-100';
+  return voice;
 }

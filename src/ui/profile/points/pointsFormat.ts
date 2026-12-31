@@ -26,5 +26,7 @@ export function pointsReasonLabel(reason: PointsReason): string {
       return '小阿布功能';
     case 'reward':
       return '积分奖励';
+    case 'online-status':
+      return '查在线';
   }
 }

@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.ApplicationInfo;
 import android.database.Cursor;
 import android.net.Uri;
@@ -17,6 +18,8 @@ import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.PermissionRequest;
@@ -41,7 +44,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
+import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.util.Collections;
@@ -113,6 +120,8 @@ public class MainActivity extends Activity {
     private static final int REQUEST_FILE_CHOOSER = 1001;
 
     private WebView webView;
+    /** API 33+ 预测性返回回调句柄（存为 Object，避免在 minSdk 23~32 上触碰新系统类校验）。 */
+    private Object backInvokedCallback;
     private CaptureController collector;
     /** 战斗采集悬浮球（系统级，浮在游戏上方；2026-11-08） */
     private BattleOverlayController battleOverlay;
@@ -305,6 +314,8 @@ public class MainActivity extends Activity {
         });
         configurePageWebView();
         setContentView(webView);
+        registerBackInvokedCallbackIfSupported();
+        applySystemBarsForOrientation();
         handleShareIntent(getIntent());
         // 1.5.4 身份救援：正式站没有身份时，先尝试把测试站 origin 里仍然有效的登录态搬过来，
         // 再加载页面；最多等 2.5 秒，失败直接照常加载，不阻塞启动。
@@ -317,6 +328,70 @@ public class MainActivity extends Activity {
         lastLiveTickReplyAt = SystemClock.elapsedRealtime();
         // 首屏加载完再看有没有新版，避免更新弹窗和页面加载抢焦点
         liveTick.postDelayed(silentUpdateCheck, 3000);
+    }
+
+    /**
+     * 横屏铺满：
+     * - 隐藏状态栏 / 导航栏；用户从边缘滑动时才临时显示；
+     * - 允许 WebView 画进刘海 / 挖孔区域（横屏时挖孔在屏幕右侧或左侧）；
+     * - 竖屏恢复系统默认 insets，保持原来的白底状态栏页面。
+     */
+    private void applySystemBarsForOrientation() {
+        Window window = getWindow();
+        WindowInsetsControllerCompat controller =
+            WindowCompat.getInsetsController(window, window.getDecorView());
+        boolean landscape = getResources().getConfiguration().orientation
+            == Configuration.ORIENTATION_LANDSCAPE;
+
+        if (landscape) {
+            WindowCompat.setDecorFitsSystemWindows(window, false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                window.setAttributes(lp);
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                window.setAttributes(lp);
+            }
+            controller.setSystemBarsBehavior(
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                window.setAttributes(lp);
+            }
+            WindowCompat.setDecorFitsSystemWindows(window, true);
+            controller.show(WindowInsetsCompat.Type.systemBars());
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // Manifest 已声明 orientation|screenSize，旋转时复用 Activity 与 WebView；
+        // 窗口 insets 随方向重新应用，并让 WebView 按新视口重排。
+        applySystemBarsForOrientation();
+        if (webView != null) {
+            webView.requestLayout();
+            webView.postDelayed(() -> {
+                if (webView == null) return;
+                webView.requestLayout();
+                webView.evaluateJavascript("window.dispatchEvent(new Event('resize'))", null);
+            }, 120);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // 回到前台 / 下拉通知栏收起后，系统栏可能重新露面：重新按方向应用一次。
+        if (hasFocus) applySystemBarsForOrientation();
     }
 
     /**
@@ -578,6 +653,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        applySystemBarsForOrientation();
         // 回到前台：页面自己的定时器恢复，渲染进程回到默认策略
         pageVisible = true;
         // 前台由主页面解码，服务自持宿主退场（避免两份解码同时跑）——2026-12-02
@@ -664,6 +740,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        unregisterBackInvokedCallbackIfSupported();
         liveTick.removeCallbacks(liveTickTask);
         liveTick.removeCallbacks(silentUpdateCheck);
         // Activity 没了就别再往页面里打保底刷新（2026-11-29 R8）
@@ -707,6 +784,8 @@ public class MainActivity extends Activity {
         // 重建：同一套接线 + 重设渲染优先级（新 WebView 默认是 BOUND）
         configurePageWebView();
         setContentView(webView);
+        registerBackInvokedCallbackIfSupported();
+        applySystemBarsForOrientation();
         rendererBoosted = false;
         if (!pageVisible) applyRendererPriority(true);
         pageReady = false;
@@ -729,6 +808,69 @@ public class MainActivity extends Activity {
             target.destroy();
         } catch (Exception ignored) {
             // 渲染进程已经死掉时这些调用可能抛错：忽略，视图本身随后会被 GC
+        }
+    }
+
+    /**
+     * 系统返回键 / 侧滑返回逐层拦截：
+     * 网页侧（src/ui/historyBackStack.ts）已把浮层与二级页压入浏览器历史栈，
+     * 只要 WebView 还能后退就交由 WebView 逐层关闭，避免直接 finish() 退出应用。
+     */
+    private boolean tryWebViewGoBack() {
+        return BackNavigationPolicy.handleBack(webView == null ? null : new BackNavigationPolicy.WebBackTarget() {
+            @Override
+            public boolean canGoBack() {
+                return webView != null && webView.canGoBack();
+            }
+
+            @Override
+            public void goBack() {
+                if (webView != null) {
+                    webView.goBack();
+                }
+            }
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public void onBackPressed() {
+        if (tryWebViewGoBack()) return;
+        super.onBackPressed();
+    }
+
+    private void registerBackInvokedCallbackIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            backInvokedCallback = Api33BackCompat.register(this, () -> {
+                if (!tryWebViewGoBack()) {
+                    finish();
+                }
+            });
+        }
+    }
+
+    private void unregisterBackInvokedCallbackIfSupported() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback != null) {
+            Api33BackCompat.unregister(this, backInvokedCallback);
+            backInvokedCallback = null;
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private static final class Api33BackCompat {
+        private Api33BackCompat() {
+        }
+
+        static Object register(Activity activity, Runnable onBack) {
+            android.window.OnBackInvokedCallback callback = onBack::run;
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return callback;
+        }
+
+        static void unregister(Activity activity, Object callback) {
+            activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                (android.window.OnBackInvokedCallback) callback);
         }
     }
 

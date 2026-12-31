@@ -106,7 +106,7 @@ describe('App', () => {
   test('全站渲染文本不出现「小组 / 组内广场 / 我的收集」（反向用例）', async () => {
     presetFirstRunSeen();
     render(<App />);
-    for (const label of ['看板', '家园', '收集', '换蛋', '我的']) {
+    for (const label of ['首页', '看板', '收集', '换蛋']) {
       fireEvent.click(screen.getByRole('button', { name: label }));
       await waitFor(() => expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy());
       const text = document.body.textContent ?? '';
@@ -255,7 +255,7 @@ describe('App 页面级错误边界', () => {
       fireEvent.click(screen.getByRole('button', { name: '收集' }));
       await waitFor(() => expect(screen.getByTestId('page-error-boundary')).toBeTruthy());
 
-      fireEvent.click(screen.getByRole('button', { name: '我的' }));
+      fireEvent.click(screen.getByRole('button', { name: '首页' }));
 
       await waitFor(() => expect(screen.queryByTestId('page-error-boundary')).toBeNull());
       expect(screen.getByTestId('profile-header')).toBeTruthy();

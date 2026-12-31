@@ -148,7 +148,8 @@ describe('家园页', () => {
     h.snapshots = [snapshot];
     render(<HomeLand />);
 
-    expect(screen.getByTestId('home-no-capture')).toHaveTextContent('进入家园走一圈');
+    expect(screen.getByTestId('home-no-capture')).toHaveTextContent('暂无家园记录');
+    expect(screen.getByTestId('home-no-capture')).toHaveTextContent('采集时请进入家园');
   });
 
   test('没有蛋时明确显示没有蛋', () => {

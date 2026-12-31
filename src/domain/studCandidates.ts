@@ -1,9 +1,10 @@
 import { studMatrixPetKey } from './studMatrix';
 import type { NestPlan } from './nestPlan';
 import type { OwnedPet, SpeciesEntry } from './types';
-import type { PetGrade } from './petFilters';
+import type { TargetGrade } from './petFilters';
 import { isBreedableGroup } from './eggs';
 import { speciesDisplayName } from './speciesName';
+import { priorityStudRank } from './studPriority';
 
 /**
  * 种公缺口格的候选种公（2026-11-19 用户口径）。
@@ -20,7 +21,7 @@ import { speciesDisplayName } from './speciesName';
 export interface StudGapCell {
   groupId: number;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
 }
 
 export interface StudCandidate {
@@ -42,10 +43,12 @@ export interface StudCandidate {
   medalBody: string | null;
   weightPercent: number | null;
   weight: number;
+  /** 候选种公是否异色（头像走异色立绘） */
+  isShiny?: boolean;
 }
 
 const matchesCell = (
-  pairing: { groupIds: number[]; natureName: string; grade: PetGrade },
+  pairing: { groupIds: number[]; natureName: string; grade: TargetGrade },
   cell: StudGapCell,
 ): boolean =>
   pairing.grade === cell.grade &&
@@ -100,13 +103,17 @@ export function buildStudCandidates({
         voiceDb: father.voiceDb ?? null,
         medalBody: father.medalBody ?? null,
         weightPercent: father.weightPercent ?? null,
+        isShiny: isShinyAt(father.key, owned),
       };
       byGameId.set(father.gameId, { ...base, weight: weightOf(base) });
     }
   }
 
   return [...byGameId.values()].sort(
-    (a, b) => b.weight - a.weight || a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    (a, b) =>
+      priorityStudRank(a.gameId) - priorityStudRank(b.gameId) ||
+      b.weight - a.weight ||
+      a.name.localeCompare(b.name, 'zh-Hans-CN'),
   );
 }
 
@@ -126,4 +133,12 @@ const pickKeyOf = (nestKey: string, owned: readonly OwnedPet[]): string | null =
   const pet = petsOfAccount[index];
   if (!pet) return null;
   return studMatrixPetKey(pet, owned.indexOf(pet));
+};
+
+/** 方案里的父本是否异色：按 NestPet.key（账号#账号内序号）回查当前 owned 个体。 */
+const isShinyAt = (nestKey: string, owned: readonly OwnedPet[]): boolean => {
+  const [account, rawIndex] = nestKey.split('#');
+  const index = Number(rawIndex);
+  if (!account || !Number.isInteger(index) || index < 0) return false;
+  return owned.filter((pet) => pet.account === account)[index]?.isShiny === true;
 };

@@ -10,9 +10,9 @@ test('我的精灵页：卡片展示与标签叠加筛选', async ({ page }) => 
   await page.getByRole('button', { name: '收集', exact: true }).click();
   await page.getByTestId('collection-kind-inventory').click();
 
-  // 卡片展示：名称、盒子位置（2026-10-05 卡内不再显示账号与图鉴编号，账号由账号筛选条承担）
+  // 卡片展示：名称、盒子位置（现行精简为「1盒」/「1盒1行3列」）
   await expect(page.getByText('机械方方')).toBeVisible();
-  await expect(page.getByText(/盒子01/).first()).toBeVisible();
+  await expect(page.getByText(/1盒/).first()).toBeVisible();
   await expect(page.getByTestId('pet-card-gender').first()).toBeVisible();
 
   // 带形态的精灵用**官方名**显示（游戏自己的写法，下划线分隔），不是自己拼的空格写法
@@ -20,8 +20,8 @@ test('我的精灵页：卡片展示与标签叠加筛选', async ({ page }) => 
   await expect(page.getByText('鸭吉吉').first()).toBeVisible();
   await expect(page.getByText('鸭吉吉_等一等鸭')).toHaveCount(0);
 
-  // 筛选区默认展开（2026-10-05 拍板）：性别 / 体型 / 声音是常显行（2026-11-18 起不再是手风琴瓦片）
-  await expect(page.getByTestId('pet-filters-toggle')).toHaveText(/筛选/);
+  // 筛选区常显（折叠按钮 pet-filters-toggle 已移除，性别 / 体型 / 声音常显）
+  await expect(page.getByTestId('pet-filters-toggle')).toHaveCount(0);
   await expect(page.getByTestId('filter-row-gender')).toBeVisible();
   await expect(page.getByTestId('filter-row-body')).toBeVisible();
 
@@ -30,15 +30,14 @@ test('我的精灵页：卡片展示与标签叠加筛选', async ({ page }) => 
   await expect(page.getByText('机械方方')).toBeVisible();
   await expect(page.getByText('鸭吉吉')).toHaveCount(0);
   await expect(page.getByText('喵喵')).toHaveCount(0);
+  await expect(page.getByTestId('pet-filters-selected')).toBeVisible();
 
-  // 取消「大块头」→ 全部精灵回来
+  // 取消「大块头」→ 全部精灵回来，已选摘要消失
   await page.getByTestId('filter-opt-body-body:大块头').click();
   await expect(page.getByText('机械方方')).toBeVisible();
   await expect(page.getByText('鸭吉吉')).toBeVisible();
   // 账号筛选已移到页面顶部 AccountFilterBar，下方筛选面板不再重复账号标签（2026-10-05）
   await expect(page.getByTestId('pet-filters')).not.toContainText('账号（');
-  // 收起筛选后已选条件仍有摘要
-  await page.getByTestId('pet-filters-toggle').click();
   await expect(page.getByTestId('pet-filters-selected')).toHaveCount(0);
 });
 
@@ -123,8 +122,8 @@ test('母本页：四列卡与三页签；未收集点卡看怎么补、可加�
   await expect(page.getByTestId('mother-chain-row')).toHaveCount(1);
   await expect(page.getByTestId('mother-chain-row')).toContainText('恶魔狼');
   const collectedSection = page.locator('[data-testid^="mother-chain-group-"]').filter({ hasText: '恶魔狼' }).first();
-  // 2026-11-22：分组头统一成「已收集 分子/分母」（分母=该蛋组精灵数）
-  await expect(collectedSection).toContainText(/已收集 [1-9]\d*\//);
+  // 分组头格式为「蛋组名 分子/分母」（分母=该蛋组精灵数）
+  await expect(collectedSection).toContainText(/动物组\s*[1-9]\d*\/\d+/);
 
   // 搜一个不存在的名字 → 空态给两个出口
   await page.getByTestId('mother-search').fill('不存在的名字XYZ');

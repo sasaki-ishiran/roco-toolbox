@@ -107,7 +107,7 @@ export function parseCollectionTarget(
 ): GroupTargetConfig {
   const record = asRecord(value, 'target');
   if (record.kind !== groupType) invalid('目标类型与小组类型不一致');
-  if (!isTargetMode(record.mode)) invalid('mode 必须是 perfect 或 medal');
+  if (!isTargetMode(record.mode)) invalid('mode 必须是 single、medal 或 perfect');
   const mode = record.mode as CollectionTargetMode;
   const catalogVersion = parseCatalogVersion(record.catalogVersion);
 

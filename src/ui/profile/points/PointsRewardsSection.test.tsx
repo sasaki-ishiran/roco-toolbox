@@ -6,6 +6,7 @@ import { PointsRewardsSection } from './PointsRewardsSection';
 vi.mock('../../../api/pointsRewards', () => ({
   fetchPointsRewards: vi.fn(),
   claimPointsRewards: vi.fn(),
+  claimPointsInviteCode: vi.fn(),
 }));
 
 vi.mock('../../market/serverMarketStore', () => ({
@@ -79,6 +80,16 @@ const SAMPLE_SUMMARY: PointsRewardsSummary = {
       hint: '本周累计签到 5 天自动发放',
     },
   ],
+  invite: {
+    myCode: 'ROCO2345',
+    invitedCount: 2,
+    maxInvites: 10,
+    inviterDelta: 80,
+    inviteeDelta: 50,
+    canClaim: true,
+    claimedCode: null,
+    claimStatus: null,
+  },
 };
 
 beforeEach(() => {
@@ -161,5 +172,63 @@ describe('积分卡片 · 积分任务与过渡礼包弹窗', () => {
     fireEvent.click(await screen.findByTestId('points-rewards-claim'));
 
     expect(await screen.findByTestId('points-rewards-error')).toHaveTextContent('服务繁忙');
+  });
+
+  test('展示邀请新人区块：我的邀请码、进度、复制按钮与新用户绑定邀请码流程', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    mockedApi.claimPointsInviteCode.mockResolvedValue({
+      ...SAMPLE_SUMMARY,
+      newlyGranted: [
+        {
+          grantKey: 'invite:invitee:acc-1',
+          rewardType: 'invite_invitee',
+          delta: 50,
+          label: '受邀新人首同步奖励',
+        },
+      ],
+      newlyGrantedTotal: 50,
+      invite: {
+        ...SAMPLE_SUMMARY.invite!,
+        canClaim: false,
+        claimedCode: 'ABCD6789',
+        claimStatus: 'rewarded',
+      },
+    });
+
+    render(<PointsRewardsSection accountId="acc-1" />);
+    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
+
+    expect(await screen.findByTestId('points-invite-section')).toBeInTheDocument();
+    expect(screen.getByTestId('points-invite-my-code')).toHaveTextContent('ROCO2345');
+    expect(screen.getByTestId('points-invite-progress')).toHaveTextContent('已邀 2/10');
+
+    fireEvent.click(screen.getByTestId('points-invite-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('ROCO2345'));
+    expect(screen.getByTestId('points-invite-copy')).toHaveTextContent('已复制');
+
+    fireEvent.change(screen.getByTestId('points-invite-input'), { target: { value: 'abcd6789' } });
+    fireEvent.click(screen.getByTestId('points-invite-submit'));
+
+    await waitFor(() => expect(mockedApi.claimPointsInviteCode).toHaveBeenCalledWith('ABCD6789'));
+    expect(await screen.findByTestId('points-invite-claimed-status')).toHaveTextContent(
+      '已绑定邀请码 ABCD6789，受邀奖励 +50 已到账',
+    );
+  });
+
+  test('绑定好友邀请码失败时展示错误提示', async () => {
+    mockedApi.claimPointsInviteCode.mockRejectedValue(new Error('邀请码不存在，请核对后再试'));
+    render(<PointsRewardsSection accountId="acc-1" />);
+    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
+
+    fireEvent.change(await screen.findByTestId('points-invite-input'), { target: { value: 'NOPE2345' } });
+    fireEvent.click(screen.getByTestId('points-invite-submit'));
+
+    expect(await screen.findByTestId('points-invite-error')).toHaveTextContent(
+      '邀请码不存在，请核对后再试',
+    );
   });
 });

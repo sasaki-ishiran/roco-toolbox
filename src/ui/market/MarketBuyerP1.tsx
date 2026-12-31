@@ -32,6 +32,7 @@ import type { MarketListing } from '../../api/market';
 import { marketErrorText } from './marketServerModel';
 import { takeMarketIntent } from './marketIntent';
 import { SellerProfileSheet } from './SellerProfileSheet';
+import { extractGameUid } from '../../api/onlineStatus';
 import {
   DELIVERY_LIMITS,
   listingKindOf,
@@ -591,7 +592,11 @@ export function MarketBuyerP1({
   const [toast, setToast] = useState('');
   const [deliveryDraft, setDeliveryDraft] = useState<DeliveryDraft>(() => readDeliveryDraft());
   const [deliveryErrors, setDeliveryErrors] = useState<DeliveryErrors>(EMPTY_DELIVERY_ERRORS);
-  const [profileSeller, setProfileSeller] = useState<{ id: string; name: string } | null>(null);
+  const [profileSeller, setProfileSeller] = useState<{
+    id: string;
+    name: string;
+    gameUid?: string | null;
+  } | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -889,6 +894,7 @@ export function MarketBuyerP1({
     setProfileSeller({
       id: listing?.accountId ?? row.egg.accountId,
       name: listing?.sellerName?.trim() || row.seller,
+      gameUid: extractGameUid(row.egg.gameAccountKey),
     });
   };
 
@@ -1634,6 +1640,7 @@ export function MarketBuyerP1({
           <SellerProfileSheet
             sellerId={profileSeller.id}
             sellerName={profileSeller.name}
+            sellerGameUid={profileSeller.gameUid}
             onClose={() => setProfileSeller(null)}
           />
         )

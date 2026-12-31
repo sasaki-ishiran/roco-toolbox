@@ -1,3 +1,18 @@
+---
+id: T-20261227-15
+title: 小阿布群内积分消耗桥接接口与 QQ 绑定（服务端一期）
+type: M
+state: done
+priority: P1
+owner: lead
+executor: slot-1（糯糯）
+created: 2026-12-27
+updated: 2026-12-29
+next_check: 2026-12-29
+acceptance: npx vitest run --config vitest.functions.config.ts
+source: D:\QQBot\abu-work\lead\docs\任务卡\提案-群内积分消耗与小布助手联动.md
+---
+
 # T-20261227-15：小阿布群内积分消耗桥接接口与 QQ 绑定（服务端一期）
 
 - **状态**：done（2026-12-27 已合入 origin/test）

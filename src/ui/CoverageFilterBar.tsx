@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { ALL_EGG_GROUP_IDS, type CoverageFilter } from '../domain/coverageTargets';
-import type { TargetMode } from '../domain/petFilters';
+import {
+  TARGET_MODE_LABELS,
+  TARGET_MODE_ORDER,
+  type TargetMedalCounts,
+  type TargetMode,
+} from '../domain/petFilters';
 import { eggGroupNames } from '../data/catalog';
 import { TargetGradeSelector } from './TargetGradeSelector';
+import { CollectionShinyToggle } from './CollectionShinyToggle';
 import { SegmentedControl } from './primitives/SegmentedControl';
 import { setTargetMode, useTargetMode } from './targetModeStore';
-import { setTargetGrade } from './coverageFilterStore';
+import { setSingleMedal, setTargetGrade } from './coverageFilterStore';
 
 export interface CoverageFilterBarProps {
   filter: CoverageFilter;
@@ -14,6 +20,8 @@ export interface CoverageFilterBarProps {
   onReset?: () => void;
   /** 打开种公目标编辑器；筛选没改动时不显示入口 */
   onOpenTargetEditor?: () => void;
+  /** 各奖牌命中的真实种公数量（由已按账号/异色过滤的 owned 计算）。 */
+  counts?: Partial<TargetMedalCounts>;
 }
 
 const CHIP_ON = 'border-emerald-500 bg-emerald-50 font-medium text-emerald-700';
@@ -31,7 +39,7 @@ const chipClass = (active: boolean): string => `${CHIP_BASE} ${active ? CHIP_ON 
  * 性格模式（推荐 / 八大 / 自选）由 Coverage 页放在本组件下面，不在这里；
  * 推荐模式下每组性格的增减仍在蛋组展开区（CoverageMatrix）。
  */
-export function CoverageFilterBar({ filter, onToggleGroup }: CoverageFilterBarProps) {
+export function CoverageFilterBar({ filter, onToggleGroup, counts }: CoverageFilterBarProps) {
   const [groupsOpen, setGroupsOpen] = useState(false);
   const mode = useTargetMode();
   const groupCount = filter.groupIds.length;
@@ -39,29 +47,36 @@ export function CoverageFilterBar({ filter, onToggleGroup }: CoverageFilterBarPr
 
   const emptyDimensions = [
     groupCount === 0 ? '蛋组' : null,
-    filter.grades.length === 0 ? '奖牌目标' : null,
+    mode !== 'single' && filter.grades.length === 0 ? '奖牌目标' : null,
   ].filter((label): label is string => label !== null);
 
   return (
     <div data-testid="coverage-filter">
       <div className="space-y-2" data-testid="coverage-target-filter">
-        <SegmentedControl
-          label="种公目标模式"
-          value={mode}
-          options={[
-            { value: 'perfect', label: '追满分' },
-            { value: 'medal', label: '追双牌' },
-          ]}
-          onValueChange={(value) => setTargetMode(value as TargetMode)}
-          optionTestId={(value) => `coverage-target-mode-${value}`}
-        />
+        <div className="flex items-center gap-2">
+          <SegmentedControl
+            label="种公目标模式"
+            value={mode}
+            options={TARGET_MODE_ORDER.map((value) => ({
+              value,
+              label: TARGET_MODE_LABELS[value],
+            }))}
+            onValueChange={(value) => setTargetMode(value as TargetMode)}
+            optionTestId={(value) => `coverage-target-mode-${value}`}
+            className="min-w-0 flex-1"
+          />
+          <CollectionShinyToggle />
+        </div>
         {/* 奖牌档位是单选：旧数据 / 云同步里可能残留多个，这里只认第一个，避免出现多选观感 */}
         <TargetGradeSelector
           mode={mode}
           selectedGrades={filter.grades.slice(0, 1)}
           onSelect={(grade) => setTargetGrade(grade)}
+          singleMedal={filter.singleMedal}
+          onSingleMedalChange={setSingleMedal}
           label="种公目标奖牌组合"
           testIdPrefix="coverage-target"
+          counts={counts}
         />
       </div>
 

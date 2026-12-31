@@ -1,7 +1,11 @@
 import type { NavigationIntent } from './navigation';
 import { useMemo, useRef, useState } from 'react';
 import { describeCoverageCells } from '../domain/coverageDetail';
-import { TARGET_MODE_LABELS } from '../domain/petFilters';
+import {
+  COVERAGE_NATURE_MODES,
+  coverageNatureGroups,
+} from '../domain/coverageTargets';
+import { TARGET_MODE_LABELS, countTargetMedals } from '../domain/petFilters';
 import {
   eggGroupNames,
   allNatureNames,
@@ -34,7 +38,6 @@ import {
 import { EmptyState } from './EmptyState';
 import { NATURE_STAT_ORDER } from './NatureSelectionContent';
 import { StudMatrix } from './StudMatrix';
-import { SegmentedControl } from './primitives/SegmentedControl';
 import { useCoverageSlots } from './useCoverageSlots';
 import {
   useCollapsibleRailContext,
@@ -48,6 +51,8 @@ export interface CoverageProps {
   onToggleGroup?: (groupId: number | null) => void;
   /** 空数据时「去导入数据」按钮的跳转 */
   onGoImport?: () => void;
+  /** 条件「只看真异色」：透传到收集摘要，不改变本页原有覆盖矩阵与筛选。 */
+  shinyOnly?: boolean;
 }
 
 /** 淡黄格弹层不再发小组需求（2026-12-08 小组下线）。 */
@@ -61,12 +66,18 @@ const CUSTOM_NATURE_ROWS = NATURE_STAT_ORDER.map((stat) => ({
   names: allNatureNames.filter((name) => naturePlusStats.get(name) === stat),
 })).filter((row) => row.names.length > 0);
 
-export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigate }: CoverageProps = {}) {
+export function Coverage({
+  expandedGroupId,
+  onToggleGroup,
+  onGoImport,
+  onNavigate,
+  shinyOnly = false,
+}: CoverageProps = {}) {
   const railPanelRef = useRef<HTMLDivElement>(null);
   const railSlide = useCollapsibleRailContext();
   useCollapsibleRailPanel(railPanelRef);
   // 与看板同一份摘要（2026-10-24）：覆盖矩阵不再自己算一遍
-  const { loaded, owned, mode, stud, recommendations, plans } = useCollectionSummary();
+  const { loaded, owned, mode, stud, recommendations, plans } = useCollectionSummary({ shinyOnly });
   const { accounts } = useOwnedPets();
   const { excluded } = useAccountFilter();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -75,6 +86,8 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
 
   const filter = useCoverageFilter();
   const slots = useCoverageSlots();
+  /** 种公页目标奖牌右上角的真实数量：只数当前账号下、当前异色口径内的公本。 */
+  const medalCounts = useMemo(() => countTargetMedals(owned, mode, '公'), [owned, mode]);
 
   /**
    * 点属性名整组勾选 / 取消（与精灵背包「全部性格」一致）：
@@ -123,26 +136,41 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
                 onToggleGroup={toggleFilterGroup}
                 onReset={resetCoverageFilter}
                 onOpenTargetEditor={() => setEditorOpen(true)}
+                counts={medalCounts}
               />
 
-              {/* 性格：推荐性格 / 八大性格 / 自选性格（2026-11-19 用户口径，默认八大） */}
+              {/* 性格：推荐性格 / 八大性格 / 自选性格 + 异色的六大类 / 表情（窄屏等宽换行） */}
               <div className="mt-2" data-testid="nature-mode">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-500">性格</span>
-                  <SegmentedControl
-                    label="性格模式"
-                    value={filter.natureMode}
-                    options={[
-                      { value: 'recommended', label: '推荐性格' },
-                      { value: 'eight', label: '八大性格' },
-                      { value: 'custom', label: '自选性格' },
-                    ]}
-                    onValueChange={(value) => setNatureMode(value as typeof filter.natureMode)}
-                    optionTestId={(value) => `nature-mode-${value}`}
-                    sliderTestId="nature-mode-slider"
-                    className="shrink-0"
-                  />
                 </div>
+                <div
+                  className="mt-1.5 flex flex-wrap gap-1"
+                  role="group"
+                  aria-label="性格模式"
+                  data-testid="nature-mode-options"
+                >
+                  {COVERAGE_NATURE_MODES.map((item) => {
+                    const active = filter.natureMode === item.value;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setNatureMode(item.value)}
+                        data-testid={`nature-mode-${item.value}`}
+                        className={`min-h-[32px] flex-1 basis-[28%] rounded-lg border px-1 text-xs transition-colors ${
+                          active
+                            ? 'border-emerald-500 bg-emerald-50 font-medium text-emerald-700'
+                            : 'border-slate-200 bg-white text-slate-500'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="sr-only" data-testid="nature-mode-slider" />
 
                 {filter.natureMode === 'eight' ? (
                   <p
@@ -150,6 +178,18 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
                     data-testid="nature-mode-eight-list"
                   >
                     八大性格：{targetNatureNames.join('、')}
+                  </p>
+                ) : null}
+
+                {coverageNatureGroups(filter.natureMode) ? (
+                  <p
+                    className="mt-1.5 text-[11px] leading-relaxed text-slate-400"
+                    data-testid="nature-mode-groups-list"
+                  >
+                    {filter.natureMode === 'six' ? '六大类' : '表情'}：
+                    {(coverageNatureGroups(filter.natureMode) ?? [])
+                      .map((group) => `${group.label}（${group.natures.join('、')}）`)
+                      .join('；')}
                   </p>
                 ) : null}
 
@@ -276,7 +316,7 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
             </ul>
           </section>
 
-          <h2 className="px-1 text-sm font-medium text-slate-500">缺口明细（按蛋组）</h2>
+          <h2 className="px-1 text-sm font-medium text-slate-500">缺口明细</h2>
           <CoverageMatrix
             stud={stud}
             eggGroupNames={eggGroupNames}
@@ -305,10 +345,12 @@ export function Coverage({ expandedGroupId, onToggleGroup, onGoImport, onNavigat
             speciesByGameId={speciesByGameId}
             eggGroupNames={eggGroupNames}
             mode={mode}
+            natureGroups={coverageNatureGroups(filter.natureMode) ?? undefined}
             recommendations={recommendations}
             plans={plans}
             accountNames={accounts.filter((name) => !excluded.has(name))}
             onNavigate={onNavigate}
+            shinyOnly={shinyOnly}
           />
 
           </div>

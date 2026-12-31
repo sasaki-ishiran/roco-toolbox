@@ -509,7 +509,7 @@ const PORTRAIT_RARITY_TEXT: Record<string, string> = {
  * index.css 的 .pet-card-portrait 段。蛋组显隐与「体重 / 身高」由筛选面板顶部的
  * 快捷开关控制（默认蛋组隐藏、详情显示体重）；横屏和三列仍用 PetCard。
  */
-function PortraitPetCard({
+export function PortraitPetCard({
   pet,
   species,
   eggGroupNames,

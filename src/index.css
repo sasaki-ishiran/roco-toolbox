@@ -56,60 +56,59 @@ html[data-motion='off'] {
   --mo-stagger-dur: 1ms;
 }
 
-/* ==========================================================================
-   卡片滚动堆叠（Stacking cards，2026-12-18）
-   配合 src/ui/primitives/stackCards.ts：给纵向卡片列表加 class="sc-list"，
-   每张卡是它的直接子元素。卡 position:sticky、按上边缩放（transform-origin 在上边，
-   缩放不改变卡的上边位置）。脚本按第几张写错开的 top（露边默认 16px），并用标准 `transform: scale()`
-   写缩放（不依赖较新的独立 scale 属性，老 WebView 也能缩）。
-   - 默认模式：按被盖住程度缩到 scale。
-   - 焦点模式（sc-focus）：中间卡放大到 1.03 倍（最大）并带唯一阴影，上下每远一层左右各内缩 3px。
-
-   没有脚本时：每张卡都贴在 --sc-top（默认 24px），照样一张盖一张，内容完整可见。
-   列表的祖先不能有 overflow:hidden，否则 sticky 失效。
-   默认值写在 :where() 里（不占优先级）：网站自己在 .sc-list 上改 --sc-top 也生效。
-   ========================================================================== */
-:where(.sc-list) {
-  --sc-top: 24px;
+/* 配窝卡底部堆叠：保留原网格与卡宽，只有堆叠布局使用玻璃外壳。 */
+.sc-list:not(.sc-column) {
+  row-gap: 8px !important;
 }
-.sc-list > * {
-  position: sticky;
-  top: var(--sc-top);
-  transform-origin: 50% 0;
+/* 收起右栏的宽屏网格已有 1.5 倍 zoom，6px 实际显示为 9px。 */
+@media (orientation: landscape) and (min-width: 1200px) and (min-height: 601px) {
+  main[data-testid="dashboard-page"][data-left-collapsed="true"] .dashboard-narrow-scroll .sc-list {
+    row-gap: 6px !important;
+  }
 }
-/* 焦点模式：滚动到堆叠位的卡（role=stack）才 sticky 并按槽位错开；
-   中间卡下方的卡（role=below）不堆叠——留在正常文档流、不吸顶；
-   超过堆叠上限的旧卡（role=hidden）隐藏但仍占原来的文档流高度，页面不跳。 */
-.sc-list > [data-sc-role="below"],
-.sc-list > [data-sc-role="hidden"] {
-  position: relative;
-  top: auto;
+.sc-list.sc-column > li + li {
+  margin-top: 8px;
 }
-.sc-list > [data-sc-role="hidden"] {
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
+.sc-list.sc-glass {
+  isolation: isolate;
+  --sc-glass-base: rgba(255, 255, 255, .74);
+  --sc-glass-fallback: rgba(255, 255, 255, .94);
+  --sc-glass-edge: rgba(255, 255, 255, .78);
 }
-/* 焦点模式换层时平滑过渡：只过渡 transform（控制器写的是标准 transform: scale()）。
-   top 槽位不做过渡：超出上限的卡立即隐藏、其余卡立即落位，快速上滑时不会残留「让位卡」慢慢消失；
-   新卡 data-sc-fresh 首帧无过渡；吸附时长吃 stackCards.ts 写入的 --sc-snap-ms（随动效档 220/176/1ms），
-   没写时回退 220ms。系统「减少动态效果」下有效档是 soft（data-motion=soft），仍保留 176ms 吸附；
-   只有关闭档（data-motion=off，含系统 reduce + 用户选关闭）才 transition: none。 */
-.sc-list.sc-focus > * {
-  transition: transform var(--sc-snap-ms, 220ms) cubic-bezier(0.22, 1, 0.36, 1);
+:root[data-theme='editorial'] .sc-list.sc-glass {
+  --sc-glass-base: rgba(29, 26, 22, .78);
+  --sc-glass-fallback: rgba(29, 26, 22, .95);
+  --sc-glass-edge: rgba(255, 241, 213, .26);
 }
-/* 当前中间卡也按自己的槽位 sticky 吸住：绝不忽略槽位导致滚到堆叠区底部还从下面穿过去。
-   （之前为防钉顶闪一下写的 top:auto 已去掉；换帧一致性由 scroll 同步更新 + z-index 层级保证。） */
-/* 层叠顺序锁死堆叠区：已入堆的卡（role=stack）永远在最上面（z=2）；
-   中间卡和下方未堆叠卡（below）在下面（z=1 / 0）。快速上滑换帧前即使旧 active / below 卡
-   先滑进了堆叠区，也只能从堆叠卡下面经过，不会覆盖在堆叠卡上闪现。 */
-.sc-list.sc-focus > * { z-index: 0; }
-.sc-list.sc-focus > [data-sc-role="stack"] { z-index: 1; }
-/* 中间卡在最前（z=2），盖住身后旧卡的下半部分，只露出每层 16px 的上边 */
-.sc-list.sc-focus > [data-sc-role="stack"][data-sc-active="true"] { z-index: 2; }
-/* 新追加 / 重新露出的卡先禁用一帧过渡，直接落在目标尺寸，避免从原尺寸闪一下 */
-.sc-list.sc-focus > [data-sc-fresh="true"] { transition: none !important; }
-html[data-motion='off'] .sc-list.sc-focus > * { transition: none; }
+:root[data-theme='doorline'] .sc-list.sc-glass {
+  --sc-glass-base: rgba(13, 23, 48, .78);
+  --sc-glass-fallback: rgba(13, 23, 48, .95);
+  --sc-glass-edge: rgba(221, 243, 255, .28);
+}
+.sc-list.sc-glass > li {
+  border-radius: 28px;
+  background: var(--sc-glass-fallback) !important;
+  /* 内描边不挤压卡宽，保留左侧色条与已选环。 */
+  box-shadow: var(--tw-ring-shadow, 0 0 transparent),
+    inset 0 0 0 1px var(--sc-glass-edge),
+    0 2px 6px rgba(0, 0, 0, .05), 0 8px 24px rgba(0, 0, 0, .12);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sc-list.sc-glass > li {
+    background: var(--sc-glass-base) !important;
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    backdrop-filter: saturate(180%) blur(18px);
+  }
+}
+.sc-list > li[data-sc-layer] {
+  transform-origin: center bottom;
+}
+/* 系统 reduce 映射为 soft。弹簧由 rAF 驱动，停播时也不能让全局过渡接管变换。 */
+.sc-list > li[data-sc-layer],
+html[data-motion='off'] .sc-list > li,
+html[data-motion='soft'] .sc-list > li {
+  transition: none !important;
+}
 
 /* 液态玻璃主题变量：浅色档用白色半透明；暗色档（暗黑刊物 / 光门夜演）换成深色玻璃 + 主题墨色高光，
    避免暗色画风里白光板过亮、文字发灰看不清。 */
@@ -2284,11 +2283,50 @@ body:has(main[data-testid='dashboard-page']) {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
+.roco-page-stage[data-transitioning='true'] { overflow-x: clip; }
 .roco-page-in { animation: roco-page-in var(--mo-tab) ease-out backwards; }
 .roco-page-in[data-nav-dir='forward'] { animation-name: roco-page-in-forward; }
 .roco-page-in[data-nav-dir='backward'] { animation-name: roco-page-in-backward; }
 html[data-motion='soft'] .roco-page-in { animation-name: roco-page-in-soft; }
 html[data-motion='off'] .roco-page-in { animation: none; }
+
+/* 2026-12-28 横屏页面切换动画（用户口径：前 45° 0.08s，后 45° 0.40s）：
+   仅横屏生效，竖屏保留上面的 ±12px 滑入。新页从 90° 折开收拢到 0°：
+   第一段 90°→45° 用 80ms、第二段 45°→0° 用 400ms，总时长 480ms，
+   关键帧 16.6667% = 80 / 480；两段各自 linear（角速度先快后慢）。
+   forward 从右侧展开（铰点在右缘，-90°→0°），backward 从左侧展开
+   （铰点在左缘，+90°→0°），方向与竖屏原有 forward/backward 一致。
+   轻柔档只淡入、关闭档无动画；用带方向的更高优先级规则压回横屏默认。 */
+@keyframes roco-page-in-landscape-forward {
+  from { transform: perspective(1200px) rotateY(-90deg); }
+  16.6667% { transform: perspective(1200px) rotateY(-45deg); }
+  to { transform: perspective(1200px) rotateY(0deg); }
+}
+@keyframes roco-page-in-landscape-backward {
+  from { transform: perspective(1200px) rotateY(90deg); }
+  16.6667% { transform: perspective(1200px) rotateY(45deg); }
+  to { transform: perspective(1200px) rotateY(0deg); }
+}
+@media (orientation: landscape) {
+  .roco-page-in[data-nav-dir='forward'] {
+    transform-origin: right center;
+    animation: roco-page-in-landscape-forward 480ms linear backwards;
+  }
+  .roco-page-in[data-nav-dir='backward'] {
+    transform-origin: left center;
+    animation: roco-page-in-landscape-backward 480ms linear backwards;
+  }
+  html[data-motion='soft'] .roco-page-in,
+  html[data-motion='soft'] .roco-page-in[data-nav-dir='forward'],
+  html[data-motion='soft'] .roco-page-in[data-nav-dir='backward'] {
+    animation: roco-page-in-soft var(--mo-tab) ease-out backwards;
+  }
+  html[data-motion='off'] .roco-page-in,
+  html[data-motion='off'] .roco-page-in[data-nav-dir='forward'],
+  html[data-motion='off'] .roco-page-in[data-nav-dir='backward'] {
+    animation: none;
+  }
+}
 
 /* ==========================================================================
    2026-12-17 用户标注：我的页设置列表移到右侧；收集页筛选按钮整体放大
@@ -3268,10 +3306,6 @@ html[data-motion-off~='collapse'] .roco-collapse-body {
   transition: none;
   transform: none;
 }
-html[data-motion-off~='stack'] .sc-list.sc-focus > * {
-  transition: none;
-}
-
 /* ==========================================================================
    搜索栏平滑展开（2026-12-18，方案 docs/方案/搜索栏平滑展开-方案-2026-12-18.md）
    基线即最终态：这里只声明锚点与合成提示，不设 opacity/transform 的初始值，
@@ -5367,25 +5401,30 @@ html:not([data-motion-off~='underline']):not([data-motion='off']) [data-testid='
 }
 
 /* —— 文字 · 文字扫光：标题上一道高光循环扫过（.roco-text-shimmer） —— */
+/* 双层背景 + no-repeat：底层 currentColor 铺满防止文字变透明，上层透明底高光带单次从左外侧
+   （140%）扫到右外侧（-40%）后在文字外短暂停顿，避免默认 repeat 的平铺副本卡在字中间。 */
 .roco-text-shimmer {
-  background-image: linear-gradient(
-    100deg,
-    currentColor 0%,
-    currentColor 38%,
-    color-mix(in srgb, currentColor 30%, white) 50%,
-    currentColor 62%,
-    currentColor 100%
-  );
-  background-size: 220% 100%;
-  background-position: 120% 0;
+  background-image:
+    linear-gradient(
+      100deg,
+      transparent 0%,
+      transparent 36%,
+      color-mix(in srgb, currentColor 25%, white) 50%,
+      transparent 64%,
+      transparent 100%
+    ),
+    linear-gradient(currentColor, currentColor);
+  background-size: 200% 100%, 100% 100%;
+  background-position: 140% 0, 0 0;
+  background-repeat: no-repeat, no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: roco-text-shimmer 3.2s linear infinite;
 }
 @keyframes roco-text-shimmer {
-  0% { background-position: 120% 0; }
-  60%, 100% { background-position: -120% 0; }
+  0% { background-position: 140% 0, 0 0; }
+  65%, 100% { background-position: -40% 0, 0 0; }
 }
 html[data-motion-off~='textShimmer'] .roco-text-shimmer,
 html[data-motion='off'] .roco-text-shimmer {
@@ -5416,23 +5455,34 @@ html[data-motion='soft']:not([data-motion-off~='blurIn']) .roco-page-in > * {
 }
 
 /* ==========================================================================
-   图鉴（收集 · 图鉴）响应式适配（2026-12-25）
-   - 仅作用于 main.pokedex-page[data-testid="pokedex"]，不改收集页其他子视图。
-   - 竖屏手机保持原单列结构；主区按自身内容宽度（容器查询 pokedex）自适应：
-     ≥460px 筛选区收成一张工具栏卡片，≥600px 卡片多列 + 详情左信息/右生态双栏，
-     ≥980px 详情左侧六维一行六格。
-   - 横屏沿用全局“左侧页签 + 右侧视图栏”，图鉴主区在右侧栏内自己纵向滚动；
-     手机横屏（高度 ≤540px）进一步收紧间距并提高卡片列数。
+   图鉴（收集 · 图鉴）响应式适配（2026-12-25；2026-12-26 用户验收反馈：宽屏每行最多 6 只、
+   横屏主区让开左侧主导航）
+   - 仅作用于 main.pokedex-page[data-testid="pokedex"] 与 .pokedex-*，不改收集页其他子视图。
+    - 外层 main.pokedex-page 横屏是固定视口壳（不滚，仅 padding-left:7rem 避让主导航）；容器查询与滚动都在内层
+     .pokedex-main 上：右栏是 .pokedex-main 的兄弟节点，不会把右栏 213–320px 的宽度算进
+     @container pokedex，从而不误触 ≥460px 的工具栏多列布局。
+   - 竖屏手机窄容器三列，详情主区 ≥610px 时切为身份和资料双栏。
+   - 横屏列表态走收集页同一套 .collection-layout + 右侧筛选面板（.pokedex-filter-panel，
+     内含 .collection-rail），由底部导航「收起筛选 / 展开筛选」驱动滑入/滑出；详情态不渲染右栏，
+     .pokedex-main 仍全宽自滚。手机横屏（高度 ≤540px）进一步收紧间距；横屏外层壳左侧留 7rem
+     （主导航固定 6.2rem），列表态（collection-layout 内嵌 .pokedex-main）/详情态/展开收起都不被遮挡。
+     卡片网格按容器宽度分档，
+     每档只在「原本会排到第 7 列」的宽度阈值（46.75rem / 56.1rem / 矮横屏 46.45rem）封顶为
+     6 等分铺满；窄容器保留动态 auto-fill（手机竖屏/超窄仍为 3 列），不强行抬列数。
    - 颜色仍走主题变量（--p-white / --p-slate-*），随全站画风切换。
    ========================================================================== */
 main.pokedex-page[data-testid="pokedex"] {
+  --pokedex-gap: 0.5rem;
+}
+.pokedex-main {
   box-sizing: border-box;
+  min-width: 0;
   container-type: inline-size;
   container-name: pokedex;
-  --pokedex-gap: 0.5rem;
 }
 /* 图鉴小卡（2026-12-25）：手机竖屏固定一行三张；更宽容器按可用宽度自动增加列数 */
 .pokedex-grid {
+  display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.5rem;
   align-items: stretch;
@@ -5473,133 +5523,121 @@ main.pokedex-page[data-testid="pokedex"] {
   gap: var(--pokedex-gap);
   min-width: 0;
 }
-.pokedex-detail-grid {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pokedex-gap);
+/* 详情页「我的精灵」：同一进化链对应的背包精灵卡（复用竖屏四列宠物卡）。
+   卡片宽度与背包手机四列一致，靠自身 inline-size 容器查询缩放内部字号 / 奖惩牌。 */
+.pokedex-owned-pets {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  max-width: 22rem;
+}
+.pokedex-owned-pets > li {
   min-width: 0;
+  container-type: inline-size;
 }
-.pokedex-detail-grid > .pokedex-detail-col {
-  display: contents;
+.pokedex-owned-pets > li > article {
+  container-type: inline-size;
 }
-.pokedex-detail-main > *,
-.pokedex-detail-side > * {
-  min-width: 0;
-  min-height: 0;
-}
-/* 竖屏手机：两栏折叠为原始顺序 身份 → 能力值 → 繁殖 → 生态 → 动作 */
-.pokedex-detail-identity { order: 1; }
-.pokedex-detail-stats { order: 2; }
-.pokedex-detail-breeding { order: 3; }
-.pokedex-detail-ecology { order: 4; }
-.pokedex-detail-actions { order: 5; }
-.pokedex-detail > [data-testid="pokedex-detail-back"] {
-  align-self: flex-start;
-}
-
-/* 图鉴列表工具栏：搜索与全部条件移入独立筛选页后，列表只保留 筛选入口 / 折叠其他形态 / 进度 */
-.pokedex-list-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem 0.5rem;
-  min-width: 0;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid rgb(var(--p-slate-200));
-  border-radius: 0.75rem;
-  background: rgb(var(--p-white));
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
-}
-.pokedex-open-filters,
-.pokedex-list-toolbar .pokedex-forms-toggle {
-  min-height: 32px;
-  padding-inline: 0.6rem;
-  font-size: 11px;
-  border-radius: 9999px;
-  border: 1px solid rgb(var(--p-slate-200));
-  background: rgb(var(--p-white));
-  color: rgb(var(--p-slate-600));
-}
-.pokedex-open-filters.is-active {
-  border-color: rgb(16 185 129 / 0.55);
-  background: rgb(16 185 129 / 0.1);
-  color: rgb(4 120 87);
-  font-weight: 600;
-}
-.pokedex-list-toolbar .pokedex-progress {
-  margin-left: auto;
-}
-/* 图鉴独立筛选页：同一主区内切换呈现，不改路由；条件全部收进本页，底部常驻结果按钮 */
-.pokedex-filter-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pokedex-gap);
-  min-width: 0;
-}
-.pokedex-filter-header {
+/* 详情顶栏：左侧返回，右侧精灵 / 技能滑块切换 */
+.pokedex-detail-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid rgb(var(--p-slate-200));
-  border-radius: 0.75rem;
-  background: rgb(var(--p-white));
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
 }
-.pokedex-filter-title {
-  flex: 1 1 auto;
-  text-align: center;
-  font-size: 0.875rem;
+.pokedex-detail-tabs {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 9.25rem;
+  flex: none;
+  padding: 0.1875rem;
+  border: 1px solid rgb(226 232 240 / 0.9);
+  border-radius: 999px;
+  background: rgb(241 245 249 / 0.92);
+  box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.06);
+  isolation: isolate;
+}
+.pokedex-detail-tab-thumb {
+  position: absolute;
+  top: 0.1875rem;
+  bottom: 0.1875rem;
+  left: 0.1875rem;
+  z-index: 0;
+  width: calc(50% - 0.1875rem);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.16), 0 0 0 1px rgb(16 185 129 / 0.18);
+  pointer-events: none;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  will-change: transform;
+}
+.pokedex-detail-tabs[data-active="skills"] .pokedex-detail-tab-thumb {
+  transform: translateX(100%);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.18), 0 0 0 1px rgb(16 185 129 / 0.24);
+}
+.pokedex-detail-tab {
+  position: relative;
+  z-index: 1;
+  min-height: 32px;
+  padding: 0 0.75rem;
+  border-radius: 999px;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.8125rem;
   font-weight: 600;
-  color: rgb(var(--p-slate-800));
+  line-height: 1;
+  cursor: pointer;
+  transition: color 220ms ease, transform 160ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
-.pokedex-filter-back,
-.pokedex-filter-reset {
-  min-height: 34px;
-  min-width: 44px;
-  padding-inline: 0.6rem;
-  border-radius: 9999px;
-  border: 1px solid rgb(var(--p-slate-200));
-  background: rgb(var(--p-white));
-  font-size: 12px;
-  font-weight: 500;
-  color: rgb(var(--p-slate-600));
+.pokedex-detail-tab:hover {
+  color: #334155;
 }
-.pokedex-filter-reset {
-  color: rgb(4 120 87);
-  border-color: rgb(16 185 129 / 0.45);
+.pokedex-detail-tab[aria-selected="true"] {
+  color: #047857;
 }
-.pokedex-filter-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pokedex-gap);
-  min-width: 0;
+.pokedex-detail-tab:active {
+  transform: scale(0.97);
 }
-.pokedex-filter-page .pokedex-search-box {
-  flex: 1 1 100%;
-  width: 100%;
-  max-width: none;
+.pokedex-detail-tab:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
 }
-.pokedex-filter-footer {
-  position: sticky;
-  bottom: 0.4rem;
-  z-index: 10;
-  padding: 0.35rem;
-  border: 1px solid rgb(var(--p-slate-200));
-  border-radius: 0.75rem;
-  background: rgb(var(--p-white));
-  box-shadow: 0 4px 14px rgb(15 23 42 / 0.08);
+.pokedex-detail-pets {
+  animation: pokedex-tab-panel-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.pokedex-filter-done {
-  width: 100%;
-  min-height: 44px;
-  border-radius: 0.75rem;
-  background: #10b981;
-  color: #fff;
-  font-size: 0.875rem;
-  font-weight: 600;
+.pokedex-detail-skills {
+  animation: pokedex-detail-skills-in 260ms ease-out both;
+}
+.pokedex-skill-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+@keyframes pokedex-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes pokedex-detail-skills-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+/* 系统减少动态效果由主题设置统一映射到轻柔档。轻柔档仅淡入，不移动面板或滑块。 */
+html[data-motion='soft'] .pokedex-detail-tab-thumb {
+  transition: none;
+}
+html[data-motion='soft'] .pokedex-detail-tab {
+  transition: color 120ms ease;
+}
+html[data-motion='soft'] :is(.pokedex-detail-pets, .pokedex-detail-skills) {
+  animation: pokedex-detail-skills-in 120ms ease-out both;
 }
 
 .pokedex-search-row {
@@ -5613,162 +5651,61 @@ main.pokedex-page[data-testid="pokedex"] {
   flex: 1 1 auto;
   min-width: 0;
 }
-.pokedex-search-box input::-webkit-search-cancel-button,
-.pokedex-search-box input::-webkit-search-decoration {
-  -webkit-appearance: none;
-  appearance: none;
-  display: none;
+/* 2026-12-26 用户反馈筛选瓦片字体过小：仅在图鉴筛选行内提升字号与点击高度，
+   不改动收藏 / 背包等共用 EggGroupTile、FilterAccordion 的其他入口。 */
+.pokedex-tile-row [data-testid="pokedex-type-filter"],
+.pokedex-tile-row [data-testid="pokedex-egg-filter"] {
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
 }
-.pokedex-filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pokedex-gap);
-  min-width: 0;
+.pokedex-tile-row [data-testid="pokedex-type-filter"] > span:first-child,
+.pokedex-tile-row [data-testid="pokedex-egg-filter"] > span:first-child {
+  font-size: 13px;
+  line-height: 1.25;
 }
-/* 手机/窄容器：筛选瓦片 + 拥有状态/形态折叠各占一行，全部在工具栏卡片内自然折行（不横向滚动） */
-.pokedex-filter-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem 0.5rem;
-  min-width: 0;
-  padding: 0.4rem 0.5rem;
-  border: 1px solid rgb(var(--p-slate-200));
-  border-radius: 0.75rem;
-  background: rgb(var(--p-white));
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
-}
-.pokedex-tile-row,
-.pokedex-owned-row-wrap {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.375rem 0.5rem;
-  min-width: 0;
-}
-.pokedex-tile-row,
-.pokedex-owned-row {
-  min-width: 0;
-}
-.pokedex-owned-row {
-  gap: 0.25rem;
-}
-.pokedex-filter-row .pokedex-owned-row [data-testid^="pokedex-owned-"] {
-  min-height: 28px;
-  padding-inline: 0.45rem;
-  font-size: 11px;
-}
-
-/* 工具栏卡片：宽容器或手机横屏（主区内容宽 ≥460px） */
 @container pokedex (min-width: 460px) {
   .pokedex-grid {
     grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
     gap: 0.5rem;
   }
-  .pokedex-search-box {
-    max-width: 34rem;
-  }
-  .pokedex-progress {
-    margin-left: auto;
-  }
-  .pokedex-filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding: 0.6rem 0.75rem;
-    border: 1px solid rgb(var(--p-slate-200));
-    border-radius: 0.75rem;
-    background: rgb(var(--p-white));
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
-  }
-  .pokedex-filter-row {
-    display: contents;
-  }
-  .pokedex-tile-row {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .pokedex-owned-row-wrap {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .pokedex-advanced {
-    display: contents;
-  }
-  .pokedex-advanced-toggle {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: end;
-    width: auto;
-    gap: 0.5rem;
-    padding: 0 0.25rem;
-  }
-  .pokedex-advanced-panel {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    padding-top: 0.5rem;
-    border-top: 1px solid rgb(var(--p-slate-100));
-  }
-  .pokedex-advanced-clear {
-    justify-self: start;
+}
+
+/* 每行最多 6 只（一）：≥460px 档 min 6.25rem、gap 0.5rem，排到第 7 列需
+   7×6.25rem + 6×0.5rem = 46.75rem，达到即改 6 等分铺满。
+   必须放在 ≥600px 档之前：更宽容器由 ≥600px 档的 7.5rem/0.6rem 规则接管并重新 auto-fill，
+   到它自己的 56.1rem 阈值才封顶；若放后面会在 46.75rem 就误把 5 列硬挤成 6 列。 */
+@container pokedex (min-width: 46.75rem) {
+  .pokedex-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
-/* 宽屏 / 平板：列表多列，详情左信息 + 右生态 */
+/* 宽屏 / 平板：列表多列，背包精灵卡加宽到六列 */
 @container pokedex (min-width: 600px) {
   .pokedex-grid {
     grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
     gap: 0.6rem;
-  }
-  .pokedex-load-more {
-    max-width: 22rem;
-    margin-inline: auto;
   }
   .pokedex-empty {
     width: 100%;
     max-width: 32rem;
     margin-inline: auto;
   }
-  .pokedex-detail-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-    align-items: start;
-    gap: 0.75rem;
-  }
-  .pokedex-detail-grid > .pokedex-detail-col {
-    display: flex;
-    flex-direction: column;
-    gap: var(--pokedex-gap);
-    min-width: 0;
-  }
-  .pokedex-detail-main > *,
-  .pokedex-detail-side > * {
-    order: initial;
-  }
-  /* 右栏生态卡内部再分栏：果实 / 精灵蛋 / 活动获取并排 */
-  .pokedex-detail-side .pokedex-detail-ecology {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
-    align-items: start;
-    align-content: start;
-    gap: 0.5rem;
-  }
-  .pokedex-detail-ecology > h3,
-  .pokedex-detail-ecology > .pokedex-detail-ecology-desc {
-    grid-column: 1 / -1;
+  .pokedex-owned-pets {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-width: 34rem;
   }
 }
 
-/* 宽桌面：详情能力值一行六格，减少纵向占用 */
-@container pokedex (min-width: 980px) {
-  .pokedex-stats-grid {
+/* 每行最多 6 只（二）：≥600px 档 min 7.5rem、gap 0.6rem，排到第 7 列需
+   7×7.5rem + 6×0.6rem = 56.1rem，达到即改 6 等分铺满（不留大空白）。 */
+@container pokedex (min-width: 56.1rem) {
+  .pokedex-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
-/* 横屏：沿用左侧页签 + 右侧视图栏，图鉴主区在视图栏内自己滚动 */
+/* 横屏：外层 main 是固定视口壳，内层 .pokedex-main 负责滚动与内边距；列表态右栏为收集页同一套筛选面板 */
 @media (orientation: landscape) {
   main.pokedex-page[data-testid="pokedex"] {
     max-width: 1680px;
@@ -5776,58 +5713,72 @@ main.pokedex-page[data-testid="pokedex"] {
     margin-right: auto;
     height: 100dvh;
     max-height: 100dvh;
+    overflow: hidden;
+    padding: 0;
+    /* 让开左侧固定主导航（6.2rem），与 MyPets 一样留 7rem。必须写在横屏外层壳上：
+       列表态 .pokedex-main 嵌在 .collection-layout 里（不是 main 的直接子节点），
+       只写在内层 `main > .pokedex-main` 上会漏掉列表卡片。border-box 让 7rem 算在
+       1680px / 视口宽之内，右栏与右侧视图栏仍贴原右缘，不产生横向溢出。 */
+    box-sizing: border-box;
+    padding-left: 7rem;
+  }
+  main.pokedex-page[data-testid="pokedex"] > .pokedex-main {
+    height: 100dvh;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
-    padding: 0.55rem 0.85rem 1.25rem 7rem;
+    padding: 0.55rem 0.85rem 1.25rem;
   }
-  body .collection-scope > main.pokedex-page[data-testid="pokedex"] {
-    padding-right: 0.85rem !important;
+  /* 右栏：沿用 .inventory-filter-only 外观（白底、边框在 aside 上），内层 .collection-rail 自己纵向滚动。
+     收集页全局 .collection-scope .collection-rail 会清零 padding，这里用更高特异性 + !important 给图鉴右栏留白。 */
+  .pokedex-filter-panel > .collection-rail.pokedex-filter-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    box-sizing: border-box;
+    height: 100dvh;
+    max-height: 100dvh;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.55rem 0.6rem 1rem !important;
+    border-left: 0;
+    background: rgb(var(--p-white));
+  }
+  /* 右栏只有 213–320px：搜索框独占一行、收集进度换行靠右，避免横向溢出 */
+  .pokedex-filter-rail .pokedex-search-row {
+    flex-wrap: wrap;
+    gap: 0.35rem 0.5rem;
+  }
+  .pokedex-filter-rail .pokedex-search-box {
+    flex: 1 1 100%;
+  }
+  .pokedex-filter-rail .pokedex-search-box input {
+    min-height: 36px;
   }
 }
 
-/* 手机横屏（矮视口）：收紧间距，卡片改小下限换取更多列 */
+/* 手机横屏（矮视口）：收紧间距，卡片改小下限换取更多列；本块在容器查询之后，会覆盖上面各档网格规则 */
 @media (orientation: landscape) and (max-height: 540px) {
   main.pokedex-page[data-testid="pokedex"] {
     --pokedex-gap: 0.4rem;
+  }
+  main.pokedex-page[data-testid="pokedex"] > .pokedex-main {
     padding-top: 0.4rem;
     padding-bottom: 1rem;
-  }
-  .pokedex-filters {
-    gap: 0.4rem 0.6rem;
-    padding: 0.5rem 0.65rem;
   }
   .pokedex-grid {
     gap: 0.45rem;
     grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr));
   }
-  /* 矮横屏筛选页：标题栏与搜索框并成一行，给瓦片让出纵向空间，性格浮窗（70vh）底边不超出视口 */
-  .pokedex-filter-page {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-  }
-  .pokedex-filter-body {
-    display: contents;
-  }
-  .pokedex-filter-header {
-    grid-column: 1;
-    grid-row: 1;
-    gap: 0.25rem;
-    padding: 0.25rem 0.35rem;
-  }
-  .pokedex-filter-page .pokedex-filter-body > .pokedex-search-box {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-  }
-  .pokedex-filter-body > .pokedex-filters {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .pokedex-filter-footer {
-    grid-column: 1 / -1;
-    grid-row: 3;
+  /* 每行最多 6 只（三）：矮横屏 6.25rem/0.45rem 档排到第 7 列需
+     7×6.25rem + 6×0.45rem = 46.45rem。必须跟着写在矮横屏 auto-fill 之后：它排在全文件最后，
+     否则前面的容器查询封顶会被这条 auto-fill 重新覆盖回 7 列以上。 */
+  @container pokedex (min-width: 46.45rem) {
+    .pokedex-grid {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
   }
 }
 
@@ -5852,4 +5803,452 @@ main.pokedex-page[data-testid="pokedex"] {
     padding-left: 1.25rem;
     padding-right: 1.25rem;
   }
+}
+
+/* 图鉴筛选与详情（T-20261227-05）。保留收集页的导航、横屏右栏滑出及小卡列数。 */
+main.dex {
+  --dex-paper: rgb(var(--p-white));
+  --dex-muted: rgb(var(--p-slate-600));
+  --dex-line: rgb(var(--p-slate-200));
+  --dex-mist: rgb(var(--p-slate-100));
+  --dex-green: rgb(var(--p-emerald-700));
+  --dex-tint: rgb(var(--p-emerald-50));
+  --dex-cast: 0 3px 8px rgb(24 52 71 / 0.035);
+  color: rgb(var(--p-slate-800));
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.dex :is(.row, .pair, .seg, .stages, .icons, .forms, .tags, .toggle, .search, .switcher, .hero) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+.dex :is(.row, .toggle) { justify-content: space-between; }
+.dex :is(.tags, .icons) { flex-wrap: wrap; }
+.dex :is(.panel, .mini, .identity),
+.dex .content > section:not(.pair),
+.dex .pokedex-detail-skills > section {
+  background: var(--dex-paper);
+  border: 1px solid var(--dex-line);
+  border-radius: 15px;
+  box-shadow: var(--dex-cast);
+  min-width: 0;
+}
+.dex :is(.bar button, .panel button, .tags button, .forms button, input, select) {
+  border-radius: 10px;
+  border: 1px solid var(--dex-line);
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+  background: var(--dex-paper);
+  color: inherit;
+}
+.dex :is(input, select) {
+  background: rgb(var(--p-slate-50));
+  padding: 7px 10px;
+  width: 100%;
+}
+.dex :is(input, select, button):focus-visible {
+  outline: 2px solid rgb(var(--p-emerald-500));
+  outline-offset: 1px;
+}
+.dex :is(.panel, .forms, .tags) button:is([aria-pressed="true"], [aria-expanded="true"]),
+.dex .tags button {
+  color: var(--dex-green);
+  background: var(--dex-tint);
+  border-color: rgb(var(--p-emerald-200));
+  font-weight: 600;
+}
+.dex :is(.summary h2, .hero h2, h3) {
+  font-size: 1rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.dex small { font-size: 0.75rem; color: var(--dex-muted); font-weight: 400; }
+
+/* 窄屏上搜索独占第一行，拥有状态与两枚瓦片平分第二行。 */
+.dex .pokedex-list-view > .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 9px;
+  gap: 7px;
+}
+/* EggGroupTile measures this box to position both filter portals. */
+.dex .panel .pokedex-filters { display: block; min-width: 0; width: 100%; }
+.dex .panel .pokedex-filter-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  gap: 7px;
+}
+.dex .panel .search { flex-wrap: nowrap; }
+.dex .search .pokedex-search-box { max-width: none; flex: 1; }
+.dex .search > button { flex: none; }
+.dex .search input { font-size: 0.875rem; padding-right: 2.75rem; }
+.dex .search [data-testid="pokedex-search-clear"] {
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  min-height: 30px;
+  color: var(--dex-muted);
+}
+.dex .panel .pair { flex-wrap: nowrap; gap: 5px; grid-area: auto; }
+.dex .panel .pair > * { flex: 1 1 0%; min-width: 0; }
+.dex .panel .pair button { padding: 4px 6px; gap: 2px; height: 37px; }
+.dex .seg { background: var(--dex-mist); padding: 3px; border-radius: 12px; gap: 2px; }
+.dex .panel .seg { flex-wrap: nowrap; }
+.dex .panel .seg button,
+.dex .panel .stages button {
+  flex: 1;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font-size: 0.75rem;
+  min-height: 31px;
+  padding: 1px;
+  white-space: nowrap;
+  line-height: 1.3;
+}
+.dex .panel .stages button[aria-pressed="true"] {
+  border-color: rgb(var(--p-emerald-200));
+  background: var(--dex-tint);
+  color: var(--dex-green);
+}
+.dex .panel .seg button[aria-pressed="true"] {
+  background: var(--dex-paper);
+  color: var(--dex-green);
+  border-color: transparent;
+  box-shadow: 0 1px 5px rgb(25 54 71 / 0.1);
+}
+.dex .extras { display: block; grid-area: auto / 1 / auto / -1; min-width: 0; }
+.dex .panel .stages { display: flex; gap: 2px; margin: 7px 0; }
+.dex .panel button.toggle {
+  border: none;
+  width: 100%;
+  padding: 0;
+  font-size: 0.8125rem;
+  background: transparent;
+}
+.dex .toggle i {
+  background: rgb(var(--p-slate-300));
+  width: 34px;
+  flex: none;
+  border-radius: 18px;
+  padding: 3px;
+}
+.dex .toggle i::after {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dex-paper);
+}
+.dex .toggle[aria-pressed="true"] i { background: var(--dex-green); }
+.dex .toggle[aria-pressed="true"] i::after { margin-left: auto; }
+.dex .panel .sort {
+  border-top: 1px solid var(--dex-line);
+  padding-top: 10px;
+  margin-top: 8px;
+  flex-wrap: nowrap;
+}
+.dex .sort > * { flex: none; }
+.dex .pokedex-sort-label, .dex .pokedex-stage-label { font-size: 0.8125rem; font-weight: 600; color: inherit; }
+.dex .sort select { flex: 1; width: auto; padding-inline: 5px; }
+.dex .sort button { padding-inline: 7px; }
+@media (orientation: portrait) {
+  .dex .panel > h3, .dex .panel:not(.expanded) .extras:not(.is-expanded) { display: none; }
+  .dex .panel .pair .pokedex-type-icon { width: 14px; height: 14px; }
+  .dex .pokedex-tile-row [aria-label] > span:first-child { font-size: 0.75rem; }
+}
+@media (orientation: landscape) {
+  .dex .pokedex-filter-panel > .panel { gap: 13px; border-radius: 0; border: 0; box-shadow: none; }
+  .dex .panel .pokedex-filter-row { grid-template-columns: minmax(0, 1fr); gap: 13px; }
+  .dex .panel .seg button { font-size: 0.8125rem; }
+  .dex .panel .search > button { display: none; }
+  .dex .panel > * { flex: none; }
+  .dex .browse { padding: 9px 12px 24px 0; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .dex .pokedex-filter-panel > .panel, .dex .panel .pokedex-filter-row { gap: 6px; }
+  .dex .panel > h3 { display: none; }
+  .dex .panel .stages, .dex .panel .sort { margin-block: 4px; }
+}
+
+/* 进度以全目录为分母，筛选匹配数独立展示。 */
+.dex .summary, .dex .bar { padding: 5px 1px 3px; font-size: 0.75rem; }
+.dex .summary h2 { font-size: 1.1875rem; }
+.dex :is(.summary, .stats, .breed) strong { color: var(--dex-green); font-size: 1rem; }
+.dex .summary progress {
+  display: block;
+  width: 112px;
+  height: 5px;
+  border-radius: 9px;
+  overflow: hidden;
+  accent-color: rgb(var(--p-emerald-500));
+}
+.dex .summary progress::-webkit-progress-bar { background: var(--dex-line); }
+.dex .summary progress::-webkit-progress-value { background: rgb(var(--p-emerald-500)); }
+.dex .tags button { font-size: 0.75rem; min-height: 30px; overflow-wrap: anywhere; }
+.dex .tags [data-testid="pokedex-clear-filters"] { background: transparent; border: none; }
+.dex .mini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  padding: 8px 7px 10px;
+  gap: 0;
+  background-image: linear-gradient(165deg, transparent 15%, color-mix(in srgb, var(--tone, #70b9bc) 8%, transparent) 80%, transparent);
+}
+.dex .mini .row { width: 100%; gap: 1px; }
+.dex .mini :is(.pokedex-card-no, small) { font-size: 11px; line-height: 18px; font-weight: 600; }
+.dex .mini .icons { gap: 1px; flex-wrap: nowrap; }
+.dex .mini .pokedex-type-icon { width: 17px; height: 17px; }
+.dex .art { display: grid; place-items: center; position: relative; }
+.dex .art::before {
+  content: "";
+  position: absolute;
+  inset: 11%;
+  border-radius: 50%;
+  background: var(--tone, #70b9bc);
+  opacity: 0.13;
+}
+.dex .art > * {
+  position: relative;
+  width: clamp(76px, 22cqw, 116px);
+  height: clamp(76px, 22cqw, 116px);
+  filter: drop-shadow(0 5px 3px rgb(22 50 81 / 0.12));
+}
+.dex .mini :is(.pokedex-card-name, strong) {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+.dex .pokedex-card.mini[data-owned="true"] {
+  background: color-mix(in srgb, var(--tone, #70b9bc) 13%, var(--dex-paper)) !important;
+}
+.dex .mini[data-owned="true"] .art::before { content: none; }
+@media (hover: hover) {
+  .dex :is(.mini, .panel button, .forms button, .bar button):hover:not(:disabled) { border-color: rgb(var(--p-emerald-500)); }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='soft']) .dex .mini .art > * { transition: transform 200ms ease; }
+  html:not([data-motion='soft']) .dex .mini:hover .art > * { transform: translateY(-3px) scale(1.06); }
+}
+
+/* 详情。始终在宿主主栏内布局，避免对左右导航的宽度作二次扣除。 */
+.dex .detail { max-width: 1060px; margin-inline: auto; }
+.dex .bar { padding: 8px 0; }
+.dex .switcher button { font-size: 23px; line-height: 1; width: 36px; }
+.dex .switcher button:disabled { opacity: 0.4; }
+.dex .columns,
+.dex .columns > .profile,
+.dex .columns > .content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-width: 0;
+}
+.dex .content > section:not(.pair), .dex .pokedex-detail-skills > section { padding: 14px; }
+.dex .identity {
+  padding: 12px;
+  background-image: linear-gradient(155deg, color-mix(in srgb, var(--tone, #70b9bc) 19%, transparent), transparent 68%);
+}
+.dex .hero { gap: 8px; }
+.dex .hero > * { min-width: 0; }
+.dex .hero .art { flex: none; }
+.dex .hero .art > * { width: 105px; height: 105px; }
+.dex .hero h2 { font-size: 1.4375rem; }
+.dex .hero .icons { margin: 5px 0; font-size: 0.8125rem; }
+.dex .hero .icons > span { display: inline-flex; align-items: center; gap: 3px; }
+.dex .dex-hero-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.dex .forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(4.125rem, 1fr));
+  grid-auto-rows: 1fr;
+  align-items: stretch;
+  gap: 4px;
+  margin-top: 10px;
+}
+/* 鸭吉吉等 12 个形态在手机竖屏均分三行，长名称和短名称共用行高。 */
+@media (orientation: portrait) {
+  @container pokedex (max-width: 609px) {
+    .dex .forms:has(> button:nth-child(12):last-child) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
+.dex .identity .forms button {
+  display: grid;
+  grid-template-rows: 2.5rem minmax(2.7em, 1fr);
+  align-items: center;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  padding: 3px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.dex .forms :is(img, [data-testid="pet-avatar-fallback"]) { display: block; margin-inline: auto; }
+.dex .tabs { width: 100%; gap: 0; border: none; box-shadow: none; }
+.dex .tabs .pokedex-detail-tab-thumb { background: var(--dex-green); border-radius: 10px; }
+.dex .tabs button { flex: 1; }
+.dex .tabs button[aria-selected="true"] { color: var(--dex-paper); }
+.dex .stats .pokedex-stats-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 10px; }
+.dex .stat {
+  display: grid;
+  grid-template-columns: 34px 1fr 32px;
+  gap: 9px;
+  font-size: 0.8125rem;
+  align-items: center;
+}
+.dex .stat b { text-align: right; }
+.dex .stat div, .dex .stat i { display: block; height: 8px; border-radius: 8px; background: var(--dex-mist); }
+.dex .breed > * + * { margin-top: 10px; }
+.dex .breed .pokedex-egg-size-tier { min-height: 44px; }
+.dex .breed [data-testid="pokedex-egg-size-icon"] { width: 24%; height: auto; max-width: 105px; }
+.dex .breed [data-testid="pokedex-breeding-meta"] > span { white-space: normal; }
+.dex .breed [data-testid$="-range"] { white-space: normal; overflow-wrap: anywhere; }
+.dex .pokedex-skill-list { gap: 0; }
+.dex .pokedex-skill-card {
+  padding: 9px 0;
+  border-top: 1px solid var(--dex-line);
+  border-radius: 0;
+  background: transparent;
+}
+.dex .pokedex-skill-card:first-child { padding-top: 6px; border-top: 0; }
+.dex .pokedex-skill-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.dex .pokedex-skill-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+}
+.dex .pokedex-skill-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.dex .pokedex-skill-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  line-height: 1.25;
+}
+.dex .pokedex-skill-name {
+  font-size: 0.875rem;
+  line-height: 1.25;
+}
+.dex .pokedex-skill-pill {
+  font-size: 0.72rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.dex .pokedex-skill-element .pokedex-type-icon {
+  width: 14px;
+  height: 14px;
+}
+.dex .pokedex-skill-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+/* 类别与能耗素材用白色线稿，底色固定，避免浅色画风下丢失轮廓。 */
+.dex .skill img:is([data-testid^="pokedex-skill-category-icon-"], [data-testid^="pokedex-skill-energy-icon-"]) {
+  background-color: #41556b;
+  width: 1rem;
+  height: 1rem;
+  padding: 2px;
+  border-radius: 50%;
+}
+.dex .pokedex-skill-desc {
+  margin-top: 6px;
+  line-height: 1.55;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.dex [data-testid="pokedex-skill-groups"] { gap: 3px; margin-block: 7px; }
+.dex [data-testid="pokedex-skill-groups"] > button { padding: 4px 2px; min-height: 33px; flex: 1; white-space: nowrap; border-radius: 9px; }
+.dex [data-testid="pokedex-skill-groups"] > [aria-pressed="true"] { background: var(--dex-tint); color: var(--dex-green); border-color: rgb(var(--p-emerald-200)); box-shadow: none; }
+@container pokedex (min-width: 610px) {
+  .dex .columns { grid-template-columns: 36% minmax(0, 1fr); gap: 16px; }
+  .dex .hero { flex-direction: column; text-align: center; }
+  .dex .hero :is(.icons, .dex-hero-meta) { justify-content: center; }
+  .dex .hero .art > * { width: clamp(124px, 20cqw, 210px); height: clamp(124px, 20cqw, 210px); }
+}
+@media (orientation: landscape) {
+  .dex .bar { position: sticky; top: 0; z-index: 3; background: rgb(var(--p-slate-50)); }
+}
+@media (orientation: landscape) and (min-height: 680px) {
+  .dex .columns > .profile { position: sticky; top: 60px; }
+}
+@container pokedex (min-width: 810px) {
+  .dex .mini :is(.pokedex-card-name, strong) { font-size: 0.9375rem; }
+  .dex .mini { padding: 11px; }
+  .dex .summary h2 { font-size: 1.4375rem; }
+  .dex :is(.identity, .content > section:not(.pair), .pokedex-detail-skills > section) { padding: 18px; }
+  .dex .pokedex-skill-meta {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+}
+@container pokedex (max-width: 350px) {
+  .dex .mini :is(.pokedex-card-no, small) { font-size: 10px; }
+  .dex .mini { padding: 5px; }
+  .dex .mini .pokedex-type-icon { width: 14px; height: 14px; }
+  .dex :is(.identity, .content > section:not(.pair), .pokedex-detail-skills > section) { padding: 9px; }
+  .dex .hero .art > * { width: 86px; height: 86px; }
+  .dex .panel .pair button { padding-inline: 4px; }
+  .dex .panel .pair [aria-hidden="true"] > span:nth-child(n+2) { display: none; }
+  .dex [data-testid="pokedex-skill-groups"] > button { font-size: 11px; }
+}
+@media (max-height: 540px) {
+  .dex .hero .art > * { width: 98px; height: 98px; }
+}
+
+.mother-card-slot > article { height: 126px; }
+.mother-card-slot [data-testid="pet-card-header"] {
+  grid-template-columns: minmax(0, 1fr) 0 minmax(0, 1fr);
+}
+.mother-card-slot [data-testid="pet-card-avatar"] {
+  top: 43px;
+  width: 48px;
+  height: 48px;
+}
+.mother-card-slot [data-testid="pet-card-avatar"] > * {
+  width: 100%;
+  height: 100%;
+}
+.mother-card-slot > article > h3 {
+  top: 92px;
 }

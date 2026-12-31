@@ -287,4 +287,51 @@ describe('StudMatrix', () => {
     const animal = screen.getByText('动物组').closest('tr')!;
     expect(within(animal).getByTestId('stud-cell-empty-6-固执')).toHaveTextContent('缺');
   });
+
+  test('缺口格优先推荐用户给定的 7 只清单种公，压过普通推荐与兜底', () => {
+    const prioritySpecies: SpeciesEntry[] = [
+      {
+        key: 'generic-eye',
+        gameId: 101,
+        name: '普通兽',
+        number: '101',
+        eggGameId: 101,
+        eggGroups: [2],
+        maleCapable: true,
+      },
+      {
+        key: 'eye',
+        gameId: 3183,
+        name: '瑰眼仔',
+        number: '3183',
+        eggGameId: 3183,
+        eggGroups: [2, 4],
+        maleCapable: true,
+      },
+    ];
+    render(
+      <StudMatrix
+        slots={[{ groupId: 2, natureId: 1, natureName: '固执', grade: '大婉' }]}
+        owned={[]}
+        species={prioritySpecies}
+        speciesByGameId={new Map(prioritySpecies.map((entry) => [entry.gameId, entry]))}
+        eggGroupNames={{ 2: '巨灵组', 4: '昆虫组' }}
+        mode="perfect"
+        recommendations={[
+          {
+            id: 'rec-2-固执',
+            natureName: '固执',
+            displayName: '普通兽',
+            groupIds: [2],
+            groupLabels: ['巨灵组'],
+            grade: '大婉',
+            gameId: 101,
+          },
+        ]}
+      />,
+    );
+    const cell = screen.getByTestId('stud-cell-recommend-2-固执');
+    expect(cell).toHaveTextContent('瑰眼仔');
+    expect(cell).toHaveAttribute('title', expect.stringContaining('瑰眼仔'));
+  });
 });

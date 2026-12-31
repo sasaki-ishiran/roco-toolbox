@@ -56,6 +56,12 @@ export interface AppNavigation {
   planOpenRevision: number;
   consumedPlanOpenRevision: number;
   /**
+   * 2026-12-31：首页常用功能「精灵赐福」→ 换蛋页 · 赐福。
+   * 同样的「请求 + 消费」两段式：消费后切走再回来不会强行拉回赐福。
+   */
+  blessingOpenRevision: number;
+  consumedBlessingOpenRevision: number;
+  /**
    * 当前蛋仓屏是不是从「我的」进来的（2026-11-25 U3）：
    * 是的话，蛋仓里的「返回」要回「我的」，不能掉回换蛋页。
    * 消费只清「要不要自动打开」，来源要留到用户离开换蛋页为止。
@@ -73,6 +79,9 @@ export type NavigationIntent =
   | { type: 'open-market'; view: MarketView }
   /** 缺口/配窝卡片「发布想收」→ 换蛋页·计划收集（打开现需求编辑器，物种走 demandDraftIntent） */
   | { type: 'open-plan-draft' }
+  /** 首页常用功能「精灵赐福」→ 换蛋页·赐福 */
+  | { type: 'open-blessing' }
+  | { type: 'consume-blessing-open'; revision: number }
   | { type: 'consume-plan-open'; revision: number }
   | { type: 'consume-egg-stock'; revision: number }
   | { type: 'consume-focus'; revision: number };
@@ -91,6 +100,8 @@ const BASE: AppNavigation = {
   consumedEggStockRevision: 0,
   planOpenRevision: 0,
   consumedPlanOpenRevision: 0,
+  blessingOpenRevision: 0,
+  consumedBlessingOpenRevision: 0,
   eggStockFromProfile: false,
 };
 
@@ -187,6 +198,18 @@ export function resolveNavigation(
         marketView: null,
         planOpenRevision: current.planOpenRevision + 1,
       };
+    case 'open-blessing':
+      return {
+        ...current,
+        page: 'groups',
+        eggStockFromProfile: false,
+        marketView: null,
+        blessingOpenRevision: current.blessingOpenRevision + 1,
+      };
+    case 'consume-blessing-open':
+      return intent.revision === current.blessingOpenRevision
+        ? { ...current, consumedBlessingOpenRevision: intent.revision }
+        : current;
     case 'consume-plan-open':
       return intent.revision === current.planOpenRevision
         ? { ...current, consumedPlanOpenRevision: intent.revision }
@@ -217,6 +240,11 @@ export function eggStockPending(state: AppNavigation): boolean {
 /** 有没有一次「打开计划收集新需求编辑器」还没被换蛋页消费。 */
 export function planOpenPending(state: AppNavigation): boolean {
   return state.planOpenRevision > state.consumedPlanOpenRevision;
+}
+
+/** 有没有一次「打开精灵赐福」还没被换蛋页消费。 */
+export function blessingOpenPending(state: AppNavigation): boolean {
+  return state.blessingOpenRevision > state.consumedBlessingOpenRevision;
 }
 
 export interface LegacyLocation {

@@ -77,7 +77,7 @@ function CandidateCard({
         ) : null}
       </span>
       <div className="absolute left-2 top-[18px] flex h-[42px] w-[42px] items-center justify-center">
-        <PetAvatar gameId={candidate.gameId} name={candidate.name} size={44} />
+        <PetAvatar gameId={candidate.gameId} name={candidate.name} shiny={candidate.isShiny} size={44} />
       </div>
       <p className="absolute left-[58px] right-1.5 top-[18px] truncate text-[12px] font-bold text-slate-900">
         {candidate.name} <span className="text-[10px] text-slate-500">♂</span>

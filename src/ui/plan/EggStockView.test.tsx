@@ -74,6 +74,17 @@ vi.mock('../../api/motherGroups', async (importOriginal) => {
   };
 });
 
+/** 手动配对走真实网络会在无令牌时收到 401 并 clearSession，异步污染后续用例；这里固定为空列表。 */
+vi.mock('../../api/manualPairs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../api/manualPairs')>();
+  return {
+    ...actual,
+    fetchManualPairs: vi.fn().mockResolvedValue([]),
+    putManualPair: vi.fn(),
+    deleteManualPair: vi.fn(),
+  };
+});
+
 const summary = { id: 'g1', name: '周末互换', ownerAccountId: 'acc-1', memberCount: 1 };
 
 const detail = {
@@ -166,7 +177,7 @@ test('账号 UUID 与快照 uid 混用：生蛋记录角色下拉显示快照账
   h.birthLog = [birthOf('a1', 'uid:1', { accountId: uuid })];
   render(<SlotHarness snapshots={[snapshotOf(1, '阿甲')]} />);
   await screen.findByTestId('birth-record');
-  const select = within(screen.getByTestId('header-slot')).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(screen.getByTestId('header-slot')).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['阿甲（1）']);
   expect(document.body.textContent).not.toContain(uuid);
 });
@@ -245,7 +256,7 @@ test('角色切换：一次只显示一个角色生蛋记录，选项带蛋数�
   expect(screen.getAllByTestId('birth-record').map((row) => row.getAttribute('data-record-id')))
     .toEqual(['a1-birth', 'a2-birth']);
   const slot = screen.getByTestId('header-slot');
-  const select = within(slot).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(slot).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   expect(select.value).toBe('uid:1');
   expect(within(select).getAllByRole('option').map((option) => option.textContent))
     .toEqual(['阿甲（2）', '阿乙（1）']);
@@ -262,7 +273,7 @@ test('默认展示账号角色列表的第一个（主号）：主号没蛋/没�
   // 主号阿甲没有生蛋记录：屏幕应停在他身上并说明，不是自动跳到有记录的阿乙
   expect(await screen.findByText('还没有生蛋记录')).toBeTruthy();
   expect(screen.queryAllByTestId('birth-record')).toHaveLength(0);
-  const select = within(screen.getByTestId('header-slot')).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(screen.getByTestId('header-slot')).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   expect(select.value).toBe('uid:1');
   expect(within(select).getAllByRole('option').map((option) => option.textContent))
     .toEqual(['阿甲（0）', '阿乙（1）']);
@@ -272,7 +283,7 @@ test('蛋上没带角色名：用本机快照里的账号名顶上，顺序仍�
   h.eggs = [eggOf('a1', 'uid:1', '阿甲'), eggOf('b1', 'uid:2')];
   render(<SlotHarness snapshots={[snapshotOf(2, '阿乙')]} />);
   expect(await screen.findAllByTestId('birth-record')).toHaveLength(1);
-  const select = within(screen.getByTestId('header-slot')).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(screen.getByTestId('header-slot')).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   expect(select.value).toBe('uid:2');
   expect(within(select).getAllByRole('option').map((option) => option.textContent))
     .toEqual(['阿乙（1）', '阿甲（1）']);
@@ -281,7 +292,7 @@ test('蛋上没带角色名：用本机快照里的账号名顶上，顺序仍�
 test('只有一个游戏角色：仍显示当前角色，点开可确认', async () => {
   render(<SlotHarness />);
   expect(await screen.findAllByTestId('birth-record')).toHaveLength(2);
-  const select = within(screen.getByTestId('header-slot')).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(screen.getByTestId('header-slot')).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   expect(select.value).toBe('uid:1');
   expect(within(select).getAllByRole('option')).toHaveLength(1);
 });
@@ -291,7 +302,7 @@ test('多角色：切换后只显示该角色的生蛋记录', async () => {
   h.birthLog = [birthOf('a1-birth', 'uid:1'), birthOf('b1-birth', 'uid:2')];
   render(<SlotHarness />);
   expect(await screen.findAllByTestId('birth-record')).toHaveLength(1);
-  const select = within(screen.getByTestId('header-slot')).getByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
+  const select = await within(screen.getByTestId('header-slot')).findByRole('combobox', { name: '按游戏角色筛选' }) as HTMLSelectElement;
   fireEvent.change(select, { target: { value: 'uid:2' } });
   expect(await screen.findAllByTestId('birth-record')).toHaveLength(1);
   expect(screen.getByTestId('birth-record')).toHaveAttribute('data-record-id', 'b1-birth');

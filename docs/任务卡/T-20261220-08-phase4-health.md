@@ -14,8 +14,8 @@ acceptance: docs/汇报/工作流健康-2026-12-20.md（首周）；后续周报
 gate: [code]
 approval: "用户 2026-12-20 13:20 批准 D1–D7 完整推进（Phase 4 连续观察为时间型验证）"
 created: 2026-12-20
-updated: 2026-12-22
-next_check: 2026-12-27
+updated: 2026-12-29
+next_check: 2027-01-03
 ---
 
 # T-20261220-08 · Phase 4 持续观察（连续两周健康/抽样）

@@ -1,4 +1,4 @@
-import { classifyGrade, type PetGrade, type TargetMode } from './petFilters';
+import { matchesTargetGrade, type TargetGrade, type TargetMode } from './petFilters';
 import { isBreedableGroup } from './eggs';
 import type { CoverageSlot } from './studCoverage';
 import type { OwnedPet, SpeciesEntry } from './types';
@@ -8,14 +8,14 @@ export interface StudTargetHit {
   groupId: number;
   groupLabel: string;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
 }
 
 export interface StudPetHit {
   /** 在传入的 owned 数组里的下标（界面用它取回精灵，逗号后面的列表不会错位） */
   petIndex: number;
   /** 这只精灵自己的档位（公且够档时才有；界面用它做四档筛选） */
-  grade: PetGrade | null;
+  grade: TargetGrade | null;
   targets: StudTargetHit[];
 }
 
@@ -52,18 +52,19 @@ export function describeStudTargets(input: DescribeStudTargetsInput): StudPetHit
 
   const hits = owned.map((pet, petIndex): StudPetHit => {
     const targets: StudTargetHit[] = [];
-    const grade = pet.gender === '公' ? classifyGrade(pet, mode) : null;
-    if (grade) {
+    let grade: TargetGrade | null = null;
+    if (pet.gender === '公') {
       const groups = groupsByGameId.get(pet.gameId) ?? [];
       for (const slot of slots) {
-        if (slot.grade !== grade) continue;
+        if (!matchesTargetGrade(pet, slot.grade, mode)) continue;
         if (slot.natureName !== pet.nature) continue;
         if (!groups.includes(slot.groupId)) continue;
+        grade ??= slot.grade;
         targets.push({
           groupId: slot.groupId,
           groupLabel: eggGroupNames[slot.groupId] ?? `蛋组${slot.groupId}`,
           natureName: slot.natureName,
-          grade,
+          grade: slot.grade,
         });
       }
     }

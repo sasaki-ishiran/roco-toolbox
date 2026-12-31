@@ -9,7 +9,7 @@ import {
   staggerStepMs,
   type MomentumStaggerScheduler,
 } from './momentumStagger';
-import { stackCards, stackMotionProfile } from './stackCards';
+import { stackCards } from './stackCards';
 import { useInertialScroll } from './useInertialScroll';
 import { SegmentedControl } from './SegmentedControl';
 import { SegmentedTabs } from './SegmentedTabs';
@@ -312,93 +312,26 @@ function makeList(count: number): HTMLElement {
   document.body.appendChild(list);
   return list;
 }
-const scaleOf = (el: HTMLElement): string => {
-  const match = /scale\(([^)]+)\)/.exec(el.style.transform);
-  return match ? match[1] : '';
-};
-function setCard(card: Element, { top, height, width = 340 }: { top: number; height: number; width?: number }) {
-  Object.defineProperty(card, 'offsetHeight', { configurable: true, value: height });
-  Object.defineProperty(card, 'offsetWidth', { configurable: true, value: width });
-  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
-    top,
-    bottom: top + height,
-    width,
-    height,
-  } as DOMRect);
-}
-
 describe('stackCards 三档动效', () => {
-  it('纯函数 stackMotionProfile：临界阻尼、无过冲；soft 176ms，off 1ms 且关闭缩放/惯性', () => {
-    expect(stackMotionProfile('full')).toEqual({
-      snapMs: 220,
-      overshoot: false,
-      inertia: true,
-      scale: true,
-      damping: 'critical',
-    });
-    expect(stackMotionProfile('soft')).toEqual({
-      snapMs: 176,
-      overshoot: false,
-      inertia: false,
-      scale: true,
-      damping: 'critical',
-    });
-    expect(stackMotionProfile('off')).toEqual({
-      snapMs: 1,
-      overshoot: false,
-      inertia: false,
-      scale: false,
-      damping: 'none',
-    });
-  });
-
-  it('off：不缩放、不监听滚动、静态错开 top，并标记 data-sc-motion=off', () => {
-    setMotion('off');
+  it.each([
+    ['off', false], ['full', true], ['soft', true],
+  ] as const)('%s 档，系统 reduce=%s 时直接显示普通列表', (motion, reduced) => {
+    setMotion(motion, reduced);
     const list = makeList(3);
-    const [a, b, c] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 24, height: 100 });
-    setCard(b, { top: 40, height: 100 });
-    setCard(c, { top: 56, height: 100 });
-    const addSpy = vi.spyOn(window, 'addEventListener');
-    const ctl = stackCards(list);
-    expect(cardsTop(list)).toEqual(['24px', '40px', '56px']);
-    expect(scaleOf(a)).toBe('');
-    expect(scaleOf(b)).toBe('');
-    expect(addSpy.mock.calls.some(([type]) => type === 'scroll')).toBe(false);
-    expect(list.getAttribute('data-sc-motion')).toBe('off');
-    ctl.destroy();
-    expect(list.hasAttribute('data-sc-motion')).toBe(false);
-  });
-
-  it('soft：保留堆叠缩放但无过冲，吸附时长 176ms', () => {
-    setMotion('soft');
-    const list = makeList(3);
-    const [a, b, c] = [...list.children] as HTMLElement[];
-    setCard(a, { top: 24, height: 100 });
-    setCard(b, { top: 40, height: 100 });
-    setCard(c, { top: 56, height: 100 });
-    const ctl = stackCards(list);
-    expect(scaleOf(a)).toBe('0.9400');
-    expect(scaleOf(b)).toBe('0.9400');
-    expect(scaleOf(c)).toBe('');
-    expect(list.getAttribute('data-sc-motion')).toBe('soft');
-    expect(list.style.getPropertyValue('--sc-snap-ms')).toBe('176ms');
-    ctl.destroy();
-  });
-
-  it('prefers-reduced-motion 且 full：按 soft 执行（176ms，无过冲）', () => {
-    setMotion('full', true);
-    const list = makeList(2);
-    const ctl = stackCards(list);
-    expect(list.getAttribute('data-sc-motion')).toBe('soft');
-    expect(list.style.getPropertyValue('--sc-snap-ms')).toBe('176ms');
-    ctl.destroy();
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    const controller = stackCards(list);
+    window.dispatchEvent(new Event('scroll'));
+    expect(frame).not.toHaveBeenCalled();
+    for (const card of Array.from(list.children) as HTMLElement[]) {
+      expect(card.style.top).toBe('');
+      expect(card.style.transform).toBe('');
+      expect(card.style.opacity).toBe('');
+      expect(card.hasAttribute('data-sc-role')).toBe(false);
+    }
+    controller.destroy();
   });
 });
-
-function cardsTop(list: HTMLElement): string[] {
-  return ([...list.children] as HTMLElement[]).map((el) => el.style.top);
-}
 
 describe('useInertialScroll 三档动效', () => {
   function Harness({ enabled = true }: { enabled?: boolean }) {

@@ -1,0 +1,55 @@
+/**
+ * 2026-12-22 用户口径：生蛋记录 / 集市 / 蛋仓 / 货架 响应式布局。
+ *
+ * 手机竖屏（< 640px）保持原样；宽度 ≥ 640px（竖屏平板 / 窄桌面 / 横屏桌面）起：
+ * - 换蛋页不再锁 28rem，主区铺满可用宽度，多出来的宽度只换列数；
+ * - 生蛋记录：单列列表 → 自适应多列卡片；
+ * - 蛋仓：竖屏平板不再把 4 列拉宽，沿用「卡片固定竖屏宽度 5.1rem，多出来的宽度只换列数」；
+ * - 货架在售卡：固定 2 列 → auto-fill 多列（卡宽不小于 14.5rem）；
+ * - 集市比较卡 / 详情弹层：多列网格 + 宽屏居中对话框（见 MarketBuyerP1.css）。
+ *
+ * 独立成文件、由 EggStorePage 引入，避免与同日在改的 src/index.css 动效段互相覆盖。
+ */
+
+@media (orientation: portrait) and (min-width: 640px) {
+  section[data-testid="collection-groups"] {
+    max-width: none;
+    margin-inline: 0;
+  }
+  /* 竖屏平板的五个入口仍是一行五个按钮：拉满宽度但限制在 28rem 内居中，不撑成超宽条 */
+  [data-testid="collection-groups"] [data-testid="egg-hub-nav"] {
+    width: 100%;
+    max-width: 28rem;
+    margin-inline: auto;
+  }
+  /* 蛋仓蛋卡沿用「卡片固定竖屏宽度，多出来的宽度只换列数」（2026-12-17 口径）：
+     竖屏平板不再把 4 列各拉宽，而是按 5.1rem 卡宽自动多排几列，左对齐。
+     选择器带上外层 section 提高优先级，压过 Tailwind 的 grid-cols-4。 */
+  section[data-testid="collection-groups"] [data-testid="egg-stock-grid"] {
+    grid-template-columns: repeat(auto-fill, 5.1rem);
+    justify-content: start;
+  }
+  /* 家园 · 生蛋记录：竖屏平板同样放开 28rem 上限，记录卡片才能多列排布 */
+  [data-testid="home-page"][data-view="stock"] {
+    max-width: none;
+    margin-inline: 0;
+  }
+}
+
+.birth-log-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+@media (min-width: 640px) {
+  .birth-log-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+    align-items: start;
+  }
+  /* 带上 .sv4-root 提高优先级，保证压过 index.css 里的基础两列规则（与样式表加载顺序无关） */
+  .sv4-root .sv4-listing-list {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  }
+}

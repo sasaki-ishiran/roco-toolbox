@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { eggGroupNames, species, targetNatureNames } from '../data/catalog';
-import { heightMetersOf, weightKgOf } from '../domain/petFilters';
+import { heightMetersOf, weightKgOf, type TargetGrade, type TargetMode } from '../domain/petFilters';
 import { petBodyMedalIcon, petVoiceMedalIcon, voiceMedalName } from '../domain/petIcons';
 import type { NestPairing, NestPet, NestPlan } from '../domain/nestPlan';
 import { sortIndividualBonuses } from '../domain/individualBonuses';
-import type { IndividualBonus } from '../domain/types';
+import type { IndividualBonus, OwnedPet } from '../domain/types';
+import type { CoverageSlot } from '../domain/studCoverage';
+import type { MotherCriteria } from '../domain/motherCriteria';
+import { ShinyNestPanel } from './ShinyNestPanel';
 import {
   recommendedNatureChance,
   type MotherHelpItem,
@@ -46,7 +49,7 @@ const SUGGESTION_PAGE_SIZE = 20;
  * 按视口高度估算能放下的行数（每行两列配对卡）；测试环境 / 矮屏保留原来的 5 条，
  * 宽高大屏（如 1528×836）首屏约 8 条，一屏放满后再加载。
  */
-function initialSuggestionPageSize(): number {
+export function initialSuggestionPageSize(): number {
   if (typeof window === 'undefined' || !window.innerHeight) return SUGGESTION_FIRST_PAGE;
   const height = window.innerHeight;
   if (height <= 800) return SUGGESTION_FIRST_PAGE;
@@ -410,6 +413,8 @@ export function PairingPetCard({
   size = 'sm',
   testId = 'breed-pet-card',
   compactName = false,
+  shiny = false,
+  statsAboveBox = false,
 }: {
   pet: PairCardPet;
   collectedGroupIds: ReadonlySet<number>;
@@ -436,6 +441,14 @@ export function PairingPetCard({
   testId?: string;
   /** 2026-12-19 用户口径：配窝卡片的精灵名字复用精灵背包同款压缩名（compactPetName） */
   compactName?: boolean;
+  /** 异色配窝：头像走官方异色图（失败时 PetAvatar 自动退回普通图再退回首字） */
+  shiny?: boolean;
+  /**
+   * 2026-12-26 口径（看板异色配窝卡）：盒位上方再压一行三项个体（固定顺序，缺项留空、全无写「—」
+   * 并带「该快照未采集个体三维」说明）。只在配窝紧凑卡（非家园版、非蛋卡）生效；
+   * 不传时卡高 86px、DOM 与文案保持原样。传了则卡高 96px，名字略上移，个体行在上、盒位行在下。
+   */
+  statsAboveBox?: boolean;
 }) {
   const entry = pet.gameId != null ? speciesByGameId.get(pet.gameId) : undefined;
   const groups = (entry?.eggGroups ?? []).filter((groupId) => groupId >= 2 && groupId <= 15);
@@ -466,12 +479,17 @@ export function PairingPetCard({
    */
   const bonuses = home ? sortIndividualBonuses(pet.individualBonuses ?? []).slice(0, 3) : [];
   const bonusesMissing = home && bonuses.length === 0;
+  /** 盒位上方那行个体（新口径可选布局）：只有显式开启且不是家园版 / 蛋卡时才画 */
+  const bonusesAboveBox = statsAboveBox && !home && !eggCard;
+  const stackedBonuses = bonusesAboveBox ? sortIndividualBonuses(pet.individualBonuses ?? []).slice(0, 3) : [];
+  const stackedBonusesMissing = bonusesAboveBox && stackedBonuses.length === 0;
+  const stackedBonusText = stackedBonuses.map((bonus) => `${bonus.name}+${bonus.value}`).join(' ');
   const large = size === 'lg';
 
   return (
     <article
       className={`relative min-w-0 overflow-hidden rounded-xl p-1.5 shadow-sm ${
-        large ? 'h-[108px]' : 'h-[86px]'
+        large ? 'h-[108px]' : bonusesAboveBox ? 'h-[96px]' : 'h-[86px]'
       } ${
         pet.gender === '母'
           ? 'bg-pink-50'
@@ -558,12 +576,20 @@ export function PairingPetCard({
         )}
       </header>
       <div className={`absolute left-1/2 top-[6px] flex -translate-x-1/2 items-center justify-center ${large ? 'h-[46px] w-[46px]' : 'h-11 w-11'}`}>
-        <PetAvatar gameId={pet.gameId} name={pet.name} size={44} shiny={Boolean(pet.isShiny)} />
+        <PetAvatar gameId={pet.gameId} name={pet.name} size={44} shiny={shiny || Boolean(pet.isShiny)} />
       </div>
       <h4
         className={`absolute inset-x-1 truncate text-center font-bold text-slate-900 ${
-          large ? 'top-[62px] text-[12px] leading-4' : home ? 'top-[52px]' : 'top-[56px]'
-        } ${large ? '' : nameClass}`}
+          large
+            ? bonusesAboveBox
+              ? 'top-[54px] text-[12px] leading-[14px]'
+              : 'top-[62px] text-[12px] leading-4'
+            : home
+              ? 'top-[52px]'
+              : bonusesAboveBox
+                ? `top-[52px] ${displayName.length > 5 ? 'text-[10px]' : 'text-[11px]'} leading-[13px]`
+                : 'top-[56px]'
+        } ${large || (bonusesAboveBox && !home) ? '' : nameClass}`}
         title={pet.fullName ?? pet.name}
       >
         {displayName}
@@ -588,10 +614,33 @@ export function PairingPetCard({
           })}
         </div>
       ) : null}
+      {bonusesAboveBox ? (
+        <div
+          className={`absolute inset-x-0 ${large ? 'top-[70px]' : 'top-[66px]'} flex h-3 divide-x divide-slate-300/70 border-t border-slate-300/60 text-center text-[10px] leading-3 text-slate-600`}
+          data-testid="breed-pet-individuals"
+          title={stackedBonusesMissing ? '该快照未采集个体三维' : stackedBonusText}
+        >
+          {[0, 1, 2].map((index) => {
+            const bonus = stackedBonuses[index];
+            return (
+              <span
+                key={index}
+                className="flex w-1/3 min-w-0 items-center justify-center whitespace-nowrap"
+                data-testid={`breed-pet-individual-${index}`}
+              >
+                {bonus ? `${bonus.name}+${bonus.value}` : stackedBonusesMissing ? '—' : ''}
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
       {pet.box ? (
         <p
-          className="absolute inset-x-1 top-[72px] truncate text-center text-[10px] leading-3 text-slate-500"
+          className={`absolute inset-x-1 ${
+            bonusesAboveBox ? (large ? 'top-[83px]' : 'top-[79px]') : 'top-[72px]'
+          } truncate text-center text-[10px] leading-3 text-slate-500`}
           title={pet.box}
+          data-testid={bonusesAboveBox ? 'breed-pet-box' : undefined}
         >
           {pet.box}
         </p>
@@ -673,7 +722,8 @@ function FemaleScarceNote({
 }
 
 /** 母本卡头：性格概率 + 平均分贝 + 非八大公标记（与配窝建议卡同一套卡头，2026-11-19 统一） */
-function MotherCardHead({
+export function MotherCardHead({
+  targetGender = '母',
   natures,
   voiceDb,
   fatherNature,
@@ -686,6 +736,7 @@ function MotherCardHead({
   alignEnd = false,
   testId,
 }: {
+  targetGender?: '公' | '母';
   natures: Array<{ nature: string; chance: number }>;
   voiceDb: number | null;
   /** 公的性格；求助卡没有具体公，传空字符串，不显示「非八大公」 */
@@ -727,7 +778,7 @@ function MotherCardHead({
         >
           {percentLabel(chance)}
           {nature}
-          <GenderMark gender="母" />
+          <GenderMark gender={targetGender} />
         </span>
       ))}
       {natures.length > 1 && !hideTotal ? (
@@ -760,7 +811,7 @@ function MotherCardHead({
  */
 const LAZY_ROOT_MARGIN = '400px 0px';
 
-function LazySentinel({
+export function LazySentinel({
   until,
   loadMore,
   testId,
@@ -1783,7 +1834,7 @@ export type StudTab = 'high' | 'duo' | 'low';
  * `emptyNote`：没有可排方案时的提示语。目标已全收齐时由页面改写成「已全部收集」，
  * 不再让用户去覆盖度找不存在的缺口（2026-10-24）。
  */
-export function NestPlanCard({
+function OrdinaryNestPlanCard({
   plans,
   emptyNote,
   gapsByAccount,
@@ -1893,8 +1944,8 @@ export function NestPlanCard({
     setStudShown(firstPage);
   };
   /**
-   * 卡片滚动堆叠（2026-12-18）：给竖屏的配窝卡列表（种公 breed-list / 母本 mother-high）
-   * 加 sticky 一张盖一张；焦点缩放 focus：离屏幕中线最近的中间卡最大(1)，上下每远一层左右各内缩 3px。
+   * 配窝卡底部堆叠：竖屏的配窝卡列表（种公 breed-list / 母本 mother-high）
+   * 保留文档流位置，未浏览的卡片在视口下沿错开露边，随滚动平滑展开。
    * sc-glass 液态玻璃覆盖整张配窝卡及里面的精灵卡。横屏有自己的滚动布局，不参与堆叠。
    * 控制器带 MutationObserver：懒加载追加 / 切页签换卡时自动重新收集。
    */
@@ -1903,19 +1954,17 @@ export function NestPlanCard({
   const cardLayout = useNestCardLayout();
   const stackEnabled = !landscape && cardLayout === 'stack';
   const studListClass = `mt-1.5 space-y-1.5${
-    landscape ? '' : stackEnabled ? ' sc-list sc-focus sc-glass' : ' sc-glass'
+    landscape ? '' : stackEnabled ? ' sc-list sc-column sc-glass' : ' sc-glass'
   }`;
   const motherHighListClass = `space-y-1.5${
-    stackEnabled ? ' sc-list sc-focus sc-glass' : ' sc-glass'
+    stackEnabled ? ' sc-list sc-column sc-glass' : ' sc-glass'
   }`;
   const studListRef = useStackingCards<HTMLUListElement>({
     enabled: stackEnabled,
-    focus: true,
     listKey: `${activeAccount ?? ''}|${studTab}`,
   });
   const motherListRef = useStackingCards<HTMLDivElement>({
     enabled: stackEnabled,
-    focus: true,
     listKey: `${activeAccount ?? ''}|${motherTab}`,
   });
   /** 首屏 stagger：切账号 / 页签时重播当前首屏；滚动懒追加的后续配窝卡不重播 */
@@ -2798,4 +2847,143 @@ export function NestPlanCard({
 
     </div>
   );
+}
+
+export function NestLayoutTabs({
+  mothers, tab, onChange, high, duo, gapCount,
+}: {
+  mothers: boolean;
+  tab: 'high' | 'duo';
+  onChange: (next: 'high' | 'duo') => void;
+  high: number;
+  duo: number;
+  gapCount?: number;
+}) {
+  const prefix = mothers ? 'mother' : 'stud';
+  const base = mothers
+    ? 'shrink-0 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors'
+    : 'flex min-h-[26px] shrink-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-full px-2.5 text-[11px] transition-colors';
+  const active = mothers ? 'bg-amber-700 text-white' : 'bg-emerald-600 font-semibold text-white';
+  return (
+    <div
+      className={mothers
+        ? 'flex items-center justify-between gap-1.5 pb-1'
+        : 'mt-1.5 flex items-center justify-between gap-1.5'}
+      data-testid={prefix + '-tabs-row'}
+    >
+      <div
+        className={mothers
+          ? 'flex min-w-0 flex-1 gap-1 overflow-x-auto'
+          : 'flex min-w-0 flex-1 items-center gap-1 overflow-x-auto'}
+        data-testid={prefix + '-tabs'}
+      >
+        {(['high', 'duo'] as const).map((key) => {
+          const selected = tab === key;
+          const countColor = mothers
+            ? selected ? 'text-amber-50' : 'text-slate-600'
+            : selected ? 'text-emerald-50' : 'text-slate-400';
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => onChange(key)}
+              aria-pressed={selected}
+              data-testid={prefix + '-tab-' + key}
+              className={base + ' border ' + (selected ? 'border-transparent ' + active : 'border-slate-300 bg-slate-50 text-slate-600 active:bg-slate-200')}
+            >
+              {key === 'high' ? '一公一母' : '一公二母'}
+              <span className={'ml-1 text-[10px] ' + countColor}>{key === 'high' ? high : duo}</span>
+            </button>
+          );
+        })}
+      </div>
+      {gapCount != null && <span className="shrink-0 text-[11px] text-slate-600">缺口 {gapCount}</span>}
+    </div>
+  );
+}
+
+/** 异色条件交给同一张看板配窝面板：勾选异色时由这里切到异色迭代卡，不再在外部另挂一块。 */
+export interface NestPlanShinyInput {
+  coverageSlots?: readonly CoverageSlot[];
+  motherCriteria?: MotherCriteria;
+  owned: readonly OwnedPet[];
+  accounts: readonly string[];
+  mode: TargetMode;
+  targetGrade: TargetGrade | null;
+}
+
+function ShinyNestPlanCard({
+  shiny,
+  rest,
+}: {
+  shiny: NestPlanShinyInput;
+  rest: Parameters<typeof OrdinaryNestPlanCard>[0];
+}) {
+  const section = rest.section === 'mothers' ? 'mothers' : 'studs';
+  const accounts = shiny.accounts;
+  const [activeAccount, setActiveAccount] = useState<string | null>(null);
+  const current =
+    activeAccount && accounts.includes(activeAccount) ? activeAccount : accounts[0] ?? '';
+  const [innerTab, setInnerTab] = useState<'high' | 'duo'>('high');
+  const tab = (section === 'mothers' ? rest.motherTab : rest.studTab) ?? innerTab;
+  const setTab = (next: 'high' | 'duo') => {
+    setInnerTab(next);
+    if (section === 'mothers') rest.onMotherTabChange?.(next);
+    else rest.onStudTabChange?.(next);
+  };
+  return (
+    <div className="mt-1" data-testid="breed-account">
+      {!rest.cardsOnly && accounts.length > 1 ? (
+        <div
+          className="mb-1.5 grid gap-1.5"
+          style={{ gridTemplateColumns: `repeat(${Math.min(accounts.length, 3)}, minmax(0, 1fr))` }}
+          data-testid="breed-account-tabs"
+        >
+          {accounts.map((name) => {
+            const selected = name === current;
+            return (
+              <button
+                key={name}
+                type="button"
+                data-testid="breed-account-tab"
+                aria-pressed={selected}
+                onClick={() => setActiveAccount(name)}
+                className={`flex w-full min-w-0 items-center justify-center whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium transition-colors ${
+                  selected
+                    ? 'bg-accent-strong text-white'
+                    : 'bg-slate-100 text-slate-600 active:bg-slate-200'
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      <ShinyNestPanel
+        coverageSlots={shiny.coverageSlots}
+        motherCriteria={shiny.motherCriteria}
+        listHost={rest.listHost}
+        cardsOnly={rest.cardsOnly}
+        onLayoutChange={setTab}
+        owned={shiny.owned}
+        accounts={accounts}
+        account={current}
+        layoutTab={tab === 'low' ? 'high' : tab}
+        collectedGroupIdsByAccount={rest.collectedGroupIdsByAccount}
+        shinyTarget
+        mode={shiny.mode}
+        targetGrade={shiny.targetGrade}
+        focus={section === 'mothers' ? 'mothers' : 'studs'}
+      />
+    </div>
+  );
+}
+
+export function NestPlanCard(
+  props: Parameters<typeof OrdinaryNestPlanCard>[0] & { shiny?: NestPlanShinyInput | null },
+) {
+  const { shiny, ...rest } = props;
+  if (shiny) return <ShinyNestPlanCard shiny={shiny} rest={rest} />;
+  return <OrdinaryNestPlanCard {...rest} />;
 }

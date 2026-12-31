@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackStackEntry } from '../historyBackStack';
 import { useLockBodyScroll } from './useLockBodyScroll';
 
 /**
@@ -220,6 +221,16 @@ export function ModalSurface({
 
   // 退场期间保持滚动锁，卸载时才解锁
   useLockBodyScroll(show);
+
+  // 统一接入全局返回栈：鼠标侧键 / 右键返回手势 / 系统返回优先关闭最顶层弹窗，不直接退出应用
+  useBackStackEntry(
+    open,
+    () => {
+      if (!openRef.current) return;
+      onCloseRef.current();
+    },
+    testId ? `modal:${testId}` : modalId,
+  );
 
   useEffect(() => {
     if (!show) return;

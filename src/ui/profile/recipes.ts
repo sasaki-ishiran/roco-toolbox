@@ -1,24 +1,21 @@
 import { CollectNearbySection } from './sections/CollectNearbySection';
-import { QuickEntriesSection } from './sections/QuickEntriesSection';
+import { HomeCommonGridSection } from './sections/HomeCommonGridSection';
+import { HomeStatusWidget } from './sections/HomeStatusWidget';
+import { HomeToolsGridSection } from './sections/HomeToolsGridSection';
 import { IdentitySection } from './sections/IdentitySection';
+import { QuickEntriesSection } from './sections/QuickEntriesSection';
 import { RareCalendarSection } from './sections/RareCalendarSection';
 import { SettingsSection } from './sections/SettingsSection';
 import type { SectionDef } from './types';
 
 /**
- * 「我的」页配方（2026-11-29 我的页 Phase 1.5：按确认过的原型 v2 逐块对齐）。
- *
- * 唯一基准是 `docs/preview/我的页-仿真v2-可标注-2026-11-29.html` 的 `renderPage()`：
- *   身份卡 → 四入口 2×2（蛋仓/积分/货架/订单，2026-12-07 替换蛋仓/小组）→ 采集/附近（pair）
- *   → 设置列表 → 版本号。
- *
- * 与 Phase 1 的差别（2026-11-29 审阅未过项）：
- * - 「本机采集 + 私有同步」整块从配方移除：同步能力进身份卡，采集能力进采集卡；
- * - 蛋仓/小组、采集/附近不再用 `when: hasData` 隐藏——原型里恒显示；
- * - 不再有「新用户空态」大虚线块：无数据时卡片自己写 0 / 暂无。
- *
- * 回退用 git（这一版是原型对齐的基线），不再保留多份历史配方数组。
- * 区块之间不互相 import；共享数据从 `ProfilePageContext` 进。
+ * 首页小组件宫格工作台配方（2026-12-31 去重升级）：
+ *   1. 顶部身份卡（账号头像/昵称/同步切换 + 一行 3 等分快捷栏：我的积分 / 任务与礼包 / 绑定小阿布）
+ *   2. 数据采集独立卡（单次采集 + 战斗/跑图持续采集 + 附近雷达/历史入口）
+ *   3. 游戏功能区：
+ *      - 「核心常用」3×2 带实时状态副标题图标宫格（精灵背包 / 我的蛋仓 / 换蛋集市 / 配窝看板 / 精灵图鉴 / 母本种公，支持自定义排序）
+ *      - 「扩展玩法」4×1 图标宫格（珍稀日历 / 精灵赐福 / 附近奇遇 / 家园记录）
+ *   4. 「工具与设置」3×2 图标宫格（纯 App 系统项：外观材质 / 数据备份 / 账号管理 / 使用教程 / 版本与关于 / 支持小布）
  */
 const IDENTITY: SectionDef = {
   id: 'identity',
@@ -26,36 +23,49 @@ const IDENTITY: SectionDef = {
   render: IdentitySection,
 };
 
-/** 四入口 2×2（2026-12-07）：蛋仓 / 积分 / 货架 / 订单，常驻（无数据也渲染）。 */
+const STATUS_WIDGET: SectionDef = {
+  id: 'status-widget',
+  title: '数据采集',
+  render: HomeStatusWidget,
+};
+
+const COMMON_GRID: SectionDef = {
+  id: 'common-grid',
+  title: '核心常用',
+  render: HomeCommonGridSection,
+};
+
+const TOOLS_GRID: SectionDef = {
+  id: 'tools-grid',
+  title: '工具与设置',
+  render: HomeToolsGridSection,
+};
+
+/** 历史配方保留（便于单测与回退参考）。 */
 const QUICK_ENTRIES: SectionDef = {
   id: 'quick-entries',
   title: '常用入口',
   render: QuickEntriesSection,
 };
 
-/** 采集 / 附近：一行两个组件卡，常驻；点开在整行下方展开历史 / 采集面板 / 筛选摘要。 */
 const COLLECT_NEARBY: SectionDef = {
   id: 'collect-nearby',
   title: '采集与附近',
   render: CollectNearbySection,
 };
 
-const SETTINGS: SectionDef = {
-  id: 'settings',
-  title: '更多与设置',
-  render: SettingsSection,
-  // 不设 when：引导 / 导出 / 清空对所有状态都必须可达（新用户也要能看引导）。
-  // 「不进首屏」靠配方顺序实现（排在卡片后面），不靠隐藏——隐藏会让新用户永远进不去。
-};
-
-/** 珍稀刷新日历（2026-12-26）：非棱镜球野外炫彩自动入历 + 玩家勾选/手动记录异色。 */
 const RARE_CALENDAR: SectionDef = {
   id: 'rare-calendar',
   title: '珍稀刷新日历',
   render: RareCalendarSection,
 };
 
-/** 卡片版首屏（原型 v2 对齐）：各块常驻，没有 when 门控；2026-12-26 追加珍稀刷新日历入口。 */
+const SETTINGS: SectionDef = {
+  id: 'settings',
+  title: '更多与设置',
+  render: SettingsSection,
+};
+
 export const PROFILE_CARDS_V3: SectionDef[] = [
   IDENTITY,
   QUICK_ENTRIES,
@@ -64,8 +74,16 @@ export const PROFILE_CARDS_V3: SectionDef[] = [
   SETTINGS,
 ];
 
+/** 2026-12-29 首页小组件宫格工作台配方（线上默认）。 */
+export const PROFILE_WORKBENCH_V4: SectionDef[] = [
+  IDENTITY,
+  STATUS_WIDGET,
+  COMMON_GRID,
+  TOOLS_GRID,
+];
+
 /** 线上使用哪份配方。 */
-export const PROFILE_ACTIVE: SectionDef[] = PROFILE_CARDS_V3;
+export const PROFILE_ACTIVE: SectionDef[] = PROFILE_WORKBENCH_V4;
 
 export type SectionId = (typeof PROFILE_ACTIVE)[number]['id'];
 

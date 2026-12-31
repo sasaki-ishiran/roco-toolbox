@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Collection } from './Collection';
+import { resetShinyTargetForTest } from './shinyTargetStore';
 
-vi.mock('./useCollectionSummary', () => ({
-  useCollectionSummary: () => ({
+const mocks = vi.hoisted(() => ({
+  summary: vi.fn((_options?: { shinyOnly?: boolean }) => ({
     loaded: true,
     owned: [],
     motherGroups: [],
@@ -14,8 +15,9 @@ vi.mock('./useCollectionSummary', () => ({
     coverageByAccount: new Map(),
     plans: [],
     recommendations: [],
-  }),
+  })),
 }));
+vi.mock('./useCollectionSummary', () => ({ useCollectionSummary: mocks.summary }));
 vi.mock('./useMotherSuggestions', () => ({
   useMotherSuggestions: () => ({
     suggestions: new Map(),
@@ -25,7 +27,19 @@ vi.mock('./useMotherSuggestions', () => ({
     weightPercent: null,
   }),
 }));
-vi.mock('./MotherView', () => ({ MotherView: () => <div data-testid="stub-mother-view" /> }));
+vi.mock('./MotherView', async () => {
+  const { CollectionShinyToggle } = await import('./CollectionShinyToggle');
+  return {
+    MotherView: ({ onOnlyMotherChange }: { onOnlyMotherChange?: (next: boolean) => void }) => (
+      <div data-testid="stub-mother-view">
+        <CollectionShinyToggle />
+        <button type="button" data-testid="stub-only-mother-toggle" onClick={() => onOnlyMotherChange?.(false)}>
+          取消仅限母本
+        </button>
+      </div>
+    ),
+  };
+});
 vi.mock('./MyPets', () => ({
   MyPets: ({
     onTotalCountChange,
@@ -48,24 +62,31 @@ vi.mock('./MyPets', () => ({
       </>
     ),
 }));
-vi.mock('./Coverage', () => ({ Coverage: () => <div data-testid="stub-coverage" /> }));
+vi.mock('./Coverage', async () => {
+  const { CollectionShinyToggle } = await import('./CollectionShinyToggle');
+  return {
+    Coverage: ({ shinyOnly }: { shinyOnly?: boolean }) => (
+      <div data-testid="stub-coverage" data-shiny-only={shinyOnly ? 'true' : 'false'}>
+        <CollectionShinyToggle />
+      </div>
+    ),
+  };
+});
 vi.mock('./useOwnedPets', () => ({
   useOwnedPets: () => ({ owned: [], all: [], accounts: ['账号甲', '账号乙'] }),
 }));
 vi.mock('./Pokedex', () => ({
-  Pokedex: ({ onNavigate }: { onNavigate: (intent: unknown) => void }) => (
-    <div data-testid="stub-pokedex">
-      <button type="button" onClick={() => onNavigate({ type: 'tab', page: 'dashboard' })}>
-        图鉴去配窝
-      </button>
-    </div>
-  ),
+  Pokedex: () => <div data-testid="stub-pokedex" />,
 }));
 
 const originalMatchMedia = window.matchMedia;
 
 afterEach(() => {
   window.matchMedia = originalMatchMedia;
+});
+beforeEach(() => {
+  resetShinyTargetForTest();
+  mocks.summary.mockClear();
 });
 
 let landscapeMqls: Array<{ matches: boolean; listeners: Array<() => void> }> = [];
@@ -204,7 +225,7 @@ describe('Collection（收集）', () => {
     });
   });
 
-  test('图鉴视图：顶部图鉴卡高亮，渲染 Pokedex 并把导航意图透传出去', async () => {
+  test('图鉴视图：顶部图鉴卡高亮，渲染 Pokedex 且不渲染其他子视图', async () => {
     const onNavigate = vi.fn();
     render(<Collection location={{ kind: 'pokedex' }} onNavigate={onNavigate} />);
     const pokedexTab = screen.getByTestId('collection-kind-pokedex');
@@ -215,9 +236,6 @@ describe('Collection（收集）', () => {
     expect(screen.queryByTestId('stub-mother-view')).toBeNull();
     expect(screen.queryByTestId('stub-mypets')).toBeNull();
     expect(screen.getByTestId('collection-kinds').children[0]).toBe(screen.getByTestId('account-filter'));
-
-    fireEvent.click(screen.getByRole('button', { name: '图鉴去配窝' }));
-    expect(onNavigate).toHaveBeenCalledWith({ type: 'tab', page: 'dashboard' });
   });
 
   test('仿真背包收起筛选只隐藏筛选栏，仿真页和顶部 / 分页保留', () => {
@@ -272,5 +290,67 @@ describe('Collection（收集）', () => {
     fireEvent.click(entry);
     expect(screen.getByTestId('sim-orientation-hint')).toHaveTextContent('横屏');
     expect(screen.queryByTestId('sim-backpack')).toBeNull();
+  });
+
+  test('种公页常驻异色开关只当条件传给原种公页，不搬看板或异色收集内容', () => {
+    const onNavigate = vi.fn();
+    const { rerender } = render(
+      <Collection location={{ kind: 'studs', view: 'coverage' }} onNavigate={onNavigate} />,
+    );
+    const toggle = screen.getByTestId('collection-shiny-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toHaveAccessibleName('异色');
+    expect(screen.getByTestId('stub-coverage')).toHaveAttribute('data-shiny-only', 'false');
+    expect(screen.queryByTestId('shiny-matrix')).toBeNull();
+    expect(screen.queryByTestId('shiny-nest-panel')).toBeNull();
+    expect(screen.queryByTestId('shiny-target-controls')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('stub-coverage')).toHaveAttribute('data-shiny-only', 'true');
+    // 仍是原来的种公覆盖矩阵：没有换成异色矩阵、看板迭代面板或看板式条件奖牌控件
+    expect(screen.queryByTestId('shiny-matrix')).toBeNull();
+    expect(screen.queryByTestId('shiny-nest-panel')).toBeNull();
+    expect(screen.queryByTestId('shiny-target-controls')).toBeNull();
+    expect(screen.queryByTestId('shiny-current-target')).toBeNull();
+
+    // 切去母本页，异色条件保持常开，并传给原母本页
+    rerender(<Collection location={{ kind: 'mothers', status: 'missing' }} onNavigate={onNavigate} />);
+    expect(screen.getByTestId('collection-shiny-toggle')).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('stub-mother-view')).toBeInTheDocument();
+    expect(mocks.summary).toHaveBeenLastCalledWith({ shinyOnly: true });
+  });
+
+  test('母本页常驻异色开关只当条件传给原母本页，不搬看板或异色图鉴', () => {
+    render(<Collection location={{ kind: 'mothers', status: 'missing' }} onNavigate={vi.fn()} />);
+    const toggle = screen.getByTestId('collection-shiny-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByTestId('stub-mother-view')).toBeInTheDocument();
+    expect(mocks.summary).toHaveBeenLastCalledWith({ shinyOnly: false });
+    expect(screen.queryByTestId('shiny-dex-summary')).toBeNull();
+    expect(screen.queryByTestId('shiny-matrix')).toBeNull();
+    expect(screen.queryByTestId('shiny-nest-panel')).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByTestId('stub-mother-view')).toBeInTheDocument();
+    expect(mocks.summary).toHaveBeenLastCalledWith({ shinyOnly: true });
+    expect(screen.queryByTestId('shiny-dex-summary')).toBeNull();
+    expect(screen.queryByTestId('shiny-matrix')).toBeNull();
+    expect(screen.getByTestId('collection-shiny-fill')).toBeInTheDocument();
+    expect(screen.queryByTestId('shiny-target-controls')).toBeNull();
+    expect(screen.queryByTestId('shiny-current-target')).toBeNull();
+  });
+
+  test('取消仅限母本后，上方母本页签改名精灵收集 / 异色收集', () => {
+    render(<Collection location={{ kind: 'mothers', status: 'missing' }} onNavigate={vi.fn()} />);
+    const tab = screen.getByTestId('collection-kind-mothers');
+    expect(tab).toHaveTextContent('母本');
+
+    fireEvent.click(screen.getByTestId('stub-only-mother-toggle'));
+    expect(tab).toHaveTextContent('精灵收集');
+
+    fireEvent.click(screen.getByTestId('collection-shiny-toggle'));
+    expect(tab).toHaveTextContent('异色收集');
   });
 });

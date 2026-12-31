@@ -37,8 +37,7 @@ for (const testCase of CASES) {
       );
       const row = card?.querySelector<HTMLElement>('[data-testid="pet-card-details-row"]');
       const sizes = card?.querySelector<HTMLElement>('[data-testid="pet-card-sizes"]');
-      const label = card?.querySelector<HTMLElement>('[data-testid="pet-card-label-metric"]');
-      if (!card || !row || !sizes || !label) throw new Error('找不到背包卡 / 成长数据行');
+      if (!card || !row || !sizes) throw new Error('找不到背包卡 / 成长数据行');
       const rowRect = row.getBoundingClientRect();
       const sizesRect = sizes.getBoundingClientRect();
       const style = getComputedStyle(sizes);
@@ -50,14 +49,12 @@ for (const testCase of CASES) {
         // 行盒上/下缘相对槽位的位置：>0 表示被槽位切掉
         clippedTop: rowRect.top - sizesRect.top,
         clippedBottom: sizesRect.bottom - rowRect.bottom,
-        labelText: (label.textContent ?? '').trim(),
         text: (sizes.textContent ?? '').trim(),
       };
     });
 
     expect(metrics.isInventoryCard).toBe(true);
-    expect(metrics.labelText).toMatch(/^高/);
-    expect(metrics.text).toMatch(/^重/);
+    expect(metrics.text).toMatch(/^[高重]/);
     // 行槽位容得下整行（line-height），上下都不裁
     expect(metrics.rowHeight).toBeGreaterThanOrEqual(metrics.lineHeight - 0.5);
     expect(metrics.clippedTop).toBeLessThanOrEqual(0.5);

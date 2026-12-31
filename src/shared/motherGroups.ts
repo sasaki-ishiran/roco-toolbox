@@ -32,10 +32,14 @@ export type MotherCriteriaId = string;
  * D1 没有 mode 列、本轮也不改迁移，所以把模式编进 criteriaId：服务端原样存储，客户端
  * `isMotherResourceComparable` 用「期望 criteriaId」比较，切模式后全员自动变成「需更新」。
  */
-export type MotherResourceMode = 'perfect' | 'medal';
+export type MotherResourceMode = 'single' | 'perfect' | 'medal';
 
 export const motherResourceCriteriaIdOf = (mode: MotherResourceMode): MotherCriteriaId =>
-  mode === 'medal' ? 'all-mothers-v4-medal' : 'all-mothers-v4-perfect';
+  mode === 'single'
+    ? 'all-mothers-v4-single'
+    : mode === 'medal'
+      ? 'all-mothers-v4-medal'
+      : 'all-mothers-v4-perfect';
 
 export const MOTHER_RESOURCE_SCHEMA_VERSION = 1 as const;
 

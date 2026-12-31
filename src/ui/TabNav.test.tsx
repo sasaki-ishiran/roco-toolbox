@@ -35,20 +35,19 @@ afterEach(() => {
   resetServerMarketForTest();
 });
 
-test('底部恢复 5 个页签：看板 / 家园 / 收集 / 换蛋 / 我的', () => {
+test('主导航收敛为 4 个页签：首页 / 看板 / 收集 / 换蛋', () => {
   render(<TabNav active="groups" onChange={() => undefined} />);
   const nav = screen.getByRole('navigation');
-  // 2026-12-10：内部改用 SegmentedTabs 后，按钮上的 aria-label 不再单独输出，
-  // 页签名就是按钮的可见文字（可访问名仍然等于页签名），所以改成断言文字内容。
   expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    '首页',
     '看板',
-    '家园',
     '收集',
     '换蛋',
-    '我的',
   ]);
-  expect(within(nav).getByRole('button', { name: '看板' })).toBeTruthy();
+  expect(within(nav).getByRole('button', { name: '首页' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '集市' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '家园' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '附近' })).toBeNull();
 });
 
 test('当前页签带 aria-current="page"，其余不带', () => {
@@ -84,11 +83,11 @@ test('没有登录 / 没有订单：不显示红点', () => {
 });
 
 function TabNavHarness() {
-  const [active, setActive] = useState<TabId>('home');
+  const [active, setActive] = useState<TabId>('dashboard');
   return <TabNav active={active} onChange={setActive} />;
 }
 
-test('切页后滑块按页签下标平移：家园 100% → 收集 200%', () => {
+test('切页后滑块按页签下标平移：看板 100% → 收集 200% → 换蛋 300% → 首页 0%', () => {
   render(<TabNavHarness />);
   const slider = screen.getByTestId('tab-nav-slider');
   expect(slider.style.transform).toBe('translateX(100%)');
@@ -96,6 +95,9 @@ test('切页后滑块按页签下标平移：家园 100% → 收集 200%', () =>
   fireEvent.click(screen.getByRole('button', { name: '收集' }));
   expect(screen.getByTestId('tab-nav-slider').style.transform).toBe('translateX(200%)');
 
-  fireEvent.click(screen.getByRole('button', { name: '我的' }));
-  expect(screen.getByTestId('tab-nav-slider').style.transform).toBe('translateX(400%)');
+  fireEvent.click(screen.getByRole('button', { name: '换蛋' }));
+  expect(screen.getByTestId('tab-nav-slider').style.transform).toBe('translateX(300%)');
+
+  fireEvent.click(screen.getByRole('button', { name: '首页' }));
+  expect(screen.getByTestId('tab-nav-slider').style.transform).toBe('translateX(0%)');
 });

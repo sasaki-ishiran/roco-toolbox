@@ -17,22 +17,23 @@ export const COLLECTION_GROUP_SCHEMA_VERSION = 1 as const;
 export const COLLECTION_GROUP_TYPES = ['mother', 'stud'] as const;
 export type CollectionGroupType = (typeof COLLECTION_GROUP_TYPES)[number];
 
-export const TARGET_MODES = ['perfect', 'medal'] as const;
+export const TARGET_MODES = ['single', 'medal', 'perfect'] as const;
 export type CollectionTargetMode = (typeof TARGET_MODES)[number];
 
 export const TARGET_GRADES = ['大婉', '小婉', '大粗', '小粗'] as const;
 export type CollectionTargetGrade = (typeof TARGET_GRADES)[number];
 
 export const TARGET_MODES_LABELS: Record<CollectionTargetMode, string> = {
-  perfect: '追满分',
-  medal: '追双牌',
+  single: '单牌',
+  medal: '双牌',
+  perfect: '满分双牌',
 };
 
 /** 母本声音 / 体型选项（与领域层同名字面量一致）。 */
 export const MOTHER_TARGET_VOICES = ['婉转声', '+100', '-100', '粗嗓门'] as const;
 export const MOTHER_TARGET_BODIES = ['大块头', '小不点'] as const;
 
-/** 每个模式允许的母本声音：满分只看 ±100，双牌只看婉转/粗嗓。 */
+/** 每个模式允许的母本声音：满分双牌只看 ±100，双牌 / 单牌用婉转 / 粗嗓标签。 */
 export const motherVoicesForTargetMode = (mode: CollectionTargetMode): string[] =>
   mode === 'perfect' ? ['+100', '-100'] : ['婉转声', '粗嗓门'];
 
@@ -412,7 +413,7 @@ export const isCollectionGroupType = (value: unknown): value is CollectionGroupT
   value === 'mother' || value === 'stud';
 
 export const isTargetMode = (value: unknown): value is CollectionTargetMode =>
-  value === 'perfect' || value === 'medal';
+  value === 'single' || value === 'perfect' || value === 'medal';
 
 export const isTargetGrade = (value: unknown): value is CollectionTargetGrade =>
   typeof value === 'string' && (TARGET_GRADES as readonly string[]).includes(value);

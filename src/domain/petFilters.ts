@@ -3,6 +3,7 @@ import { isBreedableGroup } from './eggs';
 import { speciesDisplayName } from './speciesName';
 import { groupSpeciesFamilies } from './speciesFamily';
 import { breedingBodyGradeOf, heightBodyOf } from '../shared/bodySize.js';
+import { isTrueShinyPet } from './shinyIdentity';
 
 export type TagKind = 'account' | 'body' | 'voice' | 'gender' | 'shiny' | 'eggGroup' | 'nature';
 
@@ -75,17 +76,22 @@ const BIG_BODY = '大块头';
 const SMALL_BODY = '小不点';
 
 /**
- * 目标模式（用户 2026-10-03 确认，全局生效）：
- * - `perfect` 追满分：`|dB| == 100`（+100 婉转声 / -100 粗嗓门）才算目标；
- * - `medal` 追双牌：拿到声音牌即可——`|dB| >= 96`（见 docs/domain/数据字段说明.md）。
- * 两种模式都要求体型牌（大块头 / 小不点）。
+ * 目标模式（全局生效）：
+ * - `single` 单牌：体型牌或声音牌任意拿到一张即达标；
+ * - `medal` 双牌：体型牌 + 声音牌（`|dB| >= 96`）；
+ * - `perfect` 满分双牌：体型牌 + 满声（`|dB| == 100`）。
+ * 顺序按界面分段：单牌 → 双牌 → 满分双牌。
  */
-export type TargetMode = 'perfect' | 'medal';
+export type TargetMode = 'single' | 'medal' | 'perfect';
 
 export const TARGET_MODE_LABELS: Record<TargetMode, string> = {
-  perfect: '追满分',
-  medal: '追双牌',
+  single: '单牌',
+  medal: '双牌',
+  perfect: '满分双牌',
 };
+
+/** 目标模式在界面上的固定顺序（单牌放在双牌左边，满分双牌在双牌右边）。 */
+export const TARGET_MODE_ORDER: readonly TargetMode[] = ['single', 'medal', 'perfect'];
 
 const PERFECT_DB = 100;
 const MEDAL_DB = 96;
@@ -100,6 +106,31 @@ const MEDAL_DB = 96;
  * 体型与声音方向是两类独立目标，所以 4 档各自算一类。
  */
 export type PetGrade = '大婉' | '小婉' | '大粗' | '小粗';
+
+/**
+ * 单牌模式下可单独追踪的 6 种单奖牌（用户 2026-12-25：按图标单选）。
+ * 它们是独立的单牌目标，不再强行归到「体型 × 声音」四组合里。
+ */
+export type SingleMedal = '大块头' | '小不点' | '婉转声' | '+100' | '粗嗓门' | '-100';
+
+/** 单奖牌图标选择器的固定顺序：体型牌、声音牌、满声牌。 */
+export const SINGLE_MEDAL_ORDER: readonly SingleMedal[] = [
+  '大块头',
+  '小不点',
+  '婉转声',
+  '+100',
+  '粗嗓门',
+  '-100',
+];
+
+export const DEFAULT_SINGLE_MEDAL: SingleMedal = '大块头';
+
+/** 覆盖度 / 配窝的奖牌目标：双牌、满分为四组合，单牌为六种单奖牌。 */
+export type TargetGrade = PetGrade | SingleMedal;
+
+export function isSingleMedal(value: unknown): value is SingleMedal {
+  return (SINGLE_MEDAL_ORDER as readonly unknown[]).includes(value);
+}
 
 export type TargetBody = '大块头' | '小不点';
 export type TargetVoice = '婉转声' | '粗嗓门';
@@ -119,9 +150,9 @@ export const GRADE_VOICE: Record<PetGrade, TargetVoice> = {
   小粗: '粗嗓门',
 };
 
-/** 档位在界面上的写法：追满分带「满分」前缀，追双牌直接用简名。 */
-export function gradeLabel(grade: PetGrade, mode: TargetMode): string {
-  return mode === 'perfect' ? `满分${grade}` : grade;
+/** 档位在界面上的写法：满分双牌带「满分」前缀，其余直接用简名。 */
+export function gradeLabel(grade: TargetGrade, mode: TargetMode): string {
+  return mode === 'perfect' && !isSingleMedal(grade) ? `满分${grade}` : grade;
 }
 
 /** 母本分级：落在 4 档之一，或「其他」（不够档）。 */
@@ -149,16 +180,36 @@ export function betterMotherClass(
   return MOTHER_CLASS_RANK[a] <= MOTHER_CLASS_RANK[b] ? a : b;
 }
 
-/** 档位判定，与性别无关。不够档返回 null；`mode` 决定阈值（100 / 96）。 */
+/**
+ * 档位判定，与性别无关。不够档返回 null。
+ * - 满分双牌 / 双牌：声音阈值分别为 100 / 96，且必须同时有体型牌；
+ * - 单牌：体型牌、声音牌任一即可。为了沿用下游四档覆盖/配窝结构，
+ *   单牌也按已有方向归到四档之一：缺声音牌时用当前声音正负分婉/粗，
+ *   缺体型牌时用身高百分位（缺省 50%）分大/小。
+ */
 export function classifyGrade(pet: OwnedPet, mode: TargetMode): PetGrade | null {
   const threshold = mode === 'perfect' ? PERFECT_DB : MEDAL_DB;
-  if (pet.voiceDb == null || Math.abs(pet.voiceDb) < threshold) return null;
-  // 体型：奖牌（体重 98% / 2%）优先；无奖牌时身高 100% / 0% 等效大块头 / 小不点（孵蛋口径）。
   const body = breedingBodyGradeOf(pet);
   const big = body === BIG_BODY;
   const small = body === SMALL_BODY;
+  const sweet = (pet.voiceDb ?? 0) > 0;
+  if (mode === 'single') {
+    const hasVoice = Math.abs(pet.voiceDb ?? 0) >= MEDAL_DB;
+    if (!big && !small && !hasVoice) return null;
+    // 只有体型牌：声音按正负（不足牌也保留方向）区分婉 / 粗。
+    if ((big || small) && !hasVoice) {
+      return big ? (sweet ? '大婉' : '大粗') : sweet ? '小婉' : '小粗';
+    }
+    // 只有声音牌：身高中线以上算大，以下算小。
+    if (!big && !small) {
+      const size = pet.heightPercent ?? pet.weightPercent ?? 50;
+      const large = size >= 50;
+      return large ? (sweet ? '大婉' : '大粗') : sweet ? '小婉' : '小粗';
+    }
+  }
+  // 双牌 / 满分双牌，以及单牌双牌都有：声音过阈值且体型已够档。
+  if (Math.abs(pet.voiceDb ?? 0) < threshold) return null;
   if (!big && !small) return null;
-  const sweet = pet.voiceDb > 0;
   if (big) return sweet ? '大婉' : '大粗';
   return sweet ? '小婉' : '小粗';
 }
@@ -219,6 +270,88 @@ export function matchesVoiceOption(voiceDb: number, option: string): boolean {
   }
 }
 
+/** 这只精灵命中哪些单奖牌（单牌模式可同时命中多张，比如大块头 + 婉转声）。 */
+export function singleMedalsOfPet(pet: OwnedPet): SingleMedal[] {
+  const body = breedingBodyGradeOf(pet);
+  const medals: SingleMedal[] = [];
+  if (body === '大块头' || body === '小不点') medals.push(body);
+  for (const voice of ['婉转声', '+100', '粗嗓门', '-100'] as const) {
+    if (matchesVoiceOption(pet.voiceDb ?? 0, voice)) medals.push(voice);
+  }
+  return medals;
+}
+
+export function matchesSingleMedal(pet: OwnedPet, medal: SingleMedal): boolean {
+  if (medal === '大块头' || medal === '小不点') return breedingBodyGradeOf(pet) === medal;
+  return matchesVoiceOption(pet.voiceDb ?? 0, medal);
+}
+
+/**
+ * 目标奖牌匹配的统一入口：
+ * - 双牌 / 满分双牌：仍按四组合的 `classifyGrade` 判定，行为不变；
+ * - 单牌：直接看是否拥有指定单奖牌（大块头 / 小不点 / 婉转声 / +100 / 粗嗓门 / -100）。
+ */
+export function matchesTargetGrade(
+  pet: OwnedPet,
+  grade: TargetGrade,
+  mode: TargetMode,
+): boolean {
+  if (isSingleMedal(grade)) return matchesSingleMedal(pet, grade);
+  return classifyGrade(pet, mode) === grade;
+}
+
+export type TargetMedalCounts = Record<PetGrade | SingleMedal, number>;
+
+/**
+ * 当前目标档位下，每张奖牌命中的真实精灵数量。
+ * 单牌模式一只精灵可同时命中多张奖牌（如大块头 + 婉转声），各奖牌分别计数；
+ * 双牌 / 满分双牌按 classifyGrade 的四组合方向计数。
+ */
+export function countTargetMedals(
+  pets: readonly OwnedPet[],
+  mode: TargetMode,
+  gender?: '公' | '母',
+): TargetMedalCounts {
+  const counts: TargetMedalCounts = {
+    大块头: 0,
+    小不点: 0,
+    婉转声: 0,
+    '+100': 0,
+    粗嗓门: 0,
+    '-100': 0,
+    大婉: 0,
+    大粗: 0,
+    小婉: 0,
+    小粗: 0,
+  };
+  for (const pet of pets) {
+    if (gender && pet.gender !== gender) continue;
+    if (mode === 'single') {
+      for (const medal of singleMedalsOfPet(pet)) counts[medal] += 1;
+      continue;
+    }
+    const grade = classifyGrade(pet, mode);
+    if (grade) counts[grade] += 1;
+  }
+  return counts;
+}
+
+/** 组合目标对应的体型方向；单牌目标没有组合方向时返回 null。 */
+export function targetBodyOfGrade(grade: TargetGrade): TargetBody | null {
+  if (grade === '大块头' || grade === '小不点') return grade;
+  if (isSingleMedal(grade)) return null;
+  return GRADE_BODY[grade];
+}
+
+/** 组合目标对应的声音方向；单牌目标原样返回声音单牌，否则 null。 */
+export function targetVoiceOfGrade(grade: TargetGrade): string | null {
+  if (grade === '婉转声' || grade === '+100' || grade === '粗嗓门' || grade === '-100') {
+    return grade;
+  }
+  if (isSingleMedal(grade)) return null;
+  return GRADE_VOICE[grade];
+}
+
 export function buildTagIndex(
   owned: OwnedPet[],
   speciesByGameId: Map<number, SpeciesEntry>,
@@ -260,13 +393,13 @@ export function buildTagIndex(
     if (heightExtreme === BIG_BODY) addTag('body:满身高', 'body', '满身高', i);
     else if (heightExtreme === SMALL_BODY) addTag('body:零身高', 'body', '零身高', i);
 
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb, '婉转声')) {
+    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '婉转声')) {
       addTag('voice:婉转声', 'voice', '婉转声', i);
     }
     // 满分按方向拆开（2026-10-04 用户拍板）：+100 / -100；粗嗓门 = 负向低音（≤-96，2026-10-05 修正过宽）
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb, '+100')) addTag('voice:+100', 'voice', '+100', i);
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb, '-100')) addTag('voice:-100', 'voice', '-100', i);
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb, '粗嗓门')) addTag('voice:粗嗓门', 'voice', '粗嗓门', i);
+    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '+100')) addTag('voice:+100', 'voice', '+100', i);
+    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '-100')) addTag('voice:-100', 'voice', '-100', i);
+    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '粗嗓门')) addTag('voice:粗嗓门', 'voice', '粗嗓门', i);
 
     // 性别「未知」不再生成标签（2026-10-04 用户拍板去掉）
     if (pet.gender !== '未知') addTag(`gender:${pet.gender}`, 'gender', pet.gender, i);
@@ -275,7 +408,9 @@ export function buildTagIndex(
     // 异色 + 炫彩 → 卡片上只显示「异色炫彩」一个标签，不再同时显示两个；
     // 但**筛选**要按包含关系算（2026-11-22 用户口径）：异色炫彩既算炫彩也算异色，
     // 单独筛「炫彩」或「异色」时不能把它排除在外。
-    const shinyKind = pet.isShiny && pet.isColorful ? '异色炫彩' : pet.isColorful ? '炫彩' : pet.isShiny ? '异色' : null;
+    // 2026-12-26 用户口径：地区异色 / 其他样子不算异色，只有真异色才进异色标签。
+    const trueShiny = isTrueShinyPet(pet, speciesByGameId);
+    const shinyKind = trueShiny && pet.isColorful ? '异色炫彩' : pet.isColorful ? '炫彩' : trueShiny ? '异色' : null;
     if (shinyKind) {
       addTag(`shiny:${shinyKind}`, 'shiny', shinyKind, i);
       if (shinyKind === '异色炫彩') {
@@ -441,6 +576,12 @@ export interface MotherGroup {
   chainKey: string;
   /** 蛋物种的 gameId（`chainKey` 去掉 `egg:` 前缀）：用来查这条血脉的推荐性格 */
   eggGameId: number;
+  /**
+   * 该异色形态链的代表物种 gameId（展示头像 / 形态名用）。
+   * 普通母本按蛋分组时与 eggGameId 相同；异色多形态（如加油蟹单只海葵 3743、
+   * 两只海葵 3660）需要按具体形态画头像，不能都画成蛋基物种加油海葵。
+   */
+  formGameId?: number;
   collected: boolean;
   /** 该蛋是否有满分档位母本（4 档之一）—— 只有这种母本才配得上满分种公 */
   quality: boolean;

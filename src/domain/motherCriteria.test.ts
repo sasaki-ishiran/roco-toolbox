@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   countQualifiedMotherChains,
   effectiveMotherVoices,
+  isChainCollected,
   isQualifiedMother,
   type MotherCriteria,
 } from './motherCriteria';
@@ -41,6 +42,26 @@ describe('母本达标口径（看板卡与母本页共用）', () => {
     expect(isQualifiedMother(pet({ medalBody: '' }), DEFAULT)).toBe(false);
     expect(isQualifiedMother(pet({ voiceDb: 98 }), DEFAULT)).toBe(false);
     expect(isQualifiedMother(pet({ voiceDb: -100, medalBody: '小不点' }), DEFAULT)).toBe(true);
+  });
+
+  test('取消仅限母本后，命中的公本也算收集', () => {
+    const male = pet({ gender: '公' });
+    const owned = [male];
+    const g = group('egg:1', [0]);
+    expect(isQualifiedMother(male, DEFAULT)).toBe(false);
+    expect(isQualifiedMother(male, DEFAULT, undefined, false)).toBe(true);
+    expect(
+      isQualifiedMother(
+        male,
+        { ...DEFAULT, grades: ['大婉'], targetMode: 'perfect' },
+        undefined,
+        false,
+      ),
+    ).toBe(true);
+    expect(isChainCollected(g, owned, DEFAULT)).toBe(false);
+    expect(isChainCollected(g, owned, DEFAULT, undefined, false)).toBe(true);
+    expect(countQualifiedMotherChains([g], owned, DEFAULT)).toBe(0);
+    expect(countQualifiedMotherChains([g], owned, DEFAULT, undefined, false)).toBe(1);
   });
 
   test('没有奖牌时：身高 100% / 0% 直接等效大块头 / 小不点', () => {

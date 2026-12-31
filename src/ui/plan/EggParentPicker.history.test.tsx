@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SpeciesEntry } from '../../domain/types';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
+import { BACK_STACK_STATE_KEY, resetBackStack } from '../historyBackStack';
 import { EggParentPicker } from './EggParentPicker';
 
 const species: SpeciesEntry[] = [
@@ -87,11 +88,13 @@ function ControlledPicker({ open, onCancel = vi.fn() }: { open: boolean; onCance
 }
 
 beforeEach(() => {
+  resetBackStack();
   window.history.replaceState(null, '');
 });
 
 afterEach(() => {
   cleanup();
+  resetBackStack();
   vi.restoreAllMocks();
   window.history.replaceState(null, '');
 });
@@ -104,7 +107,7 @@ test('选择亲本打开时 push 一条带标记的历史（保留原 state 字�
 
   fireEvent.click(screen.getByTestId('open-picker'));
   expect(push).toHaveBeenCalledTimes(1);
-  expect(push.mock.calls[0][0]).toMatchObject({ keep: 'yes', rocoEggParentPicker: true });
+  expect(push.mock.calls[0][0]).toMatchObject({ keep: 'yes', [BACK_STACK_STATE_KEY]: 1 });
   expect(screen.getByTestId('pending-parent-picker')).toBeInTheDocument();
   expect(stack).toHaveLength(2);
 

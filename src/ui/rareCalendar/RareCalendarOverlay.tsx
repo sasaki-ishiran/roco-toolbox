@@ -12,6 +12,7 @@ import {
   type RareEvent,
 } from '../../domain/rareCalendar';
 import { rareShinyChainOf, searchRareShinySpecies } from '../../domain/rareSpeciesSearch';
+import { useBackStackEntry } from '../historyBackStack';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { PetAvatar } from '../PetAvatar';
 import { accountColor, tintOf } from './accountColors';
@@ -117,65 +118,11 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     }
     prevOpenRef.current = open;
   }, [open]);
-  // 系统返回键 / 手机侧滑返回：每层各占一条 history（日历根层 = 1，子弹层 = 2）。
-  // 返回一次只退一层：先收子弹层（快速浏览/当天详情/记录异色），再收日历，回到进入日历前的页面，
-  // 不会因为 popstate 里补 pushState（部分手机浏览器会拒绝）而直接退出应用。
-  const openRef = useRef(open);
-  openRef.current = open;
+  // 统一接入全局返回栈：日历根层占 1 层，子弹层（快速浏览/当天详情/记录异色）由 ModalSurface 自动占第 2 层；
+  // 鼠标侧键 / 右键返回手势 / 手机侧滑每次只收最顶层（子弹层 → 日历 → 原页面），绝不退出应用。
   const nestedOpenRef = useRef(false);
   nestedOpenRef.current = addOpen || quickOpen || selectedDate !== null;
-  const historyDepth = (): number => {
-    const state = window.history.state;
-    if (!state || typeof state !== 'object') return 0;
-    const value = (state as { rocoRareCalendar?: unknown }).rocoRareCalendar;
-    return typeof value === 'number' && value > 0 ? value : 0;
-  };
-  const pushHistoryDepth = (depth: number) => {
-    const previous = window.history.state && typeof window.history.state === 'object'
-      ? window.history.state as Record<string, unknown>
-      : {};
-    try {
-      window.history.pushState({ ...previous, rocoRareCalendar: depth }, '');
-    } catch { /* 浏览器拒绝时只影响返回键分层，不影响日历本身 */ }
-  };
-  const syncHistoryDepth = (depth: number) => {
-    const current = historyDepth();
-    if (current <= depth) return;
-    try { window.history.go(depth - current); } catch { /* ignore */ }
-  };
-  const ensureSheetDepth = () => {
-    if (historyDepth() < 2) pushHistoryDepth(2);
-  };
-  const closeAllSheets = () => {
-    setQuickOpen(false);
-    setSelectedDate(null);
-    setAddOpen(false);
-  };
-  useEffect(() => {
-    if (open) {
-      if (historyDepth() < 1) pushHistoryDepth(1);
-      return;
-    }
-    // 页面内关闭（收起 / Esc / 父组件收起）：把日历与子弹层占的 history 条目退回去
-    syncHistoryDepth(0);
-  }, [open]);
-  useEffect(() => {
-    const onPopState = () => {
-      if (!openRef.current) return;
-      const depth = historyDepth();
-      if (depth >= 2) return;
-      if (depth === 1) {
-        // 退掉的是子弹层：只收子弹层，日历留在原地等下一次返回
-        if (nestedOpenRef.current) closeAllSheets();
-        return;
-      }
-      // 退到日历之前：收掉子弹层与日历，回到进入日历前的页面（不退出应用）
-      if (nestedOpenRef.current) closeAllSheets();
-      onCloseRef.current();
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  useBackStackEntry(open, () => onCloseRef.current(), 'rare-calendar');
   // Esc 只收根日历（子弹层的 Esc 由 ModalSurface 自己处理）
   useEffect(() => {
     if (!open) return;
@@ -241,29 +188,23 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
 
   const openQuickSheet = () => {
     setQuickOpen(true);
-    ensureSheetDepth();
   };
   const closeQuickSheet = () => {
     setQuickOpen(false);
-    syncHistoryDepth(1);
   };
   const openAddSheet = () => {
     setFormError('');
     setMAccount((cur) => cur || accounts[0] || '');
     setAddOpen(true);
-    ensureSheetDepth();
   };
   const closeAddSheet = () => {
     setAddOpen(false);
-    syncHistoryDepth(1);
   };
   const openDay = (date: string) => {
     setSelectedDate(date);
-    ensureSheetDepth();
   };
   const closeDay = () => {
     setSelectedDate(null);
-    syncHistoryDepth(1);
   };
 
   // 快照异步到达后：第一次拿到事件时自动跳到最近一条，之后不再打扰用户翻页
@@ -314,9 +255,6 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     setQuickOpen(false);
     if (withDay) {
       setSelectedDate(ev.date);
-      ensureSheetDepth();
-    } else {
-      syncHistoryDepth(1);
     }
   };
 
@@ -387,12 +325,8 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     setAddOpen(false);
     const bj = latest ? beijingDateTime(latest.occurredAt) : null;
     if (latest && bj) {
-      // 记录异色 → 直接打开当天详情：子弹层层数不变（仍是 2），不额外占 history
       jumpToMonth(bj.date.slice(0, 7));
       setSelectedDate(bj.date);
-      ensureSheetDepth();
-    } else {
-      syncHistoryDepth(1);
     }
   };
 
@@ -424,7 +358,6 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     setAddOpen(false);
     jumpToMonth(mDate.slice(0, 7));
     setSelectedDate(mDate);
-    ensureSheetDepth();
   };
 
   const dayEvents = selectedDate ? (eventsAll.filter((e) => e.date === selectedDate)) : [];

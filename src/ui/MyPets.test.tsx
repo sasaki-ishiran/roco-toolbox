@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { allNatureNames, species, targetNaturePool } from '../data/catalog';
 import { isBreedableGroup } from '../domain/eggs';
 import { clearAccountFilter } from './accountFilterStore';
 import { resetMyPetsFiltersForTest } from './myPetsFilterStore';
+import { resetShinyTargetForTest, setShinyTarget } from './shinyTargetStore';
 import { MyPets } from './MyPets';
 
 const { pets, view } = vi.hoisted(() => ({
@@ -65,6 +66,7 @@ afterEach(() => {
   cleanup();
   clearAccountFilter();
   resetMyPetsFiltersForTest();
+  resetShinyTargetForTest();
   view.owned = null;
   view.all = null;
   view.accounts = null;
@@ -153,6 +155,55 @@ describe('MyPets', () => {
     expect(screen.getByTestId('pet-medal-filters').compareDocumentPosition(selectedSummary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // 「共 N 只」是背包总数，筛选后不跟着变
     expect(onTotalCountChange).toHaveBeenLastCalledWith(2);
+  });
+
+  test('看板 / 母本页 / 种公页的异色条件开关不影响精灵背包：勾选后仍展示全部精灵', async () => {
+    render(<MyPets />);
+    expectVisiblePetCount(2);
+    act(() => setShinyTarget(true));
+    await act(async () => {});
+    expectVisiblePetCount(2);
+    act(() => setShinyTarget(false));
+    await act(async () => {});
+    expectVisiblePetCount(2);
+  });
+
+  test('背包筛「异色」保留各个合法异色形态（含地区形态），只隐藏普通精灵；奖牌无数量且 0 命中不可选', () => {
+    const base = {
+      gender: '母',
+      nature: '固执',
+      voiceDb: 100,
+      medalBody: '大块头',
+      heightPercent: 100,
+      weightPercent: 100,
+      account: '账号甲',
+    };
+    view.owned = [
+      { ...base, gameId: 3010, name: '恶魔叮', isShiny: true },
+      { ...base, gameId: 3020, name: '地鼠', isShiny: true, voiceDb: 50, medalBody: '', weightPercent: 50, heightPercent: 50 },
+      { ...base, gameId: 3003, name: '火花', isShiny: false, voiceDb: 50, medalBody: '', weightPercent: 50, heightPercent: 50 },
+    ];
+    view.all = view.owned;
+    render(<MyPets />);
+    expectVisiblePetCount(3);
+
+    // 奖牌不显示数量徽标；0 命中的奖牌 disabled，非 0 的可选
+    const bodyZero = screen.getByTestId('filter-opt-body-body:小不点');
+    const voiceZero = screen.getByTestId('filter-opt-voice-voice:粗嗓门');
+    const bodyHit = screen.getByTestId('filter-opt-body-body:大块头');
+    expect(bodyZero).toBeDisabled();
+    expect(voiceZero).toBeDisabled();
+    expect(bodyHit).not.toBeDisabled();
+    expect(bodyHit.querySelector('.absolute')).toBeNull();
+    expect(voiceZero.querySelector('.absolute')).toBeNull();
+    expect(screen.getByTestId('filter-opt-voice-voice:+100')).not.toBeDisabled();
+
+    // 筛异色：合法异色形态都保留（恶魔叮 + 枯水期异色地鼠），普通火花被隐藏
+    fireEvent.click(screen.getByTestId('filter-opt-shiny-shiny:异色'));
+    expectVisiblePetCount(2);
+    expect(screen.getByTestId('pet-list-items')).toHaveTextContent('恶魔叮');
+    expect(screen.getByTestId('pet-list-items')).toHaveTextContent('地鼠');
+    expect(screen.getByTestId('pet-list-items')).not.toHaveTextContent('火花');
   });
 
   test.each([320, 375, 390])('展开筛选浮层后 %i 宽无横向溢出', (width) => {

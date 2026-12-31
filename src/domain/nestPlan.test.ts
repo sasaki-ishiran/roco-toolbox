@@ -673,3 +673,16 @@ describe('buildNestPlans（第一期：可配建议 / 补齐种公，M1 多路�
     ]);
   });
 });
+
+test('同档缺口复用亲本池，无关性格不重复读取声音，保持跨蛋组的公本资格', () => {
+  let reads = 0;
+  const other = { ...mk(802, '七号兽', '公', '勤奋'), get voiceDb() { reads++; return 100; } };
+  const gaps = Array.from({ length: 16 }, (_, i) => cell(2, '缺口' + i));
+  const [plan] = buildNestPlans({
+    species, owned: [other, mk(803, '双组兽', '母', '固执')],
+    coverage: coverage(...gaps, cell(2, '固执')), mode: 'perfect',
+  });
+  expect(reads).toBeLessThan(gaps.length * 2);
+  expect(plan.pairings.map((p) => p.natureName)).toEqual(['固执']);
+  expect(plan.unfilled).toHaveLength(gaps.length);
+});

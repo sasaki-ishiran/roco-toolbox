@@ -37,6 +37,11 @@ const MODULES = [
   { title: '模块:Pets/EditableCatalog', file: 'Catalog.lua', snapshot: true },
   { title: '模块:Pets/EditableSettings', file: 'Config.lua', snapshot: true },
   { title: '模块:Pets/EditableIndex', file: 'Index.lua', snapshot: true },
+  // 图鉴「技能」页：学习路线、学习表与技能/特性定义（由 build-pet-skills.mjs 汇总）。
+  { title: '模块:Pets/EditableLearningRoutes', file: 'LearningRoutes.lua', snapshot: true },
+  { title: '模块:Pets/EditableLearnsets', file: 'Learnsets.lua', snapshot: true },
+  { title: '模块:Pets/data/Skills', file: 'Skills.lua', snapshot: true },
+  { title: '模块:Skills/data/Edited', file: 'SkillsEdited.lua', snapshot: true },
 ];
 const CATALOG_SOURCE_MODULE = '模块:Pets/EditableCatalog';
 
@@ -142,6 +147,8 @@ async function main() {
     ),
   );
   writeAtomic(indexPath, JSON.stringify({ source: SOURCE_URL, items: index }, null, 1));
+  // 图鉴技能/特性数据：只依赖上面已落盘的 Lua 快照，不联网。
+  await import('./build-pet-skills.mjs');
 
   // 性格表与 PVP 推荐：上游 `Module:Pets/data/TrainingReference` 已删除（2026-12-18 实测），
   // 沿用本地 `data/natures.json` 与 `data/pvp-natures.json`，排名与目标性格照常重算。

@@ -22,6 +22,8 @@ export interface MotherCollectingViewProps {
   targetBody: '大块头' | '小不点';
   targetVoice: '+100' | '-100' | '婉转声' | '粗嗓门';
   mode: TargetMode;
+  /** 异色条件开启时卡片头像用异色图 */
+  shinyOnly?: boolean;
   onNavigate: (intent: NavigationIntent) => void;
 }
 
@@ -73,6 +75,7 @@ function CollectingCards({
   eggGroupNames,
   received,
   filtered,
+  shiny = false,
   onClearFilter,
 }: {
   cards: readonly CollectionPlanCard[];
@@ -81,6 +84,8 @@ function CollectingCards({
   received: number;
   /** 当前是否处于状态筛选（空态文案不同） */
   filtered: boolean;
+  /** 异色条件开启时卡片头像用异色图 */
+  shiny?: boolean;
   onClearFilter: () => void;
 }) {
   /** 收集中卡片：首屏 stagger（切换状态筛选时卡片集合变了就重播当前首屏） */
@@ -122,7 +127,7 @@ function CollectingCards({
             /* 整卡统一白底：状态只由底条承担（2026-11-22 用户口径） */
             status="uncollected"
             fitName
-            avatar={<PetAvatar gameId={card.eggGameId} name={card.name} size={48} />}
+            avatar={<PetAvatar gameId={card.eggGameId} name={card.name} shiny={shiny} size={48} />}
             title={card.statusDetail}
             footer={
               <span
@@ -152,6 +157,7 @@ export function MotherCollectingView({
   motherGroups,
   missingNaturesByEgg,
   eggGroupNames,
+  shinyOnly = false,
   onNavigate,
 }: MotherCollectingViewProps) {
   const [filter, setFilter] = useState<CollectingFilter>('all');
@@ -180,6 +186,7 @@ export function MotherCollectingView({
         eggGroupNames={eggGroupNames}
         received={data.received}
         filtered={filter !== 'all'}
+        shiny={shinyOnly}
         onClearFilter={() => setFilter('all')}
       />
       {/* 收集中卡原来点开是「组内求蛋」；小组下线后这一版没有发布入口，保留一行去集市的引导。 */}

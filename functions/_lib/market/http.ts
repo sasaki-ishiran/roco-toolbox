@@ -12,6 +12,7 @@
  */
 import { authenticate, type Env, json, readJson, timingSafeEqual } from '../util';
 import { mergeBotPointsLedger } from '../botPoints';
+import { mergeOnlineStatusLedger } from '../onlineStatus';
 import {
   evaluateAndGrantRewards,
   handlePointsRewards,
@@ -62,6 +63,7 @@ const STATUS: Record<MarketErrorCode, number> = {
   LISTING_KIND_LOCKED: 409,
   FREE_LISTING_LIMIT: 409,
   FREE_ORDER_LIMIT: 409,
+  FREE_RATE_LIMITED: 429,
   INSUFFICIENT_POINTS: 409,
   ORDER_NOT_SHIPPED: 409,
   ORDER_NOT_SHIPPABLE: 409,
@@ -317,7 +319,10 @@ export async function handlePoints(
     if (rest.length === 1 && rest[0] === 'ledger' && method === 'GET') {
       const ledger = await readLedger(env.DB, accountId);
       const withBot = await mergeBotPointsLedger(env.DB, accountId, ledger);
-      return ok(origin, { ledger: await mergeRewardPointsLedger(env.DB, accountId, withBot) });
+      const withRewards = await mergeRewardPointsLedger(env.DB, accountId, withBot);
+      return ok(origin, {
+        ledger: await mergeOnlineStatusLedger(env.DB, accountId, withRewards),
+      });
     }
     if (
       (rest.length === 1 && rest[0] === 'rewards' && method === 'GET') ||

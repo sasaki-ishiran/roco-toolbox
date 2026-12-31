@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useBackStackEntry } from './historyBackStack';
 import { Button } from './primitives/Button';
 import { serverEnvOf } from './serverEnv';
 
@@ -114,6 +115,7 @@ export function ServerAddressPanel({ onClose }: { onClose: () => void }) {
   const [value, setValue] = useState(info.current);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  useBackStackEntry(Boolean(bridge), onClose, 'server-address');
 
   if (!bridge) return null;
 

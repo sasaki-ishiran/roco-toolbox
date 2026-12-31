@@ -24,13 +24,14 @@ test('覆盖度页：14 个蛋组行 + 四态图例 + 主数字是「已通 N / 
   await expect(legend.getByText('可迭代', { exact: true })).toBeVisible();
   await expect(legend.getByText('未收集', { exact: true })).toBeVisible();
 
-  // 默认不展开；点击蛋组行后展开该组的性格明细（默认推荐性格 → 每组 3 个）
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(0);
+  // 默认不展开（ANIM2 常驻 DOM + roco-collapse-body[data-open="false"]）；点击蛋组行后展开该组的性格明细（默认推荐性格 → 每组 3 个）
+  const openCells = page.locator('.roco-collapse-body[data-open="true"] [data-testid="coverage-nature-cell"]');
+  await expect(openCells).toHaveCount(0);
   await page.getByTestId('coverage-group-toggle').first().click();
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(3);
+  await expect(openCells).toHaveCount(3);
 
   // 明细要有状态词；精灵行是「名字 ♀/♂（账号 · 位置）」，不再有解释机制的前缀
-  await expect(page.getByTestId('coverage-nature-cell').first()).toContainText(
+  await expect(openCells.first()).toContainText(
     /已通|可迭代|有母本|未收集/,
   );
   await expect(page.getByText('学院小窝放：')).toHaveCount(0);
@@ -39,7 +40,7 @@ test('覆盖度页：14 个蛋组行 + 四态图例 + 主数字是「已通 N / 
 
   // 再点一次收起
   await page.getByTestId('coverage-group-toggle').first().click();
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(0);
+  await expect(openCells).toHaveCount(0);
 });
 
 test('覆盖度页：第一次进来给极简说明，点「知道了」后不再出现', async ({ page }) => {
@@ -77,13 +78,14 @@ test('覆盖度页：蛋组行按状态色档从差到好排（未收集多的�
   expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
 
   // 展开第一行 → 切到看板 → 切回来，仍然是展开状态
+  const openCells = page.locator('.roco-collapse-body[data-open="true"] [data-testid="coverage-nature-cell"]');
   await page.getByTestId('coverage-group-toggle').first().click();
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(3);
+  await expect(openCells).toHaveCount(3);
   await page.getByRole('button', { name: '看板', exact: true }).click();
   await expect(page.getByRole('heading', { name: '小布助手' })).toBeVisible();
   await page.getByRole('button', { name: '收集', exact: true }).click();
   await page.getByTestId('collection-kind-studs').click();
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(3);
+  await expect(openCells).toHaveCount(3);
 });
 
 test('覆盖度页：分母只随蛋组变化（14 → 13），档位不再改分母，可恢复默认', async ({ page }) => {
@@ -105,11 +107,13 @@ test('覆盖度页：分母只随蛋组变化（14 → 13），档位不再改�
   await expect(page.getByTestId('coverage-target-grade-小婉')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('coverage-total')).toHaveText(/\/ 13 组/);
   // 单一体型 × 声音组合，每种性格只生成一个目标槽位
+  const openCells = page.locator('.roco-collapse-body[data-open="true"] [data-testid="coverage-nature-cell"]');
   await page.getByTestId('coverage-group-toggle').first().click();
-  await expect(page.getByTestId('coverage-nature-cell')).toHaveCount(3);
+  await expect(openCells).toHaveCount(3);
 
-  // 恢复默认
-  await page.getByTestId('coverage-filter-reset').click();
+  // 恢复默认（coverage-filter-reset 按钮已移除，重新勾回被取消的蛋组即可恢复 14 组）
+  await page.getByTestId('coverage-groups-toggle').click();
+  await page.getByTestId('coverage-group-2').click();
   await expect(page.getByTestId('coverage-total')).toHaveText(/\/ 14 组/);
   await expect(page.getByTestId('coverage-group-row')).toHaveCount(14);
 });

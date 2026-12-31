@@ -98,23 +98,21 @@ const renderProfile = (section: ProfileSection = 'data') =>
   );
 
 describe('Profile（我的）', () => {
-  test('首屏卡片化：四入口 / 身份卡动作都还在，积分卡进明细页', async () => {
+  test('首屏工作台：身份卡快捷栏 / 常用宫格齐全，账号管理与积分打开弹窗', async () => {
     await seedImportedPets();
     const onNavigate = vi.fn();
     render(
       <Profile section="data" onNavigate={onNavigate} />,
     );
-    // 2026-11-25 U2：一级导航从分段控件改成行 → 二级分区
     expect(screen.queryByLabelText('我的分区')).toBeNull();
     expect(screen.getByTestId('profile-entry-points')).toHaveTextContent('我的积分');
-    // 2026-12-07：我的小组入口已删除
     expect(screen.queryByTestId('profile-section-groups')).toBeNull();
     expect(screen.queryByText('我的小组')).toBeNull();
 
-    // 2026-12-08 标注：名字卡 / 积分卡都改成悬浮窗，不再切二级页
+    // 账号管理 / 积分明细通过悬浮窗打开，不再切二级页
     expect(screen.queryByTestId('profile-section-identity')).toBeNull();
     fireEvent.click(screen.getByTestId('profile-header-identity'));
-    expect(screen.getByRole('dialog', { name: '我的身份' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '账号管理' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     fireEvent.click(screen.getByTestId('profile-entry-points-title'));
     expect(screen.getByRole('dialog', { name: '我的积分' })).toBeTruthy();
@@ -122,38 +120,46 @@ describe('Profile（我的）', () => {
     expect(onNavigate).not.toHaveBeenCalledWith({ type: 'open-profile', section: 'points' });
   });
 
-  test('采集卡「单次采集」就地展开进度面板；蛋仓 / 货架 / 订单仍走导航', async () => {
+  test('实时工作台「单次采集」就地展开进度面板；蛋仓 / 集市 / 订单 / 图鉴仍走导航', async () => {
     await seedImportedPets();
     const onNavigate = vi.fn();
     render(<Profile section="data" onNavigate={onNavigate} />);
 
-    // 2026-11-29 Phase 1.5：不再滚到页尾的「本机采集」块，进度面板就在采集卡下展开
     expect(screen.queryByTestId('profile-collect')).toBeNull();
     fireEvent.click(screen.getByTestId('profile-entry-collect'));
     expect(screen.getByTestId('profile-collect-inline-panel')).toHaveAttribute('data-panel', 'single');
     expect(screen.getByTestId('profile-single-stages')).toHaveTextContent('采集数据');
     expect(screen.getByTestId('profile-entry-collect')).toHaveTextContent('采集中…');
 
-    fireEvent.click(screen.getByTestId('profile-entry-egg-stock'));
+    fireEvent.click(screen.getByTestId('home-grid-tile-egg-stock'));
     expect(onNavigate).toHaveBeenCalledWith({ type: 'open-egg-stock' });
 
-    // 2026-12-07：货架 / 订单直达集市的对应二级视图
-    fireEvent.click(screen.getByTestId('profile-entry-shelf'));
-    expect(onNavigate).toHaveBeenCalledWith({ type: 'open-market', view: 'mine' });
-    fireEvent.click(screen.getByTestId('profile-entry-orders'));
-    expect(onNavigate).toHaveBeenCalledWith({ type: 'open-market', view: 'orders' });
+    fireEvent.click(screen.getByTestId('home-grid-tile-market'));
+    expect(onNavigate).toHaveBeenCalledWith({ type: 'open-market', view: 'browse' });
+
+    fireEvent.click(screen.getByTestId('home-grid-tile-inventory'));
+    expect(onNavigate).toHaveBeenCalledWith({
+      type: 'open-collection',
+      location: { kind: 'inventory' },
+    });
+
+    fireEvent.click(screen.getByTestId('home-grid-tile-pokedex'));
+    expect(onNavigate).toHaveBeenCalledWith({
+      type: 'open-collection',
+      location: { kind: 'pokedex' },
+    });
   });
 
-  test('蛋仓卡副文案固定写总数/待标注（登录前后一致）', async () => {
+  test('核心常用蛋仓格固定显示蛋仓实时状态（登录前后一致）', async () => {
     await seedImportedPets();
     window.localStorage.clear();
     const first = render(<Profile section="data" onNavigate={vi.fn()} />);
-    expect(screen.getByTestId('profile-egg-card')).toHaveTextContent('共有 0 · 待标注 0');
+    expect(screen.getByTestId('home-grid-sub-egg-stock')).toHaveTextContent('暂无蛋仓');
     first.unmount();
 
     window.localStorage.setItem('roco.accountId', 'acc-1');
     render(<Profile section="data" onNavigate={vi.fn()} />);
-    expect(screen.getByTestId('profile-egg-card')).toHaveTextContent('共有 0 · 待标注 0');
+    expect(screen.getByTestId('home-grid-sub-egg-stock')).toHaveTextContent('暂无蛋仓');
   });
 
   test('已登录：身份卡右侧是「同步」+「切换账号」，同步在卡下就地展开', async () => {
@@ -296,19 +302,19 @@ describe('Profile（我的）', () => {
     expect(screen.getByTestId('profile-single-stages')).toHaveTextContent('采集数据');
   });
 
-  test('清空本机数据后卡片照常显示 0 / 暂无，而不是白屏或大虚线块', async () => {
+  test('清空本机数据后核心常用照常显示空态副标题，而不是白屏或大虚线块', async () => {
     await seedImportedPets();
     renderProfile('data');
-    expect(screen.getByTestId('profile-egg-card')).toBeTruthy();
+    expect(screen.getByTestId('home-grid-sub-inventory')).toHaveTextContent('已同步 2 只');
 
+    fireEvent.click(screen.getByTestId('profile-settings-more'));
     fireEvent.click(screen.getByTestId('profile-settings-clear'));
     fireEvent.click(screen.getByTestId('clear-local-confirm'));
 
     await waitFor(() =>
-      expect(screen.getByTestId('profile-egg-card')).toHaveTextContent('共有 0 · 待标注 0'),
+      expect(screen.getByTestId('home-grid-sub-inventory')).toHaveTextContent('待同步'),
     );
-    expect(screen.getByTestId('profile-collect-card')).toHaveTextContent('暂无采集记录');
-    expect(screen.getByTestId('profile-nearby-count')).toHaveTextContent('0');
+    expect(screen.getByTestId('home-grid-sub-egg-stock')).toHaveTextContent('暂无蛋仓');
     expect(screen.queryByTestId('profile-new-user-empty')).toBeNull();
   });
 
@@ -316,17 +322,19 @@ describe('Profile（我的）', () => {
     renderProfile('identity');
     expect(screen.getByTestId('profile-identity-intro')).toHaveTextContent('我的身份');
     expect(screen.getByTestId('account-panel')).toHaveTextContent('我的身份');
-
   });
 
-  test('环境角标跟在「检查更新」卡里，不再单独占右上角', () => {
+  test('版本与关于弹窗提供检查更新按钮，环境角标跟在版本号行与弹窗内', () => {
     window.RocoUpdate = { check: vi.fn(), version: () => '1.3.6' };
-    // 更新卡只属于「我的」主页；二级页（身份 / 积分明细）不渲染。
     renderProfile('data');
 
-    const card = screen.getByTestId('app-update-card');
-    expect(card.contains(screen.getByTestId('env-badge'))).toBe(true);
+    const version = screen.getByTestId('app-version');
+    expect(version.contains(screen.getByTestId('env-badge'))).toBe(true);
     expect(screen.queryByTestId('env-badge-row')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('home-tool-about'));
+    expect(screen.getByTestId('about-dialog')).toBeTruthy();
+    expect(screen.getByTestId('app-update-button')).toBeTruthy();
   });
 
   test('没有更新壳（浏览器）时，环境角标挂在版本号行上', () => {

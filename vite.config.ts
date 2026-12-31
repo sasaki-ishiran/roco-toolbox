@@ -142,6 +142,9 @@ export default defineConfig({
         // 自动拆成独立的 core-*.js，不需要介入。
         manualChunks: (id) => {
           const idStr = id as string;
+          // 图鉴原始数据体量随赛季增长（s6 783 只约 1.3MB），单独成块避免把主入口
+          // index 推过 Workbox 2MiB 预缓存上限，同时代码迭代时可稳定命中浏览器缓存。
+          if (/[\\/]data[\\/]pets\.json$/.test(idStr)) return 'pets-data';
           if (!idStr.includes('node_modules')) return undefined;
           if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(idStr)) return 'vendor-react';
           return 'vendor';

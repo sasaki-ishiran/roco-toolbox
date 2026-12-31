@@ -5,6 +5,7 @@ export interface StudCollectionProps {
   expandedGroupId?: number | null;
   onToggleGroup?: (groupId: number | null) => void;
   onNavigate: (intent: NavigationIntent) => void;
+  shinyOnly?: boolean;
 }
 
 /**
@@ -16,6 +17,7 @@ export function StudCollection({
   expandedGroupId,
   onToggleGroup,
   onNavigate,
+  shinyOnly = false,
 }: StudCollectionProps) {
   return (
     <Coverage
@@ -23,6 +25,7 @@ export function StudCollection({
       onToggleGroup={onToggleGroup}
       onGoImport={() => onNavigate({ type: 'open-profile', section: 'data' })}
       onNavigate={onNavigate}
+      shinyOnly={shinyOnly}
     />
   );
 }

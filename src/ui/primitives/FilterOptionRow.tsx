@@ -117,7 +117,7 @@ export function FilterOptionRow({
                 key={tag.id}
                 type="button"
                 aria-pressed={on}
-                aria-label={showIconCount ? `${tag.label} (${count})` : tag.label}
+                aria-label={tag.label}
                 disabled={disableZeroCount && count === 0 && !on}
                 onClick={() => onToggle(tag.id)}
                 data-testid={testId}
@@ -132,7 +132,10 @@ export function FilterOptionRow({
               >
                 {icon}
                 {showIconCount ? (
-                  <span className="absolute -right-0.5 -top-0.5 rounded-full bg-slate-700 px-1 text-[8px] font-semibold leading-3 text-white">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -right-0.5 -top-0.5 rounded-full bg-slate-700 px-1 text-[8px] font-semibold leading-3 text-white"
+                  >
                     {count}
                   </span>
                 ) : null}

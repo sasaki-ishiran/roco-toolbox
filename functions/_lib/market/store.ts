@@ -23,6 +23,7 @@ import { newId } from '../util';
 import { enqueueMarketEvent, marketEggName } from './events';
 import { notifyDemandWatchesForListing } from './demandWatch';
 import { grantWeeklyTradeReward } from '../pointsRewards';
+import { consumeMarketFreeRateLimit, freeRateLimitMessage } from './freeGuard';
 
 export const INITIAL_POINTS = 100;
 export const SIGNIN_POINTS = 50;
@@ -71,6 +72,7 @@ export type MarketErrorCode =
   | 'LISTING_KIND_LOCKED'
   | 'FREE_LISTING_LIMIT'
   | 'FREE_ORDER_LIMIT'
+  | 'FREE_RATE_LIMITED'
   | 'INSUFFICIENT_POINTS'
   /** 保留未用：2026-12-07 22:5x 起允许 settling 直接确认；S30 仍可识别该 code。 */
   | 'ORDER_NOT_SHIPPED'
@@ -946,6 +948,12 @@ export async function createListing(
         `每人同时最多 ${FREE_LISTING_LIMIT} 条免费赠送挂单，请先下架或等成交`,
       );
     }
+    // 免费上架频控：放在输入/在售/active 上限校验之后、实际 INSERT 之前；
+    // 被拒时不产生挂单/事件/通知等任何副作用；付费上架不经过这里。
+    const guarded = await consumeMarketFreeRateLimit(db, 'list', input.accountId, now);
+    if (guarded !== 'ok') {
+      throw new MarketError('FREE_RATE_LIMITED', freeRateLimitMessage('list'));
+    }
   }
 
   const id = newId();
@@ -1170,6 +1178,11 @@ export async function placeOrder(
       .first<{ buyer_total: number; seller_total: number }>();
     if ((counts?.buyer_total ?? 0) >= FREE_ORDER_BUYER_LIMIT) throw freeOrderLimitError('buyer');
     if ((counts?.seller_total ?? 0) >= FREE_ORDER_SELLER_LIMIT) throw freeOrderLimitError('seller');
+    // 免费领取频控：只消费买家操作账号；放在原有双端进行中上限校验之后、实际 INSERT 之前。
+    const guarded = await consumeMarketFreeRateLimit(db, 'order', input.buyerAccountId, now);
+    if (guarded !== 'ok') {
+      throw new MarketError('FREE_RATE_LIMITED', freeRateLimitMessage('order'));
+    }
   } else {
     await ensurePointsAccount(db, input.buyerAccountId, now);
   }

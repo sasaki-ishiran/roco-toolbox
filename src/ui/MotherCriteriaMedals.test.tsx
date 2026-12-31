@@ -5,8 +5,10 @@ import { setMotherCriteria } from './motherCriteriaStore';
 import { getCoverageFilter, setTargetGrade } from './coverageFilterStore';
 import { setTargetMode } from './targetModeStore';
 import { MotherCriteriaMedals } from './MotherCriteriaMedals';
+import { resetShinyTargetForTest } from './shinyTargetStore';
 
 beforeEach(() => {
+  resetShinyTargetForTest();
   setTargetMode('perfect');
   setMotherCriteria({ ...DEFAULT_MOTHER_CRITERIA });
   setTargetGrade('大婉');
@@ -17,6 +19,32 @@ beforeEach(() => {
  * 并且奖牌不允许取消：点已选中的保持选中。
  */
 describe('MotherCriteriaMedals', () => {
+  test('奖牌右上角显示真实数量，异色开关与单牌/双牌/满分双牌同行', () => {
+    render(
+      <MotherCriteriaMedals
+        testIdPrefix="mother-criteria"
+        counts={{ 大婉: 3, 大粗: 0, 小婉: 1, 小粗: 2 }}
+      />,
+    );
+    expect(screen.getByTestId('mother-criteria-count-大婉')).toHaveTextContent('3');
+    expect(screen.getByTestId('mother-criteria-count-大粗')).toHaveTextContent('0');
+    expect(screen.getByTestId('mother-criteria-count-小婉')).toHaveTextContent('1');
+    const xiaocuBadge = screen.getByTestId('mother-criteria-count-小粗');
+    expect(xiaocuBadge).toHaveTextContent('2');
+    // 数字角标锚定在奖牌按钮右上角（不紧贴图标遮挡奖牌主体）
+    expect(xiaocuBadge.parentElement).toBe(screen.getByTestId('mother-criteria-grade-小粗'));
+    expect(xiaocuBadge).toHaveClass('right-0.5', 'top-0.5');
+
+    // 异色按钮与目标模式分段同处一行（同一 flex 容器的直接子元素）
+    const modeGroup = screen.getByRole('group', { name: '母本达标模式' });
+    const toggle = screen.getByTestId('collection-shiny-toggle');
+    expect(modeGroup.parentElement).toBe(toggle.parentElement);
+    expect(modeGroup.parentElement).toHaveClass('flex');
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+  });
+
   test('与看板共用四种组合奖牌，强制单选且不会清空', () => {
     render(<MotherCriteriaMedals testIdPrefix="mother-criteria" />);
 

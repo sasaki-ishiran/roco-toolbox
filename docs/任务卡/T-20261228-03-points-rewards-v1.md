@@ -1,6 +1,21 @@
-﻿# T-20261228-03：积分制平滑过渡奖励（老用户过渡礼包 + 新手里程碑 + 轻量周期任务）
+﻿---
+id: T-20261228-03
+title: 积分制平滑过渡奖励（老用户过渡礼包 + 新手里程碑 + 轻量周期任务）
+type: L
+state: done
+priority: P1
+owner: lead
+executor: lead（接续 slot-2 / feat/points-rewards-v1）
+created: 2026-12-28
+updated: 2026-12-29
+next_check: 2026-12-29
+acceptance: npx vitest run --config vitest.functions.config.ts functions/_lib/pointsRewards.test.ts && npx vitest run src/ui/profile/points/PointsRewardsSection.test.tsx && npx tsc -b && node tools/lint-copy.mjs
+source: docs/方案/积分制平滑过渡-初始奖励与任务数值测算-2026-12-28.md
+---
 
-- **状态**：done（进入测试站发版批次）
+# T-20261228-03：积分制平滑过渡奖励（老用户过渡礼包 + 新手里程碑 + 轻量周期任务）
+
+- **状态**：done（已发正式站）
 - **负责人**：lead（接续 slot-2 / feat/points-rewards-v1）
 - **来源**：`docs/方案/积分制平滑过渡-初始奖励与任务数值测算-2026-12-28.md`
 - **目标**：落地老用户过渡礼包、QQ 迁移礼、4 项新手里程碑、每日同步/周签 5 天/每周成交奖励；全部通过独立 `points_reward_grants` 表幂等发放并合并进积分流水。

@@ -1,6 +1,6 @@
 import type { NestPet, NestPlan } from './nestPlan';
 import type { MotherNestAccount } from './motherNest';
-import type { PetGrade } from './petFilters';
+import type { TargetGrade } from './petFilters';
 
 /**
  * 「这个缺口怎么补」悬浮窗的数据（2026-11-19 用户口径）。
@@ -135,11 +135,11 @@ export function findMotherGapFill(
 export interface StudGapKey {
   groupId: number;
   natureName: string;
-  grade: PetGrade;
+  grade: TargetGrade;
 }
 
 const matchesCell = (
-  item: { groupIds: number[]; natureName: string; grade: PetGrade },
+  item: { groupIds: number[]; natureName: string; grade: TargetGrade },
   cell: StudGapKey,
 ): boolean =>
   item.grade === cell.grade &&

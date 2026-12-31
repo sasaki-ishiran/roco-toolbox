@@ -57,6 +57,7 @@ describe('MotherView', () => {
       />,
     );
 
+    expect(screen.getByPlaceholderText('搜索名称或图鉴号')).toBeInTheDocument();
     expect(screen.queryByText('我的母本达标条件')).toBeNull();
     expect(screen.queryByText('影响范围')).toBeNull();
     // 2026-12-14 找回版：条件摘要文字已下线，但四档奖牌选择器（TargetGradeSelector）仍保留 4 列
@@ -123,6 +124,50 @@ describe('MotherView', () => {
     // 计划中换成淡蓝底（2026-11-22：改成满宽融合条，底色统一 sky-50）
     expect(planRow).toHaveAttribute('data-mother-status', 'planned');
     expect(within(planRow).getByTestId('mother-plan-toggle')).toHaveClass('bg-sky-50');
+  });
+
+  test('异色条件下：未收集/已收集卡与「怎么补」目标卡都用异色头像', () => {
+    const { rerender } = render(
+      <MotherView
+        owned={[]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '怪兽组' }}
+        motherGroups={groups}
+        mode="perfect"
+        status="missing"
+        shinyOnly
+        motherSuggestions={new Map()}
+        accountNames={['昭昭']}
+        gapTarget={{ label: '目标 大块头 · 婉转声', bodyMedal: '大块头', voiceDb: 100, weightPercent: 100 }}
+      />,
+    );
+
+    for (const avatar of screen.getAllByTestId('pet-avatar')) {
+      expect(avatar).toHaveAttribute('src', expect.stringContaining('/icon_yise.png'));
+    }
+    fireEvent.click(within(screen.getAllByTestId('mother-chain-row')[0]).getAllByRole('button')[0]);
+    const targetAvatar = within(screen.getByTestId('gap-target-card')).getByTestId('pet-avatar');
+    expect(targetAvatar).toHaveAttribute('src', expect.stringContaining('/icon_yise.png'));
+    fireEvent.click(screen.getByTestId('gap-fill-close'));
+
+    // 取消异色条件后恢复普通头像
+    rerender(
+      <MotherView
+        owned={[]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '怪兽组' }}
+        motherGroups={groups}
+        mode="perfect"
+        status="missing"
+        motherSuggestions={new Map()}
+        accountNames={['昭昭']}
+        gapTarget={{ label: '目标 大块头 · 婉转声', bodyMedal: '大块头', voiceDb: 100, weightPercent: 100 }}
+      />,
+    );
+    for (const avatar of screen.getAllByTestId('pet-avatar')) {
+      expect(avatar).toHaveAttribute('src', expect.stringContaining('/icon.png'));
+      expect(avatar).not.toHaveAttribute('src', expect.stringContaining('/icon_yise.png'));
+    }
   });
 
   test('已收集卡片只显示「查看」，按达标母本给性格上色，点击查看带齐背包筛选', () => {
@@ -555,6 +600,45 @@ test('已收集视图同口径：分子是已收集数，分母是该蛋组全�
       screen.getByTestId('mother-chain-filter-uncollected').getAttribute('aria-pressed'),
     ).toBe('true');
   });
+
+  test('异色多形态母本按具体形态画头像：加油蟹单只海葵用 3743，不用蛋基物种 3659', () => {
+    const formGroup: MotherGroup = {
+      chainKey: 'egg:3659#crab-single',
+      eggGameId: 3659,
+      formGameId: 3743,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '加油蟹_单只海葵的样子',
+      number: '361',
+      eggGroups: [7, 3],
+      memberIndexes: [],
+    };
+    render(
+      <MotherView
+        owned={[]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 7: '海洋组', 3: '峡湾组' }}
+        motherGroups={[formGroup]}
+        mode="perfect"
+        status="missing"
+        shinyOnly
+        motherSuggestions={new Map()}
+        accountNames={['昭昭']}
+        gapTarget={{ label: '目标 大块头 · 婉转声', bodyMedal: '大块头', voiceDb: 100, weightPercent: 100 }}
+      />,
+    );
+    const row = screen.getByTestId('mother-chain-row');
+    expect(within(row).getAllByTitle(/加油蟹_单只海葵的样子/).length).toBeGreaterThan(0);
+    expect(within(row).getByRole('heading', { level: 3 })).toHaveTextContent('加油蟹·单海葵');
+    const avatar = within(row).getByTestId('pet-avatar');
+    expect(avatar).toHaveAttribute('src', expect.stringContaining('/3743/icon_yise.png'));
+    expect(avatar).not.toHaveAttribute('src', expect.stringContaining('/3659/'));
+
+    fireEvent.click(within(row).getAllByRole('button')[0]);
+    const targetAvatar = within(screen.getByTestId('gap-target-card')).getByTestId('pet-avatar');
+    expect(targetAvatar).toHaveAttribute('src', expect.stringContaining('/3743/icon_yise.png'));
+  });
 });
 
 /**
@@ -970,6 +1054,56 @@ describe('单选账号时其他号能补的母本', () => {
  * 默认「按蛋组」=原有行为；「按图鉴号」打散蛋组分区、整列按图鉴号升序。
  * 收集中页保持现状，不显示排序条。
  */
+describe('仅限母本开关', () => {
+  test('按图鉴号右侧可勾选仅限母本：勾选只算母的，取消后公本也算收集', () => {
+    const male: OwnedPet = {
+      gameId: 3005,
+      name: '达标公',
+      isShiny: false,
+      gender: '公',
+      nature: '固执',
+      voiceDb: 100,
+      medalBody: '大块头',
+      weightPercent: 100,
+      account: '甲',
+    };
+    const group: MotherGroup = {
+      chainKey: 'egg:3005',
+      eggGameId: 3005,
+      collected: false,
+      quality: false,
+      motherClass: null,
+      formLabel: '五号',
+      number: '005',
+      eggGroups: [1],
+      memberIndexes: [0],
+    };
+    render(
+      <MotherView
+        owned={[male]}
+        searchIndex={new Map()}
+        eggGroupNames={{ 1: '甲组' }}
+        motherGroups={[group]}
+        mode="perfect"
+        status="missing"
+      />,
+    );
+    const toggle = screen.getByTestId('mother-only-toggle');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toHaveTextContent('仅限母本');
+    expect(screen.getByTestId('mother-sort-bar')).toContainElement(toggle);
+    expect(screen.getAllByTestId('mother-chain-row')).toHaveLength(1);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryAllByTestId('mother-chain-row')).toHaveLength(0);
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByTestId('mother-chain-row')).toHaveLength(1);
+  });
+});
+
 describe('母本列表排序切换', () => {
   const sortGroups: MotherGroup[] = [
     { chainKey: 'egg:3005', eggGameId: 3005, collected: false, quality: false, motherClass: null, formLabel: '五号', number: '005', eggGroups: [1], memberIndexes: [] },

@@ -26,6 +26,17 @@ export interface GrantedRewardItem {
   label: string;
 }
 
+export interface PointsInviteSummary {
+  myCode: string | null;
+  invitedCount: number;
+  maxInvites: number;
+  inviterDelta: number;
+  inviteeDelta: number;
+  canClaim: boolean;
+  claimedCode: string | null;
+  claimStatus: 'pending' | 'rewarded' | null;
+}
+
 export interface PointsRewardsSummary {
   balance: number;
   newlyGranted: GrantedRewardItem[];
@@ -33,6 +44,7 @@ export interface PointsRewardsSummary {
   migration: PointsRewardItem[];
   onboarding: PointsRewardItem[];
   periodic: PointsRewardItem[];
+  invite?: PointsInviteSummary;
 }
 
 const networkError = (): MarketApiError =>
@@ -75,6 +87,28 @@ async function request(path: string, init: RequestInit = {}): Promise<PointsRewa
   ) {
     throw new MarketApiError(502, 'INVALID_RESPONSE', '服务返回格式不正确，请刷新重试');
   }
+  const inviteRaw =
+    data.invite && typeof data.invite === 'object'
+      ? (data.invite as Record<string, unknown>)
+      : null;
+  const invite: PointsInviteSummary | undefined = inviteRaw
+    ? {
+        myCode: typeof inviteRaw.myCode === 'string' ? inviteRaw.myCode : null,
+        invitedCount: typeof inviteRaw.invitedCount === 'number' ? inviteRaw.invitedCount : 0,
+        maxInvites: typeof inviteRaw.maxInvites === 'number' ? inviteRaw.maxInvites : 10,
+        inviterDelta: typeof inviteRaw.inviterDelta === 'number' ? inviteRaw.inviterDelta : 80,
+        inviteeDelta: typeof inviteRaw.inviteeDelta === 'number' ? inviteRaw.inviteeDelta : 50,
+        canClaim: inviteRaw.canClaim === true,
+        claimedCode: typeof inviteRaw.claimedCode === 'string' ? inviteRaw.claimedCode : null,
+        claimStatus:
+          inviteRaw.claimStatus === 'rewarded'
+            ? 'rewarded'
+            : inviteRaw.claimStatus === 'pending'
+              ? 'pending'
+              : null,
+      }
+    : undefined;
+
   return {
     balance: typeof data.balance === 'number' ? data.balance : 0,
     newlyGranted: Array.isArray(data.newlyGranted) ? (data.newlyGranted as GrantedRewardItem[]) : [],
@@ -82,6 +116,7 @@ async function request(path: string, init: RequestInit = {}): Promise<PointsRewa
     migration: data.migration as PointsRewardItem[],
     onboarding: data.onboarding as PointsRewardItem[],
     periodic: data.periodic as PointsRewardItem[],
+    invite,
   };
 }
 
@@ -93,4 +128,13 @@ export function fetchPointsRewards(): Promise<PointsRewardsSummary> {
 /** POST /api/points/rewards/claim：手动触发幂等检查并发放已达标奖励。 */
 export function claimPointsRewards(): Promise<PointsRewardsSummary> {
   return request('/api/points/rewards/claim', { method: 'POST' });
+}
+
+/** POST /api/points/rewards/invite/claim：新用户填写好友邀请码并尝试触发双边发分。 */
+export function claimPointsInviteCode(code: string): Promise<PointsRewardsSummary> {
+  return request('/api/points/rewards/invite/claim', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
 }

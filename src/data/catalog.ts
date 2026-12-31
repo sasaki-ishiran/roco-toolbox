@@ -2,6 +2,7 @@ import catalogGen from './catalog.gen.json';
 import type { EggGroupId, SpeciesEntry } from '../domain/types';
 import type { TargetNature } from '../domain/studCoverage';
 import productEggNatures from './productEggNatures.json';
+import petsRaw from '../../data/pets.json';
 
 interface CatalogGen {
   source: string;
@@ -14,6 +15,14 @@ interface CatalogGen {
 }
 
 const data = catalogGen as CatalogGen;
+
+/** 图鉴数据里的可异色形态登记：pets.json 的 key 与 catalog species.key 一一对应。 */
+const shinyBySpeciesKey = new Map(
+  (petsRaw.pets as Array<{ key?: string; has_shiny?: boolean }>).map((pet) => [
+    pet.key,
+    pet.has_shiny === true,
+  ]),
+);
 
 export const CATALOG_SOURCE = data.source;
 export const CATALOG_SOURCE_URL = 'https://wiki.biligame.com/nrc/';
@@ -44,13 +53,14 @@ const productNaturesByGameId: Record<string, string[]> = productEggNatures.natur
 /**
  * 蛋归属修正（2026-11-17 用户口径）。
  *
- * 阿瓦鲨是乐乐鲨的成熟形态，图鉴却把它拆成两条独立血脉、各自当成一颗蛋，
- * 「母本 / 种公」里于是凭空多出两颗不存在的蛋。用户拍板：**阿瓦鲨彻底不计入任何蛋**，
- * 所以这里把它的 `eggGameId` 置空（不归乐乐鲨，也不自己成蛋）。
+ * 阿瓦鲨是乐乐鲨的分支进化，图鉴却把它拆成两条独立血脉、各自当成一颗蛋，
+ * 「母本 / 种公」里于是凭空多出两颗不存在的蛋。
+ * 2026-12-26 用户口径：**乐乐鲨的分支进化（柠檬鲨 / 虎纹鲨）也有异色**，
+ * 所以它们归回乐乐鲨（3805）那颗蛋，作为独立形态链各自保留。
  */
 const EGG_GAME_ID_OVERRIDES: Record<number, number | null> = {
-  3806: null, // 阿瓦鲨（柠檬鲨的样子）
-  3807: null, // 阿瓦鲨（虎纹鲨的样子）
+  3806: 3805, // 阿瓦鲨（柠檬鲨的样子）→ 乐乐鲨的蛋
+  3807: 3805, // 阿瓦鲨（虎纹鲨的样子）→ 乐乐鲨的蛋
   // 2026-12-22 用户口径：喵喵 / 火花 / 水蓝蓝「陪伴阿布的样子」整条线是特殊形态，
   // 不是独立可孵的蛋，彻底不计入任何蛋（母本收集里不再多出三颗蛋）。
   3891: null, // 喵喵（陪伴阿布的样子）
@@ -82,6 +92,7 @@ export const species: SpeciesEntry[] = data.species.map((entry) => {
   return {
     ...entry,
     eggGameId,
+    hasShiny: shinyBySpeciesKey.get(entry.key) === true,
     eggGroups: (entry.eggGroups ?? []).filter((g): g is EggGroupId => typeof g === 'number'),
     ...(eggGameId === entry.gameId && productNaturesByGameId[String(entry.gameId)]
       ? { eggRecommendedNatures: productNaturesByGameId[String(entry.gameId)] }

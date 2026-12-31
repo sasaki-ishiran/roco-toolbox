@@ -29,13 +29,13 @@ const MOBILE_VIEWPORTS = [
 ];
 
 for (const viewport of MOBILE_VIEWPORTS) {
-  test(`${viewport.label}：四个页签都不横向溢出`, async ({ page }) => {
+  test(`${viewport.label}：4 主 Tab 与家园页都不横向溢出`, async ({ page }) => {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
     await page.goto('/');
     await importFixtures(page, ['src/domain/__fixtures__/backup-sample.json']);
     await expect(page.getByText('还没有数据')).toHaveCount(0);
 
-    for (const tab of ['看板', '家园', '收集', '换蛋', '我的']) {
+    for (const tab of ['看板', '收集', '换蛋', '首页']) {
       await page.getByRole('button', { name: tab, exact: true }).click();
       await waitForPageTransition(page);
       const overflow = await page.evaluate(() => {
@@ -44,6 +44,15 @@ for (const viewport of MOBILE_VIEWPORTS) {
       });
       expect(overflow, `${tab} 页横向溢出 ${overflow}px`).toBeLessThanOrEqual(1);
     }
+
+    // 家园由首页「工具与设置 → 家园记录」进入，同样验不横向溢出
+    await page.getByTestId('home-tool-homeland').click();
+    await waitForPageTransition(page);
+    const homeOverflow = await page.evaluate(() => {
+      const doc = document.scrollingElement as HTMLElement;
+      return doc.scrollWidth - doc.clientWidth;
+    });
+    expect(homeOverflow, `家园页横向溢出 ${homeOverflow}px`).toBeLessThanOrEqual(1);
   });
 
   test(`${viewport.label}：新用户空态无导入按钮，设置行完整可见且点击区不小于 44px`, async ({ page }) => {
@@ -54,8 +63,8 @@ for (const viewport of MOBILE_VIEWPORTS) {
     // 文件导入入口已删除：空态只留采集说明 + 登录同步
     await expect(page.getByTestId('import-button')).toHaveCount(0);
     await expect(page.getByTestId('import-input')).toHaveCount(0);
-    // 2026-11-29 Phase 1.5：不再有「还没有数据」大虚线块，无数据也常驻卡片
-    await expect(page.getByTestId('profile-collect-card')).toContainText('暂无采集记录');
+    // 2026-12-29 首页工作台：无数据也常驻实时工作台卡片，空态芯片写「待采集」
+    await expect(page.getByTestId('profile-collect-card')).toContainText('待采集');
     await waitForPageTransition(page);
 
     const overflow = await page.evaluate(() => {

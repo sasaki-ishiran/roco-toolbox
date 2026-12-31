@@ -1,5 +1,6 @@
-import type { PetGrade, TargetMode } from './petFilters';
+import type { TargetGrade, TargetMode } from './petFilters';
 import { speciesDisplayName } from './speciesName';
+import type { NatureColumnGroup } from './coverageTargets';
 import type { CoverageSlot } from './studCoverage';
 import { describeStudTargets } from './studTargets';
 import type { OwnedPet, SpeciesEntry } from './types';
@@ -13,7 +14,7 @@ export interface StudMatrixPet {
   name: string;
   account: string;
   nature: string;
-  grade: PetGrade;
+  grade: TargetGrade;
   weightPercent?: number;
   voiceDb: number | null;
   medalBody: string;
@@ -38,7 +39,7 @@ export interface StudMatrixRow {
 }
 
 export interface StudMatrix {
-  grade: PetGrade;
+  grade: TargetGrade;
   /** 列：当前档位下所有目标性格的并集（出现次数多的在前） */
   natures: string[];
   rows: StudMatrixRow[];
@@ -52,7 +53,12 @@ export interface BuildStudMatrixInput {
   eggGroupNames: Record<number, string>;
   mode: TargetMode;
   /** 当前 tab 的档位 */
-  grade: PetGrade;
+  grade: TargetGrade;
+  /**
+   * 「六大类 / 表情」等聚合列：列显示分组名，格内命中该组里任一性格的种公都算。
+   * 不传时一性格一列。
+   */
+  natureGroups?: readonly NatureColumnGroup[];
 }
 
 /**
@@ -61,7 +67,7 @@ export interface BuildStudMatrixInput {
  * 旧数据没有 id 时才退回名字（2026-10-29 代码审查 B2-L04）。
  */
 export function studMatrixPickKey(
-  grade: PetGrade,
+  grade: TargetGrade,
   groupId: number,
   nature: Pick<StudMatrixCell, 'natureId' | 'natureName'>,
 ): string {
@@ -108,16 +114,31 @@ function compareCandidates(a: StudMatrixPet, b: StudMatrixPet): number {
  * 避免用户把「不是目标」误看成「缺种公」。
  */
 export function buildStudMatrix(input: BuildStudMatrixInput): StudMatrix {
-  const { slots, owned, species, speciesByGameId, eggGroupNames, mode, grade } = input;
+  const { slots, owned, species, speciesByGameId, eggGroupNames, mode, grade, natureGroups } = input;
   const gradeSlots = slots.filter((slot) => slot.grade === grade);
-  const natures = unionNatures(gradeSlots);
+  const rawNatures = unionNatures(gradeSlots);
+  // 聚合列只保留「当前档位下确有目标槽位落入该组」的分组，顺序跟分组定义一致。
+  const groups = natureGroups?.length
+    ? natureGroups.filter((group) => group.natures.some((name) => rawNatures.includes(name)))
+    : null;
+  const natures = groups ? groups.map((group) => group.label) : rawNatures;
+  const columnOfNature = new Map<string, string>();
+  for (const group of groups ?? []) {
+    for (const name of group.natures) {
+      if (!columnOfNature.has(name)) columnOfNature.set(name, group.label);
+    }
+  }
+  const columnOf = (natureName: string): string | null =>
+    groups ? (columnOfNature.get(natureName) ?? null) : natureName;
 
   const rowOrder: number[] = [];
   const targeted = new Set<string>();
   const natureIds = new Map<string, number>();
   for (const slot of gradeSlots) {
     if (!rowOrder.includes(slot.groupId)) rowOrder.push(slot.groupId);
-    targeted.add(`${slot.groupId}::${slot.natureName}`);
+    const column = columnOf(slot.natureName);
+    if (!column) continue;
+    targeted.add(`${slot.groupId}::${column}`);
     if (slot.natureId > 0 && !natureIds.has(slot.natureName)) {
       natureIds.set(slot.natureName, slot.natureId);
     }
@@ -131,8 +152,12 @@ export function buildStudMatrix(input: BuildStudMatrixInput): StudMatrix {
     if (!pet) continue;
     for (const target of hit.targets) {
       if (target.grade !== grade) continue;
-      const key = `${target.groupId}::${target.natureName}`;
+      const column = columnOf(target.natureName);
+      if (!column) continue;
+      const key = `${target.groupId}::${column}`;
       const list = byCell.get(key) ?? [];
+      // 同一只种公只能属于一个性格，但同格内仍去重，防止自定义性格重复槽位重复计数。
+      if (list.some((item) => item.petIndex === hit.petIndex)) continue;
       list.push({
         key: studMatrixPetKey(pet, hit.petIndex),
         petIndex: hit.petIndex,
@@ -159,7 +184,7 @@ export function buildStudMatrix(input: BuildStudMatrixInput): StudMatrix {
       const key = `${groupId}::${natureName}`;
       return {
         groupId,
-        natureId: natureIds.get(natureName),
+        natureId: groups ? undefined : natureIds.get(natureName),
         natureName,
         targeted: targeted.has(key),
         candidates: byCell.get(key) ?? [],
@@ -177,7 +202,7 @@ export function buildStudMatrix(input: BuildStudMatrixInput): StudMatrix {
 export function representativeOf(
   cell: StudMatrixCell,
   picks: Record<string, string> | undefined,
-  grade: PetGrade,
+  grade: TargetGrade,
 ): StudMatrixPet | null {
   const pickedKey = picks?.[studMatrixPickKey(grade, cell.groupId, cell)];
   const picked = pickedKey ? cell.candidates.find((pet) => pet.key === pickedKey) : undefined;

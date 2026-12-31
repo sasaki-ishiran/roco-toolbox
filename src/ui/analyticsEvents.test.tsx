@@ -108,7 +108,7 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
     window.localStorage.clear();
   });
 
-  test('修复 1：App 进入附近页时上报 tab_view { tab: "nearby" } 而非 "profile"，同时顶栏仍高亮「我的」', async () => {
+  test('修复 1：App 进入附近页时上报 tab_view { tab: "nearby" } 而非 "profile"，同时顶栏仍高亮「首页」', async () => {
     presetFirstRunSeen();
     render(<App />);
     const nearbyMore = await screen.findByTestId('profile-nearby-more', {}, { timeout: 10000 });
@@ -119,8 +119,8 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
       expect(trackSpy).toHaveBeenCalledWith('tab_view', { tab: 'nearby' });
     });
     expect(trackSpy).not.toHaveBeenCalledWith('tab_view', { tab: 'profile' });
-    // 顶栏 UI 高亮保持在「我的」
-    expect(screen.getByRole('button', { name: '我的' })).toHaveAttribute('aria-pressed', 'true');
+    // 顶栏 UI 高亮保持在「首页」
+    expect(screen.getByRole('button', { name: '首页' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('修复 2：IdentityPanels 注册 / 登录恢复 / 同步 恢复上报', async () => {
@@ -191,7 +191,7 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
   });
 
   test('图鉴点开详情上报 pokedex_detail_open { number }', () => {
-    render(<Pokedex onNavigate={vi.fn()} />);
+    render(<Pokedex />);
     const cards = screen.getAllByTestId(/^pokedex-card-/);
     fireEvent.click(cards[0]!);
     expect(trackSpy).toHaveBeenCalledWith(

@@ -40,6 +40,8 @@ export interface ProfileHeaderProps {
    * 2026-11-29 Phase 1.5：导入结果提示收进身份卡内部，不再夹在两组卡片之间。
    */
   notice?: ReactNode;
+  /** 卡内底部附加区（2026-12-29 首页工作台：一行 3 等分快捷栏，带浅分隔线） */
+  footer?: ReactNode;
 }
 
 // 2026-12-16：按钮尺寸恢复设计原值（min-h-touch = 32px）；竖屏、横屏一致，撤销 12-14 的 44px 触区增高
@@ -69,6 +71,7 @@ export function ProfileHeader({
   onOpenRoles,
   activeAction = null,
   notice = null,
+  footer = null,
 }: ProfileHeaderProps) {
   const loggedIn = accountId != null && accountId !== '';
   const nameText = loggedIn ? accountName || '已登录' : '本机模式 · 未登录';
@@ -201,6 +204,9 @@ export function ProfileHeader({
 
       {/* 卡内提示（原型 identity-notice）：导入结果等一行事实，跟在角色行下面 */}
       {notice}
+
+      {/* 卡内底栏（首页 3 等分快捷栏：我的积分 / 任务与礼包 / 绑定小阿布） */}
+      {footer}
     </section>
   );
 }

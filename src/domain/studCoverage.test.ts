@@ -257,3 +257,14 @@ describe('computeStudCoverageByAccount（缺口按号各算，2026-11-18）', ()
     expect([...result.keys()]).toEqual(['账号甲']);
   });
 });
+
+test('同档多组多性格只判一次档位，明细仍按背包顺序独立提供', () => {
+  let reads = 0;
+  const first = { ...pet({ gameId: 104 }), get voiceDb() { reads++; return 100; } };
+  const second = pet({ gameId: 104, gender: '母' });
+  const slots = ['固执', '开朗', '胆小', '急躁'].flatMap((name) => [slot(2, name), slot(6, name)]);
+  const { cells } = computeStudCoverage(slots, species, [first, second], eggGroupNames, 'perfect');
+  expect(reads).toBeLessThan(slots.length);
+  expect(cells.every((c) => c.matched?.[0] === first && c.matched[1] === second)).toBe(true);
+  expect(cells[0].matched).not.toBe(cells[2].matched);
+});

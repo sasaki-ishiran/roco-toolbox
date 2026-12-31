@@ -151,7 +151,7 @@ function parseStoredTarget(rawType: string, raw: string): GroupTargetConfig | nu
       return {
         kind: 'mother',
         criteriaId: String(record.criteriaId ?? ''),
-        mode: record.mode === 'medal' ? 'medal' : 'perfect',
+        mode: record.mode === 'single' ? 'single' : record.mode === 'medal' ? 'medal' : 'perfect',
         bodies: Array.isArray(record.bodies) ? record.bodies.map(String) : [],
         voices: Array.isArray(record.voices) ? record.voices.map(String) : [],
         catalogVersion: String(record.catalogVersion ?? ''),
@@ -164,7 +164,7 @@ function parseStoredTarget(rawType: string, raw: string): GroupTargetConfig | nu
     if (record.kind === 'stud' && asGroupType(rawType) === 'stud') {
       return {
         kind: 'stud',
-        mode: record.mode === 'medal' ? 'medal' : 'perfect',
+        mode: record.mode === 'single' ? 'single' : record.mode === 'medal' ? 'medal' : 'perfect',
         catalogVersion: String(record.catalogVersion ?? ''),
         slots: Array.isArray(record.slots)
           ? (record.slots as unknown[]).flatMap((item) => {
@@ -607,7 +607,7 @@ function parseStoredStudSlots(raw: string): {
           })
         : [];
     return {
-      mode: parsed.mode === 'medal' ? 'medal' : 'perfect',
+      mode: parsed.mode === 'single' ? 'single' : parsed.mode === 'medal' ? 'medal' : 'perfect',
       covered: readSlots(parsed.covered),
       breedable: readSlots(parsed.breedable),
     };
