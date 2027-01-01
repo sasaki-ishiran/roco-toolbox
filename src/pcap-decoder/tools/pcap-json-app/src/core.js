@@ -2032,10 +2032,6 @@ function collectWildCandidates(fields, depth, out) {
  *   field 47 = 血脉、field 93 = 声音。
  * 注意：战斗帧 4886 的单位详情里 field7 恒为 30，**不是**性格，不要用。
  */
-function sanitizeVoiceDb(raw) {
-  return Number.isFinite(raw) && raw > 0 && raw < 1000 ? raw : 0;
-}
-
 function collectOwnedPetDetails(fields, depth, out, allowZeroBlood = false) {
   if (depth > 10) return;
   const natureId = wildFieldNumber(fields, 7);
@@ -2050,7 +2046,7 @@ function collectOwnedPetDetails(fields, depth, out, allowZeroBlood = false) {
     && height > 0 && weight > 0 && (allowZeroBlood ? bloodId >= 0 : bloodId > 0)) {
     out.push({
       petId, level, height, weight, natureId, genderId, bloodId,
-      voiceDb: sanitizeVoiceDb(wildFieldNumber(fields, 93)),
+      voiceDb: wildFieldNumber(fields, 93),
     });
   }
   for (const values of fields.values()) {
@@ -2167,7 +2163,7 @@ function collectSeasonEncounterUnits(fields, depth, out) {
         height,
         weight,
         bloodId: wildFieldNumber(fields, 47),
-        voiceDb: sanitizeVoiceDb(wildFieldNumber(fields, 93))
+        voiceDb: wildFieldNumber(fields, 93)
       });
     }
   }

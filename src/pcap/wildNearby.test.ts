@@ -206,12 +206,14 @@ describe('赛季奇遇战（龙棋士）', () => {
     expect(parseSeasonEncounterUnits(encounterFrame(4, 3572))).toEqual([]);
   });
 
-  test('S6 赛季奇遇守卫「美好的记忆」（form 1662 / unit 9010）可正常解析并过滤无效 -1 声音', () => {
+  test('S6 赛季奇遇守卫「美好的记忆」（form 1662 / unit 9010）可正常解析并保留负分贝声音', () => {
+    const neg13Varint = [0xf3, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01];
     const s6Frame = new Uint8Array(message(1, [
       ...scalar(2, 1662),
       ...message(3, [...new TextEncoder().encode('美好的记忆')]),
       ...scalar(7, 2), ...scalar(8, 1), ...scalar(10, 43),
       ...scalar(15, 9010), ...scalar(26, 79), ...scalar(27, 15745), ...scalar(47, 0),
+      0xe8, 0x05, ...neg13Varint,
     ]));
     const [unit] = parseSeasonEncounterUnits(s6Frame);
     expect(unit).toMatchObject({
@@ -224,7 +226,7 @@ describe('赛季奇遇战（龙棋士）', () => {
       genderId: 1,
       height: 79,
       weight: 15745,
-      voiceDb: 0,
+      voiceDb: -13,
     });
   });
 
