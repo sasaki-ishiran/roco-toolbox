@@ -45,10 +45,12 @@ export function appUpdateSnapshot(): AppUpdateSnapshot {
 
 /** 当前客户端版本号（"1.3.6"）；网页版 / 旧壳没有更新桥时返回 null。 */
 export function currentAppVersion(): string | null {
-  const version = window.RocoUpdate?.version;
-  if (typeof version !== 'function') return null;
+  const bridge = window.RocoUpdate;
+  if (!bridge || typeof bridge.version !== 'function') return null;
   try {
-    const raw = String(version() ?? '');
+    // Android WebView addJavascriptInterface 方法必须挂在注入对象上调用（保留 this = bridge），
+    // 拆成独立局部变量调用会抛 "Java bridge method can't be invoked on a non-injected object"。
+    const raw = String(bridge.version() ?? '');
     const matched = /^\d+\.\d+\.\d+/.exec(raw);
     return matched ? matched[0] : raw || null;
   } catch {
@@ -65,15 +67,15 @@ export function seedAppUpdate(): void {
 
 /** 触发一次检查；返回 false 表示当前壳没有更新入口（网页版）。 */
 export function checkAppUpdate(): boolean {
-  const check = window.RocoUpdate?.check;
-  if (typeof check !== 'function') return false;
+  const bridge = window.RocoUpdate;
+  if (!bridge || typeof bridge.check !== 'function') return false;
   emit({ ...snapshot, state: 'checking', message: null });
   // 旧壳没有 __rocoUpdateStatus 回推：10 秒还没有结果就恢复按钮，避免一直显示「检查中」
   window.setTimeout(() => {
     if (snapshot.state === 'checking') emit({ ...snapshot, state: 'idle' });
   }, 10_000);
   try {
-    check();
+    bridge.check();
     return true;
   } catch (error) {
     // 把真实异常带出来：旧壳偶尔会在桥接调用上直接抛错，只显示「检查失败」无法定位
