@@ -70,7 +70,18 @@ export function includeMarketOf(input: Row): number {
   return input.includeMarket === false || input.includeMarket === 0 || input.includeMarket === '0' ? 0 : 1;
 }
 async function currentNotification(db: D1Database, row: NotificationRow, tasks: ActivePatrolTask[]): Promise<boolean> {
-  const payload = JSON.parse(row.payload_json) as Row;
+  let payload: Row;
+  try {
+    payload = JSON.parse(row.payload_json) as Row;
+  } catch (error) {
+    // 单条坏 payload 不能让 claim / validate / ack 整批 500；标记 failed 并跳过该条通知
+    console.error('egg-bot bridge invalid payload:', row.id, error);
+    await db
+      .prepare("UPDATE egg_patrol_notifications SET status='failed', error_code='invalid-payload', lease_until=0 WHERE id=? AND status IN ('pending','leased')")
+      .bind(row.id)
+      .run();
+    return false;
+  }
   if (payload.kind === 'reminder') return reminderCurrent(db, row.group_id, row.trade_id, payload as unknown as ReminderPayload);
   if (payload.kind === 'exchange') return exchangeNotificationCurrent(db, row.group_id, row.trade_id, payload as unknown as ExchangeNotificationPayload);
   if (typeof payload.kind === 'string' && payload.kind.startsWith('market.')) {

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动画诊断 · iframe 同源读 computed style</title>
+<style>
+  body{margin:0;padding:16px;font:13px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:#eef2f7;color:#0f172a}
+  h1{font-size:15px;margin:0 0 8px}
+  .hint{font-size:12px;color:#64748b;margin:0 0 12px}
+  iframe{width:390px;height:700px;border:1px solid #cbd5e1;background:#fff}
+  pre{white-space:pre-wrap;word-break:break-all;font-size:11px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:12px;max-height:400px;overflow:auto;margin-top:12px}
+  button{padding:8px 14px;border:0;border-radius:8px;background:#059669;color:#fff;font-size:13px;cursor:pointer}
+</style>
+</head>
+<body>
+<h1>动画诊断（同源 iframe 读 computed style）</h1>
+<p class="hint">点「读取」后，脚本会进 iframe 读 dev 版页面里动画元素的 computed style，显示是否生效。不改任何源码。</p>
+<button id="read">读取动画属性</button>
+<iframe id="f" src="http://127.0.0.1:5173/"></iframe>
+<pre id="out">（点上面按钮）</pre>
+
+<script>
+function doRead() {
+  var f = document.getElementById('f');
+  var out = document.getElementById('out');
+  try {
+    var d = f.contentDocument;
+    var w = f.contentWindow;
+    var res = {};
+    res.reduceMotion = w.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var root = d.documentElement;
+    res.vars = {
+      dur: w.getComputedStyle(root).getPropertyValue('--dur'),
+      ease: w.getComputedStyle(root).getPropertyValue('--ease'),
+      step: w.getComputedStyle(root).getPropertyValue('--stagger-step')
+    };
+    function cs(sel) {
+      var el = d.querySelector(sel);
+      if (!el) return null;
+      var s = w.getComputedStyle(el);
+      return {
+        cls: el.className,
+        transition: s.transitionDuration + ' ' + s.transitionProperty,
+        animation: s.animationName + ' ' + s.animationDuration + ' delay=' + s.animationDelay,
+        opacity: s.opacity,
+        transform: s.transform,
+        visibility: s.visibility
+      };
+    }
+    res.classScan = (function () {
+      var all = d.querySelectorAll('*');
+      var hits = [];
+      for (var i = 0; i < all.length; i++) {
+        var c = (all[i].className && all[i].className.baseVal !== undefined) ? all[i].className.baseVal : (all[i].className || '');
+        if (typeof c === 'string' && (c.indexOf('roco-press') >= 0 || c.indexOf('roco-stagger') >= 0 || c.indexOf('roco-collapse') >= 0)) {
+          hits.push(all[i].tagName + '.' + c);
+        }
+      }
+      return { total: all.length, hits: hits.slice(0, 15) };
+    })();
+    // 全局按钮：ANIM2 用 button:not(:disabled) 选择器，不靠 class
+    res.anyButton = (function () {
+      var b = d.querySelector('button');
+      if (!b) return null;
+      var s = w.getComputedStyle(b);
+      return { text: (b.textContent || '').trim().slice(0, 12), transition: s.transition, scale: s.scale, transform: s.transform };
+    })();
+    res.pressBtn = cs('.roco-press');
+    res.stagger = cs('.roco-stagger');
+    res.staggerChild = (function () {
+      var p = d.querySelector('.roco-stagger');
+      if (!p || !p.children[0]) return null;
+      var s = w.getComputedStyle(p.children[0]);
+      return { animation: s.animationName + ' ' + s.animationDuration + ' delay=' + s.animationDelay, opacity: s.opacity };
+    })();
+    res.railFilters = cs('.rail-filters');
+    res.collapse = cs('.roco-collapse-body');
+    out.textContent = JSON.stringify(res, null, 2);
+  } catch (e) {
+    out.textContent = 'ERR: ' + e.message;
+  }
+}
+document.getElementById('read').addEventListener('click', doRead);
+// 反复重试直到 iframe 内 App 渲染出 .roco-press（同源），读到就停
+var tries = 0;
+var timer = setInterval(function () {
+  tries++;
+  try {
+    var d = document.getElementById('f').contentDocument;
+    if (d && d.querySelector('[data-testid="account-filter-summary"]')) {
+      clearInterval(timer);
+      doRead();
+    } else if (tries > 40) {
+      clearInterval(timer);
+      document.getElementById('out').textContent = 'TIMEOUT: iframe 内未出现 .roco-press（tries=' + tries + '）';
+    }
+  } catch (e) {
+    if (tries > 40) { clearInterval(timer); document.getElementById('out').textContent = 'ERR: ' + e.message; }
+  }
+}, 250);
+</script>
+</body>
+</html>

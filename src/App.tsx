@@ -28,7 +28,6 @@ import { useNearbyOverlayPush } from './nearby/useNearbyOverlayPush';
 import { TabNav } from './ui/TabNav';
 import { readLastTab, saveLastTab } from './ui/lastTab';
 import { rememberProfileScroll, restoreProfileScroll } from './ui/profileScroll';
-import { readSwapMainView, saveSwapMainView } from './ui/swapViewStore';
 import { getImportOutcome, useImportOutcome } from './ui/importOutcomeStore';
 import { usePlanBadge } from './ui/plan/usePlanBadge';
 import { useSnapshots } from './ui/useSnapshots';
@@ -47,7 +46,7 @@ import {
   focusPending,
   initialNavigation,
   isSubpageNavigation,
-  legacyLocation,
+  legacyLanding,
   planOpenPending,
   resolveNavigation,
   type AppNavigation,
@@ -97,6 +96,27 @@ export type NavDirection = 'forward' | 'backward';
 function mainTabIndex(page: AppPage): number {
   const normalized: AppPage = page === 'nearby' || page === 'home' ? 'profile' : page;
   return MAIN_TAB_ORDER.indexOf(normalized);
+}
+
+/**
+ * `roco.swapView` 旧键的原始读写：除旧值 eggs/sharing 外，还借用 `mothers:*`
+ * 记录收集页母本子视图；`swapViewStore.readSwapMainView` 会把未知值折叠成 eggs，
+ * 所以这里直接读写原值（见 navigation.initialNavigation / legacyLanding）。
+ */
+const LEGACY_SWAP_VIEW_KEY = 'roco.swapView';
+function readLegacySwapView(): string | null {
+  try {
+    return window.localStorage.getItem(LEGACY_SWAP_VIEW_KEY);
+  } catch {
+    return null;
+  }
+}
+function saveLegacySwapView(view: string): void {
+  try {
+    window.localStorage.setItem(LEGACY_SWAP_VIEW_KEY, view);
+  } catch {
+    // 隐私模式 / 配额满：记不住落点不影响功能
+  }
 }
 
 /** 从首页进入收集子功能页时顶部返回栏显示的标题。 */
@@ -177,7 +197,7 @@ function PageTransitionStage({
 
 export default function App() {
   const [navigation, setNavigation] = useState<AppNavigation>(() =>
-    initialNavigation(readLastTab(), readSwapMainView()),
+    initialNavigation(readLastTab(), readLegacySwapView()),
   );
   const navigationRef = useRef(navigation);
   navigationRef.current = navigation;
@@ -215,7 +235,9 @@ export default function App() {
     if (remembered != null) profileScrollY.current = remembered;
     // 记下的位置只在「回到我的首页」那次跳转里有效；去了别处就作废
     else if (!(next.page === 'profile' && next.profileSection === 'data')) profileScrollY.current = null;
-    setNavigation((latest) => resolveNavigation(latest, intent));
+    // 同步 ref 再提交：连续导航时下一次读取的就是本次实际落点，滚动记忆与状态一致
+    navigationRef.current = next;
+    setNavigation(next);
   }, []);
   const openAcceptanceTarget = useCallback((nav: AcceptanceNav) => {
     if (nav.page === 'profile') {
@@ -379,13 +401,14 @@ export default function App() {
     if (typeof window === 'undefined') return;
     window.scrollTo({ top: 0, left: 0 });
   }, [navigation.page]);
+  // 记住停留的页签：关后台后重开不会莫名其妙回到「导入数据」。
+  // **不把四个新 page 字符串直接写进旧键**：旧版安装升级 / 降级都要能理解。
+  // 依赖收敛到落点字段：consume-focus / consume-egg-stock 换新对象不再触发 localStorage 写入。
+  const { lastTab, swapView } = legacyLanding(navigation.page, navigation.collection);
   useEffect(() => {
-    // 记住停留的页签：关后台后重开不会莫名其妙回到「导入数据」。
-    // **不把四个新 page 字符串直接写进旧键**：旧版安装升级 / 降级都要能理解。
-    const legacy = legacyLocation(navigation);
-    saveLastTab(legacy.lastTab);
-    if (legacy.lastTab === 'swap') saveSwapMainView(legacy.swapView);
-  }, [navigation, activeTab, tour]);
+    saveLastTab(lastTab);
+    saveLegacySwapView(swapView);
+  }, [lastTab, swapView]);
   // 覆盖度矩阵的展开态放在这里，切页签回来不会收起
   const [expandedGroupId, setExpandedGroupId] = useState<number | null>(null);
   /**
@@ -516,13 +539,6 @@ export default function App() {
                   }
                   onEggStockOpened={() =>
                     navigate({ type: 'consume-egg-stock', revision: navigation.eggStockRevision })
-                  }
-                  // 从「我的 → 蛋仓」进来时，蛋仓的「返回」要回「我的」（2026-11-25 U3）；
-                  // 普通从换蛋页进蛋仓不传，仍是回换蛋页。
-                  onEggStockBack={
-                    navigation.eggStockFromProfile
-                      ? () => navigate({ type: 'open-profile', section: 'data' })
-                      : undefined
                   }
                   standaloneView={standaloneGroupsView}
                   onSubpageBack={

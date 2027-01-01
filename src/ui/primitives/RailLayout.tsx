@@ -53,9 +53,7 @@ export function RailLayout({
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const { requestToggle } = useSlidePanel(filtersRef, {
     open: !collapsed,
-    // 收起 / 展开由调用方持有（含 EggMatchingHub 这类外部 state）：即使没传 onCollapsedChange，
-    // 也要给筛选列挂上控制器，收起时加 inert、戴上 translate 滑出，而不是留在屏幕上。
-    enabled: hasFilters,
+    enabled: hasFilters && onCollapsedChange != null,
     side: 'right',
     // 筛选列展开只把焦点落在列容器，不自动聚焦搜索框
     focusPanel: true,
@@ -70,7 +68,6 @@ export function RailLayout({
         if (trigger) lastTriggerRef.current = trigger;
         requestToggle(trigger ?? lastTriggerRef.current);
       },
-      canToggle: onCollapsedChange != null,
       getReturnTo: () => lastTriggerRef.current,
     }),
     [collapsed, hasFilters, onCollapsedChange, requestToggle],
@@ -146,7 +143,7 @@ export function RailAside({ title, hideTitle = false, collapse, back, children, 
         <button
           type="button"
           onClick={(event) => {
-            if (slide?.canToggle) slide.requestToggle(event.currentTarget);
+            if (slide) slide.requestToggle(event.currentTarget);
             else collapse.toggle();
           }}
           aria-expanded={!collapse.collapsed}

@@ -4,8 +4,9 @@ import { emptyEggWorkflow } from '../../shared/eggWorkflow';
 import { EggMatchingHub } from './EggMatchingHub';
 
 /**
- * 蛋仓屏的离场方式（2026-12-09 恢复角色切换后）。
- * 竖屏标题行恢复「‹ 返回 + 我的蛋仓 + 角色切换器」。
+ * 2026-12-22 用户口径：「我的 → 我的蛋仓」复用换蛋页的蛋仓。
+ * 入口不同不换外壳——横屏都是右侧换蛋入口栏 + 可收起的筛选列，
+ * 不再出现「返回我的 / 我的蛋仓」那条单独的蛋仓标题栏。
  */
 const mutate = vi.fn().mockResolvedValue(undefined);
 const state = emptyEggWorkflow();
@@ -20,6 +21,17 @@ const props = {
 
 const openStock = () => fireEvent.click(screen.getByTestId('egg-hub-entry-stock'));
 
+const forceLandscape = (): (() => void) => {
+  const original = window.matchMedia;
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: query.includes('landscape'), media: query, onchange: null,
+    addEventListener: () => undefined, removeEventListener: () => undefined,
+    addListener: () => undefined, removeListener: () => undefined,
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
+  return () => { window.matchMedia = original; };
+};
+
 test('蛋仓屏有「‹ 返回」、标题和角色切换槽位', () => {
   render(<EggMatchingHub {...props} />);
   openStock();
@@ -30,22 +42,41 @@ test('蛋仓屏有「‹ 返回」、标题和角色切换槽位', () => {
   expect(screen.queryByRole('heading', { name: '我的蛋仓' })).toBeNull();
 });
 
-test('从「我的」进蛋仓：标题栏返回走 onStockBack', () => {
-  const original = window.matchMedia;
-  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
-    matches: query.includes('landscape'), media: query, onchange: null,
-    addEventListener: () => undefined, removeEventListener: () => undefined,
-    addListener: () => undefined, removeListener: () => undefined,
-    dispatchEvent: () => false,
-  })) as unknown as typeof window.matchMedia;
+test('openStock（我的 → 蛋仓）与点入口进蛋仓，横屏外壳一致：换蛋入口栏 + 筛选列', () => {
+  const restore = forceLandscape();
   try {
-    const onStockBack = vi.fn();
-    render(<EggMatchingHub {...props} onStockBack={onStockBack} stockBackLabel="返回我的" />);
+    const fromProfile = render(<EggMatchingHub {...props} openStock />);
+    expect(screen.getByTestId('egg-hub-rail')).toBeTruthy();
+    expect(screen.getByTestId('egg-hub-entry-stock').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('egg-store-side-filters')).toBeTruthy();
+    expect(screen.queryByTestId('egg-stock-rail')).toBeNull();
+    expect(screen.queryByTestId('egg-stock-rail-back')).toBeNull();
+    expect(screen.queryByRole('heading', { name: '我的蛋仓' })).toBeNull();
+    fromProfile.unmount();
+
+    render(<EggMatchingHub {...props} />);
     openStock();
-    // 2026-12-09 上游口径：返回由标题栏承担（横屏）
-    fireEvent.click(screen.getByTestId('egg-stock-rail-back'));
-    expect(onStockBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('egg-hub-rail')).toBeTruthy();
+    expect(screen.getByTestId('egg-hub-entry-stock').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByTestId('egg-store-side-filters')).toBeTruthy();
+    expect(screen.queryByTestId('egg-stock-rail')).toBeNull();
   } finally {
-    window.matchMedia = original;
+    restore();
+  }
+});
+
+test('openStock 只回报一次 onStockOpened，入口栏收起筛选仍归换蛋栏控制', () => {
+  const restore = forceLandscape();
+  try {
+    const onStockOpened = vi.fn();
+    render(<EggMatchingHub {...props} openStock onStockOpened={onStockOpened} />);
+    expect(onStockOpened).toHaveBeenCalledTimes(1);
+    const toggle = screen.getByTestId('egg-hub-rail-toggle');
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('egg-store-side-filters')).toBeNull();
+    fireEvent.click(screen.getByTestId('egg-hub-rail-toggle'));
+    expect(screen.getByTestId('egg-store-side-filters')).toBeTruthy();
+  } finally {
+    restore();
   }
 });

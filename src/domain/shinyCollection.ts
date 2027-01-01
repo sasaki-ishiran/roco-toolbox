@@ -1,28 +1,27 @@
+/**
+ * 异色收集领域入口（Rust 域实现：rust/roco-domain/src/shiny_collection.rs，经 rustBridge 调用）。
+ *
+ * 去 TS 兼容（P1，T-20261231-03）后的约定：
+ * - 所有计算都走 `invokeOrThrow` 调 Rust 桥，本模块不再保留 TS 回退或兼容副本。
+ * - 桥不可用 → RocoBridgeError(op, 'bridge-unavailable')；桥判不支持（undefined / 显式 { unsupported: true }）→ 'unsupported'；
+ *   null 是合法 JSON 空值，原样透传（本模块仅 shinyNatureTypeOf 的「未知性格」合法为 null，其余 op 遇 null 按各自 invalid-result 抛出）；
+ *   桥返回值的形状不符合调用方契约 → 'invalid-result'（由本模块抛出）；桥自身抛错原样传播。
+ * - 入参按普通 JSON 序列化：不再检测 accessor/getter，输出均为普通对象，不保留入参的引用身份。
+ * - 多轮回调协议（buildShinyTargets / buildShinyPlans / buildShinyFallbackPlans / analyzeShinyMotherLineages /
+ *   computeShinyCollectionProgress）保持原有请求次数、顺序与短路语义。
+ *
+ * origin/test 独有业务口径（Rust 域实现已覆盖，合并时保留说明）：
+ * - 2026-12-26 第五轮：种公只看性别与能否繁育，不要求物种有异色形态（普通/无形态公本也可配）；
+ * - 多形态（枯水期/储水时/磨损/上下弦等）只要图鉴登记 has_shiny 就各自建一条形态链，各算各的目标；
+ * - 满分双牌要求父母双方都达到该奖牌组合的满分条件（预估子代满分不算）；
+ * - 只有本号真异色母本在图鉴里达标才算 quality === true（待孵蛋、别号、被排除账号不算本号达成）。
+ */
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
+import { collation } from './rustPlanning';
 import type { OwnedPet, SpeciesEntry } from './types';
-import {
-  betterMotherClass,
-  classifyMother,
-  GRADE_BODY,
-  GRADE_VOICE,
-  isPetGrade,
-  isSingleMedal,
-  MOTHER_CLASS_ORDER,
-  type MotherClass,
-  type MotherGroup,
-  type TargetGrade,
-  type TargetMode,
-} from './petFilters';
-import { countQualifiedMotherChains, isChainCollected, type MotherCriteria } from './motherCriteria';
-import { buildCoverageIndex, computeStudCoverage, type CoverageSlot } from './studCoverage';
-import {
-  isShinyCapableSpecies,
-  isTrueShinyPet,
-  shinyLineageKey,
-  shinyLineageOfPet,
-} from './shinyIdentity';
-import { isBreedableGroup } from './eggs';
-import { speciesDisplayName } from './speciesName';
-import { PRIORITY_STUD_IDS, priorityStudRank } from './studPriority';
+import type { MotherGroup, TargetGrade, TargetMode } from './petFilters';
+import type { MotherCriteria } from './motherCriteria';
+import type { CoverageSlot } from './studCoverage';
 
 export {
   isShinyCapableSpecies,
@@ -66,7 +65,11 @@ export const SHINY_FACES: readonly { key: string; label: string; natures: readon
 export const ALL_SHINY_NATURES: readonly string[] = SHINY_NATURE_TYPES.flatMap((item) => item.natures);
 
 export function shinyNatureTypeOf(nature: string): ShinyNatureType | null {
-  return SHINY_NATURE_TYPES.find((item) => item.natures.includes(nature)) ?? null;
+  // Rust 对未收录的性格返回合法 JSON null（域内不支持 / 非字符串入参才是 {"unsupported":true}，由 invokeOrThrow 抛 unsupported）。
+  const key = invokeOrThrow('shinyNatureTypeOf', [nature]);
+  if (key === null) return null;
+  if (typeof key !== 'string') throw new RocoBridgeError('shinyNatureTypeOf', 'invalid-result');
+  return SHINY_NATURE_TYPES.find((item) => item.key === key) ?? null;
 }
 
 export type ShinyTargetStatus = 'done' | 'todo' | 'missing';
@@ -99,63 +102,15 @@ export function buildShinyTargets(
   owned: readonly OwnedPet[],
   naturesOf: (gameId: number) => readonly string[],
 ): ShinyTarget[] {
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const lineages = new Map<string, { eggGameId: number; entries: SpeciesEntry[] }>();
-  for (const entry of speciesList) {
-    if (entry.eggGameId == null || !isShinyCapableSpecies(entry)) continue;
-    if (!entry.eggGroups.some(isBreedableGroup)) continue;
-    const lineageKey = shinyLineageKey(entry);
-    if (lineageKey == null) continue;
-    const current = lineages.get(lineageKey) ?? { eggGameId: entry.eggGameId, entries: [] };
-    current.entries.push(entry);
-    lineages.set(lineageKey, current);
+  const request = invokeOrThrow('buildShinyTargets', [speciesList, []]);
+  if (Array.isArray(request)) return request as ShinyTarget[];
+  if (hasRequests<number>(request)) {
+    // Each form triggers its own lookup even when two forms share an egg.
+    const responses = request.requests.map(([id]) => [...naturesOf(id)]);
+    const rows = invokeOrThrow('buildShinyTargets', [speciesList, owned.map(shinyPetInput), responses]);
+    if (Array.isArray(rows)) return rows as ShinyTarget[];
   }
-  const lineageList = [...lineages.entries()].map(([lineageKey, info]) => {
-    const rep =
-      info.entries.find((entry) => entry.gameId === entry.eggGameId) ??
-      [...info.entries].sort((a, b) => a.gameId - b.gameId)[0];
-    return { lineageKey, eggGameId: info.eggGameId, rep };
-  });
-  lineageList.sort(
-    (a, b) =>
-      Number(a.rep.number) - Number(b.rep.number) ||
-      a.eggGameId - b.eggGameId ||
-      a.rep.gameId - b.rep.gameId,
-  );
-  const shinyByLineage = new Map<string, OwnedPet[]>();
-  for (const pet of owned) {
-    if (!isTrueShinyPet(pet, byGameId)) continue;
-    const lineageKey = shinyLineageOfPet(pet, byGameId);
-    if (lineageKey == null) continue;
-    const list = shinyByLineage.get(lineageKey) ?? [];
-    list.push(pet);
-    shinyByLineage.set(lineageKey, list);
-  }
-  return lineageList.map(({ lineageKey, eggGameId, rep }) => {
-    const recommended = [...naturesOf(eggGameId)];
-    const mainNature = recommended[0] ?? '';
-    const type = mainNature ? shinyNatureTypeOf(mainNature) : null;
-    const shinies = shinyByLineage.get(lineageKey) ?? [];
-    const qualified = shinies.some((pet) =>
-      mainNature ? (type ? type.natures.includes(pet.nature) : pet.nature === mainNature) : true,
-    );
-    const status: ShinyTargetStatus = qualified ? 'done' : shinies.length > 0 ? 'todo' : 'missing';
-    return {
-      key: `shiny:${lineageKey}`,
-      eggGameId,
-      formGameId: rep.gameId,
-      name: speciesDisplayName(rep, rep.name),
-      number: rep.number,
-      eggGroups: (rep.eggGroups ?? []).filter(isBreedableGroup),
-      recommended,
-      mainNature,
-      mainType: type?.key ?? null,
-      status,
-      shinyCount: shinies.length,
-      shinyMale: shinies.filter((pet) => pet.gender === '公').length,
-      shinyFemale: shinies.filter((pet) => pet.gender === '母').length,
-    };
-  });
+  throw new RocoBridgeError('buildShinyTargets', 'invalid-result');
 }
 
 export interface PetShape {
@@ -204,11 +159,17 @@ export interface ShinyTargetScope {
 
 /** 声音：父母实际档值平均后向零取整；体重按平均百分位估算（标「估」）。 */
 export function nextShinyGeneration(seed: PetShape, anchor: PetShape): PetShape {
-  const weight =
-    seed.weightPercent != null && anchor.weightPercent != null
-      ? (seed.weightPercent + anchor.weightPercent) / 2
-      : null;
-  return { voiceDb: Math.trunc(((seed.voiceDb ?? 0) + (anchor.voiceDb ?? 0)) / 2), weightPercent: weight };
+  const child = invokeOrThrow('nextShinyGeneration', [shapeInput(seed), shapeInput(anchor)]);
+  if (
+    child === null ||
+    typeof child !== 'object' ||
+    Array.isArray(child) ||
+    typeof (child as PetShape).voiceDb !== 'number' ||
+    ((child as PetShape).weightPercent != null && typeof (child as PetShape).weightPercent !== 'number')
+  ) {
+    throw new RocoBridgeError('nextShinyGeneration', 'invalid-result');
+  }
+  return child as PetShape;
 }
 
 /**
@@ -218,66 +179,9 @@ export function nextShinyGeneration(seed: PetShape, anchor: PetShape): PetShape 
  * - 满分双牌：同方向，声音必须 ±100、体重 100%/0%。
  */
 export function meetsShinyTarget(shape: PetShape, mode: TargetMode, grade: TargetGrade): boolean {
-  const weight = shape.weightPercent;
-  const voice = shape.voiceDb ?? 0;
-  if (isSingleMedal(grade)) {
-    switch (grade) {
-      case '大块头':
-        return weight != null && weight >= 98;
-      case '小不点':
-        return weight != null && weight <= 2;
-      case '婉转声':
-        return voice >= 96 && voice <= 100;
-      case '粗嗓门':
-        return voice <= -96;
-      case '+100':
-        return voice === 100;
-      case '-100':
-        return voice === -100;
-      default:
-        return false;
-    }
-  }
-  const wantBig = GRADE_BODY[grade] === '大块头';
-  const wantSweet = GRADE_VOICE[grade] === '婉转声';
-  const voiceOk =
-    mode === 'perfect'
-      ? wantSweet
-        ? voice === 100
-        : voice === -100
-      : wantSweet
-        ? voice >= 96 && voice <= 100
-        : voice <= -96;
-  if (!voiceOk || weight == null) return false;
-  const bigLimit = mode === 'perfect' ? 100 : 98;
-  const smallLimit = mode === 'perfect' ? 0 : 2;
-  return wantBig ? weight >= bigLimit : weight <= smallLimit;
-}
-
-function bestIterationGens(
-  mShape: PetShape,
-  sShape: PetShape,
-  anchorQualifies: (shape: PetShape) => boolean,
-  goalMet: (shape: PetShape) => boolean,
-): number | null {
-  const candidates: Array<{ seed: PetShape; anchor: PetShape }> = [];
-  if (anchorQualifies(sShape)) candidates.push({ seed: mShape, anchor: sShape });
-  if (anchorQualifies(mShape)) candidates.push({ seed: sShape, anchor: mShape });
-  let best: number | null = null;
-  for (const { seed, anchor } of candidates) {
-    if (anchor.weightPercent == null || seed.weightPercent == null) continue;
-    let current = seed;
-    for (let gen = 1; gen <= 8; gen += 1) {
-      const next = nextShinyGeneration(current, anchor);
-      if (next.voiceDb === current.voiceDb && next.weightPercent === current.weightPercent) break;
-      current = next;
-      if (goalMet(current)) {
-        best = best == null ? gen : Math.min(best, gen);
-        break;
-      }
-    }
-  }
-  return best;
+  const result = invokeOrThrow('meetsShinyTarget', [shapeInput(shape), mode, grade]);
+  if (typeof result !== 'boolean') throw new RocoBridgeError('meetsShinyTarget', 'invalid-result');
+  return result;
 }
 
 export function evaluateShinyPair(
@@ -285,59 +189,17 @@ export function evaluateShinyPair(
   stud: PetShape,
   scope?: ShinyTargetScope | null,
 ): ShinyPairEvaluation {
-  const child = nextShinyGeneration(mother, stud);
-  const childFields = { childVoice: child.voiceDb ?? 0, childWeight: child.weightPercent ?? null };
-  const mShape: PetShape = { voiceDb: mother.voiceDb, weightPercent: mother.weightPercent };
-  const sShape: PetShape = { voiceDb: stud.voiceDb, weightPercent: stud.weightPercent };
-  if (scope) {
-    const { mode, grade } = scope;
-    if (mode === 'perfect') {
-      // 满分双牌要求父母双方都达到该奖牌组合的满分条件（预估子代满分不算，也不再把非满分父母降级成双牌或迭代路线）。
-      const fullGoal = (shape: PetShape): boolean => meetsShinyTarget(shape, mode, grade);
-      return {
-        state: fullGoal(mShape) && fullGoal(sShape) ? 'done' : 'gap',
-        gens: null,
-        ...childFields,
-      };
-    }
-    if (meetsShinyTarget(child, mode, grade)) return { state: 'done', gens: null, ...childFields };
-    const gens = bestIterationGens(
-      mShape,
-      sShape,
-      (shape) => meetsShinyTarget(shape, mode, grade),
-      (shape) => meetsShinyTarget(shape, mode, grade),
-    );
-    return gens != null
-      ? { state: 'iter', gens, ...childFields }
-      : { state: 'gap', gens: null, ...childFields };
+  const result = invokeOrThrow('evaluateShinyPair', [shapeInput(mother), shapeInput(stud), scope ?? null]);
+  if (
+    result === null ||
+    typeof result !== 'object' ||
+    typeof (result as ShinyPairEvaluation).state !== 'string' ||
+    !(result as ShinyPairEvaluation).state ||
+    typeof (result as ShinyPairEvaluation).childVoice !== 'number'
+  ) {
+    throw new RocoBridgeError('evaluateShinyPair', 'invalid-result');
   }
-  // 满分必须双方都是满分：只预估子代满分但父母一方未满，不能算配成。
-  if (isFullShape(mShape) && isFullShape(sShape) && isFullShape(child)) {
-    return { state: 'done', gens: null, ...childFields };
-  }
-  if (isDoubleShape(child)) return { state: 'double', gens: null, ...childFields };
-  const mDouble = isDoubleShape(mShape);
-  const sDouble = isDoubleShape(sShape);
-  // 单牌种子 + 同向双牌锚点：逐代替换种子，模拟最小代数（最多 8 代）。
-  const candidates: Array<{ seed: PetShape; anchor: PetShape }> = [];
-  if (sDouble) candidates.push({ seed: mShape, anchor: sShape });
-  if (mDouble) candidates.push({ seed: sShape, anchor: mShape });
-  let best: number | null = null;
-  for (const { seed, anchor } of candidates) {
-    if (anchor.weightPercent == null || seed.weightPercent == null) continue;
-    let current = seed;
-    for (let gen = 1; gen <= 8; gen += 1) {
-      current = nextShinyGeneration(current, anchor);
-      if (isDoubleShape(current)) {
-        best = best == null ? gen : Math.min(best, gen);
-        break;
-      }
-      if (current.voiceDb === seed.voiceDb && current.weightPercent === seed.weightPercent) break;
-    }
-  }
-  return best != null
-    ? { state: 'iter', gens: best, ...childFields }
-    : { state: 'gap', gens: null, ...childFields };
+  return result as ShinyPairEvaluation;
 }
 
 export type ShinyPairGroup = 'double' | 'single' | 'form';
@@ -370,8 +232,12 @@ export const SHINY_GROUPS: readonly { key: ShinyPairGroup; label: string; rate: 
   { key: 'form', label: '可异色形态', rate: 0.05 },
 ];
 
-export const shinyGroupRate = (group: ShinyPairGroup): number =>
-  group === 'double' ? 1.44 : group === 'single' ? 0.72 : 0.05;
+
+export const shinyGroupRate = (group: ShinyPairGroup): number => {
+  const value = invokeOrThrow('shinyGroupRate', [group]);
+  if (typeof value !== 'number') throw new RocoBridgeError('shinyGroupRate', 'invalid-result');
+  return value;
+};
 
 export type ShinyPanelFocus = 'all' | 'studs' | 'mothers';
 
@@ -391,33 +257,16 @@ export function shinyPlansForFocus(
 }
 
 export function mainNatureChance(motherNature: string, studNature: string, mainNature: string): number {
-  if (!mainNature) return 0;
-  const motherHit = motherNature === mainNature;
-  const studHit = studNature === mainNature;
-  if (motherHit && studHit) return 60;
-  return motherHit || studHit ? 30 : 0;
+  const result = invokeOrThrow('mainNatureChance', [motherNature, studNature, mainNature]);
+  if (typeof result !== 'number') throw new RocoBridgeError('mainNatureChance', 'invalid-result');
+  return result;
 }
 
 /** 奖牌质量分（声音满/双牌 2/1 分 + 体重满/双牌 2/1 分）：异色面板优先补区块选公排序复用，不读 OwnedPet 上不存在的字段。 */
 export function qualityScore(pet: OwnedPet): number {
-  const voice = isVoiceFull(pet.voiceDb) ? 2 : isVoiceDouble(pet.voiceDb) ? 1 : 0;
-  const weight = pet.weightPercent == null
-    ? 0
-    : isWeightFull(pet.weightPercent)
-      ? 2
-      : isWeightDouble(pet.weightPercent)
-        ? 1
-        : 0;
-  return voice + weight;
-}
-
-function petIdentity(pet: OwnedPet, index: number): string {
-  return pet.captureId ?? `${pet.account}:${pet.gameId}:${pet.boxGroup ?? ''}:${pet.boxNumber ?? ''}:${pet.slotOrder ?? index}`;
-}
-
-function commonEggGroups(a: SpeciesEntry, b: SpeciesEntry): number[] {
-  const bSet = new Set(b.eggGroups);
-  return a.eggGroups.filter((groupId) => groupId >= 2 && groupId <= 15 && bSet.has(groupId));
+  const result = invokeOrThrow('qualityScore', [shapeInput(pet)]);
+  if (typeof result !== 'number') throw new RocoBridgeError('qualityScore', 'invalid-result');
+  return result;
 }
 
 /**
@@ -431,144 +280,68 @@ function commonEggGroups(a: SpeciesEntry, b: SpeciesEntry): number[] {
  *   `meetsShinyTarget` 过滤（双方都必须满分且方向正确），再在合格候选里按既有排序挑最优；
  *   非 perfect（medal / single）与不传 scope 时保持原排序，不做目标过滤。
  */
+/** 稳定序列化键：忽略键序与 undefined，用来把桥返回的 JSON 宠物贴回原入参引用。 */
+function canonicalPetJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalPetJson).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).sort().filter((key) => obj[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonicalPetJson(obj[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/** 一次性固化 owned 的异色 getter（多轮桥调用只读取一次），并保留原始引用以便回填。 */
+function snapshotOwnedForBridge(owned: readonly OwnedPet[]): {
+  snapshot: OwnedPet[];
+  restore: (pet: OwnedPet) => OwnedPet;
+} {
+  const snapshot = owned.map((pet) => {
+    // 先解构再展开：直接 `{...pet}` 会触发 getter，再读一次就变成每只两次。
+    const { isShiny, ...rest } = pet;
+    return { ...rest, isShiny: Boolean(isShiny) };
+  });
+  const byKey = new Map<string, OwnedPet>();
+  const byCaptureId = new Map<string, OwnedPet>();
+  for (let index = 0; index < owned.length; index += 1) {
+    const snap = snapshot[index];
+    byKey.set(canonicalPetJson(snap), owned[index]);
+    if (typeof snap.captureId === 'string' && snap.captureId) byCaptureId.set(snap.captureId, owned[index]);
+  }
+  const restore = (pet: OwnedPet): OwnedPet =>
+    byKey.get(canonicalPetJson(pet)) ??
+    (typeof pet?.captureId === 'string' ? byCaptureId.get(pet.captureId) : undefined) ??
+    pet;
+  return { snapshot, restore };
+}
+
 export function buildShinyPlans(
   speciesList: readonly SpeciesEntry[],
   owned: readonly OwnedPet[],
   naturesOf: (gameId: number) => readonly string[],
   scope?: ShinyTargetScope | null,
 ): ShinyPlan[] {
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const perfectScope = scope?.mode === 'perfect' ? scope : null;
-  const fitsPerfectGoal = (pet: OwnedPet): boolean =>
-    perfectScope != null &&
-    meetsShinyTarget(
-      { voiceDb: pet.voiceDb, weightPercent: pet.weightPercent },
-      perfectScope.mode,
-      perfectScope.grade,
-    );
-  const accounts = [...new Set(owned.map((pet) => pet.account))];
-  const plans: ShinyPlan[] = [];
-  for (const account of accounts) {
-    const trueShiny = (pet: OwnedPet): boolean => isTrueShinyPet(pet, byGameId);
-    // 账号内下标与界面 scopedOwned.forEach 的顺序一致，换种公时才能准确排除当前个体。
-    const accountPets = owned
-      .filter((pet) => pet.account === account)
-      .map((pet, index) => ({ pet, key: petIdentity(pet, index) }));
-    const males = accountPets.filter(({ pet }) => {
-      if (pet.gender !== '公') return false;
-      if (perfectScope != null && !fitsPerfectGoal(pet)) return false;
-      const base = byGameId.get(pet.gameId);
-      // 2026-12-26 第五轮口径：种公只看性别与能否繁育，不要求物种有异色形态（普通/无形态公本也可配）。
-      return base != null && base.eggGroups.some(isBreedableGroup);
-    });
-    const bestFemaleByLineage = new Map<
-      string,
-      { pet: OwnedPet; key: string; base: SpeciesEntry; lineageKey: string; eggId: number }
-    >();
-    for (const item of accountPets) {
-      const { pet } = item;
-      if (pet.gender !== '母') continue;
-      if (perfectScope != null && !fitsPerfectGoal(pet)) continue;
-      const base = byGameId.get(pet.gameId);
-      const eggId = base?.eggGameId;
-      if (!base || eggId == null) continue;
-      // 单异色/双异色都要母亲自己属于可异色形态；多形态（枯水期/储水时/磨损/上下弦等）
-      // 只要图鉴登记了 has_shiny 就各自建一条形态链，各算各的目标。
-      if (!isShinyCapableSpecies(base)) continue;
-      if (!base.eggGroups.some(isBreedableGroup)) continue;
-      const lineageKey = shinyLineageKey(base);
-      if (lineageKey == null) continue;
-      const current = bestFemaleByLineage.get(lineageKey);
-      if (!current) {
-        bestFemaleByLineage.set(lineageKey, { ...item, base, lineageKey, eggId });
-        continue;
+  const scopeArg = scope ?? null;
+  const { snapshot, restore } = snapshotOwnedForBridge(owned);
+  let result = invokeOrThrow('buildShinyPlans', [speciesList, snapshot, scopeArg]);
+  const answers: string[][] = [];
+  for (let round = 0; round < 50; round += 1) {
+    if (Array.isArray(result)) {
+      const plans = result as ShinyPlan[];
+      for (const plan of plans) {
+        plan.mother = restore(plan.mother);
+        plan.stud = restore(plan.stud);
+        plan.alternatives = plan.alternatives.map(restore);
       }
-      const rank = (candidate: OwnedPet): number[] => [
-        trueShiny(candidate) ? 1 : 0,
-        qualityScore(candidate),
-        candidate.nature === (naturesOf(eggId)[0] ?? '') ? 1 : 0,
-        candidate.voiceDb ?? 0,
-      ];
-      const a = rank(pet);
-      const b = rank(current.pet);
-      let better = false;
-      for (let i = 0; i < a.length; i += 1) {
-        if (a[i] !== b[i]) {
-          better = a[i] > b[i];
-          break;
-        }
-      }
-      if (better) bestFemaleByLineage.set(lineageKey, { ...item, base, lineageKey, eggId });
+      return plans;
     }
-    // 对固定主性格，母本贡献的命中率对所有公本相同。每个主性格只排一次，
-    // 再按母本的蛋组取前七个。稳定排序保留同分公本在背包中的顺序。
-    const ranked = males.map((item) => ({
-      ...item, base: byGameId.get(item.pet.gameId)!, shiny: trueShiny(item.pet),
-      priority: Number(priorityStudRank(item.pet.gameId) !== Number.MAX_SAFE_INTEGER),
-      quality: qualityScore(item.pet),
-    }));
-    const orders = new Map<string, typeof ranked>();
-    for (const motherItem of bestFemaleByLineage.values()) {
-      const mBase = motherItem.base;
-      const recommended = [...naturesOf(motherItem.eggId)];
-      const mainNature = recommended[0] ?? '';
-      let order = orders.get(mainNature);
-      if (!order) {
-        order = [...ranked].sort((a, b) =>
-          Number(b.shiny) - Number(a.shiny) ||
-          b.priority - a.priority ||
-          b.quality - a.quality ||
-          (mainNature ? Number(b.pet.nature === mainNature) - Number(a.pet.nature === mainNature) : 0) ||
-          (b.pet.voiceDb ?? 0) - (a.pet.voiceDb ?? 0));
-        orders.set(mainNature, order);
-      }
-      const candidates: typeof ranked = [];
-      for (const father of order) {
-        if (!mBase.eggGroups.some((id) => isBreedableGroup(id) && father.base.eggGroups.includes(id))) continue;
-        candidates.push(father);
-        if (candidates.length === 7) break;
-      }
-      const studItem = candidates[0];
-      if (!studItem) continue;
-      const mShiny = trueShiny(motherItem.pet);
-      const sShiny = studItem.shiny;
-      const sBase = studItem.base;
-      const motherCapable = isShinyCapableSpecies(motherItem.base);
-      if (!motherCapable) continue;
-      // 母本可异色、种公无形态且非异色：双非异色落 form（听天由命）；母本真异色仍按 single 0.72%。
-      const group: ShinyPairGroup = mShiny && sShiny ? 'double' : mShiny || sShiny ? 'single' : 'form';
-      const mainHit = mainNatureChance(motherItem.pet.nature, studItem.pet.nature, mainNature);
-      const shinyRate = shinyGroupRate(group);
-      plans.push({
-        id: `${account}:${motherItem.lineageKey}`,
-        group,
-        account,
-        mother: motherItem.pet,
-        motherKey: motherItem.key,
-        stud: studItem.pet,
-        studKey: studItem.key,
-        motherBase: mBase,
-        studBase: sBase,
-        alternatives: candidates.slice(1, 7).map((item) => item.pet),
-        mainNature,
-        recommended,
-        mainHit,
-        shinyRate,
-        overall: Math.round(shinyRate * mainHit * 10) / 1000,
-        evaluation: evaluateShinyPair(motherItem.pet, studItem.pet, scope),
-      });
+    if (!hasRequests<number>(result) || result.requests.length === 0) break;
+    for (const group of result.requests) {
+      for (const eggId of group) answers.push([...naturesOf(eggId)]);
     }
+    result = invokeOrThrow('buildShinyPlans', [speciesList, snapshot, scopeArg, answers]);
   }
-  const groupRank: Record<ShinyPairGroup, number> = { double: 0, single: 1, form: 2 };
-  const stateRank: Record<ShinyPairState, number> = { done: 0, double: 1, iter: 2, gap: 3 };
-  return plans.sort(
-    (a, b) =>
-      groupRank[a.group] - groupRank[b.group] ||
-      stateRank[a.evaluation.state] - stateRank[b.evaluation.state] ||
-      b.overall - a.overall ||
-      b.mainHit - a.mainHit ||
-      a.id.localeCompare(b.id),
-  );
+  throw new RocoBridgeError('buildShinyPlans', 'invalid-result');
 }
 
 /** 先找本号未覆盖的目标，再比较能传该性格的所有同号配对。每只母本只分配一次，同血脉优先补更多未分配的蛋组与性格。 */
@@ -578,132 +351,9 @@ export function buildShinyStudPlans(
   scope: ShinyTargetScope,
   coverageSlots: readonly CoverageSlot[],
 ): ShinyPlan[] {
-  const slots = coverageSlots.filter((slot) => slot.grade === scope.grade);
-  if (!slots.length) return [];
-  const catalog = [...speciesList];
-  const index = buildCoverageIndex(catalog);
-  const byId = new Map(catalog.map((entry) => [entry.gameId, entry]));
-  const ranks = new Map<string, number>();
-  for (const id of PRIORITY_STUD_IDS) {
-    const lineage = shinyLineageKey(byId.get(id));
-    if (lineage && !ranks.has(lineage)) ranks.set(lineage, priorityStudRank(id));
-  }
-  const fits = (pet: OwnedPet) => scope.mode !== 'perfect' || meetsShinyTarget(pet, scope.mode, scope.grade);
-  const selected: ShinyPlan[] = [];
-  for (const account of new Set(owned.map((pet) => pet.account))) {
-    const local = owned.filter((pet) => pet.account === account);
-    const shiny = local.filter((pet) => isTrueShinyPet(pet, byId));
-    const coverage = computeStudCoverage(slots, catalog, shiny, {}, scope.mode);
-    const missing = new Map<number, Set<string>>();
-    for (const cell of coverage.cells) {
-      if (cell.state === 'covered') continue;
-      const names = missing.get(cell.groupId) ?? new Set<string>();
-      names.add(cell.natureName);
-      missing.set(cell.groupId, names);
-    }
-    if (!missing.size) continue;
-    const parents = local.map((pet, i) => ({
-      pet, key: petIdentity(pet, i), base: byId.get(pet.gameId), shiny: isTrueShinyPet(pet, byId),
-      quality: qualityScore(pet),
-    })).filter(({ pet }) => fits(pet));
-    // 同蛋组且传性格、异色率、奖牌迭代数值完全相同的父本只比较一次。
-    // 换公仍从原背包枚举，保留每个个体。
-    type Parent = (typeof parents)[number];
-    const fathers = new Map<number, Map<string, Parent>>();
-    const shapeKey = ({ pet, shiny }: Parent) =>
-      JSON.stringify([pet.nature, shiny, pet.voiceDb, pet.weightPercent]);
-    for (const father of parents) {
-      if (father.pet.gender !== '公' || !father.base) continue;
-      const key = shapeKey(father);
-      for (const group of father.base.eggGroups) {
-        if (!isBreedableGroup(group)) continue;
-        const bucket = fathers.get(group) ?? new Map<string, Parent>();
-        if (!bucket.has(key)) bucket.set(key, father);
-        fathers.set(group, bucket);
-      }
-    }
-    type Candidate = { plan: ShinyPlan; slots: string[]; quality: number };
-    const byLineage = new Map<string, Candidate[]>();
-    const compare = (a: Candidate, b: Candidate) =>
-      b.plan.overall - a.plan.overall || b.quality - a.quality;
-    for (const m of parents) {
-      const mother = m.pet;
-      const lineage = shinyLineageKey(m.base);
-      if (mother.gender !== '母' || !lineage || !m.base || !isShinyCapableSpecies(m.base)
-        || !index.canBreedMale(mother)) continue;
-      const needs = new Set<string>();
-      for (const group of m.base.eggGroups) {
-        for (const nature of missing.get(group) ?? []) needs.add(nature);
-      }
-      if (!needs.size) continue;
-      // 同形同名仍可能是不同个体。只合并同一母本能补相同目标的父本。
-      const byNature = new Map<string, Candidate>();
-      const maternal = needs.has(mother.nature);
-      const candidates = new Set<Parent>();
-      for (const group of m.base.eggGroups) {
-        for (const father of fathers.get(group)?.values() ?? []) {
-          if (maternal || needs.has(father.pet.nature)) candidates.add(father);
-        }
-      }
-      for (const f of candidates) {
-        const stud = f.pet;
-        if (!f.base) continue;
-        const group = m.shiny && f.shiny ? 'double' : m.shiny || f.shiny ? 'single' : 'form';
-        const shinyRate = shinyGroupRate(group);
-        const paternal = needs.has(stud.nature);
-        const mainNature = maternal ? mother.nature : stud.nature;
-        const extra = paternal && stud.nature !== mainNature ? stud.nature : '';
-        const mainHit = mainNatureChance(mother.nature, stud.nature, mainNature);
-        const overall = Math.round(shinyRate * mainHit * 10) / 1000;
-        const quality = f.quality + m.quality;
-        const current = byNature.get(extra || mainNature);
-        if (current && (current.plan.overall > overall ||
-          (current.plan.overall === overall && current.quality >= quality))) continue;
-        // 已入选的同目标配对必定可行，只有排名能超越它时才需要模拟代际迭代。
-        const evaluation = evaluateShinyPair(mother, stud, scope);
-        if (evaluation.state === 'gap' || (scope.mode === 'perfect' && evaluation.state !== 'done')) continue;
-        const recommended = extra ? [mainNature, extra] : [mainNature];
-        const slots: string[] = [];
-        for (const groupId of m.base.eggGroups) {
-          for (const nature of recommended) {
-            if (missing.get(groupId)?.has(nature)) slots.push(groupId + ':' + nature);
-          }
-        }
-        const plan: ShinyPlan = {
-          id: JSON.stringify(['stud', account, m.key, f.key]), account, mother, motherBase: m.base,
-          motherKey: m.key, stud, studBase: f.base, studKey: f.key, group, evaluation,
-          mainNature, recommended, mainHit, shinyRate, overall, alternatives: [],
-          studPriority: ranks.get(lineage) ?? Number.MAX_SAFE_INTEGER,
-        };
-        byNature.set(extra || mainNature, { plan, slots, quality });
-      }
-      const choices = byLineage.get(lineage) ?? [];
-      choices.push(...byNature.values());
-      byLineage.set(lineage, choices);
-    }
-    const used = new Set<string>();
-    for (const choices of byLineage.values()) {
-      const served = new Set<string>();
-      while (true) {
-        let best: Candidate | undefined;
-        let gain = 0;
-        for (const choice of choices) {
-          if (used.has(choice.plan.motherKey)) continue;
-          let count = 0;
-          for (const slot of choice.slots) if (!served.has(slot)) count++;
-          if (count > gain || (count === gain && best && compare(choice, best) < 0)) {
-            best = choice;
-            gain = count;
-          }
-        }
-        if (!best) break;
-        used.add(best.plan.motherKey);
-        for (const slot of best.slots) served.add(slot);
-        selected.push(best.plan);
-      }
-    }
-  }
-  return selected.sort((a, b) => (a.studPriority! - b.studPriority!) || b.overall - a.overall);
+  const result = invokeOrThrow('buildShinyStudPlans', [speciesList, owned, scope, coverageSlots]);
+  if (Array.isArray(result)) return result as ShinyPlan[];
+  throw new RocoBridgeError('buildShinyStudPlans', 'invalid-result');
 }
 
 /** 用「换一只」后的新种公重算一张方案（保持母本/主性格/候选池）。 */
@@ -714,29 +364,23 @@ export function withPlanStud(
   scope?: ShinyTargetScope | null,
   studBase?: SpeciesEntry | null,
 ): ShinyPlan {
-  const mainHit = mainNatureChance(plan.mother.nature, stud.nature, plan.mainNature);
-  const motherCapable = isShinyCapableSpecies(plan.motherBase);
-  const motherShiny = plan.mother.isShiny && motherCapable;
-  const studShiny =
-    stud.isShiny && (studBase ? isShinyCapableSpecies(studBase) : true);
-  const group: ShinyPairGroup = !motherCapable
-    ? 'form'
-    : motherShiny && studShiny
-      ? 'double'
-      : motherShiny || studShiny
-        ? 'single'
-        : 'form';
-  const shinyRate = shinyGroupRate(group);
-  return {
-    ...plan,
-    stud,
-    studKey: studKey ?? `swap:${petIdentity(stud, 0)}`,
-    group,
-    mainHit,
-    shinyRate,
-    overall: Math.round(shinyRate * mainHit * 10) / 1000,
-    evaluation: evaluateShinyPair(plan.mother, stud, scope),
-  };
+  const result = invokeOrThrow('withPlanStud', [plan, stud, studKey ?? null, scope ?? null, studBase ?? null]);
+  if (
+    result !== null &&
+    typeof result === 'object' &&
+    !Array.isArray(result) &&
+    'mother' in result &&
+    'stud' in result &&
+    'studKey' in result &&
+    'group' in result &&
+    'mainHit' in result &&
+    'shinyRate' in result &&
+    'overall' in result &&
+    'evaluation' in result
+  ) {
+    return result as ShinyPlan;
+  }
+  throw new RocoBridgeError('withPlanStud', 'invalid-result');
 }
 
 /**
@@ -754,66 +398,17 @@ export function buildShinyFallbackPlans(
   owned: readonly OwnedPet[],
   naturesOf: (gameId: number) => readonly string[],
 ): ShinyPlan[] {
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const accounts = [...new Set(owned.map((pet) => pet.account))];
-  const plans: ShinyPlan[] = [];
-  for (const account of accounts) {
-    const accountPets = owned
-      .filter((pet) => pet.account === account)
-      .map((pet, index) => ({ pet, key: petIdentity(pet, index), base: byGameId.get(pet.gameId) }));
-    const breedableMother = (base: SpeciesEntry | undefined): base is SpeciesEntry =>
-      base != null && isShinyCapableSpecies(base) && base.eggGroups.some(isBreedableGroup);
-    const breedableStud = (base: SpeciesEntry | undefined): base is SpeciesEntry =>
-      base != null && base.eggGroups.some(isBreedableGroup);
-    const males = accountPets.filter(
-      (item): item is { pet: OwnedPet; key: string; base: SpeciesEntry } =>
-        item.pet.gender === '公' && breedableStud(item.base),
-    );
-    for (const motherItem of accountPets) {
-      if (motherItem.pet.gender !== '母') continue;
-      const mBase = motherItem.base;
-      if (!breedableMother(mBase)) continue;
-      const eggId = mBase.eggGameId ?? mBase.gameId;
-      const recommended = [...naturesOf(eggId)];
-      const mainNature = recommended[0] ?? '';
-      const candidates = males.filter(({ base }) => commonEggGroups(mBase, base).length > 0);
-      const studItem = candidates[0];
-      if (!studItem) continue;
-      const motherShiny = isTrueShinyPet(motherItem.pet, byGameId);
-      const studShiny = isTrueShinyPet(studItem.pet, byGameId);
-      const group: ShinyPairGroup = motherShiny && studShiny ? 'double' : motherShiny || studShiny ? 'single' : 'form';
-      const mainHit = mainNatureChance(motherItem.pet.nature, studItem.pet.nature, mainNature);
-      const shinyRate = shinyGroupRate(group);
-      plans.push({
-        id: `fallback:${motherItem.key}:${studItem.key}`,
-        group,
-        account,
-        mother: motherItem.pet,
-        motherKey: motherItem.key,
-        stud: studItem.pet,
-        studKey: studItem.key,
-        motherBase: mBase,
-        studBase: studItem.base,
-        alternatives: [],
-        mainNature,
-        recommended,
-        mainHit,
-        shinyRate,
-        overall: Math.round(shinyRate * mainHit * 10) / 1000,
-        evaluation: evaluateShinyPair(motherItem.pet, studItem.pet),
-      });
+  let result = invokeOrThrow('buildShinyFallbackPlans', [speciesList, owned]);
+  const answers: string[][] = [];
+  for (let round = 0; round < 50; round += 1) {
+    if (Array.isArray(result)) return result as ShinyPlan[];
+    if (!hasRequests<number>(result) || result.requests.length === 0) break;
+    for (const group of result.requests) {
+      for (const eggId of group) answers.push([...naturesOf(eggId)]);
     }
+    result = invokeOrThrow('buildShinyFallbackPlans', [speciesList, owned, answers]);
   }
-  const groupRank: Record<ShinyPairGroup, number> = { double: 0, single: 1, form: 2 };
-  const stateRank: Record<ShinyPairState, number> = { done: 0, double: 1, iter: 2, gap: 3 };
-  return plans.sort(
-    (a, b) =>
-      groupRank[a.group] - groupRank[b.group] ||
-      stateRank[a.evaluation.state] - stateRank[b.evaluation.state] ||
-      b.overall - a.overall ||
-      b.mainHit - a.mainHit ||
-      a.id.localeCompare(b.id),
-  );
+  throw new RocoBridgeError('buildShinyFallbackPlans', 'invalid-result');
 }
 
 /**
@@ -822,7 +417,9 @@ export function buildShinyFallbackPlans(
  * 普通未异色母本也允许；这里只看物种形态，不看个体当前是否异色。
  */
 export function isShinyPlanAdmitted(plan: ShinyPlan): boolean {
-  return isShinyCapableSpecies(plan.motherBase);
+  const result = invokeOrThrow('isShinyPlanAdmitted', [plan]);
+  if (typeof result !== 'boolean') throw new RocoBridgeError('isShinyPlanAdmitted', 'invalid-result');
+  return result;
 }
 
 export interface ShinyPlanVisibility {
@@ -846,22 +443,73 @@ export interface ShinyPlanVisibility {
  * - all：准入后全部保留。
  */
 export function shinyPlanVisible(plan: ShinyPlan, options: ShinyPlanVisibility): boolean {
-  if (!isShinyPlanAdmitted(plan)) return false;
-  const { focus, qualifiedLineages } = options;
-  if (focus === 'studs') return plan.evaluation.state !== 'gap';
-  if (focus === 'mothers') {
-    // 没选 mode：没有质量数据，退回按 evaluation.state 判定「已达成不算缺口」。
-    if (qualifiedLineages === undefined) return plan.evaluation.state !== 'done';
-    const lineageKey = shinyLineageKey(plan.motherBase);
-    if (lineageKey != null && qualifiedLineages.has(lineageKey)) return false;
-    return true;
-  }
-  return true;
+  const result = invokeOrThrow('shinyPlanVisible', [
+    plan,
+    {
+      focus: options.focus,
+      qualifiedLineages: options.qualifiedLineages === undefined ? null : [...options.qualifiedLineages],
+    },
+  ]);
+  if (typeof result !== 'boolean') throw new RocoBridgeError('shinyPlanVisible', 'invalid-result');
+  return result;
 }
 
 /** 看板 focus 过滤的统一入口：所有方案（含 fallback）都走同一套形态准入 + 真实缺口判定。 */
 export function shinyPlansForView(plans: readonly ShinyPlan[], options: ShinyPlanVisibility): ShinyPlan[] {
-  return plans.filter((plan) => shinyPlanVisible(plan, options));
+  const indices = invokeOrThrow('shinyPlansForView', [
+    plans.map(({ motherBase: base, evaluation }) => ({
+      motherBase: {
+        form: base.form?.trim(), isLordEvolution: base.isLordEvolution, hasShiny: base.hasShiny,
+        eggGameId: base.eggGameId, key: base.key ?? String(base.gameId), evolutionId: base.evolutionId,
+      },
+      state: evaluation.state,
+    })),
+    { focus: options.focus, qualifiedLineages: options.qualifiedLineages && [...options.qualifiedLineages] },
+  ]);
+  if (
+    !Array.isArray(indices) ||
+    !indices.every((index) => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < plans.length)
+  ) {
+    throw new RocoBridgeError('shinyPlansForView', 'invalid-result');
+  }
+  return (indices as number[]).map((index) => plans[index]);
+}
+
+function shinyPetInput(pet: OwnedPet) {
+  const { gameId, nature, gender, isShiny, voiceDb, heightPercent, weightPercent, medalBody } = pet;
+  return { account: pet.account, gameId, nature, gender, isShiny, voiceDb, heightPercent, weightPercent, medalBody };
+}
+
+function hasRequests<T>(value: unknown): value is { requests: T[][] } {
+  return !!value && typeof value === 'object' && 'requests' in value && Array.isArray(value.requests);
+}
+
+function motherInput(species: readonly SpeciesEntry[], owned: readonly OwnedPet[], mode: TargetMode) {
+  const keys = species.flatMap(({ eggGameId, gameId, evolutionId, key }) => {
+    if (eggGameId == null) return [];
+    const suffix = evolutionId ?? key ?? String(gameId);
+    return [`${eggGameId}:${suffix}`, `egg:${eggGameId}`, `egg:${eggGameId}#${suffix}`];
+  });
+  return { species, owned: owned.map(shinyPetInput), mode, collation: collation(keys) };
+}
+
+function motherResult(
+  op: 'analyzeShinyMotherLineages' | 'computeShinyCollectionProgress',
+  input: ReturnType<typeof motherInput> & { motherCriteria?: MotherCriteria },
+  naturesOf?: (gameId: number) => readonly string[],
+): unknown {
+  const result = invokeOrThrow(op, [input, naturesOf ? null : []]);
+  if (!naturesOf || !hasRequests<[number, string]>(result)) return result;
+  // Rust 先给出待查的候选母本；按 Array.some 的短路语义逐个解析回调，重复的 gameId 不做合并。
+  const responses: string[][] = [];
+  for (const group of result.requests) {
+    for (const [id, nature] of group) {
+      const answer = [...naturesOf(id)];
+      responses.push(answer);
+      if (answer.includes(nature)) break;
+    }
+  }
+  return invokeOrThrow(op, [input, responses]);
 }
 
 /**
@@ -877,98 +525,16 @@ export function analyzeShinyMotherLineages(
   criteria?: MotherCriteria,
   naturesOf?: (gameId: number) => readonly string[],
 ): { groups: MotherGroup[]; qualifiedLineages: ReadonlySet<string> } {
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const lineages = new Map<
-    string,
-    { lineageKey: string; eggGameId: number; entries: SpeciesEntry[] }
-  >();
-  for (const entry of speciesList) {
-    if (entry.eggGameId == null || !isShinyCapableSpecies(entry)) continue;
-    if (!entry.eggGroups.some(isBreedableGroup)) continue;
-    const lineageKey = shinyLineageKey(entry);
-    if (lineageKey == null) continue;
-    const current = lineages.get(lineageKey) ?? {
-      lineageKey,
-      eggGameId: entry.eggGameId,
-      entries: [],
-    };
-    current.entries.push(entry);
-    lineages.set(lineageKey, current);
-  }
-  const usedChainKeys = new Set<string>();
-  const byLineage = new Map<
-    string,
-    { group: MotherGroup; bestClass: MotherClass | null; hasMother: boolean }
-  >();
-  // 先给"蛋物种本身"的形态链占住 egg:<id>（与普通页/搜索/计划收集同一 key），其它形态链加后缀。
-  const ordered = [...lineages.values()].sort((a, b) => {
-    const aBase = a.entries.some((entry) => entry.gameId === a.eggGameId) ? 0 : 1;
-    const bBase = b.entries.some((entry) => entry.gameId === b.eggGameId) ? 0 : 1;
-    return aBase - bBase || a.eggGameId - b.eggGameId || a.lineageKey.localeCompare(b.lineageKey);
-  });
-  for (const info of ordered) {
-    const rep =
-      info.entries.find((entry) => entry.gameId === info.eggGameId) ??
-      [...info.entries].sort((a, b) => a.gameId - b.gameId)[0];
-    const suffix = info.lineageKey.slice(String(info.eggGameId).length + 1);
-    const plain = `egg:${info.eggGameId}`;
-    const chainKey = !usedChainKeys.has(plain) ? plain : `${plain}#${suffix}`;
-    usedChainKeys.add(chainKey);
-    const group: MotherGroup = {
-      chainKey,
-      eggGameId: info.eggGameId,
-      formGameId: rep.gameId,
-      collected: false,
-      quality: false,
-      motherClass: null,
-      formLabel: speciesDisplayName(rep, ''),
-      number: rep.number,
-      eggGroups: (rep.eggGroups ?? []).filter(isBreedableGroup).sort((a, b) => a - b),
-      memberIndexes: [],
-    };
-    byLineage.set(info.lineageKey, { group, bestClass: null, hasMother: false });
-  }
-  owned.forEach((pet, index) => {
-    const entry = byGameId.get(pet.gameId);
-    if (entry == null || entry.eggGameId == null || !isShinyCapableSpecies(entry)) return;
-    const lineageKey = shinyLineageKey(entry);
-    const slot = lineageKey == null ? undefined : byLineage.get(lineageKey);
-    if (slot == null) return;
-    if (!isTrueShinyPet(pet, byGameId)) return;
-    slot.group.memberIndexes.push(index);
-    const motherClass = classifyMother(pet, mode);
-    if (motherClass !== null) {
-      slot.hasMother = true;
-      slot.bestClass = betterMotherClass(slot.bestClass, motherClass);
+  const rows = motherResult('analyzeShinyMotherLineages', {
+    ...motherInput(speciesList, owned, mode), motherCriteria: criteria,
+  }, naturesOf);
+  if (rows !== null && typeof rows === 'object' && !Array.isArray(rows)) {
+    const { groups, qualifiedLineages } = rows as { groups?: unknown; qualifiedLineages?: unknown };
+    if (Array.isArray(groups) && Array.isArray(qualifiedLineages)) {
+      return { groups: groups as MotherGroup[], qualifiedLineages: new Set(qualifiedLineages as string[]) };
     }
-  });
-  const result: MotherGroup[] = [];
-  const members = criteria ? [...owned] : [];
-  const qualifiedLineages = new Set<string>();
-  for (const [lineageKey, slot] of byLineage) {
-    const quality = isPetGrade(slot.bestClass);
-    // 口径（2026-12-26）：只有本号真异色母本在图鉴里达标才算 quality === true；
-    // 待孵蛋、别号、被排除账号都不在传进来的 owned 里，自然不算本号达成。
-    const qualified = criteria
-      ? isChainCollected(slot.group, members, criteria, naturesOf)
-      : quality;
-    if (qualified) qualifiedLineages.add(lineageKey);
-    result.push({
-      ...slot.group,
-      collected: slot.hasMother,
-      quality,
-      motherClass: slot.bestClass,
-    });
   }
-  const rank = (group: MotherGroup): number =>
-    group.motherClass === null ? 99 : MOTHER_CLASS_ORDER.indexOf(group.motherClass);
-  result.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      Number(a.number) - Number(b.number) ||
-      a.chainKey.localeCompare(b.chainKey),
-  );
-  return { groups: result, qualifiedLineages };
+  throw new RocoBridgeError('analyzeShinyMotherLineages', 'invalid-result');
 }
 
 export function buildShinyMotherGroups(
@@ -976,7 +542,9 @@ export function buildShinyMotherGroups(
   owned: readonly OwnedPet[],
   mode: TargetMode,
 ): MotherGroup[] {
-  return analyzeShinyMotherLineages(speciesList, owned, mode).groups;
+  const groups = invokeOrThrow('buildShinyMotherGroups', [motherInput(speciesList, owned, mode)]);
+  if (Array.isArray(groups)) return groups as MotherGroup[];
+  throw new RocoBridgeError('buildShinyMotherGroups', 'invalid-result');
 }
 
 /**
@@ -1004,19 +572,23 @@ export function shinyMalesByEggGroup(
   speciesList: readonly SpeciesEntry[],
   owned: readonly OwnedPet[],
 ): Map<number, OwnedPet[]> {
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const result = new Map<number, OwnedPet[]>();
-  for (const pet of owned) {
-    if (pet.gender !== '公' || !isTrueShinyPet(pet, byGameId)) continue;
-    const groups = byGameId.get(pet.gameId)?.eggGroups ?? [];
-    for (const groupId of groups) {
-      if (groupId < 2 || groupId > 15) continue;
-      const list = result.get(groupId) ?? [];
-      list.push(pet);
-      result.set(groupId, list);
-    }
+  const pairs = invokeOrThrow('shinyMalesByEggGroup', [
+    speciesList.map(({ gameId, eggGroups, form, isLordEvolution, hasShiny }) =>
+      ({ gameId, eggGroups: eggGroups ?? [], form: form?.trim(), isLordEvolution, hasShiny })),
+    owned.map(({ gameId, gender, isShiny }) => ({ gameId, gender, isShiny: Boolean(isShiny) })),
+  ]);
+  if (
+    !Array.isArray(pairs) ||
+    !pairs.every((pair) =>
+      Array.isArray(pair) &&
+      pair.length === 2 &&
+      typeof pair[0] === 'number' &&
+      Array.isArray(pair[1]) &&
+      pair[1].every((index: unknown) => typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < owned.length))
+  ) {
+    throw new RocoBridgeError('shinyMalesByEggGroup', 'invalid-result');
   }
-  return result;
+  return new Map((pairs as [number, number[]][]).map(([id, indices]) => [id, indices.map((index) => owned[index])]));
 }
 
 /** 看板「异色全收集 / 异色种公全收集」两个数字：只统计异色个体，口径与普通全收集一致。 */
@@ -1042,27 +614,29 @@ export function computeShinyCollectionProgress(input: {
   motherTotal?: number;
   naturesOf: (gameId: number) => readonly string[];
 }): ShinyCollectionProgress {
-  const speciesList = [...input.species];
-  const byGameId = new Map(speciesList.map((entry) => [entry.gameId, entry]));
-  const shinyOwned = input.owned.filter((pet) => isTrueShinyPet(pet, byGameId));
-  const stud = computeStudCoverage(
-    [...input.slots],
-    speciesList,
-    shinyOwned,
-    input.eggGroupNames,
-    input.mode,
-  );
-  const shinyMotherGroups = buildShinyMotherGroups(speciesList, shinyOwned, input.mode);
-  const motherCollected = countQualifiedMotherChains(
-    shinyMotherGroups,
-    shinyOwned,
-    input.motherCriteria,
-    input.naturesOf,
-  );
-  return {
-    studPassedGroups: stud.passedGroups,
-    studGroupCount: stud.groupCount,
-    motherCollected,
-    motherTotal: input.motherTotal ?? shinyMotherGroups.length,
+  const data = {
+    ...motherInput(input.species, input.owned, input.mode),
+    eggGroupNames: input.eggGroupNames,
+    slots: input.slots,
+    motherCriteria: input.motherCriteria,
+    motherTotal: input.motherTotal,
   };
+  const result = motherResult('computeShinyCollectionProgress', data, input.naturesOf);
+  if (result !== null && typeof result === 'object' && !Array.isArray(result)) {
+    const progress = result as Record<string, unknown>;
+    if (
+      typeof progress.studPassedGroups === 'number' &&
+      typeof progress.studGroupCount === 'number' &&
+      typeof progress.motherCollected === 'number' &&
+      typeof progress.motherTotal === 'number'
+    ) {
+      return result as unknown as ShinyCollectionProgress;
+    }
+  }
+  throw new RocoBridgeError('computeShinyCollectionProgress', 'invalid-result');
+}
+
+function shapeInput({ voiceDb, weightPercent }: PetShape) {
+  // Rust PetShape.voice_db 为 f64；test 侧允许 null，按 0 归一化
+  return { voiceDb: voiceDb ?? 0, weightPercent };
 }

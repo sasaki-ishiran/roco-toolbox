@@ -1,169 +1,9 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-24",
+  "reviewedOn": "2026-12-22",
   "productionBaseline": "release/prod-1.5.0 @ 88bce8dfbe5f9e5f7bcd6151a21417bdbf2d47b2",
-  "verification": "本次核对仓库内的设计资产路径和指纹。发布判断沿用历史记录。缺失的旧截图和实现路径保留在 historicalReferences 中，不作为有效证据。",
+  "verification": "朋友改页面分支只保留可直接修改的当前稿、共用外壳和必要参考；明确已被替代的页面已删除，重复分享包与个人数据不带入。",
   "assets": [
-    {
-      "id": "pet-compact",
-      "title": "160px 精灵卡布局",
-      "status": "已采用",
-      "releaseScope": "正式发布有记录",
-      "scope": "家园/需求详情的 PetCompactCard 字号、绝对坐标与160px卡体；作为单卡布局工具参考。",
-      "remaining": "整页布局需接共用外壳；昵称长度补丁另外见长昵称方案。",
-      "files": [
-        {
-          "path": "原型/编辑器/卡片布局编辑器.html",
-          "sha256": "db9eb4576558dda20f3fb535a8e2c6c71afad750199527c9c7a77332186cf031"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "精灵卡布局与调试流程明确指向该编辑器。"
-        },
-        {
-          "path": "src/ui/PetCompactCard.tsx",
-          "detail": "160×115/120 和 L 坐标；正式线基线包含该实现。"
-        },
-        {
-          "path": "docs/交接-下一会话.md",
-          "detail": "2026-10-29已发布test+正式记录，含部署地址、bundle名与布局核对；最终只显示基础名。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "compact-long-name",
-      "title": "紧凑卡长昵称：方案 A",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "仅方案 A：昵称 maxWidth + 省略号，坐标不动。",
-      "remaining": "B缩字号、C移徽标为对照未采用；不要整稿继承。",
-      "files": [
-        {
-          "path": "原型/预览稿/紧凑卡-长昵称-布局方案.html",
-          "sha256": "48050d9554bbd7dc528874f011dbb40ba77c72ab5133646c7d713c0c0255ebf2"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/code-review/2026-11-01-R2/R2-5.md",
-          "detail": "修复记录9c0aff3：方案A，maxWidth78px，相关测试与375/390截图。"
-        },
-        {
-          "path": "src/ui/PetCompactCard.tsx",
-          "detail": "NAME_MAX_WIDTH和truncate，正式线存在。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "demand-four",
-      "title": "旧需求三页四列：方案 C",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "旧我缺的/需求中心/共同寻找的79×104四列卡，方案C；也复用编辑器交互形式。",
-      "remaining": "只约束旧需求三页；不覆盖计划中心两列卡或新换蛋三列需求卡。",
-      "files": [
-        {
-          "path": "原型/编辑器/需求卡-4列-重排版方案.html",
-          "sha256": "289de6ed1329ddd854c9e57f19c2ecaaf0771eb31f1fac800ffd6c90be8c3995"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "四列79×104及首选编辑器形式；三列仅历史参考。"
-        },
-        {
-          "path": "docs/code-review/2026-11-01-R2/R2-8.md",
-          "detail": "d312443明确记录小组三页改回四列。"
-        }
-      ],
-      "supersededBy": [],
-      "historicalReferences": [
-        {
-          "path": "src/ui/MotherGroupResources.tsx",
-          "detail": "DEMAND_CARD_W=79，DEMAND_CARD_H=104，正式线同样存在。"
-        }
-      ]
-    },
-    {
-      "id": "group-header",
-      "title": "小组组头：四卡合一",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "只采用组头四卡合一、成员与新建加入默认折叠。",
-      "remaining": "稿中个人求蛋、组类型/口径编辑等旧入口已失效，不恢复；计划中心另有开发线方案。",
-      "files": [
-        {
-          "path": "原型/预览稿/预览-小组页改版.html",
-          "sha256": "66d9515e167286e735d8efc169eb1f0caa13f60bccb895a5835b6f29065296bc"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "小组页顶部2026-10-29口径。"
-        },
-        {
-          "path": "src/ui/CollectionGroups.tsx",
-          "detail": "2026-10-29注释与单张组头实现；正式线保留该结构。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "group-v2-compare",
-      "title": "小组 v2 结构对照附件",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "改前8块和改后4块的评审对照，不是独立现行页面。",
-      "remaining": "",
-      "files": [
-        {
-          "path": "原型/历史/preview/小组页方案v2-结构对照.html",
-          "sha256": "f87e87207139bfb677090be768f37170550713f6eec53dac3d2e56c08c172e86"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/superpowers/plans/2026-10-26-小组页精简与我缺的分级.md",
-          "detail": "对照材料与截图说明。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "plan-b",
-      "title": "计划卡方案 B 编辑稿（局部采用）",
-      "status": "已采用",
-      "releaseScope": "开发/内测实现",
-      "scope": "两列网格、375卡宽171.5/390卡宽179、间距8；编辑器可继续用于评审。",
-      "remaining": "仅布局基线被采用；卡内点阵、部分坐标已迭代，现行以PlanCard的L与顶部5段细条为准。正式线无计划中心。",
-      "files": [
-        {
-          "path": "原型/编辑器/收集计划-方案B-卡片布局编辑器.html",
-          "sha256": "73d6a44ad16950d6d9d33002d120852ff3ec0582e25b893b50dd03fa6a86605f"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "同模块一套卡型明确两列和尺寸；不再画五步点阵。"
-        },
-        {
-          "path": "docs/设计资产/原型与外壳规范.md",
-          "detail": "计划中心原型需复用共用外壳；本分支提供编辑稿作布局参考。"
-        },
-        {
-          "path": "docs/收集计划-上正式-评审清单-2026-11-14.md",
-          "detail": "计划中心发布范围边界。"
-        }
-      ],
-      "supersededBy": []
-    },
     {
       "id": "plan-square",
       "title": "组内广场分区改版（局部采用）",
@@ -190,56 +30,6 @@
       "supersededBy": []
     },
     {
-      "id": "mother-detail",
-      "title": "母本详情卡编排稿",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "可交互母本详情编排，保留原稿供追溯。",
-      "remaining": "缺少具体布局JSON/确认记录与现行弹层逐项对照；不能因母本详情功能存在就判本稿已采用。",
-      "files": [
-        {
-          "path": "原型/编辑器/母本详情-布局编辑器.html",
-          "sha256": "d67263edc490b55ca0e54430988b76a342f3504ed7f26057a53f2b81384352a5"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "现行母本详情规则已列；尚未证明该稿的具体坐标被采用。"
-        },
-        {
-          "path": "原型/编辑器/母本详情-布局编辑器.html",
-          "detail": "现存编辑稿本体。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "phone-overlay",
-      "title": "手机悬浮窗冻结原型（局部采用）",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "单球展开面板、地图与紧凑列表的基线，规格文档明确以该稿实测。正式线模型为268/120/34。",
-      "remaining": "规格和当前工作区已转214/90/28；旧HTML参数不能盖过后续档位二。最大条数和旧说明亦须按当前实现复核。 旧稿球外观、面板跟随/锚点规则也经历变更，不整体继承。",
-      "files": [
-        {
-          "path": "原型/预览稿/手机悬浮窗原型.html",
-          "sha256": "7e1ce9c1b68fd98726dd5da8c1b88171291dab65102c361558937a1372f23aae"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/手机悬浮窗-面板规格.md",
-          "detail": "开头明确依据该冻结稿；后续2026-11-12参数214/90/28。"
-        },
-        {
-          "path": "android-shell/app/src/main/java/com/localdatatool/toolbox/capture/NearbyOverlayModel.java",
-          "detail": "工作区214/90/28；核对正式线基线则268/120/34，分开记录。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
       "id": "overlay-panel",
       "title": "悬浮面板整体缩小：档位二",
       "status": "已采用",
@@ -260,35 +50,6 @@
         {
           "path": "android-shell/app/src/main/java/com/localdatatool/toolbox/capture/NearbyOverlayModel.java",
           "detail": "PANEL_WIDTH214、MAP_SIZE90、ROW_HEIGHT28。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "nearby-136",
-      "title": "1.3.6 附近改版定稿（局部采用）",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "两行列表、卡片底色/百分比展示等历史定稿；现正式线有两行34高度模型。",
-      "remaining": "原稿274宽及球仅图标等不能整套照搬：正式线模型268，后续工作区214；球外框以后续实际实现为准。",
-      "files": [
-        {
-          "path": "原型/预览稿/预览-1.3.6-附近改版.html",
-          "sha256": "78a9e0d76277a183d29001bca35afbd2faf572b9abed9bf4f6fdc9621459cba3"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/预览稿/预览-1.3.6-附近改版.html",
-          "detail": "文件内已定稿清单，仍包含274等历史数值。"
-        },
-        {
-          "path": "android-shell/app/src/main/java/com/localdatatool/toolbox/capture/NearbyOverlayModel.java",
-          "detail": "正式线268/120/34，开发工作区214/90/28；差异明确保留。"
-        },
-        {
-          "path": "src/data/changelog.json",
-          "detail": "悬浮球/面板迭代记录。"
         }
       ],
       "supersededBy": []
@@ -344,102 +105,6 @@
       "supersededBy": []
     },
     {
-      "id": "orb-editor",
-      "title": "悬浮球布局编辑稿",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "球/卡/地图位置与缩放实验工具。",
-      "remaining": "尚缺选定布局JSON与明确采用记录；不以悬浮球功能存在推定本稿所有参数采用。",
-      "files": [
-        {
-          "path": "原型/编辑器/悬浮球-布局编辑器.html",
-          "sha256": "899587e3c66643de8c578a433953debb7e51f078f4034bb04d8c19feae0a4633"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "android-shell/app/src/main/java/com/localdatatool/toolbox/capture/BattleOverlayController.java",
-          "detail": "现行球尺寸、拖动/吸边和面板位置为代码事实，可据此后续核对。"
-        },
-        {
-          "path": "原型/编辑器/悬浮球-布局编辑器.html",
-          "detail": "现存交互工具，待补用户选定版本。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "orb-frame",
-      "title": "悬浮球外框可调稿",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "外框、颜色、间距的可调比选材料。",
-      "remaining": "正式线有透明底和圆角边框，但未找到本稿选定JSON/参数记录，局部外观采用关系待核实。",
-      "files": [
-        {
-          "path": "原型/预览稿/悬浮球外框-预览.html",
-          "sha256": "96f257c4ca8c3edbeed2a2db9574ed6563fbf07c5166ed3c608ab55be9568d17"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "android-shell/app/src/main/java/com/localdatatool/toolbox/capture/BattleOverlayController.java",
-          "detail": "正式线与工作区外观不同，仅证实球功能存在。"
-        },
-        {
-          "path": "原型/预览稿/悬浮球外框-预览.html",
-          "detail": "多参数比选，文件名不构成确认记录。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "map-overlay",
-      "title": "地图视图与悬浮小窗早期方案",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "地图视图和悬浮小窗的历史方案材料。",
-      "remaining": "地图实现存在，尚缺本稿各视图/悬窗方案具体选择记录；不能把整稿一概标未实现。",
-      "files": [
-        {
-          "path": "原型/预览稿/地图与悬浮窗-预览.html",
-          "sha256": "51969781e6d463a72c8649aa6a791f9af4d469b29c9ab5968d1f507d75a8c4f4"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/code-review/2026-11-08/review-report.md",
-          "detail": "范围记录含该HTML，但不等同采用确认。"
-        },
-        {
-          "path": "docs/手机悬浮窗-面板规格.md",
-          "detail": "手机侧明确选择内嵌网页地图B；其他视图要独立追溯。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "check-update",
-      "title": "我的页检查更新：入口 A",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "左侧检查更新/当前版本，右侧检查或更新按钮；保留检查中、最新、失败、新版反馈。",
-      "remaining": "原型其他布局选项未一并采用。",
-      "files": [
-        {
-          "path": "原型/预览稿/检查更新入口-预览.html",
-          "sha256": "01fd2af881ff74c551a4f98874a2486d3c58ddfffae1732f20845e4f2a2e8235"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "src/ui/Profile.tsx",
-          "detail": "明确注释更新入口A，正式线也含同一实现。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
       "id": "release-page",
       "title": "正式版内容汇总页原型",
       "status": "未实现",
@@ -473,89 +138,6 @@
       "supersededBy": []
     },
     {
-      "id": "filter-accordion",
-      "title": "筛选器手风琴 v3",
-      "status": "已采用",
-      "releaseScope": "正式线有实现（未实时核验线上）",
-      "scope": "三列维度头部、互斥展开、多选不自动收起、淡色不限与已选数量、清除本组。",
-      "remaining": "具体尺寸以后续控件规范为准，不整稿复制旧间距。",
-      "files": [
-        {
-          "path": "docs/ui-mockup/filter-accordion.html",
-          "sha256": "b97f45e05b123af1af2771bcc9088d8babda595471ccf9c8cb0cf3518ca7b761"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/待确认决策.md",
-          "detail": "2026-10-05四轮追加修订明确落地及原型链接。"
-        },
-        {
-          "path": "src/ui/FilterAccordion.tsx",
-          "detail": "用户拍板注释与同语义实现，正式线包含。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "egg-matching",
-      "title": "换蛋撮合：已审共用外壳稿",
-      "status": "已采用",
-      "releaseScope": "开发/内测实现",
-      "scope": "用户已验收：工具箱共用外壳；三列精灵需求卡与四列蛋仓；轻量详情弹窗；多性格为或、共享数量；未接单改撤；现蛋/现孵接单；卡内进度、催进度与300ms且位移>8px排序；仅需求方已收到。2026-11-16最新口径：普通蛋默认可换，异色/特殊蛋禁换置后，不再强制自孵来源。",
-      "remaining": "真实React/API实现位于隔离分支codex/egg-web-20261116，尚未部署。375/390本地真实HTTP流程已验收。旧蛋组需求迁移处理、家园未收蛋/实际亲本/自孵筛选的数据缺口尚待用户决定首版边界；蛋组筛选与QQ提醒/巡查待办。原型里的自孵限制已被最新口径覆盖。",
-      "files": [
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/editor/index.html",
-          "sha256": "a9e5c99f280abf08f26b43eb043eec8be585a3463aa4c9c9b8cb6b53ac03cd35"
-        },
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/outputs/index.html",
-          "sha256": "a9e5c99f280abf08f26b43eb043eec8be585a3463aa4c9c9b8cb6b53ac03cd35"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/README.md",
-          "detail": "范围、打开方法与可验证链路。"
-        },
-        {
-          "path": "docs/superpowers/plans/2026-11-16-换蛋撮合共用外壳-执行记录.md",
-          "detail": "用户口径、375/390浏览器验证与不发布边界。"
-        },
-        {
-          "path": "docs/superpowers/plans/2026-11-16-换蛋原型17条批注-执行记录.md",
-          "detail": "用户确认17条批注方案；本轮改动、375/390与真实触摸验证；仅原型。"
-        },
-        {
-          "path": "docs/superpowers/plans/2026-11-16-换蛋真实链路与迁移.md",
-          "detail": "用户确认开发并授权main仅网页；本地验收、真实采集缺口和迁移阻断单独记录，不等同正式已上线。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "pet-compact-snapshot",
-      "title": "2026-10-29 精灵卡编辑器留档",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "当日精灵卡编辑器快照，保留原文件；现行复用根目录编辑器。",
-      "remaining": "无独立采用结论；具体坐标应查现行根目录稿与PetCompactCard。",
-      "files": [
-        {
-          "path": "原型/历史/截图-2026-10-29/editor.html",
-          "sha256": "adf479d2f21496b7a1880a1a76b6c3ac02dae1193736b0ea05bd3f33ec5e359e"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/交接-下一会话.md",
-          "detail": "2026-10-29已发布test+正式记录，含部署地址、bundle名与布局核对；最终只显示基础名。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
       "id": "egg-patrol-review",
       "title": "换蛋巡查与QQ提醒增量",
       "status": "评审中",
@@ -570,70 +152,11 @@
       ],
       "evidence": [
         {
-          "path": "docs/superpowers/specs/2026-11-16-家园巡查与QQ提醒-design.md",
-          "detail": "用户确认群关联码、多UID绑定、半小时巡查与00–08静默。"
+          "path": "docs/prototypes/egg-patrol-review.html",
+          "detail": "原证据路径已失效，暂以登记原稿本身作为核对入口（待补评审/实现证据）。"
         }
       ],
       "supersededBy": []
-    },
-    {
-      "id": "group-egg-request-review",
-      "title": "小组求蛋简单版",
-      "status": "评审中",
-      "releaseScope": "仅原型",
-      "scope": "母本缺口与种公缺口共用小组求蛋弹层：标题统一、性格按缺口预填、删除我的需求与性别、按大块头/小不点展示100%/0%可选体重、勾选绿窝并选择发布小组。",
-      "remaining": "待用户审核原型；确认后再落test业务代码。小组“添加想收”页面不在本轮范围。",
-      "files": [
-        {
-          "path": "docs/prototypes/group-egg-request/2026-11-21/index.html",
-          "sha256": "87f36df7fa040d5ca8aad34d8a49af23741f1cb0770792308aa15ba61686a296"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/prototypes/group-egg-request/2026-11-21/index.html",
-          "detail": "可切换母本/种公、大块头/小不点、100%/0%和绿窝的交互原型；声音随目标切换，性格竖排在谁能补我左侧；已核对375/390真实屏宽。"
-        },
-        {
-          "path": "docs/产品交互规范.md",
-          "detail": "沿用主按钮36px、次按钮、芯片28~30px、emerald选中态与绿窝图标口径。"
-        }
-      ],
-      "supersededBy": [],
-      "historicalReferences": [
-        {
-          "path": "output/playwright/collecting-tab-375-v2.png",
-          "detail": "实现后的收集·母本·收集中页面，375屏宽。"
-        },
-        {
-          "path": "output/playwright/collecting-tab-390-v2.png",
-          "detail": "实现后的收集·母本·收集中页面，390屏宽。"
-        },
-        {
-          "path": "output/playwright/collecting-tab-clean-375.png",
-          "detail": "移除旧计划横条后，收集中仅保留三页签、当前小组与可移除任务卡，375屏宽。"
-        },
-        {
-          "path": "output/playwright/collecting-tab-clean-390.png",
-          "detail": "移除旧计划横条后的收集中页面，390屏宽。"
-        },
-        {
-          "path": "output/playwright/group-egg-mother-375-v2.png",
-          "detail": "修正声音自动填入与性格竖排后的母本小组求蛋原型，375屏宽。"
-        },
-        {
-          "path": "output/playwright/group-egg-stud-390-v2.png",
-          "detail": "修正声音自动填入、零体重与性格竖排后的种公小组求蛋原型，390屏宽。"
-        },
-        {
-          "path": "output/playwright/group-egg-auto-invite-375.png",
-          "detail": "存在双向匹配时的小组求蛋，主操作为发布并邀请最优组员，375屏宽。"
-        },
-        {
-          "path": "output/playwright/group-egg-auto-invite-390.png",
-          "detail": "存在双向匹配时的小组求蛋，390屏宽。"
-        }
-      ]
     },
     {
       "id": "market-merge-shelf",
@@ -1109,15 +632,10 @@
       ],
       "evidence": [
         {
-          "path": "docs/preview/pending-pairing-v4.html",
-          "detail": "v5 原型所依据的上一版亲本选择界面。"
-        },
-        {
-          "path": "docs/preview/parent-picker-v5-frame.html",
-          "detail": "评审外框，可切换横屏和竖屏。"
+          "path": "docs/preview/parent-picker-v5.html",
+          "detail": "原证据路径已失效，暂以登记原稿本身作为核对入口（待补评审/实现证据）。"
         }
-      ],
-      "supersededBy": []
+      ]
     },
     {
       "id": "pending-pairing-v5-2026-12-17",
@@ -1136,10 +654,6 @@
         {
           "path": "docs/验收/待标注批量配对-验收用例-2026-12-13.md",
           "detail": "AC-B0a~B0d 结构用例与锚点列；对照表见 2026-12-17 回执。"
-        },
-        {
-          "path": "docs/方案/待标注-批量配对与手动指定父母-v1-2026-12-12.md",
-          "detail": "§五 已拍板 Q-121 推算不符能勾+提交前提醒、Q-122 手动配对跨设备同步；§八 范围。"
         },
         {
           "path": "docs/preview/pending-pairing-v5-2026-12-17/390-1-主界面.png",
@@ -1239,10 +753,6 @@
       ],
       "evidence": [
         {
-          "path": "docs/方案/货架与备货仓库-2026-12-20.md",
-          "detail": "方案：用户 12-19 原话、职责边界、在售/备货/蛋仓口径、状态流转、交互与初始 AC。"
-        },
-        {
           "path": "docs/preview/shelf-2026-12-20/390-shelf.png",
           "detail": "390 在售货架：只列在售蛋、售价、改价/下架、已下单提示与去订单入口。"
         },
@@ -1275,10 +785,6 @@
         }
       ],
       "evidence": [
-        {
-          "path": "docs/方案/货架与备货仓库-2026-12-20-v2-密度修订.md",
-          "detail": "v2 密度修订说明：用户 19:32 原话、v1 实测更正（备货 5/5 可见但仅 5 条）、v2 布局/触区/查看详情/自包含规则、AC-v2-1~11、自定取舍、回退与未定项。"
-        },
         {
           "path": "docs/preview/shelf-2026-12-20-v2/README.md",
           "detail": "v2 实测 README：390/375 在售与备货首屏均 8/8 完整可见、无横向溢出、无坏图；v1→v2 对照；27 张截图清单；交互验证 190/190 与未定项。"
@@ -1332,10 +838,6 @@
         }
       ],
       "evidence": [
-        {
-          "path": "docs/方案/货架与备货仓库-2026-12-20-v3-修订.md",
-          "detail": "v3 方案修订：两轮用户原话、在售卡去在售/右上标签、全选上架状态机、蛋详情只读结构与两动作、放心买规则（system/manual、位置）、数据字段、AC-v3-1~10、自定/未定项与回退。"
-        },
         {
           "path": "docs/preview/shelf-2026-12-20-v3/README.md",
           "detail": "v3 实测 README：390/375 首屏 8/8 仍成立；在售标签/放心买/工具条/详情实测坐标；搜索全选与筛选全选闭环；39 张截图清单；332/332 断言与复跑命令。"
@@ -1409,10 +911,6 @@
         }
       ],
       "evidence": [
-        {
-          "path": "docs/方案/货架与备货仓库-2026-12-20-v4-弹窗修订.md",
-          "detail": "v4 弹窗修订：用户原话、ModalSurface dialog 参考、dialog 规格/遮罩/同节点/关闭与滚动/内容/动作、AC-v4-1~9、自定与未定、回退交付。"
-        },
         {
           "path": "docs/preview/shelf-2026-12-20-v4/README.md",
           "detail": "v4 实测 README：390/375 弹窗 358/343×416.5 居中、遮罩 0.42、底层同节点 8/8、maxH 717.4/690.2、内部滚动压力、底部两按钮、X/遮罩/Esc、滚动保持 80→80→80；v3 内容回归；358 PASS；39 PNG 清单。"
@@ -1495,10 +993,6 @@
       ],
       "evidence": [
         {
-          "path": "docs/方案/集市-买方体验-2026-12-20.md",
-          "detail": "方案：评审/反馈映射、各段规格、这一版不做什么、假设 H-01~H-08、待拍板 D-01~D-08、与 B 编号映射、20 条 S0/S1/反向断言验收用例。"
-        },
-        {
           "path": "docs/preview/market-buyer-2026-12-20/README.md",
           "detail": "实测 README：390×844/375×812 两视口几何/交互数字、352/352 PASS、32 张截图清单、复跑命令、假设与边界、设计资产存量失败如实记录。"
         },
@@ -1572,1208 +1066,27 @@
     },
     {
       "id": "material-motion-2026-12-22",
-      "title": "材质与动效对照稿（5 材质 × 3 动效档 + 弹窗一律居中）",
+      "title": "材质与动效对照稿（3 材质 × 3 动效档 + 材质按表面类别可选加入 + 弹窗一律居中）",
       "status": "评审中",
       "releaseScope": "仅原型",
-      "scope": "同一手机内对照 5 档材质（无 / 高斯模糊 / 液态玻璃 / 亚克力 / 哑光纸感）× 3 档动效（完整 / 轻柔 / 关闭）× 浅/深底色 × 按压替代/现状。演示：按材质分级按压、配窝卡高度展开/收起、堆叠卡换一批、底部页签 ±12px 方向转场与首屏错峰、收集页分段滑块与筛选、居中弹窗入场/退场与成功勾线、刷新骨架（完整流光 / 关闭静态骨架+加载中）、玻璃指针高光点、系统减少动态效果自动降轻柔。自包含单文件，无外链 CSS/JS。",
-      "remaining": "仓库中可打开的对照稿和截图对应 448c0a818 的五材质版本。7e2da8fec 将验收口径修订为三材质，另有 6 张截图未随修订入库。核对新版实现时以修订后的验收用例为准，旧稿仅供追溯。",
+      "scope": "同一手机内对照 3 档材质（无 / 毛玻璃 / 液态玻璃）× 3 档动效（完整 / 轻柔 / 关闭）× 浅/深底色 × 按压替代/现状。演示：按材质分级按压、配窝卡高度展开/收起、堆叠卡换一批、底部页签 ±12px 方向转场与首屏错峰、收集页分段滑块与筛选、居中弹窗入场/退场与成功勾线、刷新骨架（完整流光 / 关闭静态骨架+加载中）、系统减少动态效果自动降轻柔。自包含单文件，无外链 CSS/JS。2026-12-22 用户修订①：毛玻璃按用户配方（linear-gradient(#fff2, transparent) + 1px rgba(255,255,255,.1) + 0 25px 25px rgba(0,0,0,.25)，另叠 blur(16px)）；液态玻璃参照 lucasromerodb/liquid-glass-effect-macos 的 SVG 折射（.lg-refract 折射层 backdrop blur(3px) + #glass-distortion，tint + 内外高光）。用户修订②：移除亚克力和哑光纸感，材质只留三档。用户修订③（现行）：材质改为按表面类别可选加入——19 类表面（精灵卡片、蛋卡片、配窝主卡、配窝卡、列表行、资料卡、设置列表、说明卡、顶部栏、底部导航、分段控件、弹窗、搜索框、下拉框、输入框、按钮、悬浮按钮、浮窗、标签徽章）各自可加入/移出当前材质；默认只精灵卡片不加入（18/19）。控制台「材质加入范围」19 个 chip，「我的」页精灵卡片行同步；off 回实心原样并隐藏折射层，输入框永不注入折射层。新增收集页玻璃搜索框（实时过滤）与排序下拉框（默认排序/按名称/精灵在前，Esc/外部点击收起），家园看板玻璃浮窗（随页签显隐、× 收起、控制台浮窗恢复）。",
+      "remaining": "待用户肉眼确认原型；确认前不改 src。src 仍是旧口径实现（5 材质 + 精灵卡默认吃材质），需按修订②③返工。公网地址 https://xbzs.fun/proto/material-motion-2026-12-22.html 尚未上传（本会话无服务器凭据）。",
       "files": [
         {
           "path": "docs/prototypes/material-motion-2026-12-22.html",
-          "sha256": "c8f0cc522f6a462cf27f7f02dec09931d8f586fc21b1c6fb97e7f3cabc1758d1"
+          "sha256": "2da5793f921eea2b0b7d0d5909bdc207bf68f34e5b194b84ab180e95cc1d827f"
         }
       ],
       "evidence": [
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/README.md",
-          "detail": "原型说明：怎么看、5 材质/3 动效/按压分级口径、自检结果与截图清单、边界。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/verify.mjs",
-          "detail": "Playwright 自动化验收脚本：材质滤镜、动效 token、展开/堆叠/页签/分段/弹窗/按压/骨架/错峰/布局，共 49 项断言。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/verify-output.json",
-          "detail": "2026-12-22 实测结果：49/49 PASS，0 console/page error。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/desktop-1280-glass-full.png",
-          "detail": "桌面评审台整体：手机 390×844 + 控制台（材质/动效/底色/按压对照/模拟减少动态效果）。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-none-390.png",
-          "detail": "材质「无」390×844：不透明纯色 + 发丝描边，无 blur/渐变/高光。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-blur-390.png",
-          "detail": "材质「高斯模糊」390×844：半透明底 + 16px 背景模糊，透出氛围色。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-glass-390.png",
-          "detail": "材质「液态玻璃」390×844：斜向高光渐变 + 14px 模糊提亮 + inset 亮边。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-acrylic-390.png",
-          "detail": "材质「亚克力」390×844：20px 模糊 + 细噪点 + 顶部内高光。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-matte-390.png",
-          "detail": "材质「哑光纸感」390×844：无模糊，暖白渐变 + 纸纹噪点。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/material-glass-dark-390.png",
-          "detail": "深色底色 + 液态玻璃 390×844：验证材质与主题正交。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/modal-publish-glass-390.png",
-          "detail": "居中弹窗（发布需求）：面板中心与手机中心误差 <1.5px，遮罩叠 4px blur。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/modal-success-glass-390.png",
-          "detail": "发布成功态：200ms 勾线描边完成，文案带输入蛋种与数量。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/board-expanded-glass-390.png",
-          "detail": "配窝卡高度展开态（看配窝详情）：高度 0→72px 展开，非 clip-path。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/collect-egg-glass-390.png",
-          "detail": "收集页分段控件「蛋」选中：滑块 translateX 跟随，筛选后显示 2 张蛋卡。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/press-new-glass-390.png",
-          "detail": "按压「替代」按下瞬间：玻璃卡 scale(.98) + 遮罩变暗。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/press-legacy-glass-390.png",
-          "detail": "按压「现状」按下瞬间：旧的全站 scale(.93) + opacity .85。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/skeleton-off-glass-390.png",
-          "detail": "关闭动效刷新：静态骨架 + 「加载中…」，无 shimmer。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/skeleton-full-glass-390.png",
-          "detail": "完整动效刷新：骨架流光 shimmer 1.4s 循环。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/mobile-375-full.png",
-          "detail": "移动端 375 宽整页：控制台 + 手机，无横向溢出。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/mobile-390-full.png",
-          "detail": "移动端 390 宽整页：控制台 + 手机，无横向溢出。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/mobile-390-modal.png",
-          "detail": "移动端 390 宽弹窗视口截图。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/mobile-320-full.png",
-          "detail": "移动端 320 宽整页：无横向溢出、无按钮越界。"
-        },
-        {
-          "path": "docs/方案/材质与动效-方案-2026-12-22.md",
-          "detail": "方案：5 材质 token、3 动效档、按压分级、替代动画清单、6 处 sheet 改居中、落地边界与风险。"
-        },
         {
           "path": "docs/验收/材质与动效-验收用例-2026-12-22.md",
-          "detail": "修订后的三材质验收用例，与此处存档的五材质对照稿有版本差异。"
-        }
-      ],
-      "supersededBy": [],
-      "historicalReferences": [
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/scope-panel-1280.png",
-          "detail": "控制台「材质加入范围」全貌：19 类 chip、默认 18/19 已加入、只有精灵卡片未按下；提示与快捷按钮。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/collect-pet-material-off-glass-390.png",
-          "detail": "收集页液态玻璃默认态：精灵卡（绒绒/星点）不加入材质为纯白卡，蛋卡仍为玻璃。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/collect-pet-material-on-glass-390.png",
-          "detail": "收集页液态玻璃：把精灵卡片加入材质后四张卡均为玻璃。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/collect-search-dropdown-glass-390.png",
-          "detail": "收集页玻璃搜索框 + 排序下拉框展开（3 个选项）。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/board-floatwin-glass-390.png",
-          "detail": "家园看板玻璃浮窗（暖阳绒蛋·孵化中）位于左下，可 × 收起。"
-        },
-        {
-          "path": "docs/prototypes/material-motion-2026-12-22/screenshots/modal-controls-off-glass-390.png",
-          "detail": "液态玻璃下把弹窗/按钮/输入框/标签等移出材质：弹窗白底、输入框纯白、主按钮实心绿、文字按钮透明描边、轻提示深色实心。"
-        }
-      ]
-    },
-    {
-      "id": "review-motion",
-      "title": "全局动效与搜索栏方案",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "全局动效与搜索栏方案。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/pr/ui-shell-motion-20261219/原型-全局动效.html",
-          "sha256": "6aa8a9537bac987b536903833f14266be460b1ba1a28d2313d11f359364ebe0d"
-        },
-        {
-          "path": "docs/pr/ui-shell-motion-20261219/原型-搜索栏平滑展开.html",
-          "sha256": "cec87a3e419dccc08d3800ce60b213b081f67773b735a972248ef7aed27daf0b"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/pr/ui-shell-motion-20261219/原型-全局动效.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "review-acceptance",
-      "title": "12 月 15 日及 16 日验收页",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "12 月 15 日及 16 日验收页。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/acceptance-2026-12-15.html",
-          "sha256": "452bee66bdfbd59870cb6c2daec10cdc14fd7c41e659d322da2a62898946c3d9"
-        },
-        {
-          "path": "docs/preview/acceptance-2026-12-16-shots/index.html",
-          "sha256": "48efa1574cf154ffeaf44da872ff853df8c35d29fdda2c8ceee337fb4773e29e"
-        },
-        {
-          "path": "docs/preview/acceptance-2026-12-16.html",
-          "sha256": "6d10b014b32cd9b92a22921fbe902fe2fd5712d4dbe6f4ef1e4472ad9f930d63"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/acceptance-2026-12-15.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-profile",
-      "title": "我的页入口、头像与引导条",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "我的页入口、头像与引导条。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/AV1-自定义头像-2026-11-28.html",
-          "sha256": "d2e452ddbc9b46678f36f0d3a43790d8a75d4d67f0449fa35b401016b967082f"
-        },
-        {
-          "path": "docs/preview/B3-三步引导条-方案-2026-11-27.html",
-          "sha256": "ad0266505c63d4ae4be3510dcfc89c6968daf88e2583b9c97f1ac71c838a97de"
-        },
-        {
-          "path": "docs/preview/my-page-4entries-final-2026-12-06.html",
-          "sha256": "028945996b2fd5b1a25a297db7d145b345e02f55647fbb077e325d7a6e7e4913"
-        },
-        {
-          "path": "docs/preview/my-page-annotatable-2026-12-06.html",
-          "sha256": "db826623f2f5b02ca49b419b6f172bad6e95e7b3f07ab6fdf2aed718c377ee24"
-        },
-        {
-          "path": "docs/preview/my-page-entries-2026-12-06.html",
-          "sha256": "fa982402644b8df82a29d55d486790fc900a74faca71d94fb91b00da56dc2eff"
-        },
-        {
-          "path": "docs/preview/profile-v2.html",
-          "sha256": "341d9875d838c8a7c04ec7b5a3fea825100cb78f3053abd29bd36903c8d58aec"
-        },
-        {
-          "path": "docs/preview/UX1-我的页卡片与附近入口-2026-11-28.html",
-          "sha256": "fda48bb3a0b654897ac3d8f22a194298b3aab315d5d0aa24f11e20a7f5e022c0"
-        },
-        {
-          "path": "docs/preview/我的页-仿真v2-可标注-2026-11-29.html",
-          "sha256": "341d9875d838c8a7c04ec7b5a3fea825100cb78f3053abd29bd36903c8d58aec"
-        },
-        {
-          "path": "docs/preview/我的页-入口排版-2026-12-06.html",
-          "sha256": "fa982402644b8df82a29d55d486790fc900a74faca71d94fb91b00da56dc2eff"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/AV1-自定义头像-2026-11-28.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-collection",
-      "title": "收集计划、母本、卡片与编辑器",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "收集计划、母本、卡片与编辑器。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/C1-收集页母本方案-2026-11-22.html",
-          "sha256": "fcb884ed057af7019073ec9dc315c113366be82cd0cd6b5b936fd39d6024f716"
-        },
-        {
-          "path": "docs/ui-mockup/pet-card.html",
-          "sha256": "b4f0edaeb9d408e731959558e29ee0608f7ce06645739638e3c58de6f5a66ed0"
-        },
-        {
-          "path": "原型/历史/截图-2026-10-29/preview.html",
-          "sha256": "9597241a1693e3c7d4c0548fa949d91e8218c27a6aed9112ec1494efb5182679"
-        },
-        {
-          "path": "原型/编辑器/需求卡-布局编辑器.html",
-          "sha256": "a5979bafc64a3e182250d78911fdff1dc7c140f0da2378ad5147817ea579293a"
-        },
-        {
-          "path": "原型/预览稿/收集计划-两列卡方案-原型.html",
-          "sha256": "379600402d19860b0b557456a7cae983d8afd6ecc9658527843fb4c7fda8bb65"
-        },
-        {
-          "path": "原型/预览稿/收集计划-我的收集与组内广场-原型.html",
-          "sha256": "b41f8a495e579989c280f8fc1ea6172d4aefa7152c9ea7b1a9ad4cad111c45e5"
-        },
-        {
-          "path": "原型/预览稿/需求卡-3列-布局编辑器.html",
-          "sha256": "0b2ae798325947864958b9eb91410ea0f7e7d2346ea9d65c1f92fe22fbf01d5f"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/C1-收集页母本方案-2026-11-22.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-annotate",
-      "title": "标注工具、画布与设计套件",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "标注工具、画布与设计套件。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/canvas/示例-导出-带标注.html",
-          "sha256": "93976a9104633588dccd3696bfbbf088bd96030e59593ca763daa0414bdef2a4"
-        },
-        {
-          "path": "docs/preview/canvas/示例-导出.html",
-          "sha256": "78fea27220d367b55b9df70b1ad9ab9ab4fd9c2ca7d2b2705f43194efa0a329e"
-        },
-        {
-          "path": "docs/preview/DESIGN-kit/index.html",
-          "sha256": "5bbcf056351dec325925bd34ebfc99889646667f80d1d0e5dc9df3b529052288"
-        },
-        {
-          "path": "docs/preview/mobile-annotate.html",
-          "sha256": "daf52e85d846fdb081e6c91958b39674f6a7c9c438a30ec80414f6ea724f6a85"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/canvas/示例-导出-带标注.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "visual-review",
-      "title": "阶段验收与发布前页面对照",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "阶段验收与发布前页面对照。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/diff/final-data/side-by-side.html",
-          "sha256": "999062451e681edee5741b464ce972ac52048a574c4746e26577706aa5521027"
-        },
-        {
-          "path": "docs/preview/diff/final/side-by-side.html",
-          "sha256": "9965defb5492fba2cb674dcff63b831caa9a7cb9a02915bb44bd843c847f9387"
-        },
-        {
-          "path": "docs/preview/diff/live-v4-data/side-by-side.html",
-          "sha256": "98fdb98b30deda02d69fa206a6006307fa41e80fecd1d5cc6ef09d1afa715ae8"
-        },
-        {
-          "path": "docs/preview/diff/live-v4/side-by-side.html",
-          "sha256": "fb1329e09711a7d2cae23a3163c90e3490978ea259ec49aa735e783d75a47955"
-        },
-        {
-          "path": "docs/preview/diff/live-verify-data/side-by-side.html",
-          "sha256": "98fdb98b30deda02d69fa206a6006307fa41e80fecd1d5cc6ef09d1afa715ae8"
-        },
-        {
-          "path": "docs/preview/diff/live-verify/side-by-side.html",
-          "sha256": "fb1329e09711a7d2cae23a3163c90e3490978ea259ec49aa735e783d75a47955"
-        },
-        {
-          "path": "docs/preview/diff/phase15-data/side-by-side.html",
-          "sha256": "09c6c75ef9e59051db965753785abaecb368c0e7c317346c29de09bec6462ed7"
-        },
-        {
-          "path": "docs/preview/diff/phase15-final/side-by-side.html",
-          "sha256": "acfb1bef6afab5dd7e6d5365189eaade003a1a188823f1b14999d389a5929d3a"
-        },
-        {
-          "path": "docs/preview/diff/phase15/side-by-side.html",
-          "sha256": "fc8da56e8a7c8a040a5d145c111487b87b70f2f746ff697c0fff34e0e3876470"
-        },
-        {
-          "path": "docs/preview/diff/pre-deploy-data/side-by-side.html",
-          "sha256": "f5ca86f0e45a28cfa5a143cbe99051e6b9308097be418311ba2b4f1fc5bc36b3"
-        },
-        {
-          "path": "docs/preview/diff/pre-deploy/side-by-side.html",
-          "sha256": "22e8af1477de3124868f66c9fe0c7e41ddea6c24241e6b4a95c28f28727a9b9a"
-        },
-        {
-          "path": "docs/preview/diff/replica-data/side-by-side.html",
-          "sha256": "09c6c75ef9e59051db965753785abaecb368c0e7c317346c29de09bec6462ed7"
-        },
-        {
-          "path": "docs/preview/diff/replica/side-by-side.html",
-          "sha256": "fc8da56e8a7c8a040a5d145c111487b87b70f2f746ff697c0fff34e0e3876470"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/diff/final-data/side-by-side.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "market-review",
-      "title": "集市买蛋各状态对照与返工稿",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "集市买蛋各状态对照与返工稿。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/diff/market-p1-browse/proto-entry.html",
-          "sha256": "248771f3422aa6648c3282366cac6c9001b777a90033b1021c14a26cfcd2c6c2"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-browse/side-by-side.html",
-          "sha256": "13d0545251e9868c67f01274deeabb8e4fc27154fdb94af58b8efee208ce9019"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-collapsed/proto-entry.html",
-          "sha256": "d781742543a3413c984e67aa6190332f6d6f11a36a2e40d320a9bd402b0da22d"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-collapsed/side-by-side.html",
-          "sha256": "e25f849773027f90ba6031273ac6b33356cb154c00e9628e3a2fd7d34cf28653"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-confirm/proto-entry.html",
-          "sha256": "69441056ad2059039ee4664b7e8bec2bccf137086c83cae3b8c010c80248bf9d"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-confirm/side-by-side.html",
-          "sha256": "4b0340e4a0b5f605dacc37ad0eaa4fc351efe76b274b6db3dc2059053b3bde1f"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-detail/proto-entry.html",
-          "sha256": "dda104c691c5aeb30447a4ce2da8c42a0d44ed707860092fce87028bcb1d2e58"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-detail/side-by-side.html",
-          "sha256": "047cac63ed7c62e9c17e5c62f18f2800a25bc8b1ea20a61c6bef518d9ab78cf6"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-empty-market/proto-entry.html",
-          "sha256": "6ebbe4c263a7133ba701bea387da7c2eb8b0845486ead116c37eb1b4716f82c6"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-empty-market/side-by-side.html",
-          "sha256": "a38b40d94e2fce62c52ba9a3275cbb9d78626738327b76d3e2a78353e3242732"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-filter-empty/proto-entry.html",
-          "sha256": "87fc6f519d213dbed77c91562964a5a84c5d9d8ddb5032a117b53c299b381a47"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-filter-empty/side-by-side.html",
-          "sha256": "94fdd33c19d6d5bd3cf5ad5df79630a44fab1416eb9c628b86ce61422a875be0"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-insufficient/proto-entry.html",
-          "sha256": "f6f45e4771f3c6216a04ad4c439957c8e100a472d4d7294bdd892031bdb98c52"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-insufficient/side-by-side.html",
-          "sha256": "652f1d9f2c8465e6bacc78d7c104f3621bf6881c1141314b33be8eb9e8382e3b"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-ordered/proto-entry.html",
-          "sha256": "278f915ccf57b5e147dc0cabb43595f9d1142f750702f5b1702e59c938ec3ade"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-ordered/side-by-side.html",
-          "sha256": "cbf6725810d79b26e59cbdb93ffda9fe6d01d28f231919a6140ee8acc652f7e6"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-own/proto-entry.html",
-          "sha256": "f7f02d495b29298731a2fa355e97b7ad5349ba2fb08ef1f1a6d5507990039cc0"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-own/side-by-side.html",
-          "sha256": "e8f12442b0d505bd707282482037d5449935210fd70fb0dac411450773cad5ad"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-browse/proto-entry.html",
-          "sha256": "2c3fe028bf69c0a02c5887e05fd690a9fa01faafa87717387f55949bd901ad11"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-browse/side-by-side.html",
-          "sha256": "13d0545251e9868c67f01274deeabb8e4fc27154fdb94af58b8efee208ce9019"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-collapsed/proto-entry.html",
-          "sha256": "cd71075aeb36c4e642651f405dbf8c5a42a30f6ffb0c1050444877969ed590e7"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-collapsed/side-by-side.html",
-          "sha256": "e25f849773027f90ba6031273ac6b33356cb154c00e9628e3a2fd7d34cf28653"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-confirm/proto-entry.html",
-          "sha256": "e3bb11fb63829e23b3cb57139264a1c06261e3053effc2269e0ba46784b9f9cf"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-confirm/side-by-side.html",
-          "sha256": "4b0340e4a0b5f605dacc37ad0eaa4fc351efe76b274b6db3dc2059053b3bde1f"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-detail/proto-entry.html",
-          "sha256": "b649c3006a2d0a9ab8b73612e74ace01a9149b5d0c84e23e33128149245a9961"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-detail/side-by-side.html",
-          "sha256": "047cac63ed7c62e9c17e5c62f18f2800a25bc8b1ea20a61c6bef518d9ab78cf6"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-empty-market/proto-entry.html",
-          "sha256": "8ea343d722120b7b4ef6ffc9436a83af5ab7c3cd464a48278d3dee2243bd6381"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-empty-market/side-by-side.html",
-          "sha256": "a38b40d94e2fce62c52ba9a3275cbb9d78626738327b76d3e2a78353e3242732"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-filter-empty/proto-entry.html",
-          "sha256": "331fd8974705a1509ab964712f52523a763af2354504ec466f67611a71a6a494"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-filter-empty/side-by-side.html",
-          "sha256": "94fdd33c19d6d5bd3cf5ad5df79630a44fab1416eb9c628b86ce61422a875be0"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-insufficient/proto-entry.html",
-          "sha256": "a179912584c0cd1a67e30192f262633524e00012792c84695ed984f700c25888"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-insufficient/side-by-side.html",
-          "sha256": "652f1d9f2c8465e6bacc78d7c104f3621bf6881c1141314b33be8eb9e8382e3b"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-ordered/proto-entry.html",
-          "sha256": "26ebcc070f90f69ec2b2096b78f2e65b8eed2ae2df32466b86b4163d1aa0be22"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-ordered/side-by-side.html",
-          "sha256": "cbf6725810d79b26e59cbdb93ffda9fe6d01d28f231919a6140ee8acc652f7e6"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-own/proto-entry.html",
-          "sha256": "f7ea01cc9c35125605803499ed0b00b156391f552e91cbf3eb0c9b48650f5c1b"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-own/side-by-side.html",
-          "sha256": "e8f12442b0d505bd707282482037d5449935210fd70fb0dac411450773cad5ad"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-success/proto-entry.html",
-          "sha256": "dc8d9029a7430cb8859cf4f806a7c59bb0d94bc7e5356866994e5ccb8f7139a8"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-rework-success/side-by-side.html",
-          "sha256": "c03b0d1520ee2cbf50c3b3d351bdf99476340ba5409f2aff1ac24e52df3afcca"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-success/proto-entry.html",
-          "sha256": "59dbd2e97d442394567cc4d4f8b8c2cf068fc3362f87a3503404560a46e34c09"
-        },
-        {
-          "path": "docs/preview/diff/market-p1-success/side-by-side.html",
-          "sha256": "c03b0d1520ee2cbf50c3b3d351bdf99476340ba5409f2aff1ac24e52df3afcca"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/diff/market-p1-browse/proto-entry.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "profile-review",
-      "title": "我的页入口与积分对照",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "我的页入口与积分对照。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/diff/my-page-4entries-s0/side-by-side.html",
-          "sha256": "8a8ba1e74b9de0f8c7c6030633e9ebd2eb03714722e77c626f9ceed0616b90aa"
-        },
-        {
-          "path": "docs/preview/diff/my-page-4entries-s1/side-by-side.html",
-          "sha256": "7447f4afac85d28324ebcf6990e150a9f8a2d8373c420304ed7ec77ce665beea"
-        },
-        {
-          "path": "docs/preview/diff/my-page-points-1207/side-by-side.html",
-          "sha256": "7447f4afac85d28324ebcf6990e150a9f8a2d8373c420304ed7ec77ce665beea"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/diff/my-page-4entries-s0/side-by-side.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "shelf-review",
-      "title": "货架与仓库状态对照",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "货架与仓库状态对照。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/diff/shelf-v4-s0/proto-entry.html",
-          "sha256": "2908ceb4dcb998d39a0c6a84e8b99320405fe26617bad1ff1a88ab2c8d59fa65"
-        },
-        {
-          "path": "docs/preview/diff/shelf-v4-s0/side-by-side.html",
-          "sha256": "def17859a8e764ce50c70a268a13328f771dd70b885a6df7b9566562130d7d44"
-        },
-        {
-          "path": "docs/preview/diff/shelf-v4-s1-warehouse/proto-entry.html",
-          "sha256": "f631a77fc4b187d6414f45690846ba1c88d33556d486a6e40cf2fdab9891c4dd"
-        },
-        {
-          "path": "docs/preview/diff/shelf-v4-s1-warehouse/side-by-side.html",
-          "sha256": "46eabbc9636587b78df098f14e36a208ee36c0b6d282be8eb1113136e803910c"
-        },
-        {
-          "path": "docs/preview/diff/shelf-v4-s1/side-by-side.html",
-          "sha256": "f5af553e4a120d345c058472974ef4fadf275f8a8350b36b2567e086686c9074"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/diff/shelf-v4-s0/proto-entry.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-egg",
-      "title": "蛋仓、认领、换蛋与绿窝",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "蛋仓、认领、换蛋与绿窝。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/egg-card-greennest-variants.html",
-          "sha256": "25e1234409cc60cae6efa6036aaa7199116149c6c4d7437cc0ffb83c9c5fa429"
-        },
-        {
-          "path": "docs/preview/F5-同种多颗手动认领-2026-11-25.html",
-          "sha256": "ab680128ee3c8f7e61a827520907359ab719f86330e2eab7fa0e46ed2e262183"
-        },
-        {
-          "path": "docs/preview/F6-待认领-实现预览-2026-11-27.html",
-          "sha256": "9f9ff27842d06f86c791c05dba920f1e963bc2223eb6562b00febcd69d334503"
-        },
-        {
-          "path": "docs/preview/U3-蛋仓角色对齐-2026-11-25.html",
-          "sha256": "209278d8f468c05aad18ffaaa226b566a76f7c1b1df106d9f565d78df80b2479"
-        },
-        {
-          "path": "docs/preview/U5-同类蛋聚合-2026-11-25.html",
-          "sha256": "4df105eff3c77986799daa04561b1151ada85ab402ade5e9c29a2f1ea024e4a6"
-        },
-        {
-          "path": "docs/prototypes/换蛋任务卡-来源角标-预览.html",
-          "sha256": "8d75d237002ff105293f4fde6f48c2d78abe2994b4e12da6bc036cd5df378e79"
-        },
-        {
-          "path": "原型/换蛋页头与暗色卡名-2026-12-07.html",
-          "sha256": "dcb9ddeea70dab2ac7a108a3ad644006227ff0040fbe4f5c4ad60343dc888ea2"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/egg-card-greennest-variants.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "review-friend",
-      "title": "朋友提交的评审页面",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "朋友提交的评审页面。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/friend-prs-2026-12-16/index.html",
-          "sha256": "ac58b2611d152723d2d52e67616a16211d8e64a25ba263d1cd1447040c65718a"
-        },
-        {
-          "path": "docs/preview/pr114-2026-12-17/index.html",
-          "sha256": "bec790a3434a817526fd516d346882af38570fcabc31a964951d2288b2152600"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/friend-prs-2026-12-16/index.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "review-layout",
-      "title": "不同屏宽的布局与几何对照",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "不同屏宽的布局与几何对照。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/green-geometry-2026-12-14/index.html",
-          "sha256": "4e689e985b8db1fd292c4a490feb4969d860b9e3e1495aae21671ebc42aaef86"
-        },
-        {
-          "path": "docs/preview/mother-group-compare-2026-12-16/index.html",
-          "sha256": "bd36038ab1dd3437553e4c1a08ff91fd05369dc09616cbdaa75c94edbeab7de0"
-        },
-        {
-          "path": "docs/preview/rv104-tabnav-geometry-2026-12-16/index.html",
-          "sha256": "1923825da108e495d741ddbdd3f14724393273971c30c37beabd559c7c3e1bb1"
-        },
-        {
-          "path": "docs/preview/rv97-mother-geometry-2026-12-16/index.html",
-          "sha256": "bf0318fa0e1750721f6abf06a238ebe2f9e59f9c184b3ae930ce8bfac28c64c7"
-        },
-        {
-          "path": "docs/preview/s30-hcard-compare/index.html",
-          "sha256": "522b86fde67c6b265d62c0a843d215ea17e414d135198e7c5aa60fe783824576"
-        },
-        {
-          "path": "docs/preview/母本卡列数对比-2026-12-14.html",
-          "sha256": "ba32cb20fb2097b52e0f443a0de17efc77300f42cc464a73cc59241fb1463ca5"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/green-geometry-2026-12-14/index.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "review-frames",
-      "title": "页面验收外框",
-      "status": "评审附件",
-      "releaseScope": "不适用",
-      "scope": "页面验收外框。供回看当时的评审场景。",
-      "remaining": "不据此判断当前版本的验收结果。",
-      "files": [
-        {
-          "path": "docs/preview/home-birth-only-2026-12-18/_harness.html",
-          "sha256": "5867da47a6c402172b197824c37e0f65676d69968f2141f3307bd7b65cfded41"
-        },
-        {
-          "path": "docs/preview/pair-parent-merge-2026-12-19/_harness.html",
-          "sha256": "271db0307fdfebac50eabcb901a8173b216f33e4ef63ae2b8b19dbbe769401a8"
-        },
-        {
-          "path": "docs/preview/pair-parent-stats-green-2026-12-19/_harness.html",
-          "sha256": "42450d67be938017e42921d2603a31b61a00726e6239b0d5de98ba82ecb89c7d"
-        },
-        {
-          "path": "docs/preview/pending-batch-2026-12-17/_harness.html",
-          "sha256": "0987c98865618fb27dd741e6e7ab6114dbe3b80ea3e7cfc76ac65cf640c70373"
-        },
-        {
-          "path": "docs/preview/pending-polish-2026-12-19/_harness.html",
-          "sha256": "1618c24e1f3062bdd2e9151dfae63ee287bee98abf5f49b406e1171be0ff9007"
-        },
-        {
-          "path": "docs/preview/profile-eggcard-fix-2026-12-18/_harness.html",
-          "sha256": "981e4104ac131c60d7fa64bf09e44bc4e2c9cb707f2430523428ca2cb29d36b8"
-        },
-        {
-          "path": "docs/preview/stock-account-switch-2026-12-19/_harness.html",
-          "sha256": "92c235964095f17e113561bc04a135219844a889db9234a4ba81a042ccac7824"
-        },
-        {
-          "path": "docs/preview/swap-stock-character-2026-12-18/_harness.html",
-          "sha256": "05829f8a50b951c81ccdba61ae2a833bcc8a558664c898da0a94de77f43846f2"
-        },
-        {
-          "path": "docs/preview/system-label-pending-2026-12-18/_harness.html",
-          "sha256": "1178779f8b8b9a43d3d220da64d458344841a7644225a85becf07b83a2305c40"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/home-birth-only-2026-12-18/_harness.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-market",
-      "title": "集市交易、订单与积分图标",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "集市交易、订单与积分图标。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/market-merge.html",
-          "sha256": "b02055864baf8eb652e7f045cc9f3c0a46229d4967005548d9020e7db685cfc3"
-        },
-        {
-          "path": "docs/preview/points-icon-2026-12-06.html",
-          "sha256": "d5a06cfd600526f924b1769ac5ae4adffbe2c56df24c77e9be1592c11fe13d7c"
-        },
-        {
-          "path": "docs/preview/s30-market-2026-12-13/group-card.html",
-          "sha256": "6678caef5d1f86d81879abaa26734c5146345a563493b934b24c6e873897f92d"
-        },
-        {
-          "path": "docs/preview/订单与货架图标-2026-12-06.html",
-          "sha256": "beff869a457aa284cf5f04e4e5165781be15de3ddf255abd0efdfec910efff33"
-        },
-        {
-          "path": "docs/preview/订单图标-2026-12-06.html",
-          "sha256": "fe6860657b02536386417747934d9c95b1ea9025c3477aa51ce8f9c1e5135376"
-        },
-        {
-          "path": "docs/preview/集市-2026-12-05.html",
-          "sha256": "1d0395b0f259ca3dfa7cbbb71fad6796bb6acd9a66544ec428e295782f52f0dc"
-        },
-        {
-          "path": "docs/preview/集市-交易流程-2026-12-06.html",
-          "sha256": "a5a27e0a5ec25ce0ab3ddf9f8880514391584f488ee0c4b3ed30ccdcb697f366"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/market-merge.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-pairing",
-      "title": "待标注配对与批量配对各版",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "待标注配对与批量配对各版。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/pending-pairing-v3-1to1.html",
-          "sha256": "fdb6a4112f61cf38b41b546ddadb9d5c67b69fb448283e0533d4ee79941aa4d9"
-        },
-        {
-          "path": "docs/preview/pending-pairing-v3-frame.html",
-          "sha256": "3369804c8051a7d944751a92b2b3f5fedaf70eab1b76142132aad4d47822bbbc"
-        },
-        {
-          "path": "docs/preview/pending-pairing-v4.html",
-          "sha256": "39b2f159b875b31d6689c7a37d21a52e91d6765d348eccfc5893fe2d3d6f6522"
-        },
-        {
-          "path": "docs/preview/pending-pairing.html",
-          "sha256": "ea0a90b58c7d67ce5dd3925efbe90434356ec5cc1bba76ae31e6970614826818"
-        },
-        {
-          "path": "docs/preview/原型-待标注批量配对-2026-12-12.html",
-          "sha256": "c59bce0f9671dacc8f50a8e6fec7344e6cf9379af016238469a9be8e7d002744"
-        },
-        {
-          "path": "docs/preview/原型-待标注批量配对-v2-2026-12-12.html",
-          "sha256": "a3d7580ee351e89ed2c842c747279ae275f26cb50d082caa91d1c0faff7082c5"
-        },
-        {
-          "path": "docs/preview/原型-待标注批量配对-v3-2026-12-12.html",
-          "sha256": "e65af9f199124ed0c1ea24203affb1b72f2b8596aebe95a2fdffa592eabce5c1"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/pending-pairing-v3-1to1.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-overlay",
-      "title": "悬浮窗与附近面板",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "悬浮窗与附近面板。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/preview/U4-附近精灵展示优化-方案-2026-11-25.html",
-          "sha256": "60b8aa2b02bdc6a63d871aafcc54ba257f61dd2aff76b9a79cfa007a36573b68"
-        },
-        {
-          "path": "docs/prototypes/overlay-map-size.html",
-          "sha256": "4f9887109196f01e121f87f1029558f529098ac4900acafa3667da147809935d"
-        },
-        {
-          "path": "原型/家园-母本详情悬浮窗-2026-12-05.html",
-          "sha256": "d434a4b88ec71e00cb10a231953f7def09ed78b99b5699d28501ec897705d06c"
-        },
-        {
-          "path": "原型/预览稿/悬浮窗避让-实现后-2026-11-28.html",
-          "sha256": "392bea6aabe7f9436333e39b76993197a2e7a26873d38732d9fe8eeea15b9809"
-        },
-        {
-          "path": "原型/预览稿/悬浮窗避让-方案-2026-11-28.html",
-          "sha256": "a64737a5283971133ac0308244d430898f4cd8cd1d03ab15b283b763feef655f"
-        },
-        {
-          "path": "原型/预览稿/附近面板-布局预览.html",
-          "sha256": "2810293e9356cd5a02617b36551ab0ea6367a01c57954e875311eff2cfcd617b"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/preview/U4-附近精灵展示优化-方案-2026-11-25.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-account",
-      "title": "账号找回与授权页面",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "账号找回与授权页面。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/prototypes/account-recovery-review.html",
-          "sha256": "ef212cbf049efb1bca4cf8c920c9e3f56be15e39fe5a1b06641517b5f61a166c"
-        },
-        {
-          "path": "docs/prototypes/卡密鉴权/2026-11-17/卡密鉴权-三屏预览.html",
-          "sha256": "1de4207da3b2553139086af10e6f7cd0e23d4f70b8c0aeff7273371384211845"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/prototypes/account-recovery-review.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-metrics",
-      "title": "体重百分位与声音奖牌",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "体重百分位与声音奖牌。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "docs/prototypes/voice-medal-96/2026-11-16/preview.html",
-          "sha256": "50ca3c767c2723b6562d35bc099b5351068c254d5e68773485d9052bd7d5fde5"
-        },
-        {
-          "path": "原型/预览稿/预览-体重百分位-2026-11-16.html",
-          "sha256": "c392c5d3f855dafb17a5546996154defea89bf75c083010ecefa3dc3955521f6"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "docs/prototypes/voice-medal-96/2026-11-16/preview.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-matching",
-      "title": "换蛋撮合修改前快照",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "换蛋撮合修改前快照。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-feedback17-20261116-022117/editor-index.html",
-          "sha256": "2d0741ef756a780274307cb8892c7d5f2646243fcf0f964f50fb1134aa074e5d"
-        },
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-feedback17-20261116-022117/outputs-index.html",
-          "sha256": "2d0741ef756a780274307cb8892c7d5f2646243fcf0f964f50fb1134aa074e5d"
-        },
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-shared-shell-20261116-012437/editor-index.html",
-          "sha256": "24bf0a991f4482389f5141104026577820b0c4e95ddcc3c42767ba7ee7218b79"
-        },
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-shared-shell-20261116-012437/outputs-index.html",
-          "sha256": "24bf0a991f4482389f5141104026577820b0c4e95ddcc3c42767ba7ee7218b79"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-feedback17-20261116-022117/editor-index.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-groups",
-      "title": "小组页 v2 各分区",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "小组页 v2 各分区。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/历史/preview/小组页方案v2-我缺的分区.html",
-          "sha256": "146df0f35a11b47bca73557dd1a28069bba779ceb621feec7469dadd46325471"
-        },
-        {
-          "path": "原型/历史/preview/小组页方案v2-整页.html",
-          "sha256": "5a2edb71e0ea79e500d9a0955cf887378a5b2ec6a935df9b8bf4ed76485e4b20"
-        },
-        {
-          "path": "原型/历史/preview/小组页方案v2-需求中心.html",
-          "sha256": "8cc2dbdd8f234bf29a856eee12f0ff43665800739f1477de34116da737468a5b"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/历史/preview/小组页方案v2-我缺的分区.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-compare",
-      "title": "本轮改版前后对比",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "本轮改版前后对比。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/本轮改版-前后对比-2026-12-07.html",
-          "sha256": "77288c43c1275b1be99bfab69da24defd131b27337df9b8cd5938035b63c1c4e"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/本轮改版-前后对比-2026-12-07.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-layout",
-      "title": "设计稿卡片、宽屏与精灵卡方案",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "设计稿卡片、宽屏与精灵卡方案。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/设计稿/_proposals/卡片方案/index.html",
-          "sha256": "0acdaff10449aee997b613f203c2d5da4d0fdbfe619f62c6bb8ee58a4f966939"
-        },
-        {
-          "path": "原型/设计稿/_proposals/宽屏方案/index.html",
-          "sha256": "7d6b9456fbc1b23d8b977fc3a1136c71410b981e74f037cbaec78fb3ea16ac6a"
-        },
-        {
-          "path": "原型/设计稿/_proposals/精灵卡专题/index.html",
-          "sha256": "e1dfce29e7d4103c45383397789ebada0dc2a678971ba6191905fa169a6ea986"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/设计稿/_proposals/卡片方案/index.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-shell",
-      "title": "外壳、收集、看板和家园页面",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "外壳、收集、看板和家园页面。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/设计稿/_shell/外壳.html",
-          "sha256": "7a69fc8bb6af7340e1b095010726c2b6562ed8ec06edf03eedb51f5a28541a21"
-        },
-        {
-          "path": "原型/设计稿/pages/collection/index.html",
-          "sha256": "6e966b21b0e9d00e115b615d90d915fe65c5ace5360c54de16e4a2559d9b4aef"
-        },
-        {
-          "path": "原型/设计稿/pages/dashboard/index.html",
-          "sha256": "aa3d9ff8f1926170226969660f5f997bf1b32c08b00183bd3e3c2e7abd800b11"
-        },
-        {
-          "path": "原型/设计稿/pages/home/index.html",
-          "sha256": "f2e085d467424f4511711b6ba5d4f7e0802952c3118db0157ff388ac5e8e1d51"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/设计稿/_shell/外壳.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-kit",
-      "title": "设计稿组件规范",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "设计稿组件规范。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/设计稿/components/chip/spec.html",
-          "sha256": "0a0e0ed0385271e7f2902f538e55f6e65dfe0d0243fa3e981f32ed6212c02580"
-        },
-        {
-          "path": "原型/设计稿/components/egg-demand-card/spec.html",
-          "sha256": "cc38a02e94c3821f96bd0871b2349e96dadd319662a1f4a690cbbfe695570d01"
-        },
-        {
-          "path": "原型/设计稿/components/modal-surface/spec.html",
-          "sha256": "9f20e174b57122065727a2929e435314dc6667b5fbc037408c0ac661c9d71c26"
-        },
-        {
-          "path": "原型/设计稿/components/nest-pair-card/spec.html",
-          "sha256": "122cc6bf2ed794a4c3de31e2bbb984568b800099dd5f33a6c2665104f97c88cc"
-        },
-        {
-          "path": "原型/设计稿/components/pet-card/spec.html",
-          "sha256": "e5c2361586a8b05801495625d0d5e0ccf4797096e71e29ff50726d6d18ac527e"
-        },
-        {
-          "path": "原型/设计稿/components/progress-card/spec.html",
-          "sha256": "c1ccabb7936020303bb93de9d5c92cbc9e5d6db97b15b1d1c4ad480fa5e4fc3e"
-        },
-        {
-          "path": "原型/设计稿/components/segmented-control/spec.html",
-          "sha256": "3c3f079b81281f17bfa9caca4b49ee606fb360a2bac0f69fa2f72df0db64365d"
-        },
-        {
-          "path": "原型/设计稿/components/state-notice/spec.html",
-          "sha256": "98cc5908ce8a5696164eefa0418a74dfc78618b7694dccb515ab9aabec4fddb8"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/设计稿/components/chip/spec.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
-        }
-      ],
-      "supersededBy": []
-    },
-    {
-      "id": "archive-home",
-      "title": "家园接单上窝交互",
-      "status": "待核实",
-      "releaseScope": "待核实",
-      "scope": "家园接单上窝交互。仅记录仓库中留存的版本。",
-      "remaining": "采用范围、替代关系和发布情况待核对。",
-      "files": [
-        {
-          "path": "原型/预览稿/家园顶部-接单上窝-交互稿.html",
-          "sha256": "bbd7f3c8428d8480c59189f4f2dc165f84dbead1cb3c3cc6a07f4fcfad276c32"
-        }
-      ],
-      "evidence": [
-        {
-          "path": "原型/预览稿/家园顶部-接单上窝-交互稿.html",
-          "detail": "可核对本组页面内容，文件清单和指纹见台账。"
+          "detail": "验收用例表：S0/S1/反向断言，覆盖材质、材质加入范围（AC-MAT-13～17）、动效、按压、展开、堆叠、骨架、页签、分段、弹窗与页面级回归。"
         }
       ],
       "supersededBy": []
     }
   ],
-  "attachments": [
-    {
-      "path": "docs/preview/handoff/handoff-market-ui-2026-12-06.zip",
-      "sha256": "103f200a0e01c3c4f71186a9f0d8dc581530180660bbcb7bb32d319373172e69",
-      "relatedTo": "market-merge-shelf-annotatable-2026-12-06"
-    }
-  ],
+  "attachments": [],
   "exclusions": [
     {
       "path": "desktop/overlay/index.html",
@@ -2782,8 +1095,873 @@
     },
     {
       "path": "index.html",
-      "sha256": "cb49618bf5cbe8cfedd5b3b5b7aebe74c35193d2c83cda5701026226048a90e6",
+      "sha256": "cc1a15f0d6bbf85200981f6c0b44bc09032c9d08f28bead630b5cc10d3b991ae",
       "reason": "Vite业务应用入口，不是设计稿。"
+    },
+    {
+      "path": "docs/pr/ui-shell-motion-20261219/原型-全局动效.html",
+      "sha256": "6aa8a9537bac987b536903833f14266be460b1ba1a28d2313d11f359364ebe0d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/pr/ui-shell-motion-20261219/原型-搜索栏平滑展开.html",
+      "sha256": "cec87a3e419dccc08d3800ce60b213b081f67773b735a972248ef7aed27daf0b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/acceptance-2026-12-15.html",
+      "sha256": "452bee66bdfbd59870cb6c2daec10cdc14fd7c41e659d322da2a62898946c3d9",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/acceptance-2026-12-16-shots/index.html",
+      "sha256": "48efa1574cf154ffeaf44da872ff853df8c35d29fdda2c8ceee337fb4773e29e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/acceptance-2026-12-16.html",
+      "sha256": "6d10b014b32cd9b92a22921fbe902fe2fd5712d4dbe6f4ef1e4472ad9f930d63",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/AV1-自定义头像-2026-11-28.html",
+      "sha256": "d2e452ddbc9b46678f36f0d3a43790d8a75d4d67f0449fa35b401016b967082f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/B3-三步引导条-方案-2026-11-27.html",
+      "sha256": "ad0266505c63d4ae4be3510dcfc89c6968daf88e2583b9c97f1ac71c838a97de",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/C1-收集页母本方案-2026-11-22.html",
+      "sha256": "fcb884ed057af7019073ec9dc315c113366be82cd0cd6b5b936fd39d6024f716",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/canvas/示例-导出-带标注.html",
+      "sha256": "93976a9104633588dccd3696bfbbf088bd96030e59593ca763daa0414bdef2a4",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/canvas/示例-导出.html",
+      "sha256": "78fea27220d367b55b9df70b1ad9ab9ab4fd9c2ca7d2b2705f43194efa0a329e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/DESIGN-kit/index.html",
+      "sha256": "5bbcf056351dec325925bd34ebfc99889646667f80d1d0e5dc9df3b529052288",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/final-data/side-by-side.html",
+      "sha256": "999062451e681edee5741b464ce972ac52048a574c4746e26577706aa5521027",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/final/side-by-side.html",
+      "sha256": "9965defb5492fba2cb674dcff63b831caa9a7cb9a02915bb44bd843c847f9387",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/live-v4-data/side-by-side.html",
+      "sha256": "98fdb98b30deda02d69fa206a6006307fa41e80fecd1d5cc6ef09d1afa715ae8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/live-v4/side-by-side.html",
+      "sha256": "fb1329e09711a7d2cae23a3163c90e3490978ea259ec49aa735e783d75a47955",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/live-verify-data/side-by-side.html",
+      "sha256": "98fdb98b30deda02d69fa206a6006307fa41e80fecd1d5cc6ef09d1afa715ae8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/live-verify/side-by-side.html",
+      "sha256": "fb1329e09711a7d2cae23a3163c90e3490978ea259ec49aa735e783d75a47955",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-browse/proto-entry.html",
+      "sha256": "248771f3422aa6648c3282366cac6c9001b777a90033b1021c14a26cfcd2c6c2",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-browse/side-by-side.html",
+      "sha256": "13d0545251e9868c67f01274deeabb8e4fc27154fdb94af58b8efee208ce9019",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-collapsed/proto-entry.html",
+      "sha256": "d781742543a3413c984e67aa6190332f6d6f11a36a2e40d320a9bd402b0da22d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-collapsed/side-by-side.html",
+      "sha256": "e25f849773027f90ba6031273ac6b33356cb154c00e9628e3a2fd7d34cf28653",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-confirm/proto-entry.html",
+      "sha256": "69441056ad2059039ee4664b7e8bec2bccf137086c83cae3b8c010c80248bf9d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-confirm/side-by-side.html",
+      "sha256": "4b0340e4a0b5f605dacc37ad0eaa4fc351efe76b274b6db3dc2059053b3bde1f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-detail/proto-entry.html",
+      "sha256": "dda104c691c5aeb30447a4ce2da8c42a0d44ed707860092fce87028bcb1d2e58",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-detail/side-by-side.html",
+      "sha256": "047cac63ed7c62e9c17e5c62f18f2800a25bc8b1ea20a61c6bef518d9ab78cf6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-empty-market/proto-entry.html",
+      "sha256": "6ebbe4c263a7133ba701bea387da7c2eb8b0845486ead116c37eb1b4716f82c6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-empty-market/side-by-side.html",
+      "sha256": "a38b40d94e2fce62c52ba9a3275cbb9d78626738327b76d3e2a78353e3242732",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-filter-empty/proto-entry.html",
+      "sha256": "87fc6f519d213dbed77c91562964a5a84c5d9d8ddb5032a117b53c299b381a47",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-filter-empty/side-by-side.html",
+      "sha256": "94fdd33c19d6d5bd3cf5ad5df79630a44fab1416eb9c628b86ce61422a875be0",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-insufficient/proto-entry.html",
+      "sha256": "f6f45e4771f3c6216a04ad4c439957c8e100a472d4d7294bdd892031bdb98c52",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-insufficient/side-by-side.html",
+      "sha256": "652f1d9f2c8465e6bacc78d7c104f3621bf6881c1141314b33be8eb9e8382e3b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-ordered/proto-entry.html",
+      "sha256": "278f915ccf57b5e147dc0cabb43595f9d1142f750702f5b1702e59c938ec3ade",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-ordered/side-by-side.html",
+      "sha256": "cbf6725810d79b26e59cbdb93ffda9fe6d01d28f231919a6140ee8acc652f7e6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-own/proto-entry.html",
+      "sha256": "f7f02d495b29298731a2fa355e97b7ad5349ba2fb08ef1f1a6d5507990039cc0",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-own/side-by-side.html",
+      "sha256": "e8f12442b0d505bd707282482037d5449935210fd70fb0dac411450773cad5ad",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-browse/proto-entry.html",
+      "sha256": "2c3fe028bf69c0a02c5887e05fd690a9fa01faafa87717387f55949bd901ad11",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-browse/side-by-side.html",
+      "sha256": "13d0545251e9868c67f01274deeabb8e4fc27154fdb94af58b8efee208ce9019",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-collapsed/proto-entry.html",
+      "sha256": "cd71075aeb36c4e642651f405dbf8c5a42a30f6ffb0c1050444877969ed590e7",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-collapsed/side-by-side.html",
+      "sha256": "e25f849773027f90ba6031273ac6b33356cb154c00e9628e3a2fd7d34cf28653",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-confirm/proto-entry.html",
+      "sha256": "e3bb11fb63829e23b3cb57139264a1c06261e3053effc2269e0ba46784b9f9cf",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-confirm/side-by-side.html",
+      "sha256": "4b0340e4a0b5f605dacc37ad0eaa4fc351efe76b274b6db3dc2059053b3bde1f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-detail/proto-entry.html",
+      "sha256": "b649c3006a2d0a9ab8b73612e74ace01a9149b5d0c84e23e33128149245a9961",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-detail/side-by-side.html",
+      "sha256": "047cac63ed7c62e9c17e5c62f18f2800a25bc8b1ea20a61c6bef518d9ab78cf6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-empty-market/proto-entry.html",
+      "sha256": "8ea343d722120b7b4ef6ffc9436a83af5ab7c3cd464a48278d3dee2243bd6381",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-empty-market/side-by-side.html",
+      "sha256": "a38b40d94e2fce62c52ba9a3275cbb9d78626738327b76d3e2a78353e3242732",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-filter-empty/proto-entry.html",
+      "sha256": "331fd8974705a1509ab964712f52523a763af2354504ec466f67611a71a6a494",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-filter-empty/side-by-side.html",
+      "sha256": "94fdd33c19d6d5bd3cf5ad5df79630a44fab1416eb9c628b86ce61422a875be0",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-insufficient/proto-entry.html",
+      "sha256": "a179912584c0cd1a67e30192f262633524e00012792c84695ed984f700c25888",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-insufficient/side-by-side.html",
+      "sha256": "652f1d9f2c8465e6bacc78d7c104f3621bf6881c1141314b33be8eb9e8382e3b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-ordered/proto-entry.html",
+      "sha256": "26ebcc070f90f69ec2b2096b78f2e65b8eed2ae2df32466b86b4163d1aa0be22",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-ordered/side-by-side.html",
+      "sha256": "cbf6725810d79b26e59cbdb93ffda9fe6d01d28f231919a6140ee8acc652f7e6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-own/proto-entry.html",
+      "sha256": "f7ea01cc9c35125605803499ed0b00b156391f552e91cbf3eb0c9b48650f5c1b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-own/side-by-side.html",
+      "sha256": "e8f12442b0d505bd707282482037d5449935210fd70fb0dac411450773cad5ad",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-success/proto-entry.html",
+      "sha256": "dc8d9029a7430cb8859cf4f806a7c59bb0d94bc7e5356866994e5ccb8f7139a8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-rework-success/side-by-side.html",
+      "sha256": "c03b0d1520ee2cbf50c3b3d351bdf99476340ba5409f2aff1ac24e52df3afcca",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-success/proto-entry.html",
+      "sha256": "59dbd2e97d442394567cc4d4f8b8c2cf068fc3362f87a3503404560a46e34c09",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/market-p1-success/side-by-side.html",
+      "sha256": "c03b0d1520ee2cbf50c3b3d351bdf99476340ba5409f2aff1ac24e52df3afcca",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/my-page-4entries-s0/side-by-side.html",
+      "sha256": "8a8ba1e74b9de0f8c7c6030633e9ebd2eb03714722e77c626f9ceed0616b90aa",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/my-page-4entries-s1/side-by-side.html",
+      "sha256": "7447f4afac85d28324ebcf6990e150a9f8a2d8373c420304ed7ec77ce665beea",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/my-page-points-1207/side-by-side.html",
+      "sha256": "7447f4afac85d28324ebcf6990e150a9f8a2d8373c420304ed7ec77ce665beea",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/phase15-data/side-by-side.html",
+      "sha256": "09c6c75ef9e59051db965753785abaecb368c0e7c317346c29de09bec6462ed7",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/phase15-final/side-by-side.html",
+      "sha256": "acfb1bef6afab5dd7e6d5365189eaade003a1a188823f1b14999d389a5929d3a",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/phase15/side-by-side.html",
+      "sha256": "fc8da56e8a7c8a040a5d145c111487b87b70f2f746ff697c0fff34e0e3876470",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/pre-deploy-data/side-by-side.html",
+      "sha256": "f5ca86f0e45a28cfa5a143cbe99051e6b9308097be418311ba2b4f1fc5bc36b3",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/pre-deploy/side-by-side.html",
+      "sha256": "22e8af1477de3124868f66c9fe0c7e41ddea6c24241e6b4a95c28f28727a9b9a",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/replica-data/side-by-side.html",
+      "sha256": "09c6c75ef9e59051db965753785abaecb368c0e7c317346c29de09bec6462ed7",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/replica/side-by-side.html",
+      "sha256": "fc8da56e8a7c8a040a5d145c111487b87b70f2f746ff697c0fff34e0e3876470",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/shelf-v4-s0/proto-entry.html",
+      "sha256": "2908ceb4dcb998d39a0c6a84e8b99320405fe26617bad1ff1a88ab2c8d59fa65",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/shelf-v4-s0/side-by-side.html",
+      "sha256": "def17859a8e764ce50c70a268a13328f771dd70b885a6df7b9566562130d7d44",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/shelf-v4-s1-warehouse/proto-entry.html",
+      "sha256": "f631a77fc4b187d6414f45690846ba1c88d33556d486a6e40cf2fdab9891c4dd",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/shelf-v4-s1-warehouse/side-by-side.html",
+      "sha256": "46eabbc9636587b78df098f14e36a208ee36c0b6d282be8eb1113136e803910c",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/diff/shelf-v4-s1/side-by-side.html",
+      "sha256": "f5af553e4a120d345c058472974ef4fadf275f8a8350b36b2567e086686c9074",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/egg-card-greennest-variants.html",
+      "sha256": "25e1234409cc60cae6efa6036aaa7199116149c6c4d7437cc0ffb83c9c5fa429",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/F5-同种多颗手动认领-2026-11-25.html",
+      "sha256": "ab680128ee3c8f7e61a827520907359ab719f86330e2eab7fa0e46ed2e262183",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/F6-待认领-实现预览-2026-11-27.html",
+      "sha256": "9f9ff27842d06f86c791c05dba920f1e963bc2223eb6562b00febcd69d334503",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/friend-prs-2026-12-16/index.html",
+      "sha256": "ac58b2611d152723d2d52e67616a16211d8e64a25ba263d1cd1447040c65718a",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/green-geometry-2026-12-14/index.html",
+      "sha256": "4e689e985b8db1fd292c4a490feb4969d860b9e3e1495aae21671ebc42aaef86",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/handoff/handoff-market-ui-2026-12-06.zip",
+      "sha256": "103f200a0e01c3c4f71186a9f0d8dc581530180660bbcb7bb32d319373172e69",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/home-birth-only-2026-12-18/_harness.html",
+      "sha256": "5867da47a6c402172b197824c37e0f65676d69968f2141f3307bd7b65cfded41",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/market-merge.html",
+      "sha256": "b02055864baf8eb652e7f045cc9f3c0a46229d4967005548d9020e7db685cfc3",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/mobile-annotate.html",
+      "sha256": "daf52e85d846fdb081e6c91958b39674f6a7c9c438a30ec80414f6ea724f6a85",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/mother-group-compare-2026-12-16/index.html",
+      "sha256": "bd36038ab1dd3437553e4c1a08ff91fd05369dc09616cbdaa75c94edbeab7de0",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/my-page-4entries-final-2026-12-06.html",
+      "sha256": "028945996b2fd5b1a25a297db7d145b345e02f55647fbb077e325d7a6e7e4913",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/my-page-annotatable-2026-12-06.html",
+      "sha256": "db826623f2f5b02ca49b419b6f172bad6e95e7b3f07ab6fdf2aed718c377ee24",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/my-page-entries-2026-12-06.html",
+      "sha256": "fa982402644b8df82a29d55d486790fc900a74faca71d94fb91b00da56dc2eff",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pair-parent-merge-2026-12-19/_harness.html",
+      "sha256": "271db0307fdfebac50eabcb901a8173b216f33e4ef63ae2b8b19dbbe769401a8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pair-parent-stats-green-2026-12-19/_harness.html",
+      "sha256": "42450d67be938017e42921d2603a31b61a00726e6239b0d5de98ba82ecb89c7d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-batch-2026-12-17/_harness.html",
+      "sha256": "0987c98865618fb27dd741e6e7ab6114dbe3b80ea3e7cfc76ac65cf640c70373",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-pairing-v3-1to1.html",
+      "sha256": "fdb6a4112f61cf38b41b546ddadb9d5c67b69fb448283e0533d4ee79941aa4d9",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-pairing-v3-frame.html",
+      "sha256": "3369804c8051a7d944751a92b2b3f5fedaf70eab1b76142132aad4d47822bbbc",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-pairing-v4.html",
+      "sha256": "39b2f159b875b31d6689c7a37d21a52e91d6765d348eccfc5893fe2d3d6f6522",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-pairing.html",
+      "sha256": "ea0a90b58c7d67ce5dd3925efbe90434356ec5cc1bba76ae31e6970614826818",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pending-polish-2026-12-19/_harness.html",
+      "sha256": "1618c24e1f3062bdd2e9151dfae63ee287bee98abf5f49b406e1171be0ff9007",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/points-icon-2026-12-06.html",
+      "sha256": "d5a06cfd600526f924b1769ac5ae4adffbe2c56df24c77e9be1592c11fe13d7c",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/pr114-2026-12-17/index.html",
+      "sha256": "bec790a3434a817526fd516d346882af38570fcabc31a964951d2288b2152600",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/profile-eggcard-fix-2026-12-18/_harness.html",
+      "sha256": "981e4104ac131c60d7fa64bf09e44bc4e2c9cb707f2430523428ca2cb29d36b8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/profile-v2.html",
+      "sha256": "341d9875d838c8a7c04ec7b5a3fea825100cb78f3053abd29bd36903c8d58aec",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/rv104-tabnav-geometry-2026-12-16/index.html",
+      "sha256": "1923825da108e495d741ddbdd3f14724393273971c30c37beabd559c7c3e1bb1",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/rv97-mother-geometry-2026-12-16/index.html",
+      "sha256": "bf0318fa0e1750721f6abf06a238ebe2f9e59f9c184b3ae930ce8bfac28c64c7",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/s30-hcard-compare/index.html",
+      "sha256": "522b86fde67c6b265d62c0a843d215ea17e414d135198e7c5aa60fe783824576",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/s30-market-2026-12-13/group-card.html",
+      "sha256": "6678caef5d1f86d81879abaa26734c5146345a563493b934b24c6e873897f92d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/stock-account-switch-2026-12-19/_harness.html",
+      "sha256": "92c235964095f17e113561bc04a135219844a889db9234a4ba81a042ccac7824",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/swap-stock-character-2026-12-18/_harness.html",
+      "sha256": "05829f8a50b951c81ccdba61ae2a833bcc8a558664c898da0a94de77f43846f2",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/system-label-pending-2026-12-18/_harness.html",
+      "sha256": "1178779f8b8b9a43d3d220da64d458344841a7644225a85becf07b83a2305c40",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/U3-蛋仓角色对齐-2026-11-25.html",
+      "sha256": "209278d8f468c05aad18ffaaa226b566a76f7c1b1df106d9f565d78df80b2479",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/U4-附近精灵展示优化-方案-2026-11-25.html",
+      "sha256": "60b8aa2b02bdc6a63d871aafcc54ba257f61dd2aff76b9a79cfa007a36573b68",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/U5-同类蛋聚合-2026-11-25.html",
+      "sha256": "4df105eff3c77986799daa04561b1151ada85ab402ade5e9c29a2f1ea024e4a6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/user-guide-2026-12-28-v3/index.html",
+      "sha256": "b889acfff18c0c6cb13095c42b635322766eb6e1092f22ede0a1a9a8f2998bc3",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/UX1-我的页卡片与附近入口-2026-11-28.html",
+      "sha256": "fda48bb3a0b654897ac3d8f22a194298b3aab315d5d0aa24f11e20a7f5e022c0",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/原型-待标注批量配对-2026-12-12.html",
+      "sha256": "c59bce0f9671dacc8f50a8e6fec7344e6cf9379af016238469a9be8e7d002744",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/原型-待标注批量配对-v2-2026-12-12.html",
+      "sha256": "a3d7580ee351e89ed2c842c747279ae275f26cb50d082caa91d1c0faff7082c5",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/原型-待标注批量配对-v3-2026-12-12.html",
+      "sha256": "e65af9f199124ed0c1ea24203affb1b72f2b8596aebe95a2fdffa592eabce5c1",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/我的页-仿真v2-可标注-2026-11-29.html",
+      "sha256": "341d9875d838c8a7c04ec7b5a3fea825100cb78f3053abd29bd36903c8d58aec",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/我的页-入口排版-2026-12-06.html",
+      "sha256": "fa982402644b8df82a29d55d486790fc900a74faca71d94fb91b00da56dc2eff",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/母本卡列数对比-2026-12-14.html",
+      "sha256": "ba32cb20fb2097b52e0f443a0de17efc77300f42cc464a73cc59241fb1463ca5",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/订单与货架图标-2026-12-06.html",
+      "sha256": "beff869a457aa284cf5f04e4e5165781be15de3ddf255abd0efdfec910efff33",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/订单图标-2026-12-06.html",
+      "sha256": "fe6860657b02536386417747934d9c95b1ea9025c3477aa51ce8f9c1e5135376",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/集市-2026-12-05.html",
+      "sha256": "1d0395b0f259ca3dfa7cbbb71fad6796bb6acd9a66544ec428e295782f52f0dc",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/preview/集市-交易流程-2026-12-06.html",
+      "sha256": "a5a27e0a5ec25ce0ab3ddf9f8880514391584f488ee0c4b3ed30ccdcb697f366",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/prototypes/account-recovery-review.html",
+      "sha256": "ef212cbf049efb1bca4cf8c920c9e3f56be15e39fe5a1b06641517b5f61a166c",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/prototypes/overlay-map-size.html",
+      "sha256": "4f9887109196f01e121f87f1029558f529098ac4900acafa3667da147809935d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "docs/prototypes/换蛋任务卡-来源角标-预览.html",
+      "sha256": "8d75d237002ff105293f4fde6f48c2d78abe2994b4e12da6bc036cd5df378e79",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/editor/index.html",
+      "sha256": "a9e5c99f280abf08f26b43eb043eec8be585a3463aa4c9c9b8cb6b53ac03cd35",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/outputs/index.html",
+      "sha256": "a9e5c99f280abf08f26b43eb043eec8be585a3463aa4c9c9b8cb6b53ac03cd35",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-feedback17-20261116-022117/editor-index.html",
+      "sha256": "2d0741ef756a780274307cb8892c7d5f2646243fcf0f964f50fb1134aa074e5d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-feedback17-20261116-022117/outputs-index.html",
+      "sha256": "2d0741ef756a780274307cb8892c7d5f2646243fcf0f964f50fb1134aa074e5d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-shared-shell-20261116-012437/editor-index.html",
+      "sha256": "24bf0a991f4482389f5141104026577820b0c4e95ddcc3c42767ba7ee7218b79",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/2026-11-15/换蛋撮合原型/work/before-shared-shell-20261116-012437/outputs-index.html",
+      "sha256": "24bf0a991f4482389f5141104026577820b0c4e95ddcc3c42767ba7ee7218b79",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/preview/小组页方案v2-我缺的分区.html",
+      "sha256": "146df0f35a11b47bca73557dd1a28069bba779ceb621feec7469dadd46325471",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/preview/小组页方案v2-整页.html",
+      "sha256": "5a2edb71e0ea79e500d9a0955cf887378a5b2ec6a935df9b8bf4ed76485e4b20",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/preview/小组页方案v2-结构对照.html",
+      "sha256": "f87e87207139bfb677090be768f37170550713f6eec53dac3d2e56c08c172e86",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/preview/小组页方案v2-需求中心.html",
+      "sha256": "8cc2dbdd8f234bf29a856eee12f0ff43665800739f1477de34116da737468a5b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/截图-2026-10-29/editor.html",
+      "sha256": "adf479d2f21496b7a1880a1a76b6c3ac02dae1193736b0ea05bd3f33ec5e359e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/历史/截图-2026-10-29/preview.html",
+      "sha256": "9597241a1693e3c7d4c0548fa949d91e8218c27a6aed9112ec1494efb5182679",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/家园-母本详情悬浮窗-2026-12-05.html",
+      "sha256": "d434a4b88ec71e00cb10a231953f7def09ed78b99b5699d28501ec897705d06c",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/换蛋页头与暗色卡名-2026-12-07.html",
+      "sha256": "dcb9ddeea70dab2ac7a108a3ad644006227ff0040fbe4f5c4ad60343dc888ea2",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/本轮改版-前后对比-2026-12-07.html",
+      "sha256": "77288c43c1275b1be99bfab69da24defd131b27337df9b8cd5938035b63c1c4e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/卡片布局编辑器.html",
+      "sha256": "db9eb4576558dda20f3fb535a8e2c6c71afad750199527c9c7a77332186cf031",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/悬浮球-布局编辑器.html",
+      "sha256": "899587e3c66643de8c578a433953debb7e51f078f4034bb04d8c19feae0a4633",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/收集计划-方案B-卡片布局编辑器.html",
+      "sha256": "73d6a44ad16950d6d9d33002d120852ff3ec0582e25b893b50dd03fa6a86605f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/母本详情-布局编辑器.html",
+      "sha256": "d67263edc490b55ca0e54430988b76a342f3504ed7f26057a53f2b81384352a5",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/需求卡-4列-重排版方案.html",
+      "sha256": "289de6ed1329ddd854c9e57f19c2ecaaf0771eb31f1fac800ffd6c90be8c3995",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/编辑器/需求卡-布局编辑器.html",
+      "sha256": "a5979bafc64a3e182250d78911fdff1dc7c140f0da2378ad5147817ea579293a",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/_proposals/卡片方案/index.html",
+      "sha256": "0acdaff10449aee997b613f203c2d5da4d0fdbfe619f62c6bb8ee58a4f966939",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/_proposals/宽屏方案/index.html",
+      "sha256": "7d6b9456fbc1b23d8b977fc3a1136c71410b981e74f037cbaec78fb3ea16ac6a",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/_proposals/精灵卡专题/index.html",
+      "sha256": "e1dfce29e7d4103c45383397789ebada0dc2a678971ba6191905fa169a6ea986",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/_shell/外壳.html",
+      "sha256": "7a69fc8bb6af7340e1b095010726c2b6562ed8ec06edf03eedb51f5a28541a21",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/chip/spec.html",
+      "sha256": "0a0e0ed0385271e7f2902f538e55f6e65dfe0d0243fa3e981f32ed6212c02580",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/egg-demand-card/spec.html",
+      "sha256": "cc38a02e94c3821f96bd0871b2349e96dadd319662a1f4a690cbbfe695570d01",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/modal-surface/spec.html",
+      "sha256": "9f20e174b57122065727a2929e435314dc6667b5fbc037408c0ac661c9d71c26",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/nest-pair-card/spec.html",
+      "sha256": "122cc6bf2ed794a4c3de31e2bbb984568b800099dd5f33a6c2665104f97c88cc",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/pet-card/spec.html",
+      "sha256": "e5c2361586a8b05801495625d0d5e0ccf4797096e71e29ff50726d6d18ac527e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/progress-card/spec.html",
+      "sha256": "c1ccabb7936020303bb93de9d5c92cbc9e5d6db97b15b1d1c4ad480fa5e4fc3e",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/segmented-control/spec.html",
+      "sha256": "3c3f079b81281f17bfa9caca4b49ee606fb360a2bac0f69fa2f72df0db64365d",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/components/state-notice/spec.html",
+      "sha256": "98cc5908ce8a5696164eefa0418a74dfc78618b7694dccb515ab9aabec4fddb8",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/pages/collection/index.html",
+      "sha256": "6e966b21b0e9d00e115b615d90d915fe65c5ace5360c54de16e4a2559d9b4aef",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/pages/dashboard/index.html",
+      "sha256": "aa3d9ff8f1926170226969660f5f997bf1b32c08b00183bd3e3c2e7abd800b11",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/设计稿/pages/home/index.html",
+      "sha256": "f2e085d467424f4511711b6ba5d4f7e0802952c3118db0157ff388ac5e8e1d51",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/地图与悬浮窗-预览.html",
+      "sha256": "51969781e6d463a72c8649aa6a791f9af4d469b29c9ab5968d1f507d75a8c4f4",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/家园顶部-接单上窝-交互稿.html",
+      "sha256": "bbd7f3c8428d8480c59189f4f2dc165f84dbead1cb3c3cc6a07f4fcfad276c32",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/悬浮球外框-预览.html",
+      "sha256": "96f257c4ca8c3edbeed2a2db9574ed6563fbf07c5166ed3c608ab55be9568d17",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/悬浮窗避让-实现后-2026-11-28.html",
+      "sha256": "392bea6aabe7f9436333e39b76993197a2e7a26873d38732d9fe8eeea15b9809",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/悬浮窗避让-方案-2026-11-28.html",
+      "sha256": "a64737a5283971133ac0308244d430898f4cd8cd1d03ab15b283b763feef655f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/手机悬浮窗原型.html",
+      "sha256": "7e1ce9c1b68fd98726dd5da8c1b88171291dab65102c361558937a1372f23aae",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/收集计划-两列卡方案-原型.html",
+      "sha256": "379600402d19860b0b557456a7cae983d8afd6ecc9658527843fb4c7fda8bb65",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/收集计划-我的收集与组内广场-原型.html",
+      "sha256": "b41f8a495e579989c280f8fc1ea6172d4aefa7152c9ea7b1a9ad4cad111c45e5",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/检查更新入口-预览.html",
+      "sha256": "01fd2af881ff74c551a4f98874a2486d3c58ddfffae1732f20845e4f2a2e8235",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/紧凑卡-长昵称-布局方案.html",
+      "sha256": "48050d9554bbd7dc528874f011dbb40ba77c72ab5133646c7d713c0c0255ebf2",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/附近面板-布局预览.html",
+      "sha256": "2810293e9356cd5a02617b36551ab0ea6367a01c57954e875311eff2cfcd617b",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/需求卡-3列-布局编辑器.html",
+      "sha256": "0b2ae798325947864958b9eb91410ea0f7e7d2346ea9d65c1f92fe22fbf01d5f",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/预览-1.3.6-附近改版.html",
+      "sha256": "78a9e0d76277a183d29001bca35afbd2faf572b9abed9bf4f6fdc9621459cba3",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/预览-体重百分位-2026-11-16.html",
+      "sha256": "c392c5d3f855dafb17a5546996154defea89bf75c083010ecefa3dc3955521f6",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
+    },
+    {
+      "path": "原型/预览稿/预览-小组页改版.html",
+      "sha256": "66d9515e167286e735d8efc169eb1f0caa13f60bccb895a5835b6f29065296bc",
+      "reason": "预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。"
     }
   ]
 }

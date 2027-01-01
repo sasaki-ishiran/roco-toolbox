@@ -1,5 +1,5 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { SpeciesEntry } from './types';
-import { fallbackNature } from './studRecommendations';
 
 /**
  * 推荐性格（2026-10-25 母本口径）。
@@ -31,22 +31,9 @@ export function defaultEggNatures(
   species: readonly SpeciesEntry[],
   eggGameId: number,
 ): string[] {
-  const base = species.find((entry) => entry.gameId === eggGameId);
-  if (!base) return [];
-  if ((base.eggRecommendedNatures?.length ?? 0) > 0) return [...base.eggRecommendedNatures!];
-  const chain = base.evolutionId
-    ? species.filter((entry) => entry.evolutionId === base.evolutionId)
-    : [base];
-  const normal = chain.filter((entry) => entry.form !== '首领形态' && entry.isLordEvolution !== true);
-  const pool = normal.length > 0 ? normal : chain;
-  const maxStage = Math.max(...pool.map((entry) => entry.stage ?? 0));
-  const top = pool.filter((entry) => (entry.stage ?? 0) === maxStage);
-  const chosen =
-    top.find((entry) => (entry.recommendedNatures?.length ?? 0) > 0) ?? top[0] ?? base;
-  if ((chosen.recommendedNatures?.length ?? 0) > 0) return [...chosen.recommendedNatures!];
-  if (chosen.stats) return [fallbackNature(chosen.stats)];
-  if (base.stats) return [fallbackNature(base.stats)];
-  return [];
+  const result = invokeOrThrow('defaultEggNatures', [eggNatureChain(species, eggGameId), eggGameId]);
+  if (Array.isArray(result) && result.every(item => typeof item === 'string')) return result;
+  throw new RocoBridgeError('defaultEggNatures', 'invalid-result');
 }
 
 /** 一颗蛋当前的推荐性格：用户覆盖优先，否则默认。 */
@@ -56,8 +43,12 @@ export function eggNatures(
   overrides?: NatureOverrides,
 ): string[] {
   const override = overrides?.[eggKey(eggGameId)];
-  if (override && override.length > 0) return [...override];
-  return defaultEggNatures(species, eggGameId);
+  const result = invokeOrThrow('eggNatures', [
+      override?.length ? [] : eggNatureChain(species, eggGameId), eggGameId,
+      override ? { [eggGameId]: override } : {},
+    ]);
+  if (Array.isArray(result) && result.every(item => typeof item === 'string')) return result;
+  throw new RocoBridgeError('eggNatures', 'invalid-result');
 }
 
 /**
@@ -82,10 +73,22 @@ export function createNaturesResolver(input: {
 
 /** 覆盖表里实际生效的部分（空数组视为未覆盖）。 */
 export function activeNatureOverrides(overrides: NatureOverrides | undefined): NatureOverrides {
-  const result: NatureOverrides = {};
-  for (const [key, natures] of Object.entries(overrides ?? {})) {
-    const kept = [...new Set(natures.filter((nature) => typeof nature === 'string' && nature.trim()))];
-    if (kept.length > 0) result[key] = kept;
-  }
-  return result;
+  const result = invokeOrThrow('activeNatureOverrides', [overrides]);
+  if (
+    result &&
+    typeof result === 'object' &&
+    !Array.isArray(result) &&
+    !('unsupported' in result)
+  ) return result as NatureOverrides;
+  throw new RocoBridgeError('activeNatureOverrides', 'invalid-result');
+}
+
+// Avoid serializing the whole catalog for each egg in the resolver.
+function eggNatureChain(species: readonly SpeciesEntry[], id: number) {
+  const base = species.find((entry) => entry.gameId === id);
+  if (!base) return [];
+  const chain = base.evolutionId && !base.eggRecommendedNatures?.length
+    ? species.filter((entry) => entry.evolutionId === base.evolutionId) : [base];
+  return chain.map(({ gameId, evolutionId, stage, form, isLordEvolution, stats, recommendedNatures, eggRecommendedNatures }) =>
+    ({ gameId, evolutionId, stage, form, isLordEvolution, stats, recommendedNatures, eggRecommendedNatures }));
 }

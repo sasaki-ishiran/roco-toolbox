@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { handleMarket, handlePoints } from './http';
 import { asD1, openMarketDb, type SqliteDatabase } from './testing/sqliteD1';
-import { sha256Hex, type Env } from '../util';
+import { corsHeaders, sha256Hex, type Env } from '../util';
 
 /**
  * 集市 HTTP 层：登录态、路由、状态码与错误码。
@@ -12,6 +12,7 @@ import { sha256Hex, type Env } from '../util';
 const NOW = Date.UTC(2026, 11, 7, 4, 0, 0);
 const SELLER_TOKEN = 'seller-token-0123456789';
 const BUYER_TOKEN = 'buyer-token-0123456789';
+const OTHER_TOKEN = 'other-token-0123456789';
 
 const eggSnapshot = {
   eggGameId: 3001,
@@ -31,6 +32,7 @@ async function openHttpDb(): Promise<{ db: SqliteDatabase; env: Env }> {
   );
   token.run(await sha256Hex(SELLER_TOKEN), 'acc-seller', NOW, NOW);
   token.run(await sha256Hex(BUYER_TOKEN), 'acc-buyer', NOW, NOW);
+  token.run(await sha256Hex(OTHER_TOKEN), 'acc-other', NOW, NOW);
   return { db, env: { DB: asD1(db) } as unknown as Env };
 }
 
@@ -72,6 +74,11 @@ describe('登录态', () => {
       expect(await read(response)).toMatchObject({ ok: false, code: 'UNAUTHENTICATED' });
     }
     db.close();
+  });
+
+  test('跨域预检允许 PATCH（改价接口 src/api/market.ts 使用 PATCH）', () => {
+    const methods = corsHeaders('https://roco-toolbox.pages.dev')['Access-Control-Allow-Methods'];
+    expect(methods.split(',').map((item) => item.trim())).toContain('PATCH');
   });
 });
 
@@ -240,6 +247,35 @@ describe('路由', () => {
     const response = await handleMarket(get('/api/market/nope', SELLER_TOKEN), env, null);
     expect(response.status).toBe(404);
     expect(await read(response)).toMatchObject({ code: 'NOT_FOUND' });
+    db.close();
+  });
+
+  test('他人已取消订单的 cancel 请求返回 403，不泄露买卖双方与蛋快照', async () => {
+    const { db, env } = await openHttpDb();
+    const listed = await handleMarket(post('/api/market/listings', SELLER_TOKEN, listingBody()), env, null);
+    const listing = (await read(listed)).listing as Record<string, any>;
+    const placed = await handleMarket(
+      post('/api/market/orders', BUYER_TOKEN, { listingId: listing.id, buyerRole: '收蛋角色' }),
+      env,
+      null,
+    );
+    const order = (await read(placed)).order as Record<string, any>;
+
+    const cancelled = await handleMarket(
+      post(`/api/market/orders/${order.id}/cancel`, BUYER_TOKEN),
+      env,
+      null,
+    );
+    expect(cancelled.status).toBe(200);
+    expect((await read(cancelled)).order.status).toBe('cancelled');
+
+    const denied = await handleMarket(
+      post(`/api/market/orders/${order.id}/cancel`, OTHER_TOKEN),
+      env,
+      null,
+    );
+    expect(denied.status).toBe(403);
+    expect(await read(denied)).toMatchObject({ ok: false, code: 'NOT_ORDER_PARTY' });
     db.close();
   });
 });

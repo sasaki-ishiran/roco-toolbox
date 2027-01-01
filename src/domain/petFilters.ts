@@ -1,9 +1,12 @@
 import type { OwnedPet, SpeciesEntry } from './types';
-import { isBreedableGroup } from './eggs';
-import { speciesDisplayName } from './speciesName';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import { groupSpeciesFamilies } from './speciesFamily';
-import { breedingBodyGradeOf, heightBodyOf } from '../shared/bodySize.js';
-import { isTrueShinyPet } from './shinyIdentity';
+
+// Exclude unrelated raw fields and inventory metadata from the hot grading path.
+// `voiceDb` is `number | null` in TS fixtures; Rust `OwnedPet.voice_db` is `f64`,
+// so normalize null to 0 (the same fallback used by the former TS logic).
+const gradeInput = ({ gender, voiceDb, medalBody, heightPercent, weightPercent }: OwnedPet) =>
+  ({ gender, voiceDb: voiceDb ?? 0, medalBody, heightPercent, weightPercent });
 
 export type TagKind = 'account' | 'body' | 'voice' | 'gender' | 'shiny' | 'eggGroup' | 'nature';
 
@@ -18,13 +21,9 @@ export function matchesHeightRange(
   heightPercent: number | null | undefined,
   range: HeightRange,
 ): boolean {
-  if (range.min === 0 && range.max === 100) return true;
-  return (
-    typeof heightPercent === 'number' &&
-    Number.isFinite(heightPercent) &&
-    heightPercent >= range.min &&
-    heightPercent <= range.max
-  );
+  const result = invokeOrThrow('matchesHeightRange', [heightPercent, range]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('matchesHeightRange', 'invalid-result');
 }
 
 /** 体重百分位范围（与身高同一套 0~100 口径）。 */
@@ -47,8 +46,9 @@ export function heightMetersOf(
   size: { min: number; max: number } | null | undefined,
   percent: number | null | undefined,
 ): number | null {
-  if (!size || typeof percent !== 'number' || !Number.isFinite(percent)) return null;
-  return size.min + (size.max - size.min) * (percent / 100);
+  const result = invokeOrThrow('heightMetersOf', [size, percent]);
+  if (result === null || typeof result === 'number') return result;
+  throw new RocoBridgeError('heightMetersOf', 'invalid-result');
 }
 
 /** 百分位 → 真实体重（公斤）；缺图鉴区间或百分位时返回 null。 */
@@ -56,8 +56,9 @@ export function weightKgOf(
   size: { small: number; big: number } | null | undefined,
   percent: number | null | undefined,
 ): number | null {
-  if (!size || typeof percent !== 'number' || !Number.isFinite(percent)) return null;
-  return size.small + (size.big - size.small) * (percent / 100);
+  const result = invokeOrThrow('weightKgOf', [size, percent]);
+  if (result === null || typeof result === 'number') return result;
+  throw new RocoBridgeError('weightKgOf', 'invalid-result');
 }
 
 export interface PetTag {
@@ -93,9 +94,6 @@ export const TARGET_MODE_LABELS: Record<TargetMode, string> = {
 /** 目标模式在界面上的固定顺序（单牌放在双牌左边，满分双牌在双牌右边）。 */
 export const TARGET_MODE_ORDER: readonly TargetMode[] = ['single', 'medal', 'perfect'];
 
-const PERFECT_DB = 100;
-const MEDAL_DB = 96;
-
 /**
  * 4 个档位，id 用上游的叫法（大婉 / 小婉 / 大粗 / 小粗）。
  * 展示时按模式加前缀：追满分 → 「满分大婉」，追双牌 → 「大婉」。
@@ -129,7 +127,9 @@ export const DEFAULT_SINGLE_MEDAL: SingleMedal = '大块头';
 export type TargetGrade = PetGrade | SingleMedal;
 
 export function isSingleMedal(value: unknown): value is SingleMedal {
-  return (SINGLE_MEDAL_ORDER as readonly unknown[]).includes(value);
+  const result = invokeOrThrow('isSingleMedal', [typeof value === 'string' ? value : null]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isSingleMedal', 'invalid-result');
 }
 
 export type TargetBody = '大块头' | '小不点';
@@ -152,20 +152,13 @@ export const GRADE_VOICE: Record<PetGrade, TargetVoice> = {
 
 /** 档位在界面上的写法：满分双牌带「满分」前缀，其余直接用简名。 */
 export function gradeLabel(grade: TargetGrade, mode: TargetMode): string {
-  return mode === 'perfect' && !isSingleMedal(grade) ? `满分${grade}` : grade;
+  const result = invokeOrThrow('gradeLabel', [grade, mode]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('gradeLabel', 'invalid-result');
 }
 
 /** 母本分级：落在 4 档之一，或「其他」（不够档）。 */
 export type MotherClass = PetGrade | '其他';
-
-/** 等级高低（用于一条链里挑代表母本）。 */
-const MOTHER_CLASS_RANK: Record<MotherClass, number> = {
-  大婉: 0,
-  小婉: 1,
-  大粗: 2,
-  小粗: 3,
-  其他: 4,
-};
 
 /** 母本等级从高到低；用于在一堆母本里挑代表。 */
 export const MOTHER_CLASS_ORDER: MotherClass[] = ['大婉', '小婉', '大粗', '小粗', '其他'];
@@ -175,9 +168,9 @@ export function betterMotherClass(
   a: MotherClass | null,
   b: MotherClass | null,
 ): MotherClass | null {
-  if (a === null) return b;
-  if (b === null) return a;
-  return MOTHER_CLASS_RANK[a] <= MOTHER_CLASS_RANK[b] ? a : b;
+  const result = invokeOrThrow('betterMotherClass', [a, b]);
+  if (result === null || typeof result === 'string') return result as MotherClass | null;
+  throw new RocoBridgeError('betterMotherClass', 'invalid-result');
 }
 
 /**
@@ -188,57 +181,16 @@ export function betterMotherClass(
  *   缺体型牌时用身高百分位（缺省 50%）分大/小。
  */
 export function classifyGrade(pet: OwnedPet, mode: TargetMode): PetGrade | null {
-  const threshold = mode === 'perfect' ? PERFECT_DB : MEDAL_DB;
-  const body = breedingBodyGradeOf(pet);
-  const big = body === BIG_BODY;
-  const small = body === SMALL_BODY;
-  const sweet = (pet.voiceDb ?? 0) > 0;
-  if (mode === 'single') {
-    const hasVoice = Math.abs(pet.voiceDb ?? 0) >= MEDAL_DB;
-    if (!big && !small && !hasVoice) return null;
-    // 只有体型牌：声音按正负（不足牌也保留方向）区分婉 / 粗。
-    if ((big || small) && !hasVoice) {
-      return big ? (sweet ? '大婉' : '大粗') : sweet ? '小婉' : '小粗';
-    }
-    // 只有声音牌：身高中线以上算大，以下算小。
-    if (!big && !small) {
-      const size = pet.heightPercent ?? pet.weightPercent ?? 50;
-      const large = size >= 50;
-      return large ? (sweet ? '大婉' : '大粗') : sweet ? '小婉' : '小粗';
-    }
-  }
-  // 双牌 / 满分双牌，以及单牌双牌都有：声音过阈值且体型已够档。
-  if (Math.abs(pet.voiceDb ?? 0) < threshold) return null;
-  if (!big && !small) return null;
-  if (big) return sweet ? '大婉' : '大粗';
-  return sweet ? '小婉' : '小粗';
+  const result = invokeOrThrow('classifyGrade', [gradeInput(pet), mode]);
+  if (result === null || typeof result === 'string') return result as PetGrade | null;
+  throw new RocoBridgeError('classifyGrade', 'invalid-result');
 }
 
 export function classifyMother(pet: OwnedPet, mode: TargetMode): MotherClass | null {
-  if (pet.gender !== '母') return null;
-  return classifyGrade(pet, mode) ?? '其他';
+  const result = invokeOrThrow('classifyMother', [gradeInput(pet), mode]);
+  if (result === null || typeof result === 'string') return result as MotherClass | null;
+  throw new RocoBridgeError('classifyMother', 'invalid-result');
 }
-
-// 固定标签全集：命中数为 0 时也保留在 tags 里
-const FIXED_TAGS: Array<{ id: string; kind: TagKind; label: string }> = [
-  { id: 'body:大块头', kind: 'body', label: '大块头' },
-  { id: 'body:小不点', kind: 'body', label: '小不点' },
-  { id: 'body:满体重', kind: 'body', label: '满体重' },
-  { id: 'body:零体重', kind: 'body', label: '零体重' },
-  // 身高到顶 / 到底单独两档（2026-10-29 用户要求）：奖牌按体重判，这两档按身高判
-  { id: 'body:满身高', kind: 'body', label: '满身高' },
-  { id: 'body:零身高', kind: 'body', label: '零身高' },
-  { id: 'voice:婉转声', kind: 'voice', label: '婉转声' },
-  // 满分按方向拆开（2026-10-04 用户拍板）：+100 婉转声满分 / -100 粗嗓门满分
-  { id: 'voice:+100', kind: 'voice', label: '+100' },
-  { id: 'voice:-100', kind: 'voice', label: '-100' },
-  { id: 'voice:粗嗓门', kind: 'voice', label: '粗嗓门' },
-  { id: 'gender:公', kind: 'gender', label: '公' },
-  { id: 'gender:母', kind: 'gender', label: '母' },
-  { id: 'shiny:炫彩', kind: 'shiny', label: '炫彩' },
-  { id: 'shiny:异色', kind: 'shiny', label: '异色' },
-  { id: 'shiny:异色炫彩', kind: 'shiny', label: '异色炫彩' },
-];
 
 const KIND_ORDER: Record<TagKind, number> = {
   account: 0,
@@ -250,40 +202,94 @@ const KIND_ORDER: Record<TagKind, number> = {
   nature: 6,
 };
 
+const TAG_KINDS = new Set<string>(Object.keys(KIND_ORDER));
+const speciesMapInput = (speciesByGameId: ReadonlyMap<number, SpeciesEntry>): Record<string, SpeciesEntry> =>
+  Object.fromEntries(speciesByGameId);
+
+/** 把 Rust 返回的 JSON pairs 数组或普通对象还原为标签索引的数值 Record。 */
+function recordFromRust(raw: unknown, mode: 'list' | 'count'): Record<string, number[]> | Record<string, number> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const entries: [string, unknown][] = Array.isArray(raw)
+    ? raw.map((pair) => {
+        if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string') return null;
+        return [pair[0], pair[1]] as [string, unknown];
+      }).filter((pair): pair is [string, unknown] => pair !== null)
+    : Object.entries(raw as Record<string, unknown>);
+  if (Array.isArray(raw) && entries.length !== raw.length) return null;
+  const out: Record<string, number[]> | Record<string, number> = {};
+  for (const [key, value] of entries) {
+    if (mode === 'list') {
+      if (!Array.isArray(value) || value.some((n) => typeof n !== 'number' || !Number.isInteger(n))) return null;
+      (out as Record<string, number[]>)[key] = value as number[];
+    } else {
+      if (typeof value !== 'number' || !Number.isInteger(value)) return null;
+      (out as Record<string, number>)[key] = value;
+    }
+  }
+  return out;
+}
+
+/** buildTagIndex 的 tags 需按 TS 的 KIND_ORDER + localeCompare 重排，保证 UI 顺序一致。 */
+function tagIndexFromRust(raw: unknown): BuildResult | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  if (!Array.isArray(value.tags)) return null;
+  const tags: PetTag[] = [];
+  for (const item of value.tags) {
+    if (!item || typeof item !== 'object') return null;
+    const tag = item as Record<string, unknown>;
+    if (
+      typeof tag.id !== 'string' ||
+      typeof tag.kind !== 'string' ||
+      !TAG_KINDS.has(tag.kind) ||
+      typeof tag.label !== 'string'
+    ) return null;
+    tags.push({ id: tag.id, kind: tag.kind as TagKind, label: tag.label });
+  }
+  const index = recordFromRust(value.index, 'list') as Record<string, number[]> | null;
+  const tagCounts = recordFromRust(value.tagCounts, 'count') as Record<string, number> | null;
+  if (!index || !tagCounts) return null;
+  tags.sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id));
+  const orderedCounts: Record<string, number> = {};
+  for (const tag of tags) orderedCounts[tag.id] = tagCounts[tag.id] ?? 0;
+  for (const [key, count] of Object.entries(tagCounts)) if (!(key in orderedCounts)) orderedCounts[key] = count;
+  return { tags, tagCounts: orderedCounts, index };
+}
+
+function searchIndexFromRust(raw: unknown): Map<string, string> | null {
+  if (!Array.isArray(raw)) return null;
+  const result = new Map<string, string>();
+  for (const pair of raw) {
+    if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string' || typeof pair[1] !== 'string') {
+      return null;
+    }
+    result.set(pair[0], pair[1]);
+  }
+  return result;
+}
+
 /**
  * 声音选项匹配（2026-10-05 修正，与抓包解析器 core.js 口径一致：
  * 婉转声 ≥96、粗嗓门 ≤-96，满分 ±100 单独一档）。
  * 各筛选器共用这一个函数，避免三处复制逻辑又改漏。
  */
 export function matchesVoiceOption(voiceDb: number, option: string): boolean {
-  switch (option) {
-    case '+100':
-      return voiceDb === 100;
-    case '-100':
-      return voiceDb === -100;
-    case '婉转声':
-      return voiceDb >= 96 && voiceDb <= 100;
-    case '粗嗓门':
-      return voiceDb <= -96;
-    default:
-      return false;
-  }
+  const result = invokeOrThrow('matchesVoiceOption', [voiceDb, option]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('matchesVoiceOption', 'invalid-result');
 }
 
 /** 这只精灵命中哪些单奖牌（单牌模式可同时命中多张，比如大块头 + 婉转声）。 */
 export function singleMedalsOfPet(pet: OwnedPet): SingleMedal[] {
-  const body = breedingBodyGradeOf(pet);
-  const medals: SingleMedal[] = [];
-  if (body === '大块头' || body === '小不点') medals.push(body);
-  for (const voice of ['婉转声', '+100', '粗嗓门', '-100'] as const) {
-    if (matchesVoiceOption(pet.voiceDb ?? 0, voice)) medals.push(voice);
-  }
-  return medals;
+  const result = invokeOrThrow('singleMedalsOfPet', [gradeInput(pet)]);
+  if (Array.isArray(result)) return result;
+  throw new RocoBridgeError('singleMedalsOfPet', 'invalid-result');
 }
 
 export function matchesSingleMedal(pet: OwnedPet, medal: SingleMedal): boolean {
-  if (medal === '大块头' || medal === '小不点') return breedingBodyGradeOf(pet) === medal;
-  return matchesVoiceOption(pet.voiceDb ?? 0, medal);
+  const result = invokeOrThrow('matchesSingleMedal', [gradeInput(pet), medal]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('matchesSingleMedal', 'invalid-result');
 }
 
 /**
@@ -296,8 +302,9 @@ export function matchesTargetGrade(
   grade: TargetGrade,
   mode: TargetMode,
 ): boolean {
-  if (isSingleMedal(grade)) return matchesSingleMedal(pet, grade);
-  return classifyGrade(pet, mode) === grade;
+  const result = invokeOrThrow('matchesTargetGrade', [gradeInput(pet), grade, mode]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('matchesTargetGrade', 'invalid-result');
 }
 
 export type TargetMedalCounts = Record<PetGrade | SingleMedal, number>;
@@ -312,44 +319,23 @@ export function countTargetMedals(
   mode: TargetMode,
   gender?: '公' | '母',
 ): TargetMedalCounts {
-  const counts: TargetMedalCounts = {
-    大块头: 0,
-    小不点: 0,
-    婉转声: 0,
-    '+100': 0,
-    粗嗓门: 0,
-    '-100': 0,
-    大婉: 0,
-    大粗: 0,
-    小婉: 0,
-    小粗: 0,
-  };
-  for (const pet of pets) {
-    if (gender && pet.gender !== gender) continue;
-    if (mode === 'single') {
-      for (const medal of singleMedalsOfPet(pet)) counts[medal] += 1;
-      continue;
-    }
-    const grade = classifyGrade(pet, mode);
-    if (grade) counts[grade] += 1;
-  }
-  return counts;
+  const result = invokeOrThrow('countTargetMedals', [pets.map(gradeInput), mode, gender]);
+  if (result && typeof result === 'object' && '大婉' in result) return result as TargetMedalCounts;
+  throw new RocoBridgeError('countTargetMedals', 'invalid-result');
 }
 
 /** 组合目标对应的体型方向；单牌目标没有组合方向时返回 null。 */
 export function targetBodyOfGrade(grade: TargetGrade): TargetBody | null {
-  if (grade === '大块头' || grade === '小不点') return grade;
-  if (isSingleMedal(grade)) return null;
-  return GRADE_BODY[grade];
+  const result = invokeOrThrow('targetBodyOfGrade', [grade]);
+  if (result === null || typeof result === 'string') return result as TargetBody | null;
+  throw new RocoBridgeError('targetBodyOfGrade', 'invalid-result');
 }
 
 /** 组合目标对应的声音方向；单牌目标原样返回声音单牌，否则 null。 */
 export function targetVoiceOfGrade(grade: TargetGrade): string | null {
-  if (grade === '婉转声' || grade === '+100' || grade === '粗嗓门' || grade === '-100') {
-    return grade;
-  }
-  if (isSingleMedal(grade)) return null;
-  return GRADE_VOICE[grade];
+  const result = invokeOrThrow('targetVoiceOfGrade', [grade]);
+  if (result === null || typeof result === 'string') return result;
+  throw new RocoBridgeError('targetVoiceOfGrade', 'invalid-result');
 }
 
 export function buildTagIndex(
@@ -357,106 +343,13 @@ export function buildTagIndex(
   speciesByGameId: Map<number, SpeciesEntry>,
   eggGroupNames: Record<number, string>,
 ): BuildResult {
-  const index: Record<string, number[]> = {};
-  const tagMeta = new Map<string, PetTag>();
-
-  for (const fixed of FIXED_TAGS) {
-    index[fixed.id] = [];
-    tagMeta.set(fixed.id, { id: fixed.id, kind: fixed.kind, label: fixed.label });
-  }
-
-  const addTag = (id: string, kind: TagKind, label: string, petIndex: number) => {
-    if (!index[id]) index[id] = [];
-    index[id].push(petIndex);
-    if (!tagMeta.has(id)) tagMeta.set(id, { id, kind, label });
-  };
-
-  owned.forEach((pet, i) => {
-    addTag(`account:${pet.account}`, 'account', pet.account, i);
-
-    if (pet.medalBody === '大块头') addTag('body:大块头', 'body', '大块头', i);
-    else if (pet.medalBody === '小不点') addTag('body:小不点', 'body', '小不点', i);
-    if (
-      (pet.medalBody === '大块头' && (pet.weightPercent ?? -Infinity) >= 100) ||
-      (pet.medalBody === '小不点' && (pet.weightPercent ?? Infinity) <= 0)
-    ) {
-      addTag(
-        pet.medalBody === '大块头' ? 'body:满体重' : 'body:零体重',
-        'body',
-        pet.medalBody === '大块头' ? '满体重' : '零体重',
-        i,
-      );
-    }
-
-    // 身高正好到顶 / 到底（与合格口径同一个判定，100% / 0% 才算）
-    const heightExtreme = heightBodyOf(pet.heightPercent);
-    if (heightExtreme === BIG_BODY) addTag('body:满身高', 'body', '满身高', i);
-    else if (heightExtreme === SMALL_BODY) addTag('body:零身高', 'body', '零身高', i);
-
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '婉转声')) {
-      addTag('voice:婉转声', 'voice', '婉转声', i);
-    }
-    // 满分按方向拆开（2026-10-04 用户拍板）：+100 / -100；粗嗓门 = 负向低音（≤-96，2026-10-05 修正过宽）
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '+100')) addTag('voice:+100', 'voice', '+100', i);
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '-100')) addTag('voice:-100', 'voice', '-100', i);
-    if (pet.voiceDb != null && matchesVoiceOption(pet.voiceDb ?? 0, '粗嗓门')) addTag('voice:粗嗓门', 'voice', '粗嗓门', i);
-
-    // 性别「未知」不再生成标签（2026-10-04 用户拍板去掉）
-    if (pet.gender !== '未知') addTag(`gender:${pet.gender}`, 'gender', pet.gender, i);
-
-    // 稀有度（2026-10-05 增加炫彩，用户拍板直接从导入内容读 isColorful）：
-    // 异色 + 炫彩 → 卡片上只显示「异色炫彩」一个标签，不再同时显示两个；
-    // 但**筛选**要按包含关系算（2026-11-22 用户口径）：异色炫彩既算炫彩也算异色，
-    // 单独筛「炫彩」或「异色」时不能把它排除在外。
-    // 2026-12-26 用户口径：地区异色 / 其他样子不算异色，只有真异色才进异色标签。
-    const trueShiny = isTrueShinyPet(pet, speciesByGameId);
-    const shinyKind = trueShiny && pet.isColorful ? '异色炫彩' : pet.isColorful ? '炫彩' : trueShiny ? '异色' : null;
-    if (shinyKind) {
-      addTag(`shiny:${shinyKind}`, 'shiny', shinyKind, i);
-      if (shinyKind === '异色炫彩') {
-        addTag('shiny:炫彩', 'shiny', '炫彩', i);
-        addTag('shiny:异色', 'shiny', '异色', i);
-      }
-    }
-
-    const species = speciesByGameId.get(pet.gameId);
-    if (species) {
-      for (const group of species.eggGroups) {
-        if (isBreedableGroup(group)) {
-          addTag(`eggGroup:${group}`, 'eggGroup', eggGroupNames[group] ?? `蛋组${group}`, i);
-        }
-      }
-    }
-
-    addTag(`nature:${pet.nature}`, 'nature', pet.nature, i);
-  });
-
-  const tags = [...tagMeta.values()].sort(
-    (a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.id.localeCompare(b.id),
-  );
-  const tagCounts: Record<string, number> = {};
-  for (const tag of tags) tagCounts[tag.id] = (index[tag.id] ?? []).length;
-
-  return { tags, tagCounts, index };
-}
-
-const kindOfTag = (tagId: string): string => tagId.split(':')[0];
-
-function unionOf(index: BuildResult['index'], tagIds: string[]): Set<number> {
-  const union = new Set<number>();
-  for (const id of tagIds) for (const i of index[id] ?? []) union.add(i);
-  return union;
-}
-
-function groupSelectedByKind(selectedTagIds: string[]): Map<string, string[]> {
-  const byKind = new Map<string, string[]>();
-  for (const id of selectedTagIds) {
-    const kind = kindOfTag(id);
-    const list = byKind.get(kind) ?? [];
-    list.push(id);
-    byKind.set(kind, list);
-  }
-  return byKind;
+  const result = tagIndexFromRust(invokeOrThrow('buildTagIndex', [
+    owned.map((pet) => ({ ...pet, voiceDb: pet.voiceDb ?? 0 })),
+    speciesMapInput(speciesByGameId),
+    eggGroupNames,
+  ]));
+  if (result) return result;
+  throw new RocoBridgeError('buildTagIndex', 'invalid-result');
 }
 
 /**
@@ -465,10 +358,11 @@ function groupSelectedByKind(selectedTagIds: string[]): Map<string, string[]> {
  * 未选任何标签时返回空数组。
  */
 export function filterByTags(index: BuildResult['index'], selectedTagIds: string[]): number[] {
-  if (selectedTagIds.length === 0) return [];
-  const kindUnions = [...groupSelectedByKind(selectedTagIds).values()].map((ids) => unionOf(index, ids));
-  const [first, ...rest] = kindUnions;
-  return [...first].filter((i) => rest.every((set) => set.has(i))).sort((a, b) => a - b);
+  const raw = invokeOrThrow('filterByTags', [index, selectedTagIds]);
+  if (Array.isArray(raw) && raw.every((n) => typeof n === 'number' && Number.isInteger(n))) {
+    return raw as number[];
+  }
+  throw new RocoBridgeError('filterByTags', 'invalid-result');
 }
 
 /**
@@ -482,67 +376,56 @@ export function computeFacetCounts(
   withinIndices?: readonly number[],
   intersectingKind?: string,
 ): Record<string, number> {
-  const byKind = groupSelectedByKind(selectedTagIds);
-  const baseCache = new Map<string, Set<number> | null>();
-
-  const baseFor = (excludeKind: string): Set<number> | null => {
-    if (baseCache.has(excludeKind)) return baseCache.get(excludeKind) ?? null;
-    let base: Set<number> | null = withinIndices === undefined ? null : new Set(withinIndices);
-    for (const [kind, ids] of byKind) {
-      if (kind === excludeKind) continue;
-      const matches = kind === intersectingKind
-        ? ids.map((id) => new Set(index[id] ?? []))
-        : [unionOf(index, ids)];
-      for (const match of matches) {
-        base = base === null ? match : new Set<number>([...base].filter((index) => match.has(index)));
-      }
-    }
-    baseCache.set(excludeKind, base);
-    return base;
-  };
-
-  const counts: Record<string, number> = {};
-  for (const tagId of Object.keys(index)) {
-    const base = baseFor(kindOfTag(tagId));
-    const list = index[tagId] ?? [];
-    counts[tagId] = base === null ? list.length : list.filter((i) => base.has(i)).length;
-  }
-  return counts;
+  const raw = invokeOrThrow('computeFacetCounts', [
+    index,
+    selectedTagIds,
+    withinIndices ?? null,
+    intersectingKind ?? null,
+  ]);
+  const counts = recordFromRust(raw, 'count');
+  if (counts) return counts as Record<string, number>;
+  throw new RocoBridgeError('computeFacetCounts', 'invalid-result');
 }
 
 /**
  * 一只精灵/一条链所属的进化链键（与 `buildChainSearchIndex` 的键同一口径）：
  * 有 evolutionId 用它，否则退回物种 key，再退回 gameId（图鉴未收录的精灵）。
  */
-export const chainKeyOf = (entry: SpeciesEntry | undefined, gameId: number): string =>
-  entry?.evolutionId ?? entry?.key ?? String(gameId);
+export const chainKeyOf = (entry: SpeciesEntry | undefined, gameId: number): string => {
+  const result = invokeOrThrow('chainKeyOf', [
+    entry && { key: entry.key ?? String(gameId), evolutionId: entry.evolutionId }, gameId,
+  ]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('chainKeyOf', 'invalid-result');
+};
 
 /**
  * 进化链搜索索引（2026-10-05 用户拍板）：链 → 该链**全部成员**的可搜索文本
- * （每个成员的官方显示名 + 物种名 + 官方名 + 形态 + 图鉴号，小写空格连接）。
+ * （每个成员的官方显示名 + 物种名 + 图鉴号，小写空格连接）。
  *
  * 为什么要有它：有些精灵进化后名称变化很大（火花 → 焰火 → 火神），
  * 按当前视角里的那一个名字搜不到同链的其它形态。搜链上任一成员名/图鉴号，
- * 都应命中整条链上的精灵。同 eggGameId 的分支形态（加油海葵 / 加油蟹等）
- * 也合并成同一搜索家族。三个页面的搜索（全部 / 种公 / 母本）共用这一份索引。
+ * 都应命中整条链上的精灵。三个页面的搜索（全部 / 种公 / 母本）共用这一份索引。
  */
 export function buildChainSearchIndex(catalogSpecies: SpeciesEntry[]): Map<string, string> {
-  const index = new Map<string, string>();
+  const result = searchIndexFromRust(invokeOrThrow('buildChainSearchIndex', [catalogSpecies]));
+  if (!result) throw new RocoBridgeError('buildChainSearchIndex', 'invalid-result');
+  // Rust 内核按 evolutionId 分组，已产出每个链成员的显示名（含 officialName/form）、
+  // 物种名与图鉴号。2026-12-28 test 增量：同 eggGameId 的分支形态可能带不同
+  // evolutionId，这里只把同一家族内**不同链键**的 Rust 结果合并，不额外合成字段 token，
+  // 以保证未跨链时与 Rust 返回值严格一致。
+  if (result.size === 0) return result;
   for (const family of groupSpeciesFamilies(catalogSpecies)) {
+    const keys = [...new Set(family.map(entry => chainKeyOf(entry, entry.gameId)))].filter(key => result.has(key));
+    if (keys.length <= 1) continue;
     const tokens = new Set<string>();
-    for (const entry of family) {
-      tokens.add(speciesDisplayName(entry, entry.name));
-      if (entry.name) tokens.add(entry.name);
-      if (entry.officialName) tokens.add(entry.officialName);
-      if (entry.form) tokens.add(entry.form);
-      if (entry.number) tokens.add(entry.number);
+    for (const key of keys) {
+      for (const token of (result.get(key) ?? '').split(' ')) if (token) tokens.add(token);
     }
-    const text = [...tokens].join(' ').toLowerCase();
-    for (const entry of family) {
-      index.set(chainKeyOf(entry, entry.gameId), text);
-    }
+    const text = [...tokens].join(' ');
+    for (const key of keys) result.set(key, text);
   }
-  return index;
+  return result;
 }
 
 /**
@@ -552,19 +435,9 @@ export function buildChainSearchIndex(catalogSpecies: SpeciesEntry[]): Map<strin
  * 这个按蛋（把古卷执政官/海盔虫_磨损等分支形态也算进同一颗蛋）。
  */
 export function buildEggSearchIndex(catalogSpecies: SpeciesEntry[]): Map<string, string> {
-  const byEgg = new Map<string, Set<string>>();
-  for (const entry of catalogSpecies) {
-    if (entry.eggGameId == null) continue;
-    const key = `egg:${entry.eggGameId}`;
-    const set = byEgg.get(key) ?? new Set<string>();
-    set.add(speciesDisplayName(entry, entry.name));
-    if (entry.name) set.add(entry.name);
-    if (entry.number) set.add(entry.number);
-    byEgg.set(key, set);
-  }
-  return new Map(
-    [...byEgg.entries()].map(([key, set]) => [key, [...set].join(' ').toLowerCase()]),
-  );
+  const result = searchIndexFromRust(invokeOrThrow('buildEggSearchIndex', [catalogSpecies]));
+  if (result) return result;
+  throw new RocoBridgeError('buildEggSearchIndex', 'invalid-result');
 }
 
 export interface MotherGroup {
@@ -599,7 +472,9 @@ export interface MotherGroup {
 
 /** 是否落在 4 档里（「其他」不算）。 */
 export function isPetGrade(value: MotherClass | null): value is PetGrade {
-  return value !== null && value !== '其他';
+  const result = invokeOrThrow('isPetGrade', [value]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isPetGrade', 'invalid-result');
 }
 
 /**
@@ -607,11 +482,10 @@ export function isPetGrade(value: MotherClass | null): value is PetGrade {
  * 达成状态实时算，不额外存——导入新数据后自动反映。
  */
 export function plannedAchievements(groups: MotherGroup[], plan: readonly string[]): MotherGroup[] {
-  const planned = new Set(plan);
-  return groups.filter((group) => planned.has(group.chainKey) && group.quality);
+  const indices = invokeOrThrow('plannedAchievements', [groups.map(g => [g.chainKey, g.quality]), plan]);
+  if (Array.isArray(indices)) return indices.map(i => groups[i]);
+  throw new RocoBridgeError('plannedAchievements', 'invalid-result');
 }
-
-const eggKeyOf = (eggGameId: number): string => `egg:${eggGameId}`;
 
 /**
  * 按**蛋**分组母本（2026-10-05 用户拍板：分组单位从「进化链」改成「蛋」）。
@@ -631,70 +505,10 @@ export function groupMothersByEgg(
   catalogSpecies: SpeciesEntry[] = [],
   mode: TargetMode,
 ): MotherGroup[] {
-  const groups = new Map<
-    string,
-    {
-      eggGameId: number;
-      species?: SpeciesEntry;
-      memberIndexes: number[];
-      hasMother: boolean;
-      bestClass: MotherClass | null;
-    }
-  >();
-
-  const ensure = (eggGameId: number, species?: SpeciesEntry) => {
-    const key = eggKeyOf(eggGameId);
-    let group = groups.get(key);
-    if (!group) {
-      group = { eggGameId, species, memberIndexes: [], hasMother: false, bestClass: null };
-      groups.set(key, group);
-    } else if (species && !group.species) {
-      group.species = species;
-    }
-    return group;
-  };
-
-  const restrictToCatalog = catalogSpecies.length > 0;
-  if (restrictToCatalog) {
-    for (const entry of catalogSpecies) {
-      // 只以「蛋物种」本身为全集（一个蛋物种一行）；归属它的其它形态靠成员下标带出来
-      if (entry.eggGameId == null || entry.eggGameId !== entry.gameId) continue;
-      ensure(entry.eggGameId, entry);
-    }
-  }
-
-  owned.forEach((pet, index) => {
-    const species = speciesByGameId.get(pet.gameId);
-    const eggGameId = species?.eggGameId;
-    if (eggGameId == null) return; // 无蛋血脉（首领形态等）不进母本清单
-    if (restrictToCatalog && !groups.has(eggKeyOf(eggGameId))) return; // 图鉴未收录的精灵不参与
-    const group = ensure(eggGameId, speciesByGameId.get(eggGameId) ?? species);
-    group.memberIndexes.push(index);
-    const motherClass = classifyMother(pet, mode);
-    if (motherClass !== null) {
-      group.hasMother = true;
-      if (group.bestClass === null || MOTHER_CLASS_RANK[motherClass] < MOTHER_CLASS_RANK[group.bestClass]) {
-        group.bestClass = motherClass;
-      }
-    }
-  });
-
-  const result: MotherGroup[] = [...groups.entries()].map(([chainKey, group]) => ({
-    chainKey,
-    eggGameId: group.eggGameId,
-    collected: group.hasMother,
-    quality: isPetGrade(group.bestClass),
-    motherClass: group.bestClass,
-    formLabel: speciesDisplayName(group.species, ''),
-    number: group.species?.number ?? '',
-    eggGroups: (group.species?.eggGroups ?? [])
-      .filter(isBreedableGroup)
-      .sort((a, b) => a - b),
-    memberIndexes: group.memberIndexes,
-  }));
-
-  const rankOf = (group: MotherGroup): number =>
-    group.motherClass === null ? 99 : MOTHER_CLASS_RANK[group.motherClass];
-  result.sort((a, b) => rankOf(a) - rankOf(b));
-  return result;
+  const rows = invokeOrThrow('groupMothersByEgg', [
+    owned.map(pet => ({ ...gradeInput(pet), gameId: pet.gameId })),
+    speciesMapInput(speciesByGameId), catalogSpecies, mode,
+  ]);
+  if (Array.isArray(rows)) return rows;
+  throw new RocoBridgeError('groupMothersByEgg', 'invalid-result');
 }

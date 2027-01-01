@@ -17,8 +17,6 @@ export interface CollapsibleRailContextValue {
   onOpenChange: (open: boolean) => void;
   /** 外层标题栏里的收起 / 展开按钮调用，带上当前按钮用于关闭后还焦点 */
   requestToggle: (trigger?: HTMLElement | null) => void;
-  /** 外层是否把收起 / 展开状态交给本上下文处理；没有传 onCollapsedChange 时由按钮自己调 collapse.toggle */
-  canToggle: boolean;
   /** 面板展开时取最近一次点击的开关按钮，作为关闭后的焦点落点 */
   getReturnTo: () => HTMLElement | null;
 }

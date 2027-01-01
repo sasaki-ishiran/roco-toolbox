@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 /**
  * 「绑定游戏号」的四个勾选态（2026-11-27）。
  *
@@ -14,13 +15,14 @@
 export type BindingState = '已绑定' | '将绑定' | '将解绑' | '未绑定';
 
 export function bindingStateOf(input: { selected: boolean; published: boolean }): BindingState {
-  if (input.published) return input.selected ? '已绑定' : '将解绑';
-  return input.selected ? '将绑定' : '未绑定';
+  const result = invokeOrThrow('bindingStateOf', [input]) as BindingState | null | undefined;
+  if (result === '已绑定' || result === '将绑定' || result === '将解绑' || result === '未绑定') return result;
+  throw new RocoBridgeError('bindingStateOf', 'invalid-result');
 }
 
 /** 「将解绑」的确认文案：解绑 = 机器人马上认不到这个号，必须把号名列出来。 */
 export function unbindConfirmText(names: readonly string[]): string {
-  const list = names.join('、');
-  const count = names.length;
-  return `解绑后机器人就认不到这些游戏号了：${list}。确定要解绑这 ${count} 个号吗？`;
+  const result = invokeOrThrow('unbindConfirmText', [names]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('unbindConfirmText', 'invalid-result');
 }

@@ -112,7 +112,8 @@ export function MarketPane({
       },
       unlist: async (egg) => {
         await deleteMarketListing(listingIdOfEgg(egg));
-        marketStore.set(clearPrice(local, egg.id));
+        // 服务端模式不把快照写回本地；仅本地演示模式清掉本地价格缓存。
+        if (!serverMode) marketStore.set(clearPrice(local, egg.id));
         await after();
       },
       buy: async (egg, delivery) => {
@@ -154,7 +155,7 @@ export function MarketPane({
         await after();
       },
     };
-  }, [local, me, listingIdByEgg, server.listings]);
+  }, [local, me, listingIdByEgg, server.listings, serverMode]);
 
   return (
     <MarketPage

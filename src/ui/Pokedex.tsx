@@ -483,7 +483,7 @@ function PokedexSkillsPanel({ speciesKey }: { speciesKey: string }) {
                 共 {skillSet.total} 个
               </span>
             </div>
-            <input type="search" data-testid="skill-query" aria-label="搜索技能"
+            <input type="text" role="searchbox" data-testid="skill-query" aria-label="搜索技能"
               value={query} onChange={event => setQuery(event.target.value)}
               placeholder="搜索技能名、系别或效果" />
             <div
@@ -1155,6 +1155,7 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
         <div className="pokedex-search-box relative min-w-0 flex-1">
           <input
             type="text"
+            role="searchbox"
             data-mat="search"
             data-testid="pokedex-search"
             aria-label="搜索图鉴"

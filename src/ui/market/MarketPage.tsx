@@ -219,6 +219,18 @@ const eggPercentsOf = (
 };
 
 
+/**
+ * 2026-12-28 缺陷修复：placed/delivered 状态文案统一为「待交付 / 已交付，待确认」；
+ * 争议中保留上游 progress.label「争议中」，其余状态沿用上游进度标签。
+ */
+function orderStatusTextOf(order: MarketOrder, side: 'buy' | 'sell', now: number): string {
+  const progress = orderProgressOf(order, side, now);
+  if (order.dispute?.status === 'open') return progress.label;
+  if (order.status === 'placed') return '待交付';
+  if (order.status === 'delivered') return '已交付，待确认';
+  return progress.label;
+}
+
 export function MarketPage({
   data,
   eggs,
@@ -1021,10 +1033,9 @@ export function MarketPage({
         >
           {visibleOrders.map(({ order, egg, sellerName }) => {
             const side = order.buyerAccountId === me ? 'buy' : 'sell';
-            const progress = orderProgressOf(order, side, now);
             const free = isFreeOrder(order);
             const disputedOpen = order.dispute?.status === 'open';
-            const statusText = progress.label;
+            const statusText = orderStatusTextOf(order, side, now);
             return (
               <div key={order.id} className="egg-card-slot">
               <button
@@ -1538,12 +1549,13 @@ export function MarketPage({
   const activeOrder = activeOrderRow?.order;
   const activeOrderSide: 'buy' | 'sell' = activeOrder && activeOrder.buyerAccountId === me ? 'buy' : 'sell';
   const activeOrderProgress = activeOrder ? orderProgressOf(activeOrder, activeOrderSide, now) : null;
+  const activeOrderStatusText = activeOrder ? orderStatusTextOf(activeOrder, activeOrderSide, now) : '';
   const activeOrderFree = activeOrder ? isFreeOrder(activeOrder) : false;
   const activeOrderDisputedOpen = activeOrder?.dispute?.status === 'open';
   const activeOrderCanShip = !!actions && !!activeOrder && activeOrderSide === 'sell' &&
     activeOrder.status === 'placed' && !activeOrderDisputedOpen;
   const activeOrderCanConfirm = !!actions && !!activeOrder && activeOrderSide === 'buy' &&
-    (activeOrder.status === 'placed' || activeOrder.status === 'delivered') && !activeOrderDisputedOpen;
+    activeOrder.status === 'delivered' && !activeOrderDisputedOpen;
   const activeOrderCanCancel = !!actions && !!activeOrder && !activeOrderDisputedOpen &&
     (activeOrderSide === 'buy'
       ? activeOrder.status === 'placed'
@@ -2002,7 +2014,7 @@ export function MarketPage({
                   }`}
                   data-testid="market-order-progress-label"
                 >
-                  {activeOrderProgress.label}
+                  {activeOrderStatusText}
                 </span>
                 {activeOrderProgress.deadlineText ? (
                   <span className="text-[10px] text-slate-600" data-testid="market-order-deadline">

@@ -274,3 +274,36 @@ test('POST label 写回完整父母高重/分贝/绿窝/串窝，重新读取仍
   expect(stored?.state.eggs[0].parents).toEqual(parents);
   db.close();
 });
+
+describe('非业务异常不回显原始错误信息', () => {
+  test('存储异常 DUPLICATE_EGG_KEY 返回 500 通用文案，不当 400 INVALID_ACTION 回显', async () => {
+    const db = openFullDb();
+    await createGroupState(asD1(db), {
+      groupId: 'g1',
+      state: stateWith([eggOf('egg-a')]),
+      now: NOW,
+    });
+    const env = {
+      ...envOf(db),
+      DB: new Proxy(asD1(db), {
+        get(target, prop) {
+          return prop === 'batch'
+            ? async (): Promise<never> => { throw new Error('DUPLICATE_EGG_KEY'); }
+            : Reflect.get(target, prop);
+        },
+      }),
+    } as unknown as Env;
+    const response = await handleEggMatching(
+      request('POST', {
+        baseVersion: 0,
+        action: { type: 'label', id: 'egg-a', nature: '固执', body: '大块头', voice: '婉转声' },
+      }),
+      env, null, 'acc-seller', 'g1', NOW + 1000,
+    );
+    expect(response.status).toBe(500);
+    const body = await read(response);
+    expect(body.code).not.toBe('INVALID_ACTION');
+    expect(JSON.stringify(body)).not.toContain('DUPLICATE_EGG_KEY');
+    db.close();
+  });
+});

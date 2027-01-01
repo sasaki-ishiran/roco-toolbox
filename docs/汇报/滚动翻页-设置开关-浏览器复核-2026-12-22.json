@@ -1,0 +1,78 @@
+{
+  "date": "2026-12-22",
+  "url": "http://localhost:5201/",
+  "viewport": "844x390",
+  "results": [
+    {
+      "name": "默认开启：滚动翻页已接管，4页95只，当前01",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "滚动到第2页，当前页码02",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "设置行位于「外观画风」之后，默认已开启",
+      "pass": true,
+      "extra": "{\"label\":\"滚动翻页 已开启\",\"prev\":\"profile-settings-theme\"}"
+    },
+    {
+      "name": "点击关闭：aria-checked=false、文案已关闭、localStorage=1",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "关闭后回原单页模式：无滚动翻页节点，当前01，30张卡",
+      "pass": true,
+      "extra": "{\"sh\":335,\"ch\":335,\"st\":0}"
+    },
+    {
+      "name": "关闭后 next 直接切到02，显示测试甲-031，scrollTop=0",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "关闭后点页码04直接切到末页，5只",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "关闭后 prev 直接回03",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "刷新后仍为已关闭",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "再次点击开启：aria-checked=true、已开启、键已清除",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "重新开启后恢复滚动翻页，当前01，95张卡（全部页挂载）",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "重新开启后滚动仍能到02",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "刷新后仍为已开启（默认）",
+      "pass": true,
+      "extra": ""
+    },
+    {
+      "name": "pageErrors=0",
+      "pass": true,
+      "extra": ""
+    }
+  ],
+  "pageErrors": []
+}

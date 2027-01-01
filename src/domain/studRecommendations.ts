@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import { chainTopNaturesByGameId } from '../data/catalog';
 import type { SpeciesEntry } from './types';
 
@@ -21,16 +22,9 @@ export type PetStats = NonNullable<SpeciesEntry['stats']>;
 
 /** 种族值 → 八大性格之一的兜底推荐。 */
 export function fallbackNature(stats: PetStats): string {
-  if (stats.spe > Math.max(stats.atk, stats.spa) + 10) return '胆小';
-  if (stats.spa > stats.atk) return '聪明';
-  if (stats.atk > stats.spa) return '固执';
-  if (
-    stats.hp >= Math.max(stats.def, stats.spd) &&
-    (stats.atk + stats.spa) * 2 < stats.hp + stats.def + stats.spd
-  ) {
-    return '沉默';
-  }
-  return '踏实';
+  const result = invokeOrThrow('fallbackNature', [stats]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('fallbackNature', 'invalid-result');
 }
 
 /**
@@ -38,10 +32,7 @@ export function fallbackNature(stats: PetStats): string {
  * 有 PVP 推荐取前两个（换蛋推荐用第一个），没有走种族值兜底。
  */
 export function recommendedNaturesForSpecies(entry: SpeciesEntry | undefined): string[] {
-  const fromPvp = entry?.recommendedNatures ?? [];
-  if (fromPvp.length > 0) return fromPvp;
-  if (entry?.stats) return [fallbackNature(entry.stats)];
-  return [];
+  return recommendedFromRust('recommendedNaturesForSpecies', entry);
 }
 
 /**
@@ -55,8 +46,21 @@ export function recommendedNaturesForSpecies(entry: SpeciesEntry | undefined): s
  * 能换到的性格（别人愿意孵的那些蛋）。
  */
 export function swappableNaturesForSpecies(entry: SpeciesEntry | undefined): string[] {
-  if (!entry) return [];
-  const chainNatures = chainTopNaturesByGameId.get(entry.gameId);
-  if (chainNatures && chainNatures.length > 0) return chainNatures;
-  return recommendedNaturesForSpecies(entry);
+  return recommendedFromRust('swappableNaturesForSpecies', entry);
+}
+
+function recommendedFromRust(
+  op: 'recommendedNaturesForSpecies' | 'swappableNaturesForSpecies',
+  entry: SpeciesEntry | undefined,
+): string[] {
+  const chain = entry && op === 'swappableNaturesForSpecies' ? chainTopNaturesByGameId.get(entry.gameId) : undefined;
+  const result = invokeOrThrow(op, [
+    entry && { gameId: entry.gameId, stats: entry.stats, recommendedNatures: entry.recommendedNatures },
+    entry && chain ? { [entry.gameId]: chain } : {},
+  ]) as string[];
+  if (!Array.isArray(result) || !result.every(v => typeof v === 'string')) throw new RocoBridgeError(op, 'invalid-result');
+  // The public API returns the catalog array itself when it supplied the answer.
+  const source = chain?.length ? chain : entry?.recommendedNatures;
+  return source?.length && result.length === source.length && result.every((v, i) => v === source[i])
+    ? source : result;
 }

@@ -6,7 +6,6 @@ import { GroupPlanHub } from './plan/GroupPlanHub';
 import { SubpageHeader } from './SubpageHeader';
 import { useCollectionGroups } from './useCollectionGroups';
 import { useSnapshots } from './useSnapshots';
-import { useLandscape } from './useWideLandscape';
 
 export interface CollectionGroupsProps {
   onNavigate?: (intent: NavigationIntent) => void;
@@ -21,11 +20,6 @@ export interface CollectionGroupsProps {
   /** 「我的」页的蛋仓入口直达：打开换蛋页的蛋仓屏（2026-11-25 U2） */
   openEggStock?: boolean;
   onEggStockOpened?: () => void;
-  /**
-   * 这次蛋仓是从「我的」进来的（2026-11-25 U3）：蛋仓屏的「返回」回「我的」，
-   * 不传 = 回换蛋页（`EggMatchingHub` 的默认行为）。
-   */
-  onEggStockBack?: () => void;
   /** 方案 A：从首页直达「我的蛋仓 / 精灵赐福」时，以独立全屏二级页展示。 */
   standaloneView?: 'egg-stock' | 'blessing';
   onSubpageBack?: () => void;
@@ -54,13 +48,11 @@ export function CollectionGroups({
   onBlessingOpened,
   openEggStock = false,
   onEggStockOpened,
-  onEggStockBack,
   standaloneView,
   onSubpageBack,
 }: CollectionGroupsProps) {
   const { snapshots } = useSnapshots();
   const hook = useCollectionGroups({ snapshots, species, catalogVersion: CATALOG_VERSION });
-  const landscape = useLandscape();
   /** 没有蛋仓作用域（未入组 / 未同步）时也能在换蛋页内切到「精灵赐福」页签（2026-12-28，不跳新页面）。 */
   const [blessingFallbackOpen, setBlessingFallbackOpen] = useState(false);
   const inGroup = hook.pageMode === 'group' && hook.currentGroup != null;
@@ -80,15 +72,13 @@ export function CollectionGroups({
     blessingOpenedRef.current?.();
   }, [openBlessing, standaloneView, groupLoading, inGroup]);
 
-  const backToHome = onSubpageBack ?? onEggStockBack;
-
   if (standaloneView === 'blessing') {
     return (
       <div data-testid="blessing-subpage">
-        {backToHome ? (
+        {onSubpageBack ? (
           <SubpageHeader
             title="精灵赐福"
-            onBack={backToHome}
+            onBack={onSubpageBack}
             backTestId="blessing-back-to-profile"
             maxWidthClass="max-w-md"
           />
@@ -103,18 +93,12 @@ export function CollectionGroups({
     );
   }
 
-  // 横屏且已入组时，EggStorePage 自身会在右侧标题栏渲染 egg-stock-rail-back，不再叠第二个返回顶栏
-  const showEggStockHeader =
-    standaloneView === 'egg-stock' &&
-    Boolean(backToHome) &&
-    !(inGroup && landscape && Boolean(onEggStockBack));
-
   return (
     <div data-testid={standaloneView === 'egg-stock' ? 'egg-stock-subpage' : undefined}>
-      {showEggStockHeader && backToHome ? (
+      {standaloneView === 'egg-stock' && onSubpageBack ? (
         <SubpageHeader
           title="我的蛋仓"
-          onBack={backToHome}
+          onBack={onSubpageBack}
           backTestId="egg-stock-back-to-profile"
           maxWidthClass="max-w-md"
         />
@@ -161,8 +145,6 @@ export function CollectionGroups({
           onBlessingOpened={onBlessingOpened}
           openStock={openEggStock}
           onStockOpened={onEggStockOpened}
-          onStockBack={onEggStockBack}
-          stockBackLabel={onEggStockBack ? '返回首页' : undefined}
           onGoPlan={() =>
             onNavigate?.({
               type: 'open-collection',

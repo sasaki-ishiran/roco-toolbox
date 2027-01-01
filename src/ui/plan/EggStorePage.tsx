@@ -19,6 +19,7 @@ import { Button } from '../primitives/Button';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { useLandscape } from '../useWideLandscape';
 import { EggArt } from './EggStockPanel';
+import './hubResponsive.css';
 import { EggParentPicker, type ParentPoolPet } from './EggParentPicker';
 import { PendingParentCard } from './PendingParentCard';
 import { formatEggObtainedAtFull } from './eggTime';
@@ -751,7 +752,7 @@ function StockTab({
             aria-checked={onlyTradable}
             data-testid="egg-stock-only-tradable"
             onClick={() => setTools((current) => ({ ...current, onlyTradable: !current.onlyTradable }))}
-            className={`min-h-[24px] whitespace-nowrap rounded-[6px] border px-1.5 text-[10px] leading-none ${
+            className={`min-h-[24px] whitespace-nowrap rounded-md border px-1.5 text-[10px] leading-none ${
               onlyTradable
                 ? 'border-emerald-200 bg-emerald-50 font-semibold text-emerald-700'
                 : 'border-slate-200 bg-white text-slate-500'
@@ -766,11 +767,11 @@ function StockTab({
             aria-label={collapsed ? '展开同种蛋' : '折叠同种蛋'}
             data-testid="egg-stock-tools-toggle"
             onClick={() => setCollapsed((value) => !value)}
-            className="relative flex h-[24px] w-[64px] shrink-0 items-center overflow-hidden rounded-[6px] border border-slate-200 bg-slate-100 text-[10px] leading-none"
+            className="relative flex h-[24px] w-[64px] shrink-0 items-center overflow-hidden rounded-md border border-slate-200 bg-slate-100 text-[10px] leading-none"
           >
             <span
               aria-hidden
-              className={`absolute top-[1px] h-[20px] w-[30px] rounded-[4px] bg-emerald-500 shadow-sm transition-transform duration-200 ${
+              className={`absolute top-[1px] h-[20px] w-[30px] rounded bg-emerald-500 shadow-sm transition-transform duration-200 ${
                 collapsed ? 'translate-x-[1px]' : 'translate-x-[31px]'
               }`}
             />
@@ -799,7 +800,7 @@ function StockTab({
               data-testid={`egg-stock-sort-${mode}`}
               data-sort-dir={active ? sort.dir : undefined}
               onClick={() => pickSort(mode)}
-              className={`min-h-[24px] whitespace-nowrap rounded-[6px] border px-1.5 text-[10px] leading-none ${
+              className={`min-h-[24px] whitespace-nowrap rounded-md border px-1.5 text-[10px] leading-none ${
                 active
                   ? 'border-emerald-200 bg-emerald-50 font-semibold text-emerald-700'
                   : 'border-slate-200 bg-white text-slate-500'

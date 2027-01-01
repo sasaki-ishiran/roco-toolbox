@@ -1,7 +1,8 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import petsRaw from '../../data/pets.json';
+import { groupSpeciesFamilies } from './speciesFamily';
 import { allNatureNames, eggGroupNames, species } from '../data/catalog';
 import type { OwnedPet, SpeciesEntry } from './types';
-import { groupSpeciesFamilies } from './speciesFamily';
 
 /** 图鉴条目里的六维（与 species.stats 同键）。 */
 export interface PokedexStats {
@@ -123,7 +124,7 @@ export interface PokedexFilters {
   owned: PokedexOwnedFilter;
   stage: number | null;
   /** 命中 recommendedNatures 或 eggRecommendedNatures 任一即算命中。 */
-  nature: string | null;
+  nature?: string | null;
   /** 只看可异色的形态（PokedexEntry.hasShiny）。 */
   shinyOnly: boolean;
 }
@@ -405,16 +406,15 @@ function buildPokedexEntries(): PokedexEntry[] {
     .map(({ entry }) => entry);
 }
 
-/** 惰性模块级缓存：685 条合并结果只构建一次。 */
+/** 惰性模块级缓存：合并结果只构建一次。 */
 let cachedEntries: PokedexEntry[] | null = null;
 export function getPokedexEntries(): PokedexEntry[] {
   if (cachedEntries === null) cachedEntries = buildPokedexEntries();
   return cachedEntries;
 }
 
-/** 685 个形态条目（按编号升序）。 */
+/** 全部形态条目（按编号升序）。 */
 export const POKEDEX_ENTRIES: PokedexEntry[] = getPokedexEntries();
-
 /** 每个图鉴条目所属家族（同 evolutionId / eggGameId）的全部名称、形态、官方名、编号文本。 */
 let cachedFamilySearchText: Map<string, string> | null = null;
 function getFamilySearchTextByKey(): Map<string, string> {
@@ -434,6 +434,32 @@ function getFamilySearchTextByKey(): Map<string, string> {
   cachedFamilySearchText = map;
   return map;
 }
+/** 性格选项：全部游戏性格，再补数据里出现但不在基础表里的（去重）。 */
+export const POKEDEX_NATURES: string[] = (() => {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const push = (name: string) => {
+    if (!name || seen.has(name)) return;
+    seen.add(name);
+    result.push(name);
+  };
+  allNatureNames.forEach(push);
+  for (const entry of POKEDEX_ENTRIES) {
+    entry.recommendedNatures.forEach(push);
+    entry.eggRecommendedNatures.forEach(push);
+  }
+  return result;
+})();
+/**
+ * 性格过滤的口径：普通推荐性格与孵蛋推荐性格任一命中即算命中。
+ * 返回是否命中，供列表筛选与测试共用。
+ */
+export function natureMatches(entry: PokedexEntry, nature: string): boolean {
+  const result = invokeOrThrow('natureMatches', [{recommendedNatures:entry.recommendedNatures,eggRecommendedNatures:entry.eggRecommendedNatures}, nature]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('natureMatches','invalid-result');
+}
+
 
 /** 系别单选选项：去重并保持数据首次出现顺序。 */
 export const POKEDEX_TYPES: string[] = [...new Set(POKEDEX_ENTRIES.flatMap((entry) => entry.types))];
@@ -462,31 +488,6 @@ export const POKEDEX_STAGES: number[] = [
     ),
   ),
 ].sort((a, b) => a - b);
-
-/** 性格选项：全部游戏性格，再补数据里出现但不在基础表里的（去重）。 */
-export const POKEDEX_NATURES: string[] = (() => {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  const push = (name: string) => {
-    if (!name || seen.has(name)) return;
-    seen.add(name);
-    result.push(name);
-  };
-  allNatureNames.forEach(push);
-  for (const entry of POKEDEX_ENTRIES) {
-    entry.recommendedNatures.forEach(push);
-    entry.eggRecommendedNatures.forEach(push);
-  }
-  return result;
-})();
-
-/**
- * 性格过滤的口径：普通推荐性格与孵蛋推荐性格任一命中即算命中。
- * 返回是否命中，供列表筛选与测试共用。
- */
-export function natureMatches(entry: PokedexEntry, nature: string): boolean {
-  return entry.recommendedNatures.includes(nature) || entry.eggRecommendedNatures.includes(nature);
-}
 
 /** 双选搭配表：同一图鉴条目里同时出现过的系别/蛋组互为可搭配的下一项。 */
 function buildDualPartners(
@@ -526,8 +527,13 @@ export function canPairWithSelection(
   candidate: string,
   chosen: readonly string[],
 ): boolean {
-  if (chosen.length !== 1) return true;
-  return partners.get(chosen[0])?.has(candidate) ?? false;
+  const result = invokeOrThrow('canPairWithSelection', [
+    Object.fromEntries([...partners].map(([key, values]) => [key, [...values]])),
+    candidate,
+    chosen,
+  ]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('canPairWithSelection', 'invalid-result');
 }
 
 /** 把多选结果收敛成合法的双选（去掉隐藏项以及与首项不搭配的后续项）。 */
@@ -536,21 +542,11 @@ export function sanitizeDualSelection<T extends string | number>(
   partners: ReadonlyMap<string, ReadonlySet<string>>,
   hidden: readonly string[] = [],
 ): T[] {
-  const hiddenSet = new Set(hidden);
-  const kept: T[] = [];
-  for (const value of values) {
-    const key = String(value);
-    if (hiddenSet.has(key)) continue;
-    if (kept.length === 0) {
-      kept.push(value);
-      continue;
-    }
-    if (kept.length === 1) {
-      if (partners.get(String(kept[0]))?.has(key)) kept.push(value);
-      continue;
-    }
-  }
-  return kept;
+  const keys = values.map(String);
+  const pairs = Object.fromEntries(keys.map(key => [key, [...(partners.get(key) ?? [])]]));
+  const indices = invokeOrThrow('sanitizeDualSelection', [keys, pairs, hidden]);
+  if (Array.isArray(indices)) return indices.map(i => values[i]);
+  throw new RocoBridgeError('sanitizeDualSelection', 'invalid-result');
 }
 
 /**
@@ -562,25 +558,9 @@ export function ownedCountsByEntry(
   entries: readonly PokedexEntry[],
   owned: readonly OwnedPet[],
 ): Map<string, number> {
-  const counts = new Map<string, number>();
-  if (owned.length === 0 || entries.length === 0) return counts;
-  const entriesByGameId = new Map<number, PokedexEntry[]>();
-  for (const entry of entries) {
-    const list = entriesByGameId.get(entry.gameId);
-    if (list) list.push(entry);
-    else entriesByGameId.set(entry.gameId, [entry]);
-  }
-  for (const pet of owned) {
-    const candidates = entriesByGameId.get(pet.gameId);
-    if (!candidates) continue;
-    const petForm = pet.form ?? '';
-    for (const entry of candidates) {
-      if (petForm === '' || petForm === entry.form) {
-        counts.set(entry.key, (counts.get(entry.key) ?? 0) + 1);
-      }
-    }
-  }
-  return counts;
+  const pairs = invokeOrThrow('ownedCountsByEntry', [entries.map(dexIdentity), owned.map(ownedIdentity)]);
+  if (Array.isArray(pairs)) return new Map(pairs);
+  throw new RocoBridgeError('ownedCountsByEntry', 'invalid-result');
 }
 
 /**
@@ -593,11 +573,9 @@ export function ownedPetsForEntry(
   entry: PokedexEntry,
   owned: readonly OwnedPet[],
 ): OwnedPet[] {
-  return owned.filter((pet) => {
-    if (pet.gameId !== entry.gameId) return false;
-    const petForm = pet.form ?? '';
-    return petForm === '' || petForm === entry.form;
-  });
+  const indices = invokeOrThrow('ownedPetsForEntry', [dexIdentity(entry), owned.map(ownedIdentity)]);
+  if (Array.isArray(indices)) return indices.map((index) => owned[index]);
+  throw new RocoBridgeError('ownedPetsForEntry', 'invalid-result');
 }
 
 /**
@@ -610,24 +588,11 @@ export function ownedPetsForEvolutionChain(
   owned: readonly OwnedPet[],
   entries: readonly PokedexEntry[] = POKEDEX_ENTRIES,
 ): OwnedPet[] {
-  if (!entry.evolutionId) return ownedPetsForEntry(entry, owned);
-  const formsByGameId = new Map<number, Set<string>>();
-  for (const candidate of entries) {
-    if (candidate.evolutionId !== entry.evolutionId) continue;
-    const forms = formsByGameId.get(candidate.gameId);
-    if (forms) forms.add(candidate.form);
-    else formsByGameId.set(candidate.gameId, new Set([candidate.form]));
-  }
-  if (formsByGameId.size === 0) {
-    const forms = new Set([entry.form]);
-    formsByGameId.set(entry.gameId, forms);
-  }
-  return owned.filter((pet) => {
-    const forms = formsByGameId.get(pet.gameId);
-    if (!forms) return false;
-    const petForm = pet.form ?? '';
-    return petForm === '' || forms.has(petForm);
-  });
+  const indices = invokeOrThrow('ownedPetsForEvolutionChain', [
+    dexIdentity(entry), owned.map(ownedIdentity), entries.map(dexIdentity),
+  ]);
+  if (Array.isArray(indices)) return indices.map((index) => owned[index]);
+  throw new RocoBridgeError('ownedPetsForEvolutionChain', 'invalid-result');
 }
 
 /** 图鉴筛选：搜索词（按同进化链/同蛋家族聚合名称/形态/官方名/编号，去首尾空格、忽略大小写）+ 各条件 AND。 */
@@ -637,38 +602,32 @@ export function filterPokedex(
   ownedCount: (key: string) => number,
 ): PokedexEntry[] {
   const query = filters.query.trim().toLowerCase();
+  // Rust 完成整条筛选链；TS 只按候选顺序采集 ownedCount 计数并把索引还原成条目引用。
+  // 候选索引由 Rust 预筛得到，因此回调顺序、短路与重复 key 语义与 TS 原实现逐项一致。
+  const checkOwnership = filters.owned !== 'all';
   const familyTextByKey = query ? getFamilySearchTextByKey() : null;
-  return entries.filter((entry) => {
-    if (query) {
-      const familyText = familyTextByKey?.get(entry.key);
-      if (familyText !== undefined) {
-        if (!familyText.includes(query)) return false;
-      } else {
-        const haystacks = [entry.name, entry.form, entry.officialName, entry.number];
-        if (!haystacks.some((value) => value.toLowerCase().includes(query))) return false;
-      }
+  const projected = entries.map(
+    ({ key, gameId, form, name, officialName, number, types, eggGroups, stage, hasShiny, recommendedNatures, eggRecommendedNatures }) =>
+      ({ key, gameId, form, name, officialName, number, types, eggGroups, stage, hasShiny,
+         familyText:familyTextByKey?.get(key), recommendedNatures, eggRecommendedNatures }),
+  );
+  let indices: unknown = [];
+  if (checkOwnership) {
+    const candidates = invokeOrThrow('filterPokedexCandidates', [projected, { ...filters, query }]) as
+      | number[]
+      | null;
+    if (!Array.isArray(candidates) || !candidates.every(i => Number.isInteger(i) && i >= 0 && i < entries.length)) throw new RocoBridgeError('filterPokedexCandidates', 'invalid-result');
+    else {
+      const counts = candidates.map((index) => ownedCount(entries[index].key));
+      indices = invokeOrThrow('filterPokedex', [projected, { ...filters, query }, counts]);
     }
-    if (filters.types.length > 0) {
-      const typeHit =
-        filters.typeMode === 'dual'
-          ? filters.types.every((type) => entry.types.includes(type))
-          : filters.types.some((type) => entry.types.includes(type));
-      if (!typeHit) return false;
-    }
-    if (filters.eggGroups.length > 0) {
-      const eggHit =
-        filters.eggGroupMode === 'dual'
-          ? filters.eggGroups.every((group) => entry.eggGroups.includes(group))
-          : filters.eggGroups.some((group) => entry.eggGroups.includes(group));
-      if (!eggHit) return false;
-    }
-    if (filters.owned === 'owned' && ownedCount(entry.key) <= 0) return false;
-    if (filters.owned === 'unowned' && ownedCount(entry.key) > 0) return false;
-    if (filters.stage !== null && entry.stage !== filters.stage) return false;
-    if (filters.nature != null && !natureMatches(entry, filters.nature)) return false;
-    if (filters.shinyOnly && !entry.hasShiny) return false;
-    return true;
-  });
+  } else {
+    indices = invokeOrThrow('filterPokedex', [projected, { ...filters, query }, []]);
+  }
+  if (Array.isArray(indices)) {
+    return (indices as number[]).map((index) => entries[index]);
+  }
+  throw new RocoBridgeError('filterPokedex', 'invalid-result');
 }
 
 function pokedexNumberOrder(entry: PokedexEntry): number {
@@ -687,37 +646,31 @@ export function sortPokedex(
   key: PokedexSortKey,
   direction: PokedexSortDirection,
 ): PokedexEntry[] {
-  const sign = direction === 'asc' ? 1 : -1;
-  return entries
-    .map((entry, index) => ({ entry, index }))
-    .sort((a, b) => {
-      if (key === 'number') {
-        const diff = (pokedexNumberOrder(a.entry) - pokedexNumberOrder(b.entry)) * sign;
-        return diff !== 0 ? diff : a.index - b.index;
-      }
-      const aValue = a.entry.stats?.[key];
-      const bValue = b.entry.stats?.[key];
-      const aMissing = aValue === null || aValue === undefined;
-      const bMissing = bValue === null || bValue === undefined;
-      if (aMissing || bMissing) {
-        if (aMissing && bMissing) return a.index - b.index;
-        return aMissing ? 1 : -1;
-      }
-      const diff = (aValue - bValue) * sign;
-      return diff !== 0 ? diff : a.index - b.index;
-    })
-    .map(({ entry }) => entry);
+  const indices = invokeOrThrow('sortPokedex', [
+    entries.map((entry, gameId) => key === 'number'
+      ? { gameId, number: String(pokedexNumberOrder(entry)) }
+      : { gameId, stats: entry.stats?.[key] == null ? null : { [key]: entry.stats[key] } }),
+    key, direction,
+  ]);
+  if (Array.isArray(indices)) return indices.map((index) => entries[index]);
+  throw new RocoBridgeError('sortPokedex', 'invalid-result');
 }
 
 /** 10 分制性别比例 → 百分比（公 + 母恒为 100）；缺数据 / 全 0 / 非法返回 null。 */
 export function formatGenderRatio(
   ratio: PokedexGenderRatio | null | undefined,
 ): { male: number; female: number } | null {
-  if (!ratio) return null;
-  const { male, female } = ratio;
-  if (!Number.isFinite(male) || !Number.isFinite(female) || male < 0 || female < 0) return null;
-  const total = male + female;
-  if (total <= 0) return null;
-  const malePercent = Math.round((male / total) * 100);
-  return { male: malePercent, female: 100 - malePercent };
+  const result = invokeOrThrow('formatGenderRatio', [ratio]);
+  if (result === null || (typeof result === 'object' && 'male' in result)) {
+    return result as { male: number; female: number } | null;
+  }
+  throw new RocoBridgeError('formatGenderRatio', 'invalid-result');
+}
+
+function dexIdentity({ key, gameId, form, evolutionId }: PokedexEntry) {
+  return { key, gameId, form, evolutionId };
+}
+
+function ownedIdentity({ gameId, form }: OwnedPet) {
+  return { gameId, form };
 }

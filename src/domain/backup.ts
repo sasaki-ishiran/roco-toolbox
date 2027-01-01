@@ -1,9 +1,19 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
 import type { TargetMode } from './petFilters';
 import { accountKeyOf, parseHomeSnapshot, sanitizeRawFields, type AccountSnapshot } from './parseBackup';
 import { individualBonusesOfItem } from './individualBonuses';
 import type { OwnedPet, PetEvolutionEvent } from './types';
 
 type UnknownRecord = Record<string, unknown>;
+
+/** 「共同冒险的经历」+ 炫彩色卡 + 特长：Rust OwnedPet 不携带这些字段，由 TS 侧按身份字段级保留。 */
+const ADVENTURE_KEYS = [
+  'obtainedAt', 'sourceType', 'sourceTypeId', 'acquisitionLevel',
+  'acquisitionLocationName', 'acquisitionBallName', 'coCaptured',
+  'worldOwnerName', 'worldOwnerGameId', 'partnerName', 'partnerGameId',
+  'colorfulParticle', 'colorfulColorNo', 'colorfulColor', 'colorfulCardKey',
+  'colorfulCardImage', 'evolutionEvents', 'specialityId', 'specialityText',
+] as const;
 
 const asRecord = (value: unknown): UnknownRecord | undefined =>
   typeof value === 'object' && value !== null ? (value as UnknownRecord) : undefined;
@@ -67,7 +77,7 @@ const sanitizePet = (value: unknown, accountName: string): OwnedPet | undefined 
   const name = asString(item.name);
   if (!name) return undefined;
   const weightPercent = asOptionalNumber(item.weightPercent);
-  return {
+  const pet: OwnedPet = {
     gameId: asNumber(item.gameId),
     name,
     captureId: asOptionalString(item.captureId),
@@ -108,12 +118,16 @@ const sanitizePet = (value: unknown, accountName: string): OwnedPet | undefined 
     boxNumber: asOptionalNumber(item.boxNumber),
     slotOrder: asOptionalNumber(item.slotOrder),
   };
+  // 老备份没有这些字段 → 不写 undefined 自有键（2026-12-26）。
+  for (const key of ADVENTURE_KEYS) {
+    if (pet[key] === undefined) delete pet[key];
+  }
+  return pet;
 };
 
 /** 备份文件类型标记，用来和抓包文件区分 */
 export const BACKUP_TYPE = 'roco-toolbox-backup';
-/** 旧版本的标记：仍接受，避免早期导出的备份文件打不开 */
-const LEGACY_BACKUP_TYPES = ['locke-toolbox-backup'];
+
 export const BACKUP_VERSION = 1;
 
 export interface ToolboxBackup {
@@ -137,90 +151,81 @@ export function buildBackup(
     motherPlan?: readonly string[];
   },
 ): ToolboxBackup {
-  return {
-    type: BACKUP_TYPE,
-    version: BACKUP_VERSION,
-    exportedAt: options.exportedAt,
-    catalogVersion: options.catalogVersion,
-    accounts: snapshots,
-    ...(options.targetMode ? { targetMode: options.targetMode } : {}),
-    ...(options.motherPlan && options.motherPlan.length > 0
-      ? { motherPlan: [...options.motherPlan] }
-      : {}),
-  };
+  const { exportedAt, catalogVersion, targetMode, motherPlan } = options;
+  const header = invokeOrThrow('buildBackup', [
+    { exportedAt, catalogVersion, targetMode, motherPlan },
+  ]) as ToolboxBackup | null;
+  if (header?.type === BACKUP_TYPE && typeof header.version === 'number') return { ...header, accounts: snapshots };
+  throw new RocoBridgeError('buildBackup', 'invalid-result');
 }
 
 /** 备份文件名，例如 小布助手备份-2026-09-26.json */
 export function backupFileName(exportedAt: string): string {
-  return `小布助手备份-${exportedAt.slice(0, 10)}.json`;
+  const result = invokeOrThrow('backupFileName', [exportedAt]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('backupFileName', 'invalid-result');
 }
 
 export function isToolboxBackup(raw: unknown): boolean {
-  if (typeof raw !== 'object' || raw === null) return false;
-  const type = (raw as { type?: unknown }).type;
-  return type === BACKUP_TYPE || LEGACY_BACKUP_TYPES.includes(String(type));
+  const type = typeof raw === 'object' && raw !== null ? (raw as { type?: unknown }).type : undefined;
+  const result = invokeOrThrow('isToolboxBackup', [{ type }]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isToolboxBackup', 'invalid-result');
 }
 
 /**
  * 解析备份文件。不是备份文件、或里面没有账号数据时抛出可读错误。
  */
 export function parseToolboxBackup(raw: unknown): ToolboxBackup {
-  if (!isToolboxBackup(raw)) {
-    throw new Error('这不是小布助手的备份文件（缺少 type 标记）');
-  }
-  const backup = raw as Partial<ToolboxBackup>;
-  if (!Array.isArray(backup.accounts)) {
-    throw new Error('备份文件里没有账号数据（accounts）');
-  }
-  // 2026-10-06 修复（m3）：pets 数组里的单条坏数据（null / 类型不对 / 缺 name）
-  // 逐只清洗，坏条目丢弃，而不是让整份备份失效或把坏对象带进领域层。
-  // 账号级字段也要**显式归一化**（不能 `...account` 原样带过去）：外部备份可能缺 / 写错
-  // gameId，脏值会让 mergeSnapshots 把同一账号误判成「重名不同账号」，静默丢掉较新的备份。
-  const accounts = backup.accounts
-    .filter(
-      (account): account is AccountSnapshot =>
-        typeof account === 'object' &&
-        account !== null &&
-        typeof (account as AccountSnapshot).accountName === 'string' &&
-        Array.isArray((account as AccountSnapshot).pets),
-    )
-    .map((account) => {
-      const raw = account as unknown as Record<string, unknown>;
-      const gameId = asNumber(raw.gameId);
-      const home = parseHomeSnapshot(raw.home);
+  const plan = invokeOrThrow('parseToolboxBackup', [raw]) as
+    | { sources: number[]; pets: number[][] }
+    | { error: string }
+    | undefined;
+  if (plan && typeof plan === 'object' && 'error' in plan) throw new Error(plan.error);
+  if (plan && Array.isArray(plan.sources) && Array.isArray(plan.pets)) {
+    const backup = raw as Partial<ToolboxBackup>;
+    const sourceAccounts = backup.accounts as unknown[];
+    const accounts = plan.sources.map((sourceIndex, k) => {
+      const src = sourceAccounts[sourceIndex] as unknown as Record<string, unknown>;
+      const accountName = src.accountName as string;
+      const gameId = asNumber(src.gameId);
+      const home = parseHomeSnapshot(src.home);
+      const rawPets = Array.isArray(src.pets) ? src.pets : [];
       return {
-        accountName: account.accountName,
+        accountName,
         gameId,
-        accountKey: accountKeyOf({ accountName: account.accountName, gameId }),
-        exportedAt: asString(raw.exportedAt),
-        importedAt: asString(raw.importedAt),
-        pets: account.pets
-          .map((pet) => sanitizePet(pet, account.accountName))
+        accountKey: accountKeyOf({ accountName, gameId }),
+        exportedAt: asString(src.exportedAt),
+        importedAt: asString(src.importedAt),
+        pets: (plan.pets[k] ?? [])
+          .map((petIndex) => sanitizePet(rawPets[petIndex], accountName))
           .filter((pet): pet is OwnedPet => pet !== undefined),
-        eggs: Array.isArray(raw.eggs) ? (raw.eggs as AccountSnapshot['eggs']) : [],
-        ...(typeof raw.eggInventoryComplete === 'boolean' ? {eggInventoryComplete:raw.eggInventoryComplete} : {}),
+        // Keep the original eggs array identity (batch15 acceptance checks `===`).
+        eggs: Array.isArray(src.eggs) ? (src.eggs as AccountSnapshot['eggs']) : [],
+        ...(typeof src.eggInventoryComplete === 'boolean'
+          ? { eggInventoryComplete: src.eggInventoryComplete }
+          : {}),
         ...(home ? { home } : {}),
       };
     });
-  if (accounts.length === 0) {
-    throw new Error('备份文件里没有可用的账号数据');
-  }
-  return {
-    type: BACKUP_TYPE,
-    version: typeof backup.version === 'number' ? backup.version : BACKUP_VERSION,
-    exportedAt: typeof backup.exportedAt === 'string' ? backup.exportedAt : '',
-    catalogVersion: typeof backup.catalogVersion === 'string' ? backup.catalogVersion : '',
-    accounts,
-    targetMode:
-      backup.targetMode === 'single' ||
-      backup.targetMode === 'medal' ||
-      backup.targetMode === 'perfect'
-        ? backup.targetMode
+    return {
+      type: BACKUP_TYPE,
+      version: typeof backup.version === 'number' ? backup.version : BACKUP_VERSION,
+      exportedAt: typeof backup.exportedAt === 'string' ? backup.exportedAt : '',
+      catalogVersion: typeof backup.catalogVersion === 'string' ? backup.catalogVersion : '',
+      accounts,
+      targetMode:
+        backup.targetMode === 'single' ||
+        backup.targetMode === 'medal' ||
+        backup.targetMode === 'perfect'
+          ? backup.targetMode
+          : undefined,
+      motherPlan: Array.isArray(backup.motherPlan)
+        ? backup.motherPlan.filter((key): key is string => typeof key === 'string')
         : undefined,
-    motherPlan: Array.isArray(backup.motherPlan)
-      ? backup.motherPlan.filter((key): key is string => typeof key === 'string')
-      : undefined,
-  };
+    };
+  }
+  throw new RocoBridgeError('parseToolboxBackup', 'invalid-result');
 }
 
 export interface MergeResult {
@@ -276,59 +281,98 @@ export function mergeImportedSnapshot(
   incoming: AccountSnapshot,
   existing: AccountSnapshot | undefined,
 ): AccountSnapshot {
-  if (!existing) return incoming;
-  const pets = mergePetBonusFields(incoming.pets ?? [], existing.pets ?? []);
-  return {
-    ...incoming,
-    pets,
-    ...(incoming.home || !existing.home ? {} : { home: existing.home }),
-  };
+  const project = (snapshot: AccountSnapshot) => ({
+    hasHome: Boolean(snapshot.home), pets: (snapshot.pets ?? []).map(petMergeInput),
+  });
+  const result = invokeOrThrow('mergeImportedSnapshot', [project(incoming), existing && project(existing)]) as
+    { patches?: PetPatch[]; previousHome?: boolean } | null;
+  if (result && typeof result === 'object' && (!existing || Array.isArray(result.patches))) {
+    if (!existing) return incoming;
+    return {
+      ...incoming,
+      pets: applyPetPatches(incoming.pets ?? [], existing.pets ?? [], result.patches ?? []),
+      ...(result.previousHome ? { home: existing.home } : {}),
+    };
+  }
+  throw new RocoBridgeError('mergeImportedSnapshot', 'invalid-result');
+}
+
+// Only indices and presence flags cross the bridge. The JS objects may carry
+// fields from newer clients which are unknown to the Rust schema.
+const petIdentityInput = ({ gameId, captureId, name, boxGroup, boxNumber, slotOrder }: OwnedPet) =>
+  ({ gameId, captureId, name, boxGroup, boxNumber, slotOrder });
+const petMergeInput = (pet: OwnedPet) => ({
+  ...petIdentityInput(pet),
+  bonusCount: pet.individualBonuses?.length,
+  hasRaw: pet.rawFields != null,
+});
+type PetPatch = [current: number, previous: number, bonuses: boolean, raw: boolean];
+function applyPetPatches(
+  pets: readonly OwnedPet[], previous: readonly OwnedPet[], patches: PetPatch[],
+): OwnedPet[] {
+  const result = [...pets];
+  const matched = new Map<number, number>();
+  const patchedWith = new Map<number, { j: number; bonuses: boolean; raw: boolean }>();
+  for (const [i, j, bonuses, raw] of patches) {
+    matched.set(i, j);
+    patchedWith.set(i, { j, bonuses, raw });
+  }
+  // individualBonuses / rawFields 严格按 Rust 桥返回的补丁应用；
+  // adventureKeys 由 JS 侧按宠物身份字段级保留（2026-12-26），仅写入已定义值。
+  const fallbackByIdentity = new Map<string, OwnedPet>();
+  const ambiguous = new Set<string>();
+  for (const pet of previous) {
+    const key = petIdentityOf(pet);
+    if (!key) continue;
+    if (fallbackByIdentity.has(key)) ambiguous.add(key);
+    else fallbackByIdentity.set(key, pet);
+  }
+  for (const key of ambiguous) fallbackByIdentity.delete(key);
+  const counts = new Map<string, number>();
+  for (const pet of pets) {
+    const key = petIdentityOf(pet);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (let i = 0; i < pets.length; i++) {
+    const patch = patchedWith.get(i);
+    const j = matched.get(i);
+    let old = j !== undefined ? previous[j] : undefined;
+    if (old === undefined) {
+      const key = petIdentityOf(pets[i]);
+      if (key && counts.get(key) === 1) old = fallbackByIdentity.get(key);
+    }
+    let merged = pets[i];
+    if (patch && j !== undefined) {
+      const from = previous[j];
+      if (patch.bonuses && from && (merged.individualBonuses?.length ?? 0) === 0 && from.individualBonuses) {
+        merged = { ...merged, individualBonuses: from.individualBonuses };
+      }
+      if (patch.raw && from && merged.rawFields == null && from.rawFields != null) {
+        merged = { ...merged, rawFields: from.rawFields };
+      }
+    }
+    if (old) merged = retainAdventureFields(merged, old);
+    if (merged !== pets[i]) result[i] = merged;
+  }
+  return result;
 }
 
 /** 宠物身份：优先抓包给的唯一编号 `captureId`；老数据没有时退回「物种 + 名字 + 盒子位置」。 */
 export const petIdentityOf = (pet: OwnedPet): string | undefined => {
-  if (pet.captureId) return `id:${pet.captureId}`;
-  if (!pet.name) return undefined;
-  return `slot:${pet.gameId}|${pet.name}|${pet.boxGroup ?? ''}|${pet.boxNumber ?? ''}|${pet.slotOrder ?? ''}`;
+  const result = invokeOrThrow('petIdentityOf', [petIdentityInput(pet)]);
+  if (typeof result === 'string' || result === null) return result ?? undefined;
+  throw new RocoBridgeError('petIdentityOf', 'invalid-result');
 };
 
 /**
- * 按身份建索引。同一身份出现多次（两只同名、又都没有 `captureId`）时整组丢弃：
- * 分不清是哪一只就宁可不补，也不把三维安到别的精灵头上。
+ * 「共同冒险的经历」字段级保留（2026-12-26）：新值有就用新值，新值没有才用旧值。
+ * 别的字段一律以 `preferred` 为准——快照仍是「整份取较新」，这里只补缺失字段。
  */
-const indexPetsByIdentity = (pets: readonly OwnedPet[]): Map<string, OwnedPet> => {
-  const index = new Map<string, OwnedPet>();
-  const ambiguous = new Set<string>();
-  for (const pet of pets) {
-    const key = petIdentityOf(pet);
-    if (!key) continue;
-    if (index.has(key)) {
-      ambiguous.add(key);
-      continue;
-    }
-    index.set(key, pet);
-  }
-  for (const key of ambiguous) index.delete(key);
-  return index;
-};
-
-/**
- * 三维字段级保留（2026-11-24）：新值有就用新值，新值没有才用旧值。
- * 别的字段一律以 `preferred` 为准——快照仍是「整份取较新」，这里只补三维。
- */
-const retainBonusFields = (preferred: OwnedPet, fallback: OwnedPet): OwnedPet => {
-  const individualBonuses =
-    (preferred.individualBonuses?.length ?? 0) > 0
-      ? preferred.individualBonuses
-      : fallback.individualBonuses;
-  const merged: OwnedPet = {
-    ...preferred,
-    ...(individualBonuses ? { individualBonuses } : {}),
-  };
-  // 「共同冒险的经历」同理：新快照没带（老客户端/旧备份）就保留本机已有的（2026-12-26）。
-  const adventureKeys = ['rawFields', 'obtainedAt', 'sourceType', 'sourceTypeId', 'acquisitionLevel', 'acquisitionLocationName', 'acquisitionBallName', 'coCaptured', 'worldOwnerName', 'worldOwnerGameId', 'partnerName', 'partnerGameId', 'colorfulParticle', 'colorfulColorNo', 'colorfulColor', 'colorfulCardKey', 'colorfulCardImage', 'evolutionEvents', 'specialityId', 'specialityText'] as const;
-  for (const key of adventureKeys) {
+const retainAdventureFields = (preferred: OwnedPet, fallback: OwnedPet): OwnedPet => {
+  let merged: OwnedPet = preferred;
+  for (const key of ADVENTURE_KEYS) {
     if (merged[key] === undefined && fallback[key] !== undefined) {
+      if (merged === preferred) merged = { ...preferred };
       (merged as unknown as Record<string, unknown>)[key] = fallback[key];
     }
   }
@@ -345,20 +389,9 @@ export function mergePetBonusFields(
   pets: readonly OwnedPet[],
   previous: readonly OwnedPet[],
 ): OwnedPet[] {
-  if (pets.length === 0 || previous.length === 0) return [...pets];
-  const previousByIdentity = indexPetsByIdentity(previous);
-  if (previousByIdentity.size === 0) return [...pets];
-  const counts = new Map<string, number>();
-  for (const pet of pets) {
-    const key = petIdentityOf(pet);
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return pets.map((pet) => {
-    const key = petIdentityOf(pet);
-    if (!key || counts.get(key) !== 1) return pet;
-    const old = previousByIdentity.get(key);
-    return old ? retainBonusFields(pet, old) : pet;
-  });
+  const patches = invokeOrThrow('mergePetBonusFields', [pets.map(petMergeInput), previous.map(petMergeInput)]);
+  if (Array.isArray(patches)) return applyPetPatches(pets, previous, patches);
+  throw new RocoBridgeError('mergePetBonusFields', 'invalid-result');
 }
 
 /**
@@ -384,55 +417,22 @@ export function mergeSnapshots(
   options: MergeOptions = {},
 ): MergeResult {
   const preferIncomingOnTie = options.tieBreak === 'incoming';
-  const byKey = new Map<string, AccountSnapshot>();
-  for (const snapshot of local) byKey.set(accountKeyOf(snapshot), snapshot);
-
-  /**
-   * 找本地对应的账号。主键（UID）对不上时，**只在任一方缺 UID 时**按账号名兜底——
-   * 两方都有 UID 且不同，就是两个重名的真实账号，不能并（那正是要修掉的旧行为）。
-   */
-  const findLocal = (
-    snapshot: AccountSnapshot,
-  ): { key: string; snapshot: AccountSnapshot } | undefined => {
-    const key = accountKeyOf(snapshot);
-    const direct = byKey.get(key);
-    if (direct) return { key, snapshot: direct };
-    for (const [localKey, candidate] of byKey) {
-      if (candidate.accountName !== snapshot.accountName) continue;
-      if (snapshot.gameId <= 0 || candidate.gameId <= 0) return { key: localKey, snapshot: candidate };
+  // Date.parse handles the host's historical date formats. Rust compares the
+  // timestamps and returns the merge steps in input order, including repeats.
+  const project = (snapshot: AccountSnapshot) => ({
+    accountName: snapshot.accountName, gameId: snapshot.gameId, time: freshness(snapshot),
+  });
+  const plan = invokeOrThrow('mergeSnapshots', [
+    local.map(project), incoming.map(project), preferIncomingOnTie,
+  ]) as (Omit<MergeResult, 'snapshots'> & { snapshots: number[]; merges: [number, number][] }) | null;
+  if (plan && Array.isArray(plan.snapshots) && Array.isArray(plan.merges) &&
+        Array.isArray(plan.added) && Array.isArray(plan.updated) && Array.isArray(plan.kept)) {
+    const sources = [...local, ...incoming];
+    for (const [next, old] of plan.merges) {
+      sources[next] = mergeImportedSnapshot(sources[next], sources[old]);
     }
-    return undefined;
-  };
-
-  const added: string[] = [];
-  const updated: string[] = [];
-  const kept: string[] = [];
-
-  for (const snapshot of incoming) {
-    const key = accountKeyOf(snapshot);
-    const found = findLocal(snapshot);
-    if (!found) {
-      byKey.set(key, snapshot);
-      added.push(snapshot.accountName);
-      continue;
-    }
-    const localTime = freshness(found.snapshot);
-    const incomingTime = freshness(snapshot);
-    // 平局（时间相同）默认算「保留本机」；云同步路径要求取云端那份（否则两边各留各的）
-    const keepLocal =
-      localTime === null ||
-      incomingTime === null ||
-      incomingTime < localTime ||
-      (incomingTime === localTime && !preferIncomingOnTie);
-    if (keepLocal) {
-      kept.push(snapshot.accountName);
-      continue;
-    }
-    // 老数据（无 UID）被带 UID 的新数据顶掉时，主键会从 name: 变成 uid: → 把旧键删掉，别留两份
-    if (found.key !== key) byKey.delete(found.key);
-    byKey.set(key, mergeImportedSnapshot(snapshot, found.snapshot));
-    updated.push(snapshot.accountName);
+    const { added, updated, kept } = plan;
+    return { snapshots: plan.snapshots.map(i => sources[i]), added, updated, kept };
   }
-
-  return { snapshots: [...byKey.values()], added, updated, kept };
+  throw new RocoBridgeError('mergeSnapshots', 'invalid-result');
 }

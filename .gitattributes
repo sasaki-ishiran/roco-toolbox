@@ -1,0 +1,9 @@
+# Preserve byte-checked Rust fixtures and their source snapshots on Windows.
+/rust/acceptance/golden/*.json text eol=lf
+/rust/acceptance/ops-manifest.json text eol=lf
+/docs/汇报/去TS兼容-映射清单-2026-12-31.md text eol=lf
+/src/domain/importDiff.ts text eol=lf
+/src/domain/shinyCollection.ts text eol=lf
+/src/domain/shinyIdentity.ts text eol=lf
+/src/domain/genderRatio.ts text eol=lf
+/src/domain/suggestions.ts text eol=lf

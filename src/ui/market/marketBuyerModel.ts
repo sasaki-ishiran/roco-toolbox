@@ -218,9 +218,9 @@ export interface BuyerGroup {
 
 function buildGroup(species: string, rows: BuyerRow[]): BuyerGroup {
   const active = rows.filter((row) => row.status === 'active');
-  // 价格 / 性格 / 奖牌 / 蛋重 / 信任摘要只看当前可买；没有可买时退回全部挂单展示。
+  // 价格 / 性格 / 奖牌 / 蛋重 / 信任摘要统一按 base：有可买时只看可买，没有可买时退回全部挂单展示。
   const base = active.length > 0 ? active : rows;
-  const prices = active.map((row) => row.price);
+  const prices = base.map((row) => row.price);
   const minPrice = prices.length > 0 ? Math.min(...prices) : null;
   const maxPrice = prices.length > 0 ? Math.max(...prices) : null;
   const natureCounts = new Map<string, number>();

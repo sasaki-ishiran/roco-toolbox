@@ -197,7 +197,7 @@ export function animateFirstScreenStagger(
         const rect = rects[i];
         if (rect.width <= 0 && rect.height <= 0) continue;
         if (rect.bottom <= bounds.top || rect.top >= bounds.bottom) continue;
-        // 有真实布局时按实际可见范围选卡，不设 64 张上限：一整个屏幕（含大屏按图鉴号 64+ 张）都要播
+        // 有真实布局时按实际可见范围选卡，整体仍受 STAGGER_FIRST_SCREEN_MAX_ITEMS=8 硬上限约束
       } else if (gridAnimated >= limit) {
         break;
       }
@@ -234,28 +234,36 @@ export function useFirstScreenStagger<T extends HTMLElement = HTMLElement>(
   const previousTriggerRef = useRef<StaggerTrigger | undefined>(undefined);
   const hasTriggerRef = useRef(false);
 
+  // 主 effect 与档位切换订阅共用同一播放入口：必须一起遵守 replayDedupeMs 去重并回写 playedAt
+  const playFirstScreenStagger = useCallback(
+    (target: T) => {
+      const now = Date.now();
+      const triggerKey = typeof trigger === 'string' ? trigger : null;
+      const lastPlayed = triggerKey ? (lastStaggerPlayedAt.get(triggerKey) ?? 0) : 0;
+      if (triggerKey && replayDedupeMs > 0 && now - lastPlayed < replayDedupeMs) return;
+      const played = animateFirstScreenStagger(target, seenRef.current, fallbackLimit, maxDelaySteps);
+      if (triggerKey && played > 0) lastStaggerPlayedAt.set(triggerKey, now);
+    },
+    [trigger, replayDedupeMs, fallbackLimit, maxDelaySteps],
+  );
+
   useLayoutEffect(() => {
     if (!node || !enabled) return;
     const triggerChanged = hasTriggerRef.current && previousTriggerRef.current !== trigger;
     previousTriggerRef.current = trigger;
     hasTriggerRef.current = true;
     if (triggerChanged && replayOnTrigger) seenRef.current = new WeakSet<Element>();
-    const now = Date.now();
-    const triggerKey = typeof trigger === 'string' ? trigger : null;
-    const lastPlayed = triggerKey ? (lastStaggerPlayedAt.get(triggerKey) ?? 0) : 0;
-    if (triggerKey && replayDedupeMs > 0 && now - lastPlayed < replayDedupeMs) return;
-    const played = animateFirstScreenStagger(node, seenRef.current, fallbackLimit, maxDelaySteps);
-    if (triggerKey && played > 0) lastStaggerPlayedAt.set(triggerKey, now);
-  }, [node, trigger, replayOnTrigger, fallbackLimit, maxDelaySteps, enabled, replayDedupeMs]);
+    playFirstScreenStagger(node);
+  }, [node, trigger, replayOnTrigger, enabled, playFirstScreenStagger]);
 
   // 档位切换（完整 / 轻柔 / 关闭 / 系统减少动态）：对尚未播过的首屏节点按最新档位补播；
   // 关闭档直接终态，不调用 WAAPI。
   useEffect(() => {
     if (!node || !enabled) return;
     return subscribeMotion(() => {
-      animateFirstScreenStagger(node, seenRef.current, fallbackLimit, maxDelaySteps);
+      playFirstScreenStagger(node);
     });
-  }, [node, enabled, fallbackLimit, maxDelaySteps]);
+  }, [node, enabled, playFirstScreenStagger]);
 
   return staggerRef;
 }

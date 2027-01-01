@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { LiveNearbyPet } from '../collector/captureProgress';
 
 /**
@@ -18,41 +19,44 @@ export interface RadarVector {
 const BEARING_LABELS = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'];
 const BEARING_ARROWS = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 
+// JSON 会把非有限数和 -0 折叠为 null / 0。保留这些值，让 Rust 按 JS 数值语义处理。
+function encodeNumber(value: number | null | undefined) {
+  if (typeof value !== 'number') return null;
+  if (Object.is(value, -0)) return '-0';
+  return Number.isFinite(value) ? value : String(value);
+}
+
+function invalid(op: string): never {
+  throw new RocoBridgeError(op, 'invalid-result');
+}
+
+function decodeNumber(value: unknown, op: string): number {
+  if (typeof value === 'number') return value;
+  if (value === '-0' || value === 'NaN' || value === 'Infinity' || value === '-Infinity') {
+    return Number(value);
+  }
+  return invalid(op);
+}
+
+function encodePoint(point: RadarVector) {
+  return [encodeNumber(point.x), encodeNumber(point.y)];
+}
+
+function decodePoint(point: unknown, op: string): RadarVector {
+  if (!Array.isArray(point) || point.length !== 2) return invalid(op);
+  return { x: decodeNumber(point[0], op), y: decodeNumber(point[1], op) };
+}
+
 /** Weiszfeld 迭代的几何中位数；空集 → null，单点 → 自身。 */
 export function geometricMedian(points: readonly RadarVector[]): RadarVector | null {
-  if (points.length === 0) return null;
-  if (points.length === 1) return { x: points[0].x, y: points[0].y };
-  let current: RadarVector = {
-    x: points.reduce((sum, point) => sum + point.x, 0) / points.length,
-    y: points.reduce((sum, point) => sum + point.y, 0) / points.length,
-  };
-  for (let iteration = 0; iteration < 24; iteration += 1) {
-    let weightX = 0;
-    let weightY = 0;
-    let weightSum = 0;
-    for (const point of points) {
-      const distance = Math.hypot(point.x - current.x, point.y - current.y);
-      // 与当前点重合时给一个极大但有限的权重，避免除零；重合点本身会在下一轮收敛。
-      const weight = 1 / Math.max(distance, 1e-9);
-      weightX += point.x * weight;
-      weightY += point.y * weight;
-      weightSum += weight;
-    }
-    const next = { x: weightX / weightSum, y: weightY / weightSum };
-    const moved = Math.hypot(next.x - current.x, next.y - current.y);
-    current = next;
-    if (moved < 1e-9) break;
-  }
-  return current;
+  const result = invokeOrThrow('geometricMedian', [points.map(encodePoint)]);
+  if (result === null && points.length === 0) return null;
+  return decodePoint(result, 'geometricMedian');
 }
 
 /** 向上取整到 1/2/5 × 10^n，用于雷达圈距标注。 */
 export function niceCeil(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return 1;
-  const power = 10 ** Math.floor(Math.log10(value));
-  const normalized = value / power;
-  const step = [1, 2, 5, 10].find((candidate) => candidate >= normalized) ?? 10;
-  return step * power;
+  return decodeNumber(invokeOrThrow('niceCeil', [encodeNumber(value)]), 'niceCeil');
 }
 
 export interface RadarPoint {
@@ -90,25 +94,6 @@ export interface RadarData {
   outsideRadius: number;
 }
 
-function hasPosition(pet: LiveNearbyPet): pet is LiveNearbyPet & { pos: { x: number; y: number; z: number } } {
-  return Boolean(
-    pet.pos
-    && Number.isFinite(pet.pos.x)
-    && Number.isFinite(pet.pos.y)
-    && Number.isFinite(pet.pos.z),
-  );
-}
-
-function bearingOf(dx: number, dy: number, heading: number | null = null): { deg: number; label: string; arrow: string } {
-  // 世界坐标 y 轴指向南（与 `public/maps/maps.json` 的 "y":"south" 一致）：
-  // 北是 -dy，所以用 atan2(dx, -dy) 才能得到「0 = 北、顺时针」。
-  const world = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-  // 有自身朝向时改成「相对朝向」：屏幕正上方 = 人物面朝方向（2026-11-10 用户要求）
-  const deg = heading == null ? world : (world - heading + 360) % 360;
-  const index = Math.round(deg / 45) % 8;
-  return { deg, label: BEARING_LABELS[index], arrow: BEARING_ARROWS[index] };
-}
-
 export interface RadarOptions {
   /** 覆盖中心（估算自身位置）；null / 不传时退回精灵几何中位数 */
   origin?: RadarVector | null;
@@ -134,67 +119,42 @@ export interface RadarOptions {
 /** 雷达默认覆盖半径（米）：与多多工具箱附近页的 120 m 视野一致。 */
 export const DEFAULT_RADAR_RADIUS_M = 115;
 
-/** 在固定视野下，选「周围精灵最多」的那只作为新的雷达中心（离玩家最近的聚集区）。 */
-function densestOrigin(
-  placed: readonly (LiveNearbyPet & { pos: { x: number; y: number; z: number } })[],
-  radiusM: number,
-): RadarVector {
-  let best = { x: placed[0].pos.x, y: placed[0].pos.y };
-  let bestCount = -1;
-  for (const pet of placed) {
-    let count = 0;
-    for (const other of placed) {
-      const distance = Math.hypot(pet.pos.x - other.pos.x, pet.pos.y - other.pos.y) / WORLD_UNITS_PER_METER;
-      if (distance <= radiusM) count += 1;
-    }
-    if (count > bestCount) {
-      bestCount = count;
-      best = { x: pet.pos.x, y: pet.pos.y };
-    }
-  }
-  return best;
-}
-
+/** 只传坐标；Rust 返回原行号、几何值与方位下标，展示字段沿用同一帧的对象。 */
 export function buildRadar(pets: readonly LiveNearbyPet[], options: RadarOptions = {}): RadarData {
-  const heading = options.heading ?? null;
-  const placed = pets.filter(hasPosition);
-  const unplaced = pets.filter((pet) => !hasPosition(pet));
-  if (placed.length === 0) {
-    return {
-      origin: options.origin ?? null,
-      heading,
-      maxDistanceM: options.radiusM ?? options.minRadiusM ?? 1,
-      points: [],
-      unplaced,
-      outsideRadius: 0,
-    };
+  const positions = pets.map(({ pos }) => pos
+    ? [encodeNumber(pos.x), encodeNumber(pos.y), encodeNumber(pos.z)]
+    : null);
+  const result = invokeOrThrow('buildRadar', [
+    positions, options.origin ? encodePoint(options.origin) : null,
+    encodeNumber(options.minRadiusM), encodeNumber(options.radiusM),
+    options.trustOrigin ?? false, encodeNumber(options.heading),
+  ]);
+  const op = 'buildRadar';
+  if (!Array.isArray(result) || result.length !== 5) return invalid(op);
+  const [marker, radius, rows, missing, outsideRadius] = result;
+  if (!Array.isArray(rows) || !Array.isArray(missing)
+    || !Number.isInteger(outsideRadius) || outsideRadius < 0
+    || rows.length + missing.length + outsideRadius !== pets.length) return invalid(op);
+
+  // true 表示算法保留了调用方给定的中心，未替换为几何中位数或最密集点。
+  const origin = marker === true ? options.origin ?? invalid(op)
+    : marker === null ? null : decodePoint(marker, op);
+  if (!origin && missing.length !== pets.length) return invalid(op);
+  const used = new Uint8Array(pets.length);
+  let lastIndex = -1;
+  function petAt(i: number) {
+    if (!Number.isInteger(i) || i <= lastIndex || i >= pets.length || used[i]) return invalid(op);
+    lastIndex = i;
+    used[i] = 1;
+    return pets[i];
   }
-  const fixedRadius = options.radiusM != null
-    ? Math.max(options.radiusM, options.minRadiusM ?? 1)
-    : null;
-  let origin = options.origin
-    ?? geometricMedian(placed.map((pet) => ({ x: pet.pos.x, y: pet.pos.y })))!;
-  // 固定视野下如果当前中心离大部分精灵太远（上一个场景残留 / 里程计漂移），
-  // 就重新落到精灵最密集的位置，避免整张雷达因为一只远处实体被拉成几千米。
-  if (fixedRadius != null && !options.trustOrigin) {
-    const within = placed.filter((pet) =>
-      Math.hypot(pet.pos.x - origin.x, pet.pos.y - origin.y) / WORLD_UNITS_PER_METER <= fixedRadius).length;
-    if (within < Math.ceil(placed.length / 2)) origin = densestOrigin(placed, fixedRadius);
-  }
-  const rawDistances = placed.map((pet) =>
-    Math.hypot(pet.pos.x - origin.x, pet.pos.y - origin.y) / WORLD_UNITS_PER_METER);
-  const maxDistanceM = fixedRadius
-    ?? Math.max(niceCeil(Math.max(...rawDistances)), options.minRadiusM ?? 1);
-  const scale = maxDistanceM * WORLD_UNITS_PER_METER;
-  const keep: number[] = [];
-  for (let index = 0; index < placed.length; index += 1) {
-    if (fixedRadius == null || rawDistances[index] <= maxDistanceM + 1e-9) keep.push(index);
-  }
-  const points = keep.map((index) => {
-    const pet = placed[index];
-    const dx = pet.pos.x - origin.x;
-    const dy = pet.pos.y - origin.y;
-    const bearing = bearingOf(dx, dy, heading);
+  const unplaced = missing.map(petAt);
+  lastIndex = -1;
+  const points = rows.map((row): RadarPoint => {
+    if (!Array.isArray(row) || row.length !== 6) return invalid(op);
+    const [i, angle, direction, distance, nx, ny] = row;
+    if (!Number.isInteger(direction) || direction < -7 || direction > 7) return invalid(op);
+    const pet = petAt(i);
     return {
       key: pet.key,
       name: pet.name,
@@ -205,14 +165,16 @@ export function buildRadar(pets: readonly LiveNearbyPet[], options: RadarOptions
       nature: pet.nature || null,
       gender: pet.gender || null,
       voiceDb: pet.voiceDb ?? null,
-      bearingDeg: bearing.deg,
-      bearingLabel: bearing.label,
-      bearingArrow: bearing.arrow,
-      distanceM: rawDistances[index],
-      nx: dx / scale,
-      // 渲染端是 cy = center + ny * radius（向下为正），与地图「y 向南」一致
-      ny: dy === 0 ? 0 : dy / scale,
+      bearingDeg: decodeNumber(angle, op),
+      bearingLabel: BEARING_LABELS[direction],
+      bearingArrow: BEARING_ARROWS[direction],
+      distanceM: decodeNumber(distance, op),
+      nx: decodeNumber(nx, op),
+      ny: decodeNumber(ny, op),
     };
   });
-  return { origin, heading, maxDistanceM, points, unplaced, outsideRadius: placed.length - keep.length };
+  return {
+    origin, heading: options.heading ?? null, maxDistanceM: decodeNumber(radius, op),
+    points, unplaced, outsideRadius,
+  };
 }

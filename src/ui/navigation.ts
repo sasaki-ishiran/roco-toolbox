@@ -115,18 +115,41 @@ const BASE: AppNavigation = {
  * 启动落点：旧 `roco.lastTab` / `roco.swapView` 决定新结构里的页面。
  *
  * - `import` / 空 / 未知值 → 我的 · 游戏数据（首启默认）
- * - `myPets` → 收集 · 精灵库 · 全部
+ * - `myPets` → 收集 · 精灵库 · 全部（旧键 `swapView` 记录母本子视图时回到对应母本页）
  * - `coverage` → 收集 · 种公 · 覆盖矩阵
  * - `pokedex` → 收集 · 图鉴
  * - `swap` / `market` → 换蛋页（旧书签里的小组 / 集市都落到这里）
  */
-export function initialNavigation(lastTab: string | null, _swapView: string | null): AppNavigation {
+function mothersStatusFromSwapView(swapView: string | null): 'missing' | 'collecting' | 'collected' | null {
+  switch (swapView) {
+    case 'mothers:missing':
+      return 'missing';
+    case 'mothers:collecting':
+      return 'collecting';
+    case 'mothers:collected':
+      return 'collected';
+    default:
+      return null;
+  }
+}
+
+export function initialNavigation(lastTab: string | null, swapView: string | null): AppNavigation {
   switch (lastTab) {
     case 'dashboard':
       return { ...BASE, page: 'dashboard' };
     case 'home':
       return { ...BASE, page: 'home' };
     case 'myPets':
+      {
+        const mothersStatus = mothersStatusFromSwapView(swapView);
+        if (mothersStatus) {
+          return {
+            ...BASE,
+            page: 'collection',
+            collection: { kind: 'mothers', status: mothersStatus },
+          };
+        }
+      }
       return { ...BASE, page: 'collection', collection: { kind: 'inventory' } };
     case 'coverage':
       return { ...BASE, page: 'collection', collection: { kind: 'studs', view: 'coverage' } };
@@ -292,32 +315,45 @@ export interface LegacyLocation {
     | 'import'
     | 'market'
     | 'pokedex';
-  swapView: 'eggs' | 'sharing';
+  /** 旧值 'eggs' | 'sharing'；扩展 mothers:* 记录收集页母本子视图，旧版安装仍能按未知值回落到 eggs。 */
+  swapView: 'eggs' | 'sharing' | 'mothers:missing' | 'mothers:collecting' | 'mothers:collected';
 }
 
 /**
  * 新页面 → 旧键可理解的值。**不把四个新 page 字符串直接写进 `roco.lastTab`**，
  * 保证旧版安装升级、降级都不至于落到未知页签。
  */
-export function legacyLocation(state: AppNavigation): LegacyLocation {
-  if (state.page === 'groups') {
+export function legacyLanding(
+  page: AppPage,
+  collection: CollectionLocation,
+): LegacyLocation {
+  if (page === 'groups') {
     // 换蛋页在旧版里最接近「小组 · 求种公」，统一写 swap/eggs。
     return { lastTab: 'swap', swapView: 'eggs' };
   }
-  if (state.page === 'profile') return { lastTab: 'import', swapView: 'eggs' };
+  if (page === 'profile') return { lastTab: 'import', swapView: 'eggs' };
   // 附近 2026-11-21 已并入「我的 · 游戏数据」：落到我的（旧版认 import），
   // 避免写进旧版不认识的值。
-  if (state.page === 'nearby') return { lastTab: 'import', swapView: 'eggs' };
-  if (state.page === 'home') return { lastTab: 'home', swapView: 'eggs' };
-  if (state.page === 'dashboard') return { lastTab: 'dashboard', swapView: 'eggs' };
-  if (state.collection.kind === 'pokedex') {
+  if (page === 'nearby') return { lastTab: 'import', swapView: 'eggs' };
+  if (page === 'home') return { lastTab: 'home', swapView: 'eggs' };
+  if (page === 'dashboard') return { lastTab: 'dashboard', swapView: 'eggs' };
+  if (collection.kind === 'pokedex') {
     // 2026-12-25 图鉴是收集页第四个入口：单独记 'pokedex'，重开直接回到图鉴。
     return { lastTab: 'pokedex', swapView: 'eggs' };
   }
-  if (state.collection.kind === 'studs') {
+  if (collection.kind === 'studs') {
     // 2026-11-01 R2-5-M02：种公页的两个视图都在收集页里，「个人求蛋」下线后
     // 再写回 swap/eggs 会让重开应用落回已删除的小组·求种公，统一记成 coverage。
     return { lastTab: 'coverage', swapView: 'eggs' };
   }
+  if (collection.kind === 'mothers') {
+    // 旧 lastTab 'myPets' 无法区分母本子视图，借旧 swapView 记录状态：
+    // 旧版安装读 roco.swapView 时把未知值当作 eggs，行为不变；新版可精确恢复母本子视图。
+    return { lastTab: 'myPets', swapView: `mothers:${collection.status}` };
+  }
   return { lastTab: 'myPets', swapView: 'eggs' };
+}
+
+export function legacyLocation(state: AppNavigation): LegacyLocation {
+  return legacyLanding(state.page, state.collection);
 }

@@ -321,6 +321,22 @@ describe('legacyLocation：新页面写回旧键', () => {
       expect(legacy.lastTab).not.toBe('market');
     }
   });
+
+  test('母本各子视图写回旧键后再启动仍能回到同一子视图', () => {
+    for (const status of ['missing', 'collecting', 'collected'] as const) {
+      const nav: AppNavigation = {
+        ...base,
+        page: 'collection',
+        collection: { kind: 'mothers', status },
+      };
+      const legacy = legacyLocation(nav);
+      expect(legacy.lastTab).toBe('myPets');
+      expect(initialNavigation(legacy.lastTab, legacy.swapView).collection).toEqual({
+        kind: 'mothers',
+        status,
+      });
+    }
+  });
 });
 
 describe('2027-01-01 6+4：只有 4 个扩展玩法是独立二级页，6 个核心常用回页内', () => {

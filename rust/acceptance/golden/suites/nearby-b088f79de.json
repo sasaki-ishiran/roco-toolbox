@@ -1,0 +1,1361 @@
+{
+  "schema": 1,
+  "source": "b088f79de:src/nearby/unifiedTarget.ts",
+  "entries": [
+    {
+      "id": "nearby.hasUnifiedTarget.0",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.1",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.2",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.3",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3002
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.4",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.5",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.6",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.7",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.8",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.9",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.10",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.11",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.12",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "+100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.13",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "+100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.14",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "+100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.15",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "-100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.16",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "-100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.17",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "-100"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.18",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声",
+            "粗嗓门"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.19",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声",
+            "粗嗓门"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.20",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声",
+            "粗嗓门"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.21",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "big"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.22",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "big"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.23",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "big"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.24",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "small"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.25",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "small"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.26",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [
+            "small"
+          ],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.27",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.28",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.29",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.30",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.31",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.32",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "固执"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.33",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.34",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.35",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3001
+        ],
+        {
+          "natures": [],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.hasUnifiedTarget.36",
+      "module": "unifiedTarget",
+      "op": "hasUnifiedTarget",
+      "args": [
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.37",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.38",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "母",
+          "voices": [],
+          "bodies": [],
+          "mode": "all"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.39",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        null,
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.40",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": 3002,
+          "natureConfirmed": false,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.encounterHitsUnifiedTarget.41",
+      "module": "unifiedTarget",
+      "op": "encounterHitsUnifiedTarget",
+      "args": [
+        {
+          "rewardPetId": null,
+          "natureConfirmed": true,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -100,
+          "bodyKinds": [
+            "small"
+          ],
+          "kinds": [
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [
+            "大胆"
+          ],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.42",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -1,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.43",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 0,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.44",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 1,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.45",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": null,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.nearbyPetHitsUnifiedTarget.46",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": null,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 100,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [
+          3002
+        ],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.voice.-96",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -96,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "粗嗓门"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "nearby.voice.-95",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": -95,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "粗嗓门"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.voice.95",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 95,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "nearby.voice.96",
+      "module": "unifiedTarget",
+      "op": "nearbyPetHitsUnifiedTarget",
+      "args": [
+        {
+          "petId": 3002,
+          "nature": "大胆",
+          "gender": "母",
+          "voiceDb": 96,
+          "kinds": [
+            "exotic",
+            "big"
+          ]
+        },
+        [],
+        {
+          "natures": [],
+          "gender": "",
+          "voices": [
+            "婉转声"
+          ],
+          "bodies": [],
+          "mode": "any"
+        }
+      ],
+      "expect": true
+    }
+  ]
+}

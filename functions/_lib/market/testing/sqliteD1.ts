@@ -39,6 +39,11 @@ const FULL_SCHEMA_SQL = readFileSync(
   path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../schema.sql'),
   'utf8',
 );
+/** schema.sql 已并入 2026-12-18 egg-state-split 区块；此处再跑一次幂等 migration 验证兼容。 */
+const EGG_STATE_SPLIT_SQL = readFileSync(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../migrations/2026-12-18-egg-state-split.sql'),
+  'utf8',
+);
 
 /** 新库：账号 / 令牌最小表 + 集市 migration（migration 自己建全部集市表）。
  *  另建最小的事件队列表，让下单时的 created 事件写入不报错（没有绑定组 → 事件跳过）。 */
@@ -114,6 +119,7 @@ export function openFullDb(): SqliteDatabase {
   const db = openSqliteDatabase();
   db.exec('PRAGMA foreign_keys = OFF;');
   db.exec(FULL_SCHEMA_SQL);
+  db.exec(EGG_STATE_SPLIT_SQL);
 
   const stamp = 1_764_000_000_000;
   const account = db.prepare(

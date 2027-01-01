@@ -7,6 +7,7 @@ import { handleEggBotSettings } from './eggBotBridge';
  * 旧接口只读写母本组（见 motherGroups.ts 的类型门禁），本接口同时支持母本组与种公组。
  */
 import {
+  asRecord,
   MotherInputError,
   parseDisplayName,
   parseGroupName,
@@ -253,7 +254,7 @@ async function handleJoin(
   const ipLimited = await limited(env, origin, `cg-join-ip:${clientIp(request)}`, IP_PROBE_LIMIT);
   if (ipLimited) return ipLimited;
 
-  const body = (await readJsonBody(request)) as Record<string, unknown>;
+  const body = asRecord(await readJsonBody(request), '请求体');
   const inviteCode = parseInviteCode(body.inviteCode);
   const displayName = parseDisplayName(body.displayName);
   const joined = await joinCollectionGroup(env.DB, {
@@ -276,7 +277,7 @@ async function handlePreviewInvite(
   const readLimited = await limited(env, origin, `cg-preview:${accountId}`, READ_LIMIT);
   if (readLimited) return readLimited;
 
-  const body = (await readJsonBody(request)) as Record<string, unknown>;
+  const body = asRecord(await readJsonBody(request), '请求体');
   const inviteCode = parseInviteCode(body.inviteCode);
   const preview = await previewInviteGroup(env.DB, await sha256Hex(inviteCode));
   if (!preview) return failCode(origin, 404, 'GROUP_NOT_FOUND', '邀请码不对或小组已解散');
@@ -685,7 +686,7 @@ async function handleProfile(
   if (!(await isMember(env.DB, groupId, accountId))) {
     return failCode(origin, 403, 'NOT_MEMBER', '不是该组成员');
   }
-  const body = (await readJsonBody(request)) as Record<string, unknown>;
+  const body = asRecord(await readJsonBody(request), '请求体');
   await updateDisplayName(env.DB, groupId, accountId, parseDisplayName(body.displayName));
   return okJson(origin, {});
 }

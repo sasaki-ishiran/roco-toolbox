@@ -1,4 +1,4 @@
-import { matchesVoiceOption } from '../domain/petFilters';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import { createModuleStore } from '../ui/createModuleStore';
 import type { SeasonEncounter } from './captureProgress';
 
@@ -88,7 +88,9 @@ export function resetBattleTargetForTest(): void {
 
 /** 一个维度都没选 = 没设目标（悬浮球永远不变色）。 */
 export function isBattleTargetEmpty(target: BattleTarget): boolean {
-  return target.natures.length === 0 && !target.gender && target.voices.length === 0 && target.bodies.length === 0;
+  const result = invokeOrThrow('isBattleTargetEmpty', [target]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isBattleTargetEmpty', 'invalid-result');
 }
 
 /** 个体参与目标判定所需的字段（守卫与附近精灵共用一套维度口径）。 */
@@ -110,40 +112,11 @@ export function bodyKindsOf(kinds: readonly string[]): Array<'small' | 'big'> {
   return kinds.filter((kind): kind is 'small' | 'big' => kind === 'small' || kind === 'big');
 }
 
-/** [设了该维度吗, 该维度命中吗]；维度内多选取或。 */
-function targetChecks(target: BattleTarget, facts: BattleTargetFacts): Array<[boolean, boolean]> {
-  return [
-    [target.natures.length > 0, facts.nature != null && target.natures.includes(facts.nature)],
-    [!!target.gender, facts.gender === target.gender],
-    [
-      target.voices.length > 0,
-      facts.voiceDb != null && target.voices.some((voice) => matchesVoiceOption(facts.voiceDb!, voice)),
-    ],
-    [
-      target.bodies.length > 0,
-      target.bodies.some((body) => facts.bodyKinds?.includes(body) === true),
-    ],
-  ];
-}
-
-/** 维度之间的叠加：任意维度都没设 → null（由调用方决定语义）。 */
-function targetVerdict(target: BattleTarget, facts: BattleTargetFacts): boolean | null {
-  const selected = targetChecks(target, facts).filter(([picked]) => picked);
-  if (selected.length === 0) return null;
-  return target.mode === 'all'
-    ? selected.every(([, hit]) => hit)
-    : selected.some(([, hit]) => hit);
-}
-
 /** 守卫个体是否命中目标（悬浮球变色、战斗卡上「命中」标签都用它）。 */
 export function battleTargetHit(target: BattleTarget, encounter: SeasonEncounter | null | undefined): boolean {
-  if (!encounter) return false;
-  return targetVerdict(target, {
-    nature: encounter.natureConfirmed ? encounter.nature : null,
-    gender: encounter.gender || null,
-    voiceDb: encounter.voiceDb ?? null,
-    bodyKinds: encounter.bodyKinds ?? [],
-  }) === true;
+  const result = invokeOrThrow('battleTargetHit', [target, encounter ?? null]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('battleTargetHit', 'invalid-result');
 }
 
 /**
@@ -154,5 +127,16 @@ export function battleTargetHit(target: BattleTarget, encounter: SeasonEncounter
  * 附近精灵的性格来自宠物记录回填，没有额外的确认帧，非空即视为已知。
  */
 export function battleTargetAllows(target: BattleTarget, facts: BattleTargetFacts): boolean {
-  return targetVerdict(target, facts) !== false;
+  const result = invokeOrThrow('battleTargetAllows', [target, facts]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('battleTargetAllows', 'invalid-result');
+}
+
+/** 悬浮窗先筛范围，再一次传入本帧候选项的属性；结果与候选项一一对应。 */
+export function battleTargetAllowsBatch(target: BattleTarget, facts: readonly BattleTargetFacts[]): boolean[] {
+  const result = invokeOrThrow('battleTargetAllowsBatch', [target, facts]);
+  if (Array.isArray(result) && result.length === facts.length && result.every(hit => typeof hit === 'boolean')) {
+    return result;
+  }
+  throw new RocoBridgeError('battleTargetAllowsBatch', 'invalid-result');
 }

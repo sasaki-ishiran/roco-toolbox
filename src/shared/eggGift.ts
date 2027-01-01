@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 /**
  * 广场送蛋 + 免费领蛋：数据形状与纯规则（方案 V8，一期只做数据与规则）。
  *
@@ -63,9 +64,6 @@ const emptyChance: EggChance = { balance: 0, grantedTotal: 0, claimedTotal: 0 };
 export const chanceOf = (chances: Record<string, EggChance> | undefined, accountId: string): EggChance =>
   chances?.[accountId] ?? { ...emptyChance };
 
-/** 蛋实例的身份（账号内唯一）：`accountId:eggId`。 */
-const eggIdentity = (egg: Pick<EggRecord, 'accountId' | 'id'>): string => `${egg.accountId}:${egg.id}`;
-
 /**
  * 同一对蛋的身份：两颗实例排序后拼接。
  *
@@ -75,17 +73,27 @@ const eggIdentity = (egg: Pick<EggRecord, 'accountId' | 'id'>): string => `${egg
 export const exchangeKeyOf = (
   give: Pick<EggRecord, 'accountId' | 'id'>,
   receive: Pick<EggRecord, 'accountId' | 'id'>,
-): string => [eggIdentity(give), eggIdentity(receive)].sort().join('|');
+): string =>
+  {
+  const result = invokeOrThrow('exchangeKeyOf', [give.accountId, give.id, receive.accountId, receive.id]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('exchangeKeyOf', 'invalid-result');
+};
 
 /** 同一对成员的身份（与谁给谁无关）：用来判「同一对 24h 只给 1 次」。 */
-export const memberPairKeyOf = (a: string, b: string): string => [a, b].sort().join('|');
+export const memberPairKeyOf = (a: string, b: string): string =>
+  {
+  const result = invokeOrThrow('memberPairKeyOf', [a, b]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('memberPairKeyOf', 'invalid-result');
+};
 
 /** 送蛋能不能领：只有 `open` 且不是自己发的。返回 null = 可以领，否则是拒绝文案。 */
 export const giftClaimBlockedReason = (
   gift: Pick<EggGift, 'status' | 'giverAccountId'>,
   actorAccountId: string,
 ): string | null => {
-  if (gift.status !== 'open') return '这颗蛋已经被领走了';
-  if (gift.giverAccountId === actorAccountId) return '不能领自己送出的蛋';
-  return null;
+  const result = invokeOrThrow('giftClaimBlockedReason', [gift.status, gift.giverAccountId, actorAccountId]);
+  if (result === null || typeof result === 'string') return result;
+  throw new RocoBridgeError('giftClaimBlockedReason', 'invalid-result');
 };

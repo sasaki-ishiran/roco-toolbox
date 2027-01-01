@@ -23,9 +23,6 @@
  *   GET  /api/home-pairs                我绑定的游戏账号最新家园配窝（rc 上报/巡查缓存；需登录）
  *   GET  /api/mother-groups             我加入的母本共享小组（需登录，只含母本组）
  *   GET  /api/collection-groups         我加入的小组（母本组 / 种公组，需登录）
- *   GET  /api/manual-pairs              我的手动配对（需登录；可带角色 / 物种 / includeDeleted）
- *   PUT  /api/manual-pairs              写入 / 覆盖 / 复活手动配对（需登录）
- *   DELETE /api/manual-pairs/:id        软删手动配对（需登录）
  *   GET  /api/market/listings           在售挂单（需登录）
  *   POST /api/market/tick               定时任务（外部每分钟调用，Bearer MARKET_TICK_TOKEN）
  *   POST /api/market/listings           上架（需登录；资格不合格带 reason）
@@ -39,6 +36,8 @@
  *   GET  /api/points                    可用 / 结算中（需登录）
  *   GET  /api/points/ledger             积分流水（需登录）
  *   POST /api/points/signin             每日签到 +50（需登录，当日幂等）
+ *   GET  /api/manual-pairs[?uid=…]      待标注手动父母配对（需登录，按账号 + 角色收口）
+ *   POST /api/manual-pairs[/bind]       批量绑定一对父母 + N 颗蛋（需登录；推算不符放 mismatches）
  *   GET  /api/points/rewards            积分过渡礼包 / 新手里程碑 / 轻量周期任务与邀请进度（需登录）
  *   POST /api/points/rewards/claim      幂等检查并发放当前可领积分奖励（需登录）
  *   POST /api/points/rewards/invite/claim 填写好友邀请码（注册 7 天内新号，需登录）
@@ -125,11 +124,6 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
     return handleCollectionGroups(request, env, origin);
   }
 
-  // 手动配对（2026-12-13）：待标注「＋ 手动指定父母」跨设备同步，全部需登录
-  if (pathname === '/api/manual-pairs' || pathname.startsWith('/api/manual-pairs/')) {
-    return handleManualPairs(request, env, origin);
-  }
-
   // 精灵赐福公共池（2026-12-28）：发布/改性格/下架需登录，浏览可选登录
   if (pathname === '/api/blessings' || pathname.startsWith('/api/blessings/')) {
     return handleBlessings(request, env, origin);
@@ -164,6 +158,11 @@ async function routeInner(request: Request, env: Env, origin: string | null): Pr
   // 付费查游戏在线状态（10 分钟全站共享缓存，命中免费，实时查 5 积分，需登录）
   if (pathname === '/api/online-status' || pathname === '/api/online-status/query') {
     return handleOnlineStatus(request, env, origin);
+  }
+
+  // 待标注手动父母（Q-122）：跨设备同步，账号 + 角色收口，推算不符不拒绝只提醒
+  if (pathname === '/api/manual-pairs' || pathname.startsWith('/api/manual-pairs/')) {
+    return handleManualPairs(request, env, origin);
   }
 
   return fail('没有这个接口', 404, origin);

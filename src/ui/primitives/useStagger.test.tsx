@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { setMotion } from '../theme/themeStore';
 import {
   eagerSlotCount,
   firstScreenFallbackLimit,
@@ -37,6 +38,7 @@ function DemoGrid({
   replayOnTrigger = true,
   maxDelaySteps,
   enabled,
+  replayDedupeMs,
   className = 'grid grid-cols-4 gap-1',
 }: {
   trigger?: string;
@@ -44,12 +46,14 @@ function DemoGrid({
   replayOnTrigger?: boolean;
   maxDelaySteps?: number;
   enabled?: boolean;
+  replayDedupeMs?: number;
   className?: string;
 }) {
   const ref = useFirstScreenStagger<HTMLDivElement>(trigger, {
     replayOnTrigger,
     maxDelaySteps,
     enabled,
+    replayDedupeMs,
   });
   return (
     <div data-stagger-grid data-testid="grid" ref={ref} className={className}>
@@ -245,5 +249,23 @@ describe('useFirstScreenStagger', () => {
     rerender(<DemoGrid count={6} trigger="s2" enabled />);
     expect(calls).toHaveLength(12);
     expect(delays().slice(6)).toEqual([0, 24, 48, 72, 96, 120]);
+  });
+
+  test('动效档位切换遵守 replayDedupeMs 去重与主 effect 的 playedAt 更新', () => {
+    const trigger = `dedupe-${Date.now()}-${Math.random()}`;
+    const { unmount } = render(
+      <DemoGrid count={6} trigger={trigger} replayDedupeMs={1200} />,
+    );
+    expect(calls).toHaveLength(6);
+
+    // 面板搬家重挂载：主 effect 命中 replayDedupeMs 去重，新 DOM 节点未记入 seenRef
+    unmount();
+    render(<DemoGrid count={6} trigger={trigger} replayDedupeMs={1200} />);
+    expect(calls).toHaveLength(6);
+
+    // 快速切换「完整 / 轻柔」不得绕过 replayDedupeMs 重复播放首屏错峰
+    setMotion('soft');
+    setMotion('full');
+    expect(calls).toHaveLength(6);
   });
 });

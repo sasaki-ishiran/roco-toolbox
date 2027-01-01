@@ -1,30 +1,62 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest';
-import { asD1 } from '../testing/sqliteD1';
+import { asD1 } from '../market/testing/sqliteD1';
 import {
-  ManualPairError,
-  deleteManualPair,
+  ManualPairsError,
+  bindManualPairs,
   listManualPairs,
-  upsertManualPair,
-  type UpsertManualPairInput,
+  type BindManualPairsInput,
+  type ManualPairEggInput,
+  type ManualPairParentInput,
 } from './store';
-import { FULL_SCHEMA_SQL, MANUAL_PAIRS_MIGRATION_SQL, openManualPairsDb, openSchemaDb } from './testing/sqliteD1';
+import { MANUAL_PAIRS_MIGRATION_SQL, openManualPairsDb } from './testing/sqliteD1';
 
 /**
- * 手动配对服务端（2026-12-13）：
- * 用真 SQLite 跑 migration + store，覆盖「一个 scope 一行」、覆盖 / 复活、软删 tombstone、
- * 跨账号隔离、非法输入、账号级联删除。
+ * 手动父母服务端一期（2026-12-18）：
+ * 真 SQLite 跑 migration + store，覆盖 migration 可重复、幂等、跨号过滤（RV-50）、
+ * 已上架 / 下单 / 完成排除（Q-115）、推算不符只提醒不拒绝（Q-121）、查询收口。
  */
 
-const NOW = Date.UTC(2026, 11, 13, 10, 0, 0);
-const SECOND = 1_000;
+const NOW = Date.UTC(2026, 11, 18, 4, 0, 0);
+const UID_A = 'uid:100001';
+const UID_B = 'uid:200002';
 
-const pairInput = (overrides: Partial<UpsertManualPairInput> = {}): UpsertManualPairInput => ({
+const mother = (overrides: Record<string, unknown> = {}): ManualPairParentInput => ({
+  id: 'm1',
+  name: '布是石',
+  gameId: 3001,
+  nature: '平和',
+  body: '大块头',
+  voice: '+100',
+  ...overrides,
+});
+
+const father = (overrides: Record<string, unknown> = {}): ManualPairParentInput => ({
+  id: 'f1',
+  name: '空空颅',
+  gameId: 3002,
+  nature: '平和',
+  body: '大块头',
+  voice: '+100',
+  ...overrides,
+});
+
+const egg = (overrides: Record<string, unknown> = {}): ManualPairEggInput => ({
+  eggKey: 'egg-1',
   accountId: 'acc-a',
-  gameAccountKey: 'uid:100001',
-  eggGameId: 3005,
-  motherPetId: 'capture_100001_11',
-  fatherPetId: 'capture_100001_22',
+  uid: UID_A,
+  eggGameId: 3001,
+  listed: false,
+  status: 'available',
+  ...overrides,
+});
+
+const input = (overrides: Record<string, unknown> = {}): BindManualPairsInput => ({
+  accountId: 'acc-a',
+  uid: UID_A,
+  mother: mother(),
+  father: father(),
+  eggs: [egg()],
   now: NOW,
   ...overrides,
 });
@@ -34,260 +66,235 @@ const errorCode = async (promise: Promise<unknown>): Promise<string> => {
     await promise;
     return 'OK';
   } catch (error) {
-    return error instanceof ManualPairError ? error.code : `UNEXPECTED:${String(error)}`;
+    return error instanceof ManualPairsError ? error.code : `UNEXPECTED:${String(error)}`;
   }
 };
 
-const countRows = (db: ReturnType<typeof openManualPairsDb>): number =>
-  Number(db.prepare('SELECT COUNT(*) AS n FROM manual_pairs').get()?.n ?? 0);
-
-const blockOf = (sql: string): string => {
-  const startMarker = '-- >>> manual-pairs (2026-12-13)';
-  const endMarker = '-- <<< manual-pairs (2026-12-13)';
-  const normalized = sql.replace(/\r\n/g, '\n');
-  const start = normalized.indexOf(startMarker);
-  const end = normalized.indexOf(endMarker);
-  if (start < 0 || end < 0 || end < start) throw new Error('manual-pairs 区块缺失');
-  return normalized.slice(start, end + endMarker.length);
-};
-
-describe('migration / schema', () => {
-  test('migration 可重复执行，建出 manual_pairs 与两个索引', () => {
+describe('migration', () => {
+  test('可重复执行，建出 manual_pairs 表与两张索引', () => {
     const db = openManualPairsDb();
     expect(() => db.exec(MANUAL_PAIRS_MIGRATION_SQL)).not.toThrow();
-    expect(() => db.exec(MANUAL_PAIRS_MIGRATION_SQL)).not.toThrow();
     const names = db
-      .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index') ORDER BY name")
+      .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')")
       .all()
       .map((row) => String(row.name));
     expect(names).toEqual(
       expect.arrayContaining([
         'manual_pairs',
-        'uniq_manual_pairs_scope',
-        'idx_manual_pairs_account_updated',
+        'idx_manual_pairs_account_uid',
+        'idx_manual_pairs_parents',
       ]),
     );
     db.close();
   });
 
-  test('schema.sql 的 manual-pairs 区块与 migration 逐字一致', () => {
-    expect(blockOf(FULL_SCHEMA_SQL)).toBe(blockOf(MANUAL_PAIRS_MIGRATION_SQL));
-  });
-
-  test('新建库跑 schema.sql 后也能写 manual_pairs', () => {
-    const db = openSchemaDb();
-    db.prepare(
-      `INSERT INTO manual_pairs
-         (id, account_id, game_account_key, egg_game_id, mother_pet_id, father_pet_id,
-          created_at, updated_at, deleted_at)
-       VALUES ('schema-pair', 'acc-a', 'uid:100001', 3005, 'm1', 'f1', ?, ?, NULL)`,
-    ).run(NOW, NOW);
-    const row = db.prepare("SELECT id FROM manual_pairs WHERE id = 'schema-pair'").get();
-    expect(row?.id).toBe('schema-pair');
+  test('DDL 含 uid / egg_key / mother_id / father_id / created_at 五个必备列', () => {
+    const db = openManualPairsDb();
+    const columns = db.prepare('PRAGMA table_info(manual_pairs)').all().map((row) => String(row.name));
+    expect(columns).toEqual(
+      expect.arrayContaining(['uid', 'egg_key', 'mother_id', 'father_id', 'created_at', 'account_id']),
+    );
     db.close();
   });
 });
 
-describe('写入 / 覆盖 / 复活', () => {
-  test('首次 PUT 新建一行，字段齐全、deletedAt 为空', async () => {
+describe('幂等', () => {
+  test('同一颗蛋重复绑定只留一行，第二次 inserted=0 且记入 duplicate', async () => {
     const db = openManualPairsDb();
     const d1 = asD1(db);
-    const pair = await upsertManualPair(d1, pairInput());
+    const first = await bindManualPairs(d1, input());
+    const second = await bindManualPairs(d1, input({ now: NOW + 1000 }));
 
-    expect(pair).toMatchObject({
-      gameAccountKey: 'uid:100001',
-      eggGameId: 3005,
-      motherPetId: 'capture_100001_11',
-      fatherPetId: 'capture_100001_22',
-      createdAt: NOW,
-      updatedAt: NOW,
-      deletedAt: null,
-    });
-    expect(typeof pair.id).toBe('string');
-    expect(pair.id.length).toBeGreaterThan(10);
-    expect(await listManualPairs(d1, 'acc-a')).toEqual([pair]);
+    expect(first.inserted).toBe(1);
+    expect(second.inserted).toBe(0);
+    expect(second.bound).toBe(1);
+    expect(second.skipped.duplicate).toEqual(['egg-1']);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM manual_pairs').get()).toMatchObject({ n: 1 });
     db.close();
   });
 
-  test('同一 scope 内容相同重复 PUT：同一行、id / createdAt / updatedAt 都不变', async () => {
+  test('一次请求里重复给同一颗蛋也只写一行', async () => {
     const db = openManualPairsDb();
     const d1 = asD1(db);
-    const first = await upsertManualPair(d1, pairInput());
-    const again = await upsertManualPair(d1, pairInput({ now: NOW + SECOND }));
-
-    expect(again.id).toBe(first.id);
-    expect(again.createdAt).toBe(NOW);
-    expect(again.updatedAt).toBe(NOW);
-    expect(countRows(db)).toBe(1);
-    expect(await listManualPairs(d1, 'acc-a')).toHaveLength(1);
-    db.close();
-  });
-
-  test('同一 scope 改父母：同 id / createdAt，updatedAt 变', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    const first = await upsertManualPair(d1, pairInput());
-    const changed = await upsertManualPair(
+    const result = await bindManualPairs(
       d1,
-      pairInput({ fatherPetId: 'capture_100001_99', now: NOW + SECOND }),
+      input({ eggs: [egg({ eggKey: 'egg-1' }), egg({ eggKey: 'egg-1' })] }),
     );
-
-    expect(changed.id).toBe(first.id);
-    expect(changed.createdAt).toBe(NOW);
-    expect(changed.updatedAt).toBe(NOW + SECOND);
-    expect(changed.fatherPetId).toBe('capture_100001_99');
-    expect(countRows(db)).toBe(1);
-    db.close();
-  });
-
-  test('不同角色 / 物种 / 账号各自独立，互不覆盖', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    await upsertManualPair(d1, pairInput());
-    await upsertManualPair(d1, pairInput({ gameAccountKey: 'uid:200002' }));
-    await upsertManualPair(d1, pairInput({ eggGameId: 3999 }));
-    await upsertManualPair(d1, pairInput({ accountId: 'acc-b' }));
-
-    expect(await listManualPairs(d1, 'acc-a')).toHaveLength(3);
-    expect(await listManualPairs(d1, 'acc-b')).toHaveLength(1);
-    expect(countRows(db)).toBe(4);
-    db.close();
-  });
-
-  test('列表可按角色 / 物种过滤，并按 updatedAt 倒序', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    const role1 = await upsertManualPair(d1, pairInput());
-    await upsertManualPair(d1, pairInput({ eggGameId: 3999, now: NOW + SECOND }));
-    await upsertManualPair(
-      d1,
-      pairInput({ gameAccountKey: 'uid:200002', eggGameId: 3999, now: NOW + 2 * SECOND }),
-    );
-
-    expect((await listManualPairs(d1, 'acc-a', { gameAccountKey: 'uid:100001' })).map((p) => p.eggGameId))
-      .toEqual([3999, 3005]);
-    expect((await listManualPairs(d1, 'acc-a', { eggGameId: 3999 })).map((p) => p.gameAccountKey))
-      .toEqual(['uid:200002', 'uid:100001']);
-    expect(await listManualPairs(d1, 'acc-a', { gameAccountKey: 'uid:200002', eggGameId: 3005 })).toEqual([]);
-    expect(await listManualPairs(d1, 'acc-a', { gameAccountKey: 'uid:100001', eggGameId: 3005 }))
-      .toEqual([role1]);
-    db.close();
-  });
-
-  test('唯一索引兜底：直接插第二条同 scope 会被数据库拒绝', async () => {
-    const db = openManualPairsDb();
-    await upsertManualPair(asD1(db), pairInput());
-    expect(() =>
-      db.prepare(
-        `INSERT INTO manual_pairs
-           (id, account_id, game_account_key, egg_game_id, mother_pet_id, father_pet_id,
-            created_at, updated_at, deleted_at)
-         VALUES ('dup', 'acc-a', 'uid:100001', 3005, 'm2', 'f2', ?, ?, NULL)`,
-      ).run(NOW, NOW),
-    ).toThrow(/UNIQUE constraint failed/i);
-    db.close();
-  });
-
-  test('非法输入返回 INVALID_INPUT，且不落库', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    const cases: Array<[string, Partial<UpsertManualPairInput>]> = [
-      ['角色不是 uid:<正整数>', { gameAccountKey: '2987777' }],
-      ['角色为 uid:0', { gameAccountKey: 'uid:0' }],
-      ['物种为 0', { eggGameId: 0 }],
-      ['物种不是整数', { eggGameId: 1.5 }],
-      ['物种是字符串', { eggGameId: '3005' as unknown as number }],
-      ['母本为空', { motherPetId: '   ' }],
-      ['母本超 128 字', { motherPetId: 'm'.repeat(129) }],
-      ['父本含控制字符', { fatherPetId: 'f\u0001' }],
-      ['父母同一只', { fatherPetId: 'capture_100001_11' }],
-    ];
-    for (const [name, overrides] of cases) {
-      expect(await errorCode(upsertManualPair(d1, pairInput(overrides))), name).toBe('INVALID_INPUT');
-    }
-    expect(countRows(db)).toBe(0);
+    expect(result.bound).toBe(1);
+    expect(result.inserted).toBe(1);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM manual_pairs').get()).toMatchObject({ n: 1 });
     db.close();
   });
 });
 
-describe('软删 / tombstone / 跨账号', () => {
-  test('DELETE 软删：默认列表隐藏，includeDeleted 可见', async () => {
+describe('跨号过滤（RV-50 / AC-B7）', () => {
+  test('别号精灵不进候选：账号不符与角色不符的蛋都被跳过', async () => {
     const db = openManualPairsDb();
     const d1 = asD1(db);
-    const pair = await upsertManualPair(d1, pairInput());
-    const deleted = await deleteManualPair(d1, 'acc-a', pair.id, NOW + SECOND);
-
-    expect(deleted.id).toBe(pair.id);
-    expect(deleted.deletedAt).toBe(NOW + SECOND);
-    expect(deleted.updatedAt).toBe(NOW + SECOND);
-    expect(await listManualPairs(d1, 'acc-a')).toEqual([]);
-    expect(await listManualPairs(d1, 'acc-a', { includeDeleted: true })).toEqual([deleted]);
-    db.close();
-  });
-
-  test('重复 DELETE 幂等：200 语义，deletedAt / updatedAt 不变', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    const pair = await upsertManualPair(d1, pairInput());
-    const first = await deleteManualPair(d1, 'acc-a', pair.id, NOW + SECOND);
-    const again = await deleteManualPair(d1, 'acc-a', pair.id, NOW + 5 * SECOND);
-
-    expect(again).toEqual(first);
-    expect(again.deletedAt).toBe(NOW + SECOND);
-    expect(again.updatedAt).toBe(NOW + SECOND);
-    db.close();
-  });
-
-  test('删除后再 PUT：原行复活，id / createdAt 不变，deletedAt 清空', async () => {
-    const db = openManualPairsDb();
-    const d1 = asD1(db);
-    const first = await upsertManualPair(d1, pairInput());
-    await deleteManualPair(d1, 'acc-a', first.id, NOW + SECOND);
-    const revived = await upsertManualPair(
+    const result = await bindManualPairs(
       d1,
-      pairInput({ motherPetId: 'capture_100001_33', now: NOW + 2 * SECOND }),
+      input({
+        eggs: [
+          egg({ eggKey: 'mine' }),
+          egg({ eggKey: 'other-account', accountId: 'acc-b' }),
+          egg({ eggKey: 'other-role-uid', uid: UID_B }),
+          egg({ eggKey: 'other-role-key', gameAccountKey: UID_B }),
+        ],
+      }),
     );
 
-    expect(revived.id).toBe(first.id);
-    expect(revived.createdAt).toBe(NOW);
-    expect(revived.updatedAt).toBe(NOW + 2 * SECOND);
-    expect(revived.deletedAt).toBeNull();
-    expect(revived.motherPetId).toBe('capture_100001_33');
-    expect(countRows(db)).toBe(1);
-    expect(await listManualPairs(d1, 'acc-a')).toEqual([revived]);
+    expect(result.bound).toBe(1);
+    expect(result.inserted).toBe(1);
+    expect(result.skipped.foreign.map((entry) => entry.eggKey).sort()).toEqual([
+      'other-account',
+      'other-role-key',
+      'other-role-uid',
+    ]);
+    expect(db.prepare('SELECT egg_key FROM manual_pairs').all().map((row) => row.egg_key)).toEqual([
+      'mine',
+    ]);
     db.close();
   });
 
-  test('跨账号隔离：A 看不到 B 的行', async () => {
+  test('查询只返回本账号；带 uid 时再收口到本角色', async () => {
     const db = openManualPairsDb();
     const d1 = asD1(db);
-    await upsertManualPair(d1, pairInput({ accountId: 'acc-b' }));
-    expect(await listManualPairs(d1, 'acc-a')).toEqual([]);
-    expect(await listManualPairs(d1, 'acc-b')).toHaveLength(1);
+    await bindManualPairs(d1, input({ eggs: [egg({ eggKey: 'a-role1' })] }));
+    await bindManualPairs(
+      d1,
+      input({
+        uid: UID_B,
+        eggs: [egg({ eggKey: 'a-role2', uid: UID_B, gameAccountKey: UID_B })],
+      }),
+    );
+    await bindManualPairs(
+      d1,
+      input({
+        accountId: 'acc-b',
+        eggs: [egg({ eggKey: 'b-role1', accountId: 'acc-b' })],
+      }),
+    );
+
+    expect((await listManualPairs(d1, 'acc-a')).map((row) => row.eggKey).sort()).toEqual([
+      'a-role1',
+      'a-role2',
+    ]);
+    expect((await listManualPairs(d1, 'acc-a', UID_B)).map((row) => row.eggKey)).toEqual(['a-role2']);
+    expect((await listManualPairs(d1, 'acc-b')).map((row) => row.eggKey)).toEqual(['b-role1']);
     db.close();
   });
+});
 
-  test('删别人的行：NOT_PAIR_OWNER，且行还在', async () => {
+describe('已上架 / 已下单 / 已完成排除（Q-115 / AC-B9）', () => {
+  test('六种来源的不可标注蛋都被跳过，只有普通蛋写入', async () => {
     const db = openManualPairsDb();
     const d1 = asD1(db);
-    const pair = await upsertManualPair(d1, pairInput({ accountId: 'acc-b' }));
-    expect(await errorCode(deleteManualPair(d1, 'acc-a', pair.id))).toBe('NOT_PAIR_OWNER');
-    expect(await listManualPairs(d1, 'acc-b')).toHaveLength(1);
+    const result = await bindManualPairs(
+      d1,
+      input({
+        eggs: [
+          egg({ eggKey: 'ok' }),
+          egg({ eggKey: 'listed-flag', listed: true }),
+          egg({ eggKey: 'market-active', listingStatus: 'active' }),
+          egg({ eggKey: 'market-ordered', listingStatus: 'ordered' }),
+          egg({ eggKey: 'market-sold', listingStatus: 'sold' }),
+          egg({ eggKey: 'market-completed', listingStatus: 'completed' }),
+          egg({ eggKey: 'workflow-reserved', status: 'reserved' }),
+          egg({ eggKey: 'workflow-transferred', status: 'transferred' }),
+        ],
+      }),
+    );
+
+    expect(result.bound).toBe(1);
+    expect(result.inserted).toBe(1);
+    expect(result.skipped.ineligible.map((entry) => entry.eggKey).sort()).toEqual([
+      'listed-flag',
+      'market-active',
+      'market-completed',
+      'market-ordered',
+      'market-sold',
+      'workflow-reserved',
+      'workflow-transferred',
+    ]);
+    expect(db.prepare('SELECT egg_key FROM manual_pairs').all().map((row) => row.egg_key)).toEqual([
+      'ok',
+    ]);
+    db.close();
+  });
+});
+
+describe('推算不符只提醒不拒绝（Q-121 / AC-B13）', () => {
+  test('不符蛋仍写库，响应里 mismatches 列清原因', async () => {
+    const db = openManualPairsDb();
+    const d1 = asD1(db);
+    const result = await bindManualPairs(
+      d1,
+      input({
+        eggs: [
+          egg({ eggKey: 'good' }),
+          egg({ eggKey: 'bad-species', eggGameId: 9999 }),
+          egg({ eggKey: 'bad-nature', nature: '忧郁' }),
+        ],
+      }),
+    );
+
+    expect(result.bound).toBe(3);
+    expect(result.inserted).toBe(3);
+    expect(result.mismatches).toEqual(
+      expect.arrayContaining([
+        { eggKey: 'bad-species', reasons: ['species'] },
+        { eggKey: 'bad-nature', reasons: ['nature'] },
+      ]),
+    );
+    expect(result.mismatches).toHaveLength(2);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM manual_pairs').get()).toMatchObject({ n: 3 });
     db.close();
   });
 
-  test('删不存在的 id：PAIR_NOT_FOUND', async () => {
+  test('体型 / 声音冲突也进提醒，body/voice 原因可并列', async () => {
     const db = openManualPairsDb();
-    expect(await errorCode(deleteManualPair(asD1(db), 'acc-a', 'missing-id'))).toBe('PAIR_NOT_FOUND');
+    const d1 = asD1(db);
+    const result = await bindManualPairs(
+      d1,
+      input({
+        eggs: [
+          egg({ eggKey: 'bad-body', body: '小不点' }),
+          egg({ eggKey: 'bad-voice', voice: '粗嗓门' }),
+        ],
+      }),
+    );
+    expect(result.inserted).toBe(2);
+    expect(result.mismatches).toEqual(
+      expect.arrayContaining([
+        { eggKey: 'bad-body', reasons: ['body'] },
+        { eggKey: 'bad-voice', reasons: ['voice'] },
+      ]),
+    );
     db.close();
   });
 
-  test('账号删除时 manual_pairs 级联清掉', async () => {
+  test('preview 只算提醒不写库（提交前确认那一步）', async () => {
     const db = openManualPairsDb();
-    await upsertManualPair(asD1(db), pairInput());
-    expect(countRows(db)).toBe(1);
-    db.prepare('DELETE FROM accounts WHERE id = ?').run('acc-a');
-    expect(countRows(db)).toBe(0);
+    const d1 = asD1(db);
+    const result = await bindManualPairs(
+      d1,
+      input({ preview: true, eggs: [egg({ eggKey: 'preview-bad', eggGameId: 9999 })] }),
+    );
+    expect(result.inserted).toBe(0);
+    expect(result.mismatches).toEqual([{ eggKey: 'preview-bad', reasons: ['species'] }]);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM manual_pairs').get()).toMatchObject({ n: 0 });
+    db.close();
+  });
+});
+
+describe('入参校验', () => {
+  test('蛋列表为空 / 父母 id 缺失返回 INVALID_INPUT', async () => {
+    const db = openManualPairsDb();
+    const d1 = asD1(db);
+    expect(await errorCode(bindManualPairs(d1, input({ eggs: [] })))).toBe('INVALID_INPUT');
+    expect(
+      await errorCode(bindManualPairs(d1, input({ mother: { ...mother(), id: '' } }))),
+    ).toBe('INVALID_INPUT');
     db.close();
   });
 });

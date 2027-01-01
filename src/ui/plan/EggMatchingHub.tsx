@@ -81,13 +81,6 @@ export interface EggMatchingHubProps {
   openStock?: boolean;
   /** 打开后回报上层，避免用户返回后又被弹回蛋仓 */
   onStockOpened?: () => void;
-  /**
-   * 蛋仓屏「返回」去哪（2026-11-25 U3）：**不传 = 回换蛋页**（本页内的现有行为）；
-   * 传了就把去向交给调用方——例如从「我的 → 蛋仓」进来时回「我的」，而不是掉回换蛋页。
-   */
-  onStockBack?: () => void;
-  /** 蛋仓屏返回的文案（横屏右侧标题栏用）；默认「返回换蛋」，从别处进来时按来源给，如「返回我的」 */
-  stockBackLabel?: string;
   /** 「我的」页的货架 / 订单入口直达：打开集市并落到对应二级视图（2026-12-07）。 */
   marketView?: import('../navigation').MarketView | null;
   /** 2026-12-23 M3：缺口/配窝卡片「发布想收」→ 打开计划收集的新需求编辑器。 */
@@ -121,8 +114,6 @@ export function EggMatchingHub({
   openBlessing = false,
   onBlessingOpened,
   onStockOpened,
-  onStockBack,
-  stockBackLabel,
 }: EggMatchingHubProps) {
   const api = useEggMatching(groupId, me);
   const state = api.data?.state ?? emptyEggWorkflow();
@@ -813,22 +804,6 @@ export function EggMatchingHub({
       {railContent}
     </RailAside>
   );
-  /**
-   * 换蛋页内进蛋仓：主区只留蛋卡，上方控件全部收进右侧筛选列；标题栏的
-   * 「收起筛选」控制这一列。从「我的」直达且带 onStockBack 时，蛋仓仍走
-   * 自己的「返回我的 / 我的蛋仓」标题栏，不叠两条。
-   */
-  const stockRail = (
-    <RailAside
-      title="换蛋"
-      hideTitle
-      collapse={{ collapsed: swapRail.collapsed, toggle: swapRail.toggle }}
-      testIds={{ aside: 'egg-hub-rail', toggle: 'egg-hub-rail-toggle' }}
-    >
-      {railContent}
-    </RailAside>
-  );
-
   const stockScreen = (
     <EggStoreScreen
       key={`stock-${me}`}
@@ -837,14 +812,12 @@ export function EggMatchingHub({
       me={me}
       snapshots={snapshots}
       onRetrySync={stock.retrySync}
-      onBack={onStockBack}
-      backLabel={stockBackLabel ?? '返回换蛋'}
       initialCharacter={effectiveStockCharacterKey}
       initialSelectedId={focusEggId}
       listedEggIds={serverListedEggIds}
       hiddenEggIds={serverHiddenEggIds}
       onCharacterChange={handleStockCharacterChange}
-      sidePanel={landscape && !onStockBack}
+      sidePanel={landscape}
       sideCollapsed={swapRail.collapsed}
       hideBirthTab
     />
@@ -976,12 +949,12 @@ export function EggMatchingHub({
         </>
       )}
       {page === 'stock' ? (
-        landscape && !onStockBack ? (
+        landscape ? (
           <RailLayout
             collapsed={swapRail.collapsed}
             onCollapsedChange={swapRail.toggle}
             className="egg-hub-stock-layout"
-            aside={stockRail}
+            aside={rail}
             testIds={{ scope: 'egg-hub-scope', main: 'egg-hub-main' }}
           >
             {stockScreen}

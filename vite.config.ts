@@ -1,13 +1,57 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { build as esbuild } from 'esbuild';
 import { VitePWA } from 'vite-plugin-pwa';
 import { annotatorBuildPlugin, annotatorPlugin } from './tools/annotator/vite-plugin.mjs';
 
+const wasmFile = new URL('./rust/bridge/dist/roco.wasm', import.meta.url);
+/**
+ * 内嵌的 Rust 桥 Wasm（2027-01-01 全量迁移后唯一实现）。
+ * 产物缺失/损坏时直接让构建失败：以前静默注入空串，浏览器运行到第一次桥调用才报错。
+ */
+function loadWasmDefine(): string {
+  if (!existsSync(wasmFile)) {
+    throw new Error('Rust bridge wasm missing: rust/bridge/dist/roco.wasm（先跑 npm run rust:bridge）');
+  }
+  const bytes = readFileSync(wasmFile);
+  if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+    throw new Error('Rust bridge wasm is empty or not a wasm module: rust/bridge/dist/roco.wasm');
+  }
+  return JSON.stringify(bytes.toString('base64'));
+}
+const wasmDefine = loadWasmDefine();
+
 const DECODER_CORE = fileURLToPath(
   new URL('./src/pcap-decoder/tools/pcap-json-app/src/core.js', import.meta.url),
 );
+
+/**
+ * 生产构建把 esbuild / workbox-build 的临时目录隔离到本次构建独占的工作区子目录。
+ *
+ * Windows 默认 %TEMP% 下并发进程共用 esbuild-* 临时文件，vite-plugin-pwa 在
+ * buildEnd 调 workbox-build 时删除该文件会报「Access is denied」，导致构建失败；
+ * Node 在 Windows 上由 TEMP/TMP 决定 os.tmpdir()（TMPDIR 不生效），
+ * 因此三个变量一起指向 mkdtempSync 创建的独占目录。
+ */
+function isolateBuildTempDir(): void {
+  const cacheRoot = fileURLToPath(new URL('./node_modules/.cache/roco-build-tmp/', import.meta.url));
+  mkdirSync(cacheRoot, { recursive: true });
+  const buildTemp = mkdtempSync(join(cacheRoot, 'build-'));
+  process.env.TEMP = buildTemp;
+  process.env.TMP = buildTemp;
+  process.env.TMPDIR = buildTemp;
+  process.once('exit', () => {
+    try {
+      rmSync(buildTemp, { recursive: true, force: true });
+    } catch {
+      // 退出时清理失败不影响构建结果
+    }
+  });
+}
 
 /**
  * `npm run dev` 下把内置抓包解析器现打一份 ESM 再交给浏览器（2026-11-23）。
@@ -46,6 +90,7 @@ function devDecoderBundle(): Plugin {
         const result = await esbuild({
           entryPoints: [DECODER_CORE],
           bundle: true,
+          define: { __ROCO_WASM__: wasmDefine },
           format: 'esm',
           platform: 'browser',
           target: 'es2020',
@@ -60,10 +105,13 @@ function devDecoderBundle(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => {
+  if (command === 'build') isolateBuildTempDir();
+  return {
   // 顶部显示的构建时间（本地时间，形如 2026-09-26 17:40）：
   // 手机上打开的到底是哪一版，一眼可查。不用 toISOString，那是 UTC，会对不上你的表。
   define: {
+    __ROCO_WASM__: wasmDefine,
     __APP_BUILD__: JSON.stringify(new Date().toLocaleString('sv-SE').slice(0, 16)),
   },
   // 部署到子路径（例如 GitHub Pages 的 /repo/）时用 VITE_BASE=/repo/ 构建；
@@ -109,9 +157,16 @@ export default defineConfig({
         // 只在导入/抓包时用到，不预缓存，避免首次安装白下近 2MB；
         // 它们由 sw.ts 注册 NetworkFirst 运行时缓存，用到时按需拉取。
         // 注意：workbox 默认上限是 2MiB，这两个文件都没超，必须显式排除。
-        // 2026-12-27 图鉴与重型页签改为按需懒加载后，首屏 index 约 800KB、Pokedex ~793KB，
-        // 均低于 Workbox 默认 2MiB 上限，恢复默认值。
-        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+        // roco-rust 内嵌 base64 Wasm，单独允许至 8 MiB；保留其余资源 4 MiB 预算。
+        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        manifestTransforms: [(manifest) => {
+          for (const { url, size } of manifest) {
+            if (size > 4 * 1024 * 1024 && !/(?:^|\/)roco-rust-[\w-]+\.js$/.test(url)) {
+              throw new Error(`Precache asset exceeds 4 MiB: ${url} (${size} bytes)`);
+            }
+          }
+          return { manifest };
+        }],
         globPatterns: ['**/*.{js,css,html,svg,json,png}'],
         globIgnores: [
           '**/core-*.js',
@@ -123,6 +178,11 @@ export default defineConfig({
     }),
   ],
   build: {
+    // Windows 上 esbuild 的异步大文件 IPC 会把 worker 包体（~10MB）写到 %TEMP%，
+    // 删除时被杀软瞬时占用会报 Access is denied 导致构建失败（2027-01-01 实测）。
+    // 改用 Rollup 内置 Terser 最小化、目标 esnext 让 Vite 跳过 esbuild 的 renderChunk 转译。
+    target: 'esnext',
+    minify: 'terser',
     commonjsOptions: {
       // 内置的抓包解析器（src/pcap-decoder/）来自上游采集器，其中一部分文件是 CommonJS
       // （require / module.exports）。它们不在 node_modules 里，默认不会被 rollup 的
@@ -142,9 +202,9 @@ export default defineConfig({
         // 自动拆成独立的 core-*.js，不需要介入。
         manualChunks: (id) => {
           const idStr = id as string;
-          // 图鉴原始数据体量随赛季增长（s6 783 只约 1.3MB），单独成块避免把主入口
-          // index 推过 Workbox 2MiB 预缓存上限，同时代码迭代时可稳定命中浏览器缓存。
+          // 独立 Rust 桥（内嵌 base64 Wasm）与图鉴原始数据各自成块。
           if (/[\\/]data[\\/]pets\.json$/.test(idStr)) return 'pets-data';
+          if (idStr.replaceAll('\\', '/').endsWith('/src/shared/rustBridge.js')) return 'roco-rust';
           if (!idStr.includes('node_modules')) return undefined;
           if (/node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(idStr)) return 'vendor-react';
           return 'vendor';
@@ -159,4 +219,5 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/tools/**', '**/dist/**', 'e2e/**'],
   },
+  };
 });

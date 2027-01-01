@@ -58,6 +58,20 @@ const revisionConflict = (origin: string | null, error: string, version: number,
   return response;
 };
 
+/** 仅来自共享换蛋状态机的已知中文业务异常可作为 400 INVALID_ACTION 回显；其余内部错误统一 500。 */
+class EggBusinessError extends Error {}
+
+function runBusiness<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (error) {
+    if (error instanceof Error && /[\u4e00-\u9fff]/.test(error.message)) {
+      throw new EggBusinessError(error.message);
+    }
+    throw error;
+  }
+}
+
 /** 蛋仓同步合并写入的最大尝试次数（和巡查 / 机器人入库同一口径）。 */
 const MAX_STOCK_SYNC_ATTEMPTS = 4;
 
@@ -93,7 +107,7 @@ async function readState(db: D1Database, groupId: string): Promise<EggGroupState
       db.prepare('SELECT id,group_id,member_account_id,egg_game_id,status FROM collection_plans WHERE group_id=?').bind(groupId).all<LegacyPlanRow>(),
       db.prepare("SELECT group_id,demander_account_id,claimer_account_id,egg_game_id,nature,gender,body,voice,created_at,completed_at,require_green_nest,'done' AS status,NULL AS placed_at FROM collection_group_demand_completions WHERE group_id=? ORDER BY completed_at,created_at,demander_account_id,egg_game_id,nature,gender,body,voice").bind(groupId).all<LegacyCompletionRow>(),
     ]);
-    const migrated = migrateEggDemands(demands.results, plans.results, completions.results);
+    const migrated = runBusiness(() => migrateEggDemands(demands.results, plans.results, completions.results));
     const state = emptyEggWorkflow();
     state.demands = migrated.demands;
     state.legacyHistory = migrated.legacyHistory;
@@ -603,7 +617,7 @@ async function writeStockSyncMergeFull(input: {
   const { env, origin, groupId, accountId, action, now, members, patchMode } = input;
   let latest = input.current;
   for (let attempt = input.startAttempt ?? 0; attempt < MAX_STOCK_SYNC_ATTEMPTS; attempt += 1) {
-    const next = applyEggAction(latest.state, groupId, accountId, action, now);
+    const next = runBusiness(() => applyEggAction(latest.state, groupId, accountId, action, now));
     if (next === latest.state) {
       // 水印没推进 = 这份采集早就同步过：不写库、不推进 version（R2 空操作不 +1）。
       if (patchMode) {
@@ -691,8 +705,8 @@ async function writeStockSyncMerge(input: {
     const beforeEggs = current.state.eggs.slice();
     const trace: StockSyncActionTrace = {};
     const next = actionType === 'stock-sync'
-      ? applyStockSyncAction(current.state, accountId, action, trace)
-      : applyStockBackfillAction(current.state, accountId, action, trace);
+      ? runBusiness(() => applyStockSyncAction(current.state, accountId, action, trace))
+      : runBusiness(() => applyStockBackfillAction(current.state, accountId, action, trace));
     if (!next) {
       if (patchMode) {
         return respondEggPatch(env.DB, origin, groupId, accountId, members, current.state, current.version, current.version, emptyEggChanges());
@@ -806,7 +820,7 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
       ['accept','place','allocate','receive','confirm-return','remind'].includes(action.type??'')&&touchedTrade?[touchedTrade.demanderAccountId,touchedTrade.supplierAccountId]:
       action.type==='gift-claim'&&touchedGift?[touchedGift.giverAccountId]:[];
     if(parties.some(id=>!id||!members.has(id)))return failCode(origin,409,'NOT_MEMBER','换蛋成员已退出小组');
-    const next = applyEggAction(current.state, groupId, accountId, body.action, now);
+    const next = runBusiness(() => applyEggAction(current.state, groupId, accountId, body.action, now));
     /**
      * 幂等空操作（重复 accept / receive、以及别的分支返回原对象）：不写库、不推进 version。
      * 以前这类请求也会 +1，把别的通道手里的版本白白作废（R2）。
@@ -897,12 +911,14 @@ export async function handleEggMatching(request: Request, env: Env, origin: stri
     const visible = visibleState(next, accountId, members);
     return okJson(origin, { version, state: {...visible,reminders:await readReminderStatus(env.DB,groupId,visible)} });
   } catch (error) {
+    if (error instanceof EggBusinessError) return failCode(origin, 400, 'INVALID_ACTION', error.message);
     const message = error instanceof Error ? error.message : '操作失败';
     if (/constraint|UNIQUE|NOT NULL/i.test(message)) return failCode(origin, 409, 'STOCK_TAKEN', '蛋或亲本已被其他任务占用，请刷新');
     if (/no such table|SQLITE|D1_ERROR/i.test(message)) {
       console.error('egg-matching storage:', error);
       return failCode(origin, 503, 'STORAGE_UNAVAILABLE', '换蛋服务暂不可用，请稍后重试');
     }
-    return failCode(origin, 400, 'INVALID_ACTION', message);
+    console.error('egg-matching internal:', error);
+    return failCode(origin, 500, 'INTERNAL_ERROR', '操作失败，请稍后重试');
   }
 }

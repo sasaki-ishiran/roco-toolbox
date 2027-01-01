@@ -96,4 +96,33 @@ describe('buildStudCandidates', () => {
     });
     expect(list).toEqual([]);
   });
+
+  test('候选 isShiny 复用 isTrueShinyPet：首领/未登记可异色的形态不算真异色（2026-12-28 修复）', () => {
+    const lordSpecies = [
+      { gameId: 3006, name: '火神', eggGroups: [2, 12], isLordEvolution: true } as SpeciesEntry,
+    ];
+    const shinyOwned = [
+      { ...owned[0], isShiny: true },
+      owned[1],
+      owned[2],
+    ] as OwnedPet[];
+    const list = buildStudCandidates({
+      cell,
+      plans: [plan('昭昭', [pet('昭昭#0', 3006, '火神')])],
+      accounts: ['昭昭'],
+      owned: shinyOwned,
+      species: lordSpecies,
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0].isShiny).toBe(false);
+
+    const normalList = buildStudCandidates({
+      cell,
+      plans: [plan('昭昭', [pet('昭昭#0', 3006, '火神')])],
+      accounts: ['昭昭'],
+      owned: shinyOwned,
+      species,
+    });
+    expect(normalList[0].isShiny).toBe(true);
+  });
 });

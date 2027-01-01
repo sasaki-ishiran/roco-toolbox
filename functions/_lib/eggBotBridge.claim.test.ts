@@ -14,12 +14,12 @@ const NOW = Date.UTC(2026, 11, 8, 0, 0, 0);
 const BOT_ID = '2946301083';
 const QQ_GROUP_ID = '1124313894';
 
-function seedNotification(db: SqliteDatabase, id: string, side: string, createdAt: number): void {
+function seedNotification(db: SqliteDatabase, id: string, side: string, createdAt: number, payloadJson = '{}'): void {
   db.prepare(
     `INSERT INTO egg_patrol_notifications
        (id, group_id, binding_version, trade_id, side, uid, actor_id, payload_json, next_at, created_at)
-     VALUES (?, 'g1', 'binding-1', ?, ?, 'uid:100001', 'acc-seller', '{}', ?, ?)`,
-  ).run(id, id, side, NOW, createdAt);
+      VALUES (?, 'g1', 'binding-1', ?, ?, 'uid:100001', 'acc-seller', ?, ?, ?)`,
+  ).run(id, id, side, payloadJson, NOW, createdAt);
 }
 
 function claim(db: SqliteDatabase, includeMarket?: number): Promise<Array<{ id: string }>> {
@@ -134,6 +134,56 @@ describe('claim 清理失效通知', () => {
       .prepare('SELECT status FROM egg_patrol_notifications WHERE id = ?')
       .get(second[0]!.id) as { status: string };
     expect(valid.status).toBe('leased');
+    db.close();
+  });
+
+  test('单条 payload_json 损坏不会让 claim 500，也不影响后续通知', async () => {
+    const db = openFullDb();
+    const d1 = asD1(db);
+    const env = { DB: d1, EGG_BOT_BRIDGE_TOKEN: BOT_TOKEN } as Env;
+    const eggSnapshot = {
+      eggGameId: 3001,
+      nature: '平和',
+      body: '大块头',
+      voice: '婉转声',
+      labelSource: 'manual',
+      location: 'bag',
+      status: 'available',
+      kind: 'ordinary',
+      gameAccountKey: 'uid:100001',
+    };
+    const listing = await createListing(d1, {
+      accountId: 'acc-seller',
+      eggKey: 'egg-bad-payload-valid',
+      eggSnapshot,
+      price: 30,
+      now: NOW,
+    });
+    await placeOrder(d1, { buyerRole: '收蛋角色', buyerAccountId: 'acc-buyer', listingId: listing.id, now: NOW });
+    const order = db.prepare('SELECT id FROM market_orders WHERE listing_id = ?').get(listing.id) as { id: string };
+    db.prepare('DELETE FROM egg_patrol_notifications').run();
+    seedNotification(db, 'bad', 'reminder', NOW + 3, '{not-json');
+    seedNotification(db, 'after', 'market-order-created', NOW + 4,
+      JSON.stringify({ kind: 'market.order.created', orderId: order.id }));
+    const response = await handleEggBotBridge(
+      new Request('https://example.com/api/egg-bot/claim', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${BOT_TOKEN}` },
+        body: JSON.stringify({ botId: BOT_ID, qqGroupId: QQ_GROUP_ID }),
+      }),
+      env,
+      NOW,
+    );
+    expect(response.status).toBe(200);
+    const payload = await response.json() as { ok: boolean; events: Array<{ id: string }> };
+    expect(payload.ok).toBe(true);
+    expect(payload.events.map((row) => row.id)).not.toContain('bad');
+    expect(payload.events.map((row) => row.id)).toContain('after');
+    const badRow = db
+      .prepare('SELECT status, error_code FROM egg_patrol_notifications WHERE id = ?')
+      .get('bad') as Record<string, unknown>;
+    expect(badRow.status).toBe('failed');
+    expect(badRow.error_code).toBe('invalid-payload');
     db.close();
   });
 });

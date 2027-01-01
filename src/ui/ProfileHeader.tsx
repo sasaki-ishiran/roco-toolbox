@@ -104,7 +104,7 @@ export function ProfileHeader({
           onClick={onGoIdentity}
           data-testid="profile-header-identity"
           aria-label="我的身份"
-          // 2026-12-16：账号名按钮恢复原始内联尺寸（撤销 12-14 的 44×44 触区增高）
+          // 2026-12-18 视觉基准 v3：账号名按钮补 min-h-6（24px 触区），字号与布局不变，不回到 44px
           className="inline-flex min-h-6 min-w-0 flex-1 items-center text-left"
         >
           <span

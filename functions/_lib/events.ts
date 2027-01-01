@@ -36,10 +36,17 @@ const MAX_BATCHES_PER_DAY = 200;
 const MAX_EXCLUDE_ACCOUNTS = 50;
 
 export async function handleEvent(request: Request, env: Env, origin: string | null): Promise<Response> {
-  const body = (await readJson<EventBody>(request)) ?? {};
-  const deviceId = (body.deviceId ?? '').slice(0, 64);
+  const parsed = await readJson<EventBody>(request);
+  const body: Record<string, unknown> =
+    typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  const deviceId = typeof body.deviceId === 'string' ? body.deviceId.slice(0, 64) : '';
   if (!deviceId) return fail('缺少 deviceId', 400, origin);
-  const incoming = (body.events ?? []).slice(0, MAX_EVENTS_PER_BATCH);
+  if (body.events !== undefined && !Array.isArray(body.events)) {
+    return fail('events 必须是数组', 400, origin);
+  }
+  const incoming = (Array.isArray(body.events) ? body.events : []).slice(0, MAX_EVENTS_PER_BATCH);
   if (incoming.length === 0) return json({ ok: true, stored: 0 }, 200, origin);
   if (!(await rateLimit(env, `event:${deviceId}`, MAX_BATCHES_PER_DAY, 86_400_000))) {
     return fail('上报太频繁，稍后再试', 429, origin);
@@ -47,13 +54,15 @@ export async function handleEvent(request: Request, env: Env, origin: string | n
 
   // 事件可以带登录态（有则记 account_id，方便「账号绑定后的行为」统计）
   const accountId = await authenticate(request, env).catch(() => null);
-  const appVersion = (body.appVersion ?? '').slice(0, 20);
-  const platform = (body.platform ?? '').slice(0, 20);
+  const appVersion = typeof body.appVersion === 'string' ? body.appVersion.slice(0, 20) : '';
+  const platform = typeof body.platform === 'string' ? body.platform.slice(0, 20) : '';
   const serverTs = Date.now();
 
   const rows: Array<[string, string | null, string, string | null, string, string, number, number]> = [];
-  for (const event of incoming) {
-    const name = (event.name ?? '').slice(0, MAX_NAME_LENGTH);
+  for (const rawEvent of incoming) {
+    if (typeof rawEvent !== 'object' || rawEvent === null || Array.isArray(rawEvent)) continue;
+    const event = rawEvent as IncomingEvent;
+    const name = typeof event.name === 'string' ? event.name.slice(0, MAX_NAME_LENGTH) : '';
     if (!name) continue;
     let props: string | null = null;
     if (event.props) {

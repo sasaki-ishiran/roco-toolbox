@@ -118,7 +118,7 @@ export function StudStack({ candidates, selectedGameId, onSelect, aside }: StudS
       .map((id) => eggGroupNames[id] ?? `蛋组${id}`)
       .slice(0, 1)
       .join('') || '这一组';
-  // 右侧没有 aside（离线自持包隐藏了 HelpCard）时单列铺满，不留空的 112px 列；有 aside 时保持原样
+  // 右侧没有 aside 时单列铺满，不留空的 112px 列；有 aside 时保持原样
   const gridClass =
     aside == null
       ? 'grid grid-cols-1 items-start gap-2'

@@ -170,12 +170,12 @@ afterEach(() => {
 });
 
 describe('集市买方体验 P1 · 逛（AC-MP1-01 / 05 / R4）', () => {
-  test('S1 默认展开：2 列比较卡 7 张、摘要/工具条/全字段；保留五项导航与子导航', async () => {
+  test('S1 默认展开：2 列比较卡 7 张、摘要/工具条/全字段；保留四项主导航与子导航', async () => {
     await openMarket();
 
-    // 五项主导航 + 换蛋五项子导航未被本批改动
-    for (const label of ['看板', '家园', '收集', '换蛋', '我的']) {
-      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    // 四项主导航 + 换蛋五项子导航未被本批改动
+    for (const label of ['首页', '看板', '收集', '换蛋']) {
+      expect(within(screen.getByRole('tablist', { name: '主导航' })).getByRole('button', { name: label })).toBeInTheDocument();
     }
     const hubNav = screen.getByTestId('egg-hub-nav');
     expect(within(hubNav).getByTestId('egg-hub-tab-market')).toHaveTextContent('集市');

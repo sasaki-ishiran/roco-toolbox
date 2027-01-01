@@ -1,10 +1,9 @@
-import { studMatrixPetKey } from './studMatrix';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { NestPlan } from './nestPlan';
 import type { OwnedPet, SpeciesEntry } from './types';
 import type { TargetGrade } from './petFilters';
-import { isBreedableGroup } from './eggs';
-import { speciesDisplayName } from './speciesName';
 import { priorityStudRank } from './studPriority';
+import { isTrueShinyPet } from './shinyIdentity';
 
 /**
  * 种公缺口格的候选种公（2026-11-19 用户口径）。
@@ -47,19 +46,6 @@ export interface StudCandidate {
   isShiny?: boolean;
 }
 
-const matchesCell = (
-  pairing: { groupIds: number[]; natureName: string; grade: TargetGrade },
-  cell: StudGapCell,
-): boolean =>
-  pairing.grade === cell.grade &&
-  pairing.natureName === cell.natureName &&
-  pairing.groupIds.includes(cell.groupId);
-
-const ROUTE_RANK = { self: 3, transfer: 2, none: 1 } as const;
-
-const weightOf = (item: Omit<StudCandidate, 'weight'>): number =>
-  ROUTE_RANK[item.route] * 100 + item.groupIds.length * 10 + Math.min(item.males, 3);
-
 export interface StudCandidatesInput {
   cell: StudGapCell;
   plans: readonly NestPlan[];
@@ -76,69 +62,50 @@ export function buildStudCandidates({
   owned,
   species,
 }: StudCandidatesInput): StudCandidate[] {
-  const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
-  const byGameId = new Map<number, StudCandidate>();
-
-  for (const plan of plans) {
-    const isSelf = accounts.includes(plan.account);
-    for (const pairing of plan.pairings) {
-      if (!matchesCell(pairing, cell)) continue;
-      const father = pairing.father;
-      const exist = byGameId.get(father.gameId);
-      // 同一只公可能被几个号排上：本号优先，其次概率高的
-      if (exist && (exist.route === 'self' || !isSelf)) {
-        if (exist.route === 'self' || pairing.natureChance <= exist.chance) continue;
-      }
-      const entry = speciesByGameId.get(father.gameId);
-      const groupIds = (entry?.eggGroups ?? []).filter(isBreedableGroup);
-      const base = {
-        gameId: father.gameId,
-        name: speciesDisplayName(entry, father.name),
-        groupIds,
-        males: countMales(owned, father.gameId),
-        route: isSelf ? ('self' as const) : ('transfer' as const),
-        sourceAccount: isSelf ? undefined : plan.account,
-        chance: pairing.natureChance,
-        petKey: pickKeyOf(father.key, owned),
-        voiceDb: father.voiceDb ?? null,
-        medalBody: father.medalBody ?? null,
-        weightPercent: father.weightPercent ?? null,
-        isShiny: isShinyAt(father.key, owned),
+  const ids = new Set<number>();
+  const pairings = plans.flatMap((plan) =>
+    plan.pairings.map(({ groupIds, grade, natureName, natureChance, father }) => {
+      const { gameId, name, key, voiceDb, medalBody, weightPercent } = father;
+      ids.add(gameId);
+      const [account, rawIndex] = key.split('#');
+      return {
+        account: plan.account, groupIds, grade, natureName, natureChance,
+        gameId, name, voiceDb, medalBody, weightPercent,
+        key: account + '#' + Number(rawIndex),
       };
-      byGameId.set(father.gameId, { ...base, weight: weightOf(base) });
-    }
-  }
-
-  return [...byGameId.values()].sort(
-    (a, b) =>
-      priorityStudRank(a.gameId) - priorityStudRank(b.gameId) ||
-      b.weight - a.weight ||
-      a.name.localeCompare(b.name, 'zh-Hans-CN'),
+    }),
   );
+  const candidates = invokeOrThrow('buildStudCandidates', [{
+    cell: { grade: cell.grade, natureName: cell.natureName, groupId: cell.groupId },
+    pairings, accounts,
+    owned: owned.map(({ gameId, account, gender, captureId, isShiny }) =>
+      ({ gameId, account, gender, captureId, isShiny: isShiny === true })),
+    species: species.filter(({ gameId }) => ids.has(gameId))
+      .map(({ gameId, name, form, officialName, eggGroups }) =>
+        ({ gameId, name, form, officialName, eggGroups: eggGroups ?? [] })),
+  }]) as StudCandidate[] | null;
+  if (Array.isArray(candidates)) {
+    // 2026-12-28 test 增量：Rust 的 is_shiny_at 只看 pet.is_shiny，
+    // 这里按 petKey 回查背包个体，复用 isTrueShinyPet 排除首领/未登记可异色形态。
+    const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
+    const petByKey = new Map<string, OwnedPet>();
+    owned.forEach((pet, index) => {
+      const key = pet.captureId
+        ? `${pet.account}|${pet.captureId}`
+        : `${pet.account}|${pet.gameId}|${index}`;
+      if (!petByKey.has(key)) petByKey.set(key, pet);
+    });
+    for (const candidate of candidates) {
+      candidate.sourceAccount ??= undefined;
+      const pet = candidate.petKey ? petByKey.get(candidate.petKey) : undefined;
+      if (pet) candidate.isShiny = isTrueShinyPet(pet, speciesByGameId);
+    }
+    return candidates.sort(compareCandidates);
+  }
+  throw new RocoBridgeError('buildStudCandidates', 'invalid-result');
 }
 
-const countMales = (owned: readonly OwnedPet[], gameId: number): number =>
-  owned.filter((pet) => pet.gameId === gameId && pet.gender === '公').length;
-
-/**
- * `NestPet.key` 是 `账号#账号内序号`；种公阵列的键是 `账号|captureId`。
- * 两者对不上时（比如方案里的父本不是背包里的同一只）返回 null，界面就不写回。
- */
-const pickKeyOf = (nestKey: string, owned: readonly OwnedPet[]): string | null => {
-  const [account, rawIndex] = nestKey.split('#');
-  const index = Number(rawIndex);
-  if (!account || !Number.isInteger(index) || index < 0) return null;
-  // 方案里的序号是「这个号的宠物列表里的序号」，与按账号筛出来的顺序一致
-  const petsOfAccount = owned.filter((pet) => pet.account === account);
-  const pet = petsOfAccount[index];
-  if (!pet) return null;
-  return studMatrixPetKey(pet, owned.indexOf(pet));
-};
-
-/** 方案里的父本是否异色：按 NestPet.key（账号#账号内序号）回查当前 owned 个体。 */
-const isShinyAt = (nestKey: string, owned: readonly OwnedPet[]): boolean => {
-  const [account, rawIndex] = nestKey.split('#');
-  const index = Number(rawIndex);
-  if (!account || !Number.isInteger(index) || index < 0) return false;
-  return owned.filter((pet) => pet.account === account)[index]?.isShiny === true;
-};
+const compareCandidates = (a: StudCandidate, b: StudCandidate): number =>
+  priorityStudRank(a.gameId) - priorityStudRank(b.gameId) ||
+  b.weight - a.weight ||
+  a.name.localeCompare(b.name, 'zh-Hans-CN');

@@ -322,6 +322,18 @@ describe('非法状态流转与权限', () => {
     db.close();
   });
 
+  test('已取消订单的幂等分支不能绕过当事人鉴权', async () => {
+    const { db, d1, order } = await place('egg-cancelled-auth');
+    const cancelled = await cancelOrder(d1, 'acc-buyer', order.id, NOW + 1000);
+    expect(cancelled.order.status).toBe('cancelled');
+    // 当事人重复撤单仍然幂等（不泄露以外的信息，也不报错）
+    expect((await cancelOrder(d1, 'acc-buyer', order.id, NOW + 2000)).order.id).toBe(order.id);
+    expect((await cancelOrder(d1, 'acc-seller', order.id, NOW + 2000)).order.id).toBe(order.id);
+    // 任意第三人不能借幂等分支拿到他人订单的买卖双方 / 价格 / eggSnapshot
+    expect(await errorCode(cancelOrder(d1, 'acc-other', order.id, NOW + 2000))).toBe('NOT_ORDER_PARTY');
+    db.close();
+  });
+
   test('已有订单时不能改价 / 下架：409 LISTING_HAS_ORDER', async () => {
     const { db, d1, listing } = await place('egg-ordered');
     expect(await errorCode(updateListingPrice(d1, 'acc-seller', listing.id, 40, NOW))).toBe('LISTING_HAS_ORDER');

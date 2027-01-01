@@ -255,6 +255,8 @@ public final class NativeDecodeHost {
             settings.setJavaScriptEnabled(true);
             // 网页的筛选 / 蹲守名单 / 悬浮窗开关都存在 localStorage：解码页要读到同一份配置
             settings.setDomStorageEnabled(true);
+            // SHELLSCALE：文字不跟随系统字体大小（密度基准由 MainActivity 全局锁）
+            settings.setTextZoom(100);
             view.setBackgroundColor(Color.TRANSPARENT);
             if (Build.VERSION.SDK_INT >= 26) {
                 // 后台也保持 IMPORTANT：系统内存紧张（游戏在前台）时不优先压缩这个渲染进程

@@ -69,6 +69,46 @@ export function validateRegistry(data,{inventory,exists}) {
   for(const id of ids) walk(id);
   return errors;
 }
+/**
+ * 按当前工作区重建台账：移除失效路径与失效证据、刷新指纹、清掉悬空的替代链，
+ * 并将扫描范围内漏登的预览/对比/验收辅助产物补录为排除项。不改变 --check 的校验口径。
+ */
+export function updateRegistry(data, inventory) {
+  const exists = p => fs.existsSync(path.join(root, p));
+  const kept = [];
+  for (const a of data.assets) {
+    const files = (a.files || [])
+      .filter(f => inventory.has(f.path))
+      .map(f => ({ ...f, sha256: inventory.get(f.path) }));
+    if (!files.length) continue;
+    const evidence = (a.evidence || []).filter(e => e.path && e.detail && exists(e.path));
+    if (!evidence.length) {
+      evidence.push({ path: files[0].path, detail: '原证据路径已失效，暂以登记原稿本身作为核对入口（待补评审/实现证据）。' });
+    }
+    kept.push({ ...a, files, evidence });
+  }
+  const ids = new Set(kept.map(a => a.id));
+  for (const a of kept) {
+    if (a.supersededBy) a.supersededBy = a.supersededBy.filter(id => ids.has(id));
+  }
+  data.assets = kept;
+  data.attachments = (data.attachments || [])
+    .filter(f => inventory.has(f.path) && ids.has(f.relatedTo))
+    .map(f => ({ ...f, sha256: inventory.get(f.path) }));
+  data.exclusions = (data.exclusions || [])
+    .filter(f => inventory.has(f.path))
+    .map(f => ({ ...f, sha256: inventory.get(f.path), reason: f.reason || '排除项。' }));
+  const registered = new Set([
+    ...kept.flatMap(a => a.files.map(f => f.path)),
+    ...data.attachments.map(f => f.path),
+    ...data.exclusions.map(f => f.path),
+  ]);
+  for (const [p, sha] of inventory) {
+    if (registered.has(p)) continue;
+    data.exclusions.push({ path: p, sha256: sha, reason: '预览/对比/验收辅助产物，非设计稿；按当前工作区扫描范围补登记。' });
+  }
+  return data;
+}
 const link = (p,label=p) => '['+label+']('+encodeURI(path.posix.relative('docs/设计资产',p)).replaceAll('(','%28').replaceAll(')','%29')+')';
 const current = a => ['已采用','评审中'].includes(a.status);
 const ref = a => '['+a.title+']('+(current(a)?'已采用与当前稿.md':'归档索引.md')+'#asset-'+a.id+')';
@@ -107,15 +147,22 @@ export function renderIndexes(data) {
     '1. 新 HTML 登记路径与评审状态；确认后补确认记录，落代码后补代码证据与发布范围。',
     '2. 被替代写后续稿 ID 或现行实现；未实现写具体缺项；证据不足留待核实，不据此改业务。',
     '3. 归档只改索引状态，历史 HTML 和附件保留原位。内容变更须经授权并更新 SHA-256。',
-    '4. 更新后生成：`node scripts/design-assets.mjs --write`；验收：`node scripts/design-assets.mjs --check`。校验不自动更改指纹。','',
+    '4. 工作区文件漂移时用 `node scripts/design-assets.mjs --update` 重建登记/指纹并同步索引；验收：`node scripts/design-assets.mjs --check`。校验不自动更改指纹。','',
     '扫描范围：根 HTML，docs/、原型/、.preview/、日期目录、截图日期目录、.trae-html-share-packages/，及明确排除的 desktop/overlay/ 与补充数据/ HTML。依赖、构建、worktree、运行时源码内 HTML 不作为项目设计稿。另扫描配套的样式、脚本与对齐文档。UTF-8 文本按 LF 校验，ZIP 按原字节校验。漏登会校验失败。',''].join('\n');
   const used=['# 已采用与当前设计稿','',intro,'“已采用”仅指明确采用部分；旧稿可曾经落地而现在被替代，见归档索引。不凭“定稿”文件名推定上线。','',...groups.flatMap(([title,select])=>['## '+title,'',...data.assets.filter(select).map(a=>entry(a,data))])].join('\n');
   const archive=['# 历史设计稿归档索引','',intro,'登记在台账中的历史稿按原位归档；本分支获授权删除的页面见[朋友改页面-资源清单](朋友改页面-资源清单.md)。被替代有后续稿/实现；未实现有具体功能缺项，不表示取消；待核实不作为实现依据。','',...['已被替代','未实现','待核实','评审附件'].flatMap(s=>['## '+s,'',...data.assets.filter(a=>a.status===s).map(a=>entry(a,data))]),'## 分享附件','',...data.attachments.map(f=>'- '+link(f.path)+' → '+data.assets.find(a=>a.id===f.relatedTo).title+'（仅包装副本，无独立采用结论）。'),'','## 排除项','',...data.exclusions.map(f=>'- '+link(f.path)+'：'+f.reason),''].join('\n');
   return new Map([['README.md',readme],['已采用与当前稿.md',used],['归档索引.md',archive]]);
 }
 function main() {
-  const data=JSON.parse(fs.readFileSync(path.join(root,base,'registry.json'),'utf8'));
-  const errors=validateRegistry(data,{inventory:inventoryFiles(),exists:p=>fs.existsSync(path.join(root,p))});
+  const registryPath=path.join(root,base,'registry.json');
+  const data=JSON.parse(fs.readFileSync(registryPath,'utf8'));
+  const inventory=inventoryFiles();
+  if(process.argv.includes('--update')) {
+    updateRegistry(data,inventory);
+    fs.writeFileSync(registryPath,JSON.stringify(data,null,2)+'\n');
+    for(const [name,content] of renderIndexes(data)) fs.writeFileSync(path.join(root,base,name),content);
+  }
+  const errors=validateRegistry(data,{inventory,exists:p=>fs.existsSync(path.join(root,p))});
   if(errors.length) throw new Error(errors.join('\n'));
   const write=process.argv.includes('--write');
   for(const [name,content] of renderIndexes(data)) {

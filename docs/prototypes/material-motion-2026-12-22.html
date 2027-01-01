@@ -19,7 +19,6 @@
   --btn-bg:rgba(255,255,255,.42); --slot-bg:rgba(255,255,255,.30); --input-bg:rgba(255,255,255,.62);
   --stack-back-bg:rgba(255,255,255,.42); --press-veil:rgba(15,25,35,.055);
   --sheen-color:rgba(255,255,255,.55);
-  --noise-layer:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.14'/%3E%3C/svg%3E") 0 0 / 140px 140px repeat;
 
   /* 材质默认（无） */
   --surface-bg:#ffffff;
@@ -49,32 +48,20 @@ html[data-material="none"]{
   --surface-bg:#ffffff; --surface-filter:none; --surface-border:rgba(27,39,51,.10);
   --surface-shadow:0 1px 2px rgba(27,39,51,.06); --surface-sheen:none; --sheen-op:0;
 }
+/* 毛玻璃：background:linear-gradient(#fff2, transparent); border:1px solid rgba(255,255,255,.1); 另加 16px 背景模糊；材质不带外阴影 */
 html[data-material="blur"]{
-  --surface-bg:rgba(255,255,255,.40);
-  --surface-filter:blur(16px) saturate(160%);
-  --surface-border:rgba(255,255,255,.60);
-  --surface-shadow:0 0 0 1px rgba(27,39,51,.06), 0 10px 24px rgba(27,39,51,.10);
+  --surface-bg:linear-gradient(#fff2, transparent);
+  --surface-filter:blur(16px);
+  --surface-border:rgba(255,255,255,.1);
+  --surface-shadow:none;
   --surface-sheen:none; --sheen-op:0;
 }
+/* 液态玻璃（参照 lucasromerodb/liquid-glass-effect-macos）：折射层 backdrop blur(3px) + SVG #glass-distortion；白色 tint；内外高光 */
 html[data-material="glass"]{
-  --surface-bg:linear-gradient(135deg, rgba(255,255,255,.60) 0%, rgba(255,255,255,.12) 36%, rgba(255,255,255,.42) 56%, rgba(255,255,255,.10) 78%, rgba(255,255,255,.36) 100%);
-  --surface-filter:blur(14px) saturate(190%) brightness(1.05);
-  --surface-border:rgba(255,255,255,.85);
-  --surface-shadow:0 14px 32px rgba(27,39,51,.18), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.35);
-  --surface-sheen:radial-gradient(180px circle at var(--mx,28%) var(--my,8%), var(--sheen-color), transparent 66%);
-  --sheen-op:0;
-}
-html[data-material="acrylic"]{
-  --surface-bg:var(--noise-layer), linear-gradient(180deg, rgba(240,246,250,.70), rgba(228,237,243,.54));
-  --surface-filter:blur(20px) saturate(125%);
-  --surface-border:rgba(255,255,255,.55);
-  --surface-shadow:inset 0 1px 0 rgba(255,255,255,.90), 0 6px 18px rgba(27,39,51,.12);
-  --surface-sheen:none; --sheen-op:0;
-}
-html[data-material="matte"]{
-  --surface-bg:var(--noise-layer), linear-gradient(180deg,#fffdf7,#efe6d4);
-  --surface-filter:none; --surface-border:rgba(110,88,52,.16);
-  --surface-shadow:0 1px 2px rgba(90,74,50,.10), 0 6px 16px rgba(90,74,50,.08);
+  --surface-bg:rgba(255,255,255,.25);
+  --surface-filter:none;
+  --surface-border:rgba(255,255,255,.35);
+  --surface-shadow:inset 2px 2px 1px 0 rgba(255,255,255,.5), inset -1px -1px 1px 1px rgba(255,255,255,.5);
   --surface-sheen:none; --sheen-op:0;
 }
 /* ---------- 材质档位（深色） ---------- */
@@ -83,35 +70,22 @@ html[data-theme="dark"][data-material="none"]{
   --surface-shadow:0 1px 2px rgba(0,0,0,.35);
 }
 html[data-theme="dark"][data-material="blur"]{
-  --surface-bg:rgba(26,33,41,.48);
-  --surface-filter:blur(16px) saturate(140%);
-  --surface-border:rgba(255,255,255,.12);
-  --surface-shadow:0 0 0 1px rgba(0,0,0,.28), 0 10px 24px rgba(0,0,0,.36);
+  --surface-bg:linear-gradient(#fff2, transparent);
+  --surface-filter:blur(16px);
+  --surface-border:rgba(255,255,255,.1);
+  --surface-shadow:none;
 }
 html[data-theme="dark"][data-material="glass"]{
-  --surface-bg:linear-gradient(135deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.03) 36%, rgba(255,255,255,.14) 56%, rgba(255,255,255,.02) 78%, rgba(255,255,255,.12) 100%);
-  --surface-filter:blur(14px) saturate(190%) brightness(1.06);
-  --surface-border:rgba(255,255,255,.20);
-  --surface-shadow:0 14px 32px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.22);
-}
-html[data-theme="dark"][data-material="acrylic"]{
-  --surface-bg:var(--noise-layer), linear-gradient(180deg, rgba(30,38,47,.72), rgba(24,30,37,.58));
-  --surface-filter:blur(20px) saturate(125%);
-  --surface-border:rgba(255,255,255,.12);
-  --surface-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 8px 20px rgba(0,0,0,.32);
-}
-html[data-theme="dark"][data-material="matte"]{
-  --surface-bg:var(--noise-layer), linear-gradient(180deg,#2a2620,#1a1714);
-  --surface-filter:none; --surface-border:rgba(255,236,205,.12);
-  --surface-shadow:0 1px 2px rgba(0,0,0,.4), 0 8px 18px rgba(0,0,0,.28);
+  --surface-bg:linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.06));
+  --surface-filter:none;
+  --surface-border:rgba(255,255,255,.16);
+  --surface-shadow:inset 2px 2px 1px 0 rgba(255,255,255,.22), inset -1px -1px 1px 1px rgba(255,255,255,.18);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))){
   html[data-material="blur"]{--surface-bg:rgba(255,255,255,.92);--surface-filter:none}
   html[data-material="glass"]{--surface-bg:linear-gradient(135deg,#ffffff,#eef7f4);--surface-filter:none}
-  html[data-material="acrylic"]{--surface-bg:var(--noise-layer), rgba(250,252,253,.94);--surface-filter:none}
   html[data-theme="dark"][data-material="blur"]{--surface-bg:rgba(26,33,41,.94)}
   html[data-theme="dark"][data-material="glass"]{--surface-bg:linear-gradient(135deg,#232d36,#1a2329)}
-  html[data-theme="dark"][data-material="acrylic"]{--surface-bg:var(--noise-layer), rgba(28,35,43,.94)}
 }
 /* ---------- 动效档位 ---------- */
 html[data-motion="soft"]{
@@ -149,7 +123,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #2e7d5b;outline-offse
 .ctrl-head span{font-size:11px; color:#2e7d5b; font-weight:700}
 .ctrl-desc{margin:8px 0 0; font-size:11.5px; line-height:1.55; color:#6b7785; min-height:34px}
 .chips{display:grid; gap:6px}
-.mat-chips{grid-template-columns:repeat(5,minmax(0,1fr))}
+.mat-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
 .motion-chips{grid-template-columns:repeat(3,minmax(0,1fr))}
 .mini-chips{display:flex; gap:6px}
 .chip{display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:8px 2px 7px; border-radius:12px; border:1px solid #dce3ea; background:#f8fafc; color:#52606e; font-size:11px; font-weight:700; line-height:1.1; transition:background .15s, border-color .15s, color .15s, box-shadow .15s}
@@ -159,8 +133,6 @@ button:focus-visible,input:focus-visible{outline:2px solid #2e7d5b;outline-offse
 .sw-none{background:#fff}
 .sw-blur{background:linear-gradient(135deg, rgba(255,255,255,.62), rgba(143,211,199,.75)), #9ac7e8}
 .sw-glass{background:linear-gradient(135deg,#fff 0%,rgba(255,255,255,.35) 46%,#cfe9ff 100%); box-shadow:inset 0 1px 0 #fff, 0 2px 5px rgba(27,39,51,.18)}
-.sw-acrylic{background:repeating-linear-gradient(45deg,#e9eef2 0 3px,#f8fafc 3px 6px)}
-.sw-matte{background:linear-gradient(180deg,#fffefb,#e7dcc7)}
 .motion-chips .chip{flex-direction:row; gap:6px; padding:9px 4px}
 .motion-chips .chip::before{content:""; width:7px; height:7px; border-radius:50%; background:#cbd5df; flex:none}
 .motion-chips .chip[aria-pressed="true"]::before{background:#2e7d5b; box-shadow:0 0 0 3px rgba(46,125,91,.16)}
@@ -170,7 +142,7 @@ button:focus-visible,input:focus-visible{outline:2px solid #2e7d5b;outline-offse
 .switch-row{display:flex; align-items:center; gap:8px; margin-top:12px; padding:9px 10px; border-radius:12px; background:#f6f9f8; font-size:11.5px; color:#334155; cursor:pointer}
 .switch-row input{accent-color:#2e7d5b; width:15px; height:15px; margin:0}
 .switch-row em{margin-left:auto; font-style:normal; font-size:10.5px; color:#2e7d5b; font-weight:700; text-align:right}
-.quick-row{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin-top:10px}
+.quick-row{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px}
 .quick{height:34px; border-radius:10px; border:1px solid #dce3ea; background:#fff; font-size:11px; font-weight:700; color:#334155; transition:background .15s}
 .quick:hover{background:#f1f5f8}
 .hint-box{margin-top:14px; background:#f6f9f8; border:1px solid #edf3f0; border-radius:14px; padding:11px 13px; font-size:11.5px; color:#475569}
@@ -206,12 +178,30 @@ html[data-theme="dark"] .ring{border-color:rgba(255,255,255,.05)}
 
 .surface{
   position:relative;
+  isolation:isolate;
   background:var(--surface-bg);
   -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter);
   border:1px solid var(--surface-border);
   box-shadow:var(--surface-shadow);
   border-radius:18px;
 }
+/* 液态玻璃折射层（JS 注入到每个 .surface 首位）：backdrop 先模糊 3px，再经 SVG 位移滤镜折射；负 z-index 位于底色之上、内容之下 */
+.surface > .lg-refract{display:none}
+html[data-material="glass"] .surface > .lg-refract{
+  display:block; position:absolute; inset:0; z-index:-1; border-radius:inherit; overflow:hidden; pointer-events:none;
+  -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+  filter:url(#glass-distortion);
+}
+/* 材质应用范围（2026-12-22 用户口径：逐类可选是否应用；精灵卡片默认不应用，其余默认应用）。
+   弹窗：面板永远实底（--off-bg），不吃任何材质；仅毛玻璃档虚化弹窗外背景（遮罩 backdrop blur）。液态玻璃不作用于弹窗，范围里不提供「弹窗」选项。
+   不应用的组件由 JS 标 data-mat-on="off"：回到纯色表面（无 tint、无 blur、无高光、无折射层）；按钮/悬浮按钮/轻提示等回到各自原本的实心样式。 */
+:root{--off-bg:#ffffff; --off-border:rgba(27,39,51,.10); --off-shadow:0 1px 2px rgba(27,39,51,.06)}
+html[data-theme="dark"]{--off-bg:#1c232b; --off-border:rgba(255,255,255,.10); --off-shadow:0 1px 2px rgba(0,0,0,.35)}
+.surface[data-mat-on="off"]{
+  background:var(--off-bg); border-color:var(--off-border); box-shadow:var(--off-shadow);
+  -webkit-backdrop-filter:none; backdrop-filter:none;
+}
+.surface[data-mat-on="off"] > .lg-refract{display:none !important}
 .surface::before{
   content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; z-index:1;
   background:var(--surface-sheen); opacity:var(--sheen-op);
@@ -348,9 +338,11 @@ html[data-motion="soft"] .sk-row, html[data-motion="off"] .sk-row{animation:none
 .scrim{position:absolute; inset:0; background:rgba(12,20,28,.40); opacity:0; transition:opacity 165ms ease}
 html[data-motion="soft"] .scrim{transition-duration:132ms}
 html[data-motion="off"] .scrim{transition-duration:1ms}
-html[data-material="blur"] .scrim, html[data-material="glass"] .scrim, html[data-material="acrylic"] .scrim{-webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px)}
+html[data-material="blur"]:not([data-mat-off~="modal"]) .scrim{-webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px)}
 .modal-layer.open .scrim{opacity:1}
 .modal-panel{position:relative; z-index:1; width:100%; max-width:318px; padding:20px 18px 18px; border-radius:24px; opacity:0; transform:translateY(8px) scale(.96); transition:opacity 140ms ease-in, transform 140ms ease-in}
+/* 弹窗面板始终实底：不吃液态玻璃/毛玻璃，背景不随页面氛围透绿；毛玻璃只虚化弹窗外背景 */
+.modal-panel[data-mat="modal"]{background:var(--off-bg); border-color:var(--off-border); box-shadow:var(--off-shadow); -webkit-backdrop-filter:none; backdrop-filter:none}
 html[data-motion="soft"] .modal-panel{transition-duration:110ms}
 html[data-motion="off"] .modal-panel{transition-duration:1ms}
 .modal-layer.open .modal-panel{opacity:1; transform:none; transition:opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out)}
@@ -405,6 +397,66 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   .chip{font-size:10px}
   .swatch{width:14px; height:14px}
 }
+/* ================= 材质应用范围：逐类可选（2026-12-22 第三轮） ================= */
+/* 按钮（应用时吃当前材质 token；不应用时回到原本的实心/描边/透明样式） */
+.icon-btn.surface{background:var(--surface-bg); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); color:var(--ink-2)}
+.icon-btn.surface[data-mat-on="off"]{background:transparent; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--ink-2)}
+.btn-mini.surface{border-radius:11px; background:var(--surface-bg); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); color:var(--ink-2)}
+.btn-mini.surface[data-mat-on="off"]{background:var(--btn-bg); border-color:var(--line); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--ink-2)}
+.btn-primary.surface{border-radius:14px; background:var(--surface-bg); color:var(--accent); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow)}
+.btn-primary.surface[data-mat-on="off"]{background:linear-gradient(180deg,#3a9470,#2b7656); color:#fff; border-color:transparent; box-shadow:0 4px 0 #1e5a40, 0 8px 14px rgba(30,90,64,.25); -webkit-backdrop-filter:none; backdrop-filter:none}
+.btn-ghost.surface{border-radius:14px; background:var(--surface-bg); color:var(--ink-2); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow)}
+.btn-ghost.surface[data-mat-on="off"]{background:transparent; border-color:var(--line); box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; color:var(--ink-2)}
+/* 悬浮按钮 */
+.fab.surface{background:var(--surface-bg); color:var(--accent); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter)}
+.fab.surface[data-mat-on="off"]{background:linear-gradient(135deg,#3a9470,#25694c); color:#fff; border-color:transparent; box-shadow:0 8px 18px rgba(37,105,76,.36); -webkit-backdrop-filter:none; backdrop-filter:none}
+/* 输入框（弹窗内） */
+.field input.surface{background:var(--surface-bg); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); border-radius:12px; -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter)}
+.field input.surface[data-mat-on="off"]{background:var(--off-bg); border-color:var(--off-border); box-shadow:var(--off-shadow); -webkit-backdrop-filter:none; backdrop-filter:none}
+.field input.surface:focus{border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft)}
+/* 标签 / 徽章 */
+.tag.surface,.nest-state.surface{background:var(--surface-bg); color:var(--accent); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); border-radius:99px; -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter)}
+.tag.surface[data-mat-on="off"],.nest-state.surface[data-mat-on="off"]{background:var(--accent-soft); border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none}
+/* 轻提示（属于浮窗类） */
+.toast.surface{background:var(--surface-bg); color:var(--ink); border:1px solid var(--surface-border); box-shadow:var(--surface-shadow); -webkit-backdrop-filter:var(--surface-filter); backdrop-filter:var(--surface-filter)}
+.toast.surface[data-mat-on="off"]{background:rgba(18,28,38,.88); color:#fff; border-color:transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none}
+/* 搜索框（收集页） */
+.search{display:flex; align-items:center; gap:7px; height:40px; padding:0 12px; border-radius:14px; margin-bottom:8px}
+.search svg{width:16px; height:16px; fill:none; stroke:var(--mut); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none}
+.search input{flex:1; min-width:0; height:100%; border:0; background:transparent; outline:none; color:var(--ink); font-size:12.5px; font-weight:600; padding:0}
+.search input::placeholder{color:var(--mut); font-weight:500}
+.search:focus-within{border-color:var(--accent)}
+/* 下拉框（收集页：触发器 + 弹出选项面板） */
+.select-wrap{position:relative; display:flex; margin-bottom:8px; z-index:6}
+.select{display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 12px; border-radius:12px; color:var(--ink-2); font-size:11.5px; font-weight:700}
+.select-caret{font-size:10px; color:var(--mut); transition:transform var(--dur-fast) ease}
+.select[aria-expanded="true"] .select-caret{transform:rotate(180deg)}
+.dropdown{position:absolute; top:40px; left:0; min-width:196px; display:flex; flex-direction:column; gap:2px; padding:4px; border-radius:14px; z-index:10}
+.dropdown[hidden]{display:none !important}
+.drop-opt{display:flex; align-items:center; justify-content:space-between; text-align:left; border:0; background:transparent; color:var(--ink-2); font-size:11.5px; font-weight:600; padding:8px 10px; border-radius:10px}
+.drop-opt[aria-selected="true"]{color:var(--accent); background:var(--accent-soft); font-weight:800}
+/* 浮窗（看板左下，可收起；控制台「浮窗」可恢复） */
+.floatwin{position:absolute; left:14px; bottom:86px; z-index:8; display:flex; align-items:center; gap:8px; padding:7px 8px 7px 9px; border-radius:16px; max-width:216px}
+.floatwin[hidden]{display:none !important}
+.fw-egg{width:20px; height:24px; flex:none; display:grid; place-items:center}
+.fw-egg svg{width:20px; height:24px}
+.fw-main{display:flex; flex-direction:column; gap:1px; min-width:0; line-height:1.25}
+.fw-main b{font-size:11px; font-weight:800; color:var(--ink); white-space:nowrap}
+.fw-main em{font-style:normal; font-size:9.5px; color:var(--mut); white-space:nowrap}
+.fw-x{width:20px; height:20px; flex:none; border:0; background:transparent; color:var(--mut); font-size:13px; line-height:1; border-radius:50%; padding:0; display:grid; place-items:center}
+/* 控制台：材质应用范围开关 */
+.scope-chip[hidden]{display:none !important}
+.scope-chips{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin-top:8px}
+.scope-chip{display:flex; align-items:center; justify-content:center; gap:4px; height:28px; padding:0 3px; border-radius:9px; border:1px solid #dce3ea; background:#fff; color:#7b8794; font-size:10.5px; font-weight:700; line-height:1; transition:background .15s, border-color .15s, color .15s}
+.scope-chip::before{content:""; width:6px; height:6px; border-radius:50%; border:1.5px solid currentColor; flex:none; box-sizing:border-box}
+.scope-chip[aria-pressed="true"]{background:#e8f4ee; border-color:#b7dcc9; color:#1f6247}
+.scope-chip[aria-pressed="true"]::before{background:#2e7d5b; border-color:#2e7d5b}
+.scope-chip:focus-visible{outline:2px solid #2e7d5b; outline-offset:1px}
+.panel{max-height:calc(100vh - 44px); overflow-y:auto; scrollbar-width:thin}
+@media (max-width: 900px){
+  .panel{max-height:none; overflow:visible}
+  .scope-chip{height:26px; font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -419,25 +471,58 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   </defs>
 </svg>
 
+<!-- 液态玻璃折射滤镜：取自 lucasromerodb/liquid-glass-effect-macos 的 #glass-distortion（仅保留实际参与输出的 湍流 → 柔化 → 位移 链路） -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <filter id="glass-distortion" x="0%" y="0%" width="100%" height="100%" filterUnits="objectBoundingBox">
+    <feTurbulence type="fractalNoise" baseFrequency="0.01 0.01" numOctaves="1" seed="5" result="turbulence"/>
+    <feGaussianBlur in="turbulence" stdDeviation="3" result="softMap"/>
+    <feDisplacementMap in="SourceGraphic" in2="softMap" scale="150" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
 <div class="stage">
   <!-- 控制台 -->
   <aside class="panel" data-ann="controls-panel">
     <header class="panel-head">
       <div class="eyebrow">小布助手 · 设计评审原型 · 2026-12-22</div>
       <h1 data-ann="proto-title">材质与动效对照稿</h1>
-      <p class="lede">同一页面、五种表面、三档动效、浅深两种底色。左边手机里可以直接点、按、滑、切页；每种组合看一遍再定。</p>
+      <p class="lede">同一页面、三种表面、三档动效、浅深两种底色。左边手机里可以直接点、按、滑、切页；每种组合看一遍再定。</p>
     </header>
 
     <section class="ctrl">
       <div class="ctrl-head"><h2>材质</h2><span id="materialLabel">液态玻璃</span></div>
       <div class="chips mat-chips" role="group" aria-label="材质">
         <button type="button" class="chip" data-material="none" aria-pressed="false" data-ann="mat-none"><span class="swatch sw-none"></span>无</button>
-        <button type="button" class="chip" data-material="blur" aria-pressed="false" data-ann="mat-blur"><span class="swatch sw-blur"></span>高斯模糊</button>
+        <button type="button" class="chip" data-material="blur" aria-pressed="false" data-ann="mat-blur"><span class="swatch sw-blur"></span>毛玻璃</button>
         <button type="button" class="chip" data-material="glass" aria-pressed="true" data-ann="mat-glass"><span class="swatch sw-glass"></span>液态玻璃</button>
-        <button type="button" class="chip" data-material="acrylic" aria-pressed="false" data-ann="mat-acrylic"><span class="swatch sw-acrylic"></span>亚克力</button>
-        <button type="button" class="chip" data-material="matte" aria-pressed="false" data-ann="mat-matte"><span class="swatch sw-matte"></span>哑光纸感</button>
       </div>
-      <p class="ctrl-desc" id="materialDesc">斜向高光 + 14px 模糊与提亮，指针/按压处有一枚柔和高光；只给最上层用。</p>
+      <p class="ctrl-desc" id="materialDesc">SVG 折射位移 + 3px 背景模糊 + 白色 tint 与内外高光，无外阴影；只给最上层用，不作用于弹窗。每类组件可单独选择是否应用材质，见下方范围。</p>
+    </section>
+
+    <section class="ctrl" data-ann="material-scope">
+      <div class="ctrl-head"><h2>材质应用范围</h2><span id="scopeLabel">10 / 10 类已应用</span></div>
+      <p class="ctrl-desc">逐类选择谁应用当前材质；不应用的回到纯色或实心原样。精灵卡片默认不应用；液态玻璃不作用于弹窗，因此不显示「弹窗」选项；毛玻璃档只虚化弹窗外背景，弹窗面板本身始终实底。「我的」页的「精灵卡片材质」也会同步这里。</p>
+      <div class="scope-chips" role="group" aria-label="材质应用范围">
+        <button type="button" class="scope-chip" data-scope="pet" aria-pressed="false" data-ann="scope-pet">精灵卡片</button>
+        <button type="button" class="scope-chip" data-scope="egg" aria-pressed="true" data-ann="scope-egg">蛋卡片</button>
+        <button type="button" class="scope-chip" data-scope="hero" aria-pressed="true" data-ann="scope-hero">配窝主卡</button>
+        <button type="button" class="scope-chip" data-scope="nest" aria-pressed="true" data-ann="scope-nest">蛋窝卡</button>
+        <button type="button" class="scope-chip" data-scope="row" aria-pressed="true" data-ann="scope-row">列表行</button>
+        <button type="button" class="scope-chip" data-scope="profile" aria-pressed="true" data-ann="scope-profile">资料卡</button>
+        <button type="button" class="scope-chip" data-scope="settings" aria-pressed="true" data-ann="scope-settings">设置列表</button>
+        <button type="button" class="scope-chip" data-scope="about" aria-pressed="true" data-ann="scope-about">说明卡</button>
+        <button type="button" class="scope-chip" data-scope="appbar" aria-pressed="true" data-ann="scope-appbar">顶部栏</button>
+        <button type="button" class="scope-chip" data-scope="tabbar" aria-pressed="true" data-ann="scope-tabbar">底部导航</button>
+        <button type="button" class="scope-chip" data-scope="seg" aria-pressed="true" data-ann="scope-seg">分段控件</button>
+        <button type="button" class="scope-chip" data-scope="modal" aria-pressed="true" data-ann="scope-modal">弹窗</button>
+        <button type="button" class="scope-chip" data-scope="search" aria-pressed="true" data-ann="scope-search">搜索框</button>
+        <button type="button" class="scope-chip" data-scope="select" aria-pressed="true" data-ann="scope-select">下拉框</button>
+        <button type="button" class="scope-chip" data-scope="input" aria-pressed="true" data-ann="scope-input">输入框</button>
+        <button type="button" class="scope-chip" data-scope="btn" aria-pressed="true" data-ann="scope-btn">按钮</button>
+        <button type="button" class="scope-chip" data-scope="fab" aria-pressed="true" data-ann="scope-fab">悬浮按钮</button>
+        <button type="button" class="scope-chip" data-scope="float" aria-pressed="true" data-ann="scope-float">浮窗</button>
+        <button type="button" class="scope-chip" data-scope="tag" aria-pressed="true" data-ann="scope-tag">标签徽章</button>
+      </div>
     </section>
 
     <section class="ctrl">
@@ -476,7 +561,8 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     <div class="quick-row" data-ann="quick-actions">
       <button type="button" class="quick press press-text" data-quick="modal" data-ann="quick-modal">居中弹窗</button>
       <button type="button" class="quick press press-text" data-quick="refresh" data-ann="quick-refresh">刷新骨架</button>
-      <button type="button" class="quick press press-text" data-quick="stack" data-ann="quick-stack">换一批配窝</button>
+      <button type="button" class="quick press press-text" data-quick="stack" data-ann="quick-stack">换一批</button>
+      <button type="button" class="quick press press-text" data-quick="float" data-ann="quick-float">浮窗</button>
     </div>
 
     <section class="hint-box" data-ann="hint-box">
@@ -487,9 +573,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
         <li>切底部四个页签，看前进 / 返回的方向转场和首屏错峰。</li>
         <li>点右下角「+」看居中弹窗入场与退场；点「刷新」看骨架屏。</li>
         <li>收集页切分段控件，看滑块移动；切「关闭」确认所有反馈仍在。</li>
+        <li>收集页试搜索框与下拉排序；看板左下浮窗可点「×」收起，控制台「浮窗」恢复；在「材质应用范围」里逐类开关，看按钮、导航栏、浮窗等谁在用材质；弹窗面板始终实底，毛玻璃档只虚化弹窗外背景。</li>
       </ol>
     </section>
-    <div class="spec-line" id="specLine">data-material="glass" · data-motion="full" · data-theme="light" · press=new</div>
+    <div class="spec-line" id="specLine">data-material="glass" · data-motion="full" · data-theme="light" · press=new · scope=10/10</div>
   </aside>
 
   <!-- 手机 -->
@@ -501,7 +588,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
       </div>
       <div class="statusbar"><span>21:08</span><span class="sb-r">5G · 82%</span></div>
 
-      <header class="appbar surface" data-ann="appbar">
+      <header class="appbar surface" data-mat="appbar" data-ann="appbar">
         <div class="ab-l">
           <div class="ab-logo" aria-hidden="true">布</div>
           <div style="min-width:0">
@@ -509,7 +596,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
             <div class="ab-sub" id="appSub">晚上好，小布</div>
           </div>
         </div>
-        <button type="button" class="icon-btn press press-text" id="refreshBtn" data-ann="refresh-btn" aria-label="刷新蛋仓">
+        <button type="button" class="icon-btn surface press press-text" id="refreshBtn" data-mat="btn" data-ann="refresh-btn" aria-label="刷新蛋仓">
           <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg>
         </button>
       </header>
@@ -520,7 +607,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
           <div class="stack-wrap" data-ann="stack-wrap">
             <div class="stack-back sb2" aria-hidden="true"></div>
             <div class="stack-back sb1" aria-hidden="true"></div>
-            <div class="hero-card surface press stagger-item" id="heroCard" data-ann="hero-card">
+            <div class="hero-card surface press stagger-item" id="heroCard" data-mat="hero" data-ann="hero-card">
               <div id="heroInner">
                 <div class="hero-top">
                   <div>
@@ -546,26 +633,26 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
               </div>
               <div class="hero-actions">
                 <button type="button" class="btn-text press press-text" id="expandBtn" data-ann="hero-expand" aria-expanded="false"><span id="expandLabel">看配窝详情</span><span class="caret">▾</span></button>
-                <button type="button" class="btn-mini press" id="stackBtn" data-ann="stack-change">换一批</button>
+                <button type="button" class="btn-mini surface press" id="stackBtn" data-mat="btn" data-ann="stack-change">换一批</button>
               </div>
             </div>
           </div>
 
           <div class="section-head"><h2>最近蛋仓</h2><span class="count" id="eggCount">3 枚</span></div>
           <div class="list" id="eggList" data-ann="egg-list">
-            <button type="button" class="row surface press stagger-item" data-egg="1" data-ann="egg-row-1">
+            <button type="button" class="row surface press stagger-item" data-egg="1" data-mat="row" data-ann="egg-row-1">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-mint)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
-              <span class="row-main"><span class="row-name">暖阳绒蛋 <span class="tag">可孵</span></span><span class="row-meta">草系 · 3.2 kg · 绿色窝</span></span>
+              <span class="row-main"><span class="row-name">暖阳绒蛋 <span class="tag surface" data-mat="tag">可孵</span></span><span class="row-meta">草系 · 3.2 kg · 绿色窝</span></span>
               <span class="chev" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="row surface press stagger-item" data-egg="2" data-ann="egg-row-2">
+            <button type="button" class="row surface press stagger-item" data-egg="2" data-mat="row" data-ann="egg-row-2">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-sky)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
               <span class="row-main"><span class="row-name">潮汐贝壳蛋</span><span class="row-meta">水系 · 2.8 kg · 蓝色窝</span></span>
               <span class="chev" aria-hidden="true">›</span>
             </button>
-            <button type="button" class="row surface press stagger-item" data-egg="3" data-ann="egg-row-3">
+            <button type="button" class="row surface press stagger-item" data-egg="3" data-mat="row" data-ann="egg-row-3">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-lilac)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
-              <span class="row-main"><span class="row-name">星辉苔藓蛋 <span class="tag">新</span></span><span class="row-meta">光系 · 2.4 kg · 紫色窝</span></span>
+              <span class="row-main"><span class="row-name">星辉苔藓蛋 <span class="tag surface" data-mat="tag">新</span></span><span class="row-meta">光系 · 2.4 kg · 紫色窝</span></span>
               <span class="chev" aria-hidden="true">›</span>
             </button>
           </div>
@@ -577,10 +664,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
 
         <!-- 家园 -->
         <section class="page" data-page="home" data-ann="page-home">
-          <div class="nest-card surface press stagger-item" data-ann="nest-card-1">
+          <div class="nest-card surface press stagger-item" data-mat="nest" data-ann="nest-card-1">
             <div class="nest-head">
               <div><div class="nest-name">暖阳绒窝</div><div class="nest-meta">草系 · 温暖干燥 · 3 个窝位</div></div>
-              <span class="nest-state">孵化中</span>
+              <span class="nest-state surface" data-mat="tag">孵化中</span>
             </div>
             <div class="slots">
               <div class="slot filled"><svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-mint)"/></svg></div>
@@ -589,10 +676,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
             </div>
             <div class="progress-line"><span>剩余约 4 小时 20 分</span><span>2 / 3 枚</span></div>
           </div>
-          <div class="nest-card surface press stagger-item" data-ann="nest-card-2">
+          <div class="nest-card surface press stagger-item" data-mat="nest" data-ann="nest-card-2">
             <div class="nest-head">
               <div><div class="nest-name">潮湿石缝</div><div class="nest-meta">水系 · 阴凉潮湿 · 2 个窝位</div></div>
-              <span class="nest-state">待放入</span>
+              <span class="nest-state surface" data-mat="tag">待放入</span>
             </div>
             <div class="slots">
               <div class="slot filled"><svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-sky)"/></svg></div>
@@ -600,7 +687,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
             </div>
             <div class="progress-line"><span>放入蛋后开始计时</span><span>1 / 2 枚</span></div>
           </div>
-          <div class="row surface press stagger-item" id="homeMoreRow" data-ann="home-more-row" role="button" tabindex="0">
+          <div class="row surface press stagger-item" id="homeMoreRow" data-mat="row" data-ann="home-more-row" role="button" tabindex="0">
             <span class="row-main"><span class="row-name">配窝记录</span><span class="row-meta">最近 7 天 · 已成功孵化 5 窝</span></span>
             <span class="chev" aria-hidden="true">›</span>
           </div>
@@ -608,7 +695,19 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
 
         <!-- 收集 -->
         <section class="page" data-page="collect" data-ann="page-collect">
-          <div class="seg surface" id="segTrack" role="tablist" aria-label="收集筛选" data-ann="seg-track">
+          <label class="search surface" data-mat="search" data-ann="coll-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+            <input type="search" id="collSearch" placeholder="搜索精灵或蛋" aria-label="搜索精灵或蛋" autocomplete="off"/>
+          </label>
+          <div class="select-wrap">
+            <button type="button" class="select surface" id="sortSelect" data-mat="select" aria-haspopup="listbox" aria-expanded="false" aria-controls="sortMenu" data-ann="sort-select"><span id="sortLabel">默认排序</span><span class="select-caret" aria-hidden="true">▾</span></button>
+            <div class="dropdown surface" id="sortMenu" data-mat="select" role="listbox" aria-label="排序方式" hidden data-ann="sort-menu">
+              <button type="button" class="drop-opt" role="option" aria-selected="true" data-sort="default" data-ann="sort-default">默认排序</button>
+              <button type="button" class="drop-opt" role="option" aria-selected="false" data-sort="name" data-ann="sort-name">按名称</button>
+              <button type="button" class="drop-opt" role="option" aria-selected="false" data-sort="kind" data-ann="sort-kind">精灵在前</button>
+            </div>
+          </div>
+          <div class="seg surface" id="segTrack" data-mat="seg" role="tablist" aria-label="收集筛选" data-ann="seg-track">
             <span class="seg-thumb" aria-hidden="true"></span>
             <button type="button" class="seg-btn" role="tab" aria-selected="true" data-seg="0" data-ann="seg-all">全部</button>
             <button type="button" class="seg-btn" role="tab" aria-selected="false" data-seg="1" data-ann="seg-pet">精灵</button>
@@ -616,19 +715,19 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
           </div>
           <p class="coll-summary" id="collCount">共 12 只精灵 · 3 枚蛋</p>
           <div class="coll-grid" id="collGrid">
-            <button type="button" class="coll-card surface press stagger-item" data-kind="pet" data-egg="1" data-ann="coll-1">
+            <button type="button" class="coll-card surface press stagger-item" data-kind="pet" data-egg="1" data-mat="pet" data-order="1" data-ann="coll-1">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-mint)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
               <span class="coll-name">绒绒</span><span class="coll-kind">草系精灵 · Lv.24</span>
             </button>
-            <button type="button" class="coll-card surface press stagger-item" data-kind="egg" data-egg="2" data-ann="coll-2">
+            <button type="button" class="coll-card surface press stagger-item" data-kind="egg" data-egg="2" data-mat="egg" data-order="2" data-ann="coll-2">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-sky)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
               <span class="coll-name">潮汐贝壳蛋</span><span class="coll-kind">蛋 · 2.8 kg</span>
             </button>
-            <button type="button" class="coll-card surface press stagger-item" data-kind="pet" data-egg="3" data-ann="coll-3">
+            <button type="button" class="coll-card surface press stagger-item" data-kind="pet" data-egg="3" data-mat="pet" data-order="3" data-ann="coll-3">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-lilac)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
               <span class="coll-name">星点</span><span class="coll-kind">光系精灵 · Lv.18</span>
             </button>
-            <button type="button" class="coll-card surface press stagger-item" data-kind="egg" data-egg="4" data-ann="coll-4">
+            <button type="button" class="coll-card surface press stagger-item" data-kind="egg" data-egg="4" data-mat="egg" data-order="4" data-ann="coll-4">
               <svg class="egg" viewBox="0 0 48 56" aria-hidden="true"><use href="#eggShape" fill="url(#eg-peach)"/><circle cx="17" cy="23" r="4" fill="#fff" opacity=".5"/><circle cx="31" cy="36" r="5" fill="#1f3b30" opacity=".14"/></svg>
               <span class="coll-name">蜜桃绒蛋</span><span class="coll-kind">蛋 · 3.0 kg</span>
             </button>
@@ -637,24 +736,32 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
 
         <!-- 我的 -->
         <section class="page" data-page="me" data-ann="page-me">
-          <div class="profile surface stagger-item" data-ann="profile-card">
+          <div class="profile surface stagger-item" data-mat="profile" data-ann="profile-card">
             <div class="avatar" aria-hidden="true">布</div>
             <div><div class="profile-name">小布</div><div class="profile-id">ID 8821 · 已陪伴 46 天</div></div>
           </div>
-          <div class="settings surface stagger-item" data-ann="settings-list">
+          <div class="settings surface stagger-item" data-mat="settings" data-ann="settings-list">
             <button type="button" class="set-row press press-text" id="setMaterial" data-ann="set-material"><span>材质</span><span class="set-val"><span data-set-val="material">液态玻璃</span><span aria-hidden="true">›</span></span></button>
+            <button type="button" class="set-row press press-text" id="setPetMaterial" data-ann="set-pet-material"><span>精灵卡片材质</span><span class="set-val"><span data-set-val="petMaterial">不应用</span><span aria-hidden="true">›</span></span></button>
             <button type="button" class="set-row press press-text" id="setMotion" data-ann="set-motion"><span>动效</span><span class="set-val"><span data-set-val="motion">完整</span><span aria-hidden="true">›</span></span></button>
             <button type="button" class="set-row press press-text" id="setTheme" data-ann="set-theme"><span>底色</span><span class="set-val"><span data-set-val="theme">浅色</span><span aria-hidden="true">›</span></span></button>
           </div>
-          <div class="about surface stagger-item" data-ann="about-card">
-            <b>小布助手 · 设计评审原型</b><br/>此页只演示材质与动效，数据均为示例；点上面三行可快速切换对应设置。
+          <div class="about surface stagger-item" data-mat="about" data-ann="about-card">
+            <b>小布助手 · 设计评审原型</b><br/>此页只演示材质与动效，数据均为示例；点上面四行可快速切换对应设置。
           </div>
         </section>
       </main>
 
-      <button type="button" class="fab press" id="fab" data-ann="fab" aria-label="发布需求">+</button>
+      <!-- 浮窗（看板左下，可收起；控制台「浮窗」可恢复） -->
+      <aside class="floatwin surface" id="floatWin" data-mat="float" role="status" data-ann="floatwin">
+        <span class="fw-egg" aria-hidden="true"><svg viewBox="0 0 48 56"><use href="#eggShape" fill="url(#eg-mint)"/></svg></span>
+        <span class="fw-main"><b>暖阳绒蛋 · 孵化中</b><em>家园 · 1 号窝 · 12:34 后可收</em></span>
+        <button type="button" class="fw-x press press-text" id="floatWinClose" aria-label="收起浮窗" data-ann="floatwin-close">×</button>
+      </aside>
 
-      <nav class="tabbar surface" role="tablist" aria-label="主导航" data-ann="tabbar">
+      <button type="button" class="fab surface press" id="fab" data-mat="fab" data-ann="fab" aria-label="发布需求">+</button>
+
+      <nav class="tabbar surface" role="tablist" aria-label="主导航" data-mat="tabbar" data-ann="tabbar">
         <button type="button" class="tab-btn" role="tab" aria-selected="true" data-tab="0" data-ann="tab-board">
           <svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
           <span>看板</span>
@@ -675,13 +782,13 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
 
       <div class="modal-layer" id="modalLayer" hidden data-ann="modal-layer">
         <div class="scrim" data-close-modal></div>
-        <div class="modal-panel surface" role="dialog" aria-modal="true" aria-labelledby="modalTitle" data-ann="modal-panel">
+        <div class="modal-panel surface" data-mat="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" data-ann="modal-panel">
           <button type="button" class="modal-x press press-text" data-close-modal aria-label="关闭弹窗" data-ann="modal-close">×</button>
           <div id="modalBody"></div>
         </div>
       </div>
 
-      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="toast surface" id="toast" data-mat="float" role="status" aria-live="polite"></div>
     </div>
     <div class="phone-caption">390 × 844 · 手机内可滚动 · 弹窗一律居中 · 点击底部页签看方向转场</div>
   </div>
@@ -696,12 +803,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
 
   var MAT = {
     none: { label:'无', desc:'不透明纯色 + 发丝描边，零模糊、零渐变；对比最稳，低端机也最省。' },
-    blur: { label:'高斯模糊', desc:'半透明白 + 16px 背景模糊；背后要有氛围底才看得出，不支持时回退 92% 纯色。' },
-    glass: { label:'液态玻璃', desc:'斜向高光 + 14px 模糊与提亮，指针/按压处有一枚柔和高光；只给最上层用。' },
-    acrylic: { label:'亚克力', desc:'20px 模糊 + 细噪点 + 顶部内高光；适合吸顶栏、页签和弹层。' },
-    matte: { label:'哑光纸感', desc:'无模糊，浅色渐变 + 纸纹噪点 + 极轻阴影；适合长列表和阅读。' }
+    blur: { label:'毛玻璃', desc:'linear-gradient(#fff2, transparent) + 1px 白描边 + 16px 背景模糊，不带外阴影；弹窗面板保持实底，只虚化弹窗外背景；背后要有氛围底才看得出，不支持时回退 92% 纯色。' },
+    glass: { label:'液态玻璃', desc:'折射层 backdrop blur(3px) + SVG 位移滤镜（湍流种子 5、scale 150）+ 25% 白 tint + 内外高光，无外阴影；只给最上层用，不作用于弹窗。每类组件是否应用见下方「材质应用范围」。' }
   };
-  var MAT_ORDER = ['none','blur','glass','acrylic','matte'];
+  var MAT_ORDER = ['none','blur','glass'];
   var MOT = {
     full: { label:'完整', desc:'全部动效：分级按压、展开收起、方向转场、分段滑块、骨架流光、堆叠卡与首屏错峰。' },
     soft: { label:'轻柔', desc:'去掉错峰与位移弹性，只留淡入和必要状态过渡，时长约 ×0.8。' },
@@ -710,7 +815,35 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   var MOT_ORDER = ['full','soft','off'];
   var THEME_LABEL = { light:'浅色', dark:'深色' };
 
-  var state = { material:'glass', motion:'full', theme:'light', press:'new', reduceSim:false, tab:0, seg:0, stack:0, loading:false, modalOpen:false, lastFocus:null, modalTimer:null, toastTimer:null };
+  /* 材质应用范围（逐类可选）：精灵卡片默认不应用，其余默认应用；液态玻璃不含弹窗 */
+  var SCOPE = [
+    ['pet','精灵卡片', false], ['egg','蛋卡片', true], ['hero','配窝主卡', true], ['nest','蛋窝卡', true],
+    ['row','列表行', true], ['profile','资料卡', true], ['settings','设置列表', true], ['about','说明卡', true],
+    ['appbar','顶部栏', true], ['tabbar','底部导航', true], ['seg','分段控件', true], ['modal','弹窗', true],
+    ['search','搜索框', true], ['select','下拉框', true], ['input','输入框', true], ['btn','按钮', true],
+    ['fab','悬浮按钮', true], ['float','浮窗', true], ['tag','标签徽章', true]
+  ];
+  function defaultScope(){
+    var s = {};
+    SCOPE.forEach(function(it){ s[it[0]] = it[2]; });
+    return s;
+  }
+  /* 内容层（卡片/列表/说明）不参与毛玻璃与液态玻璃；液态玻璃另外不作用于弹窗 */
+  var CONTENT_SCOPE = ['pet','egg','hero','nest','row','profile','settings','about'];
+  function isContentScope(key){ return CONTENT_SCOPE.indexOf(key) !== -1; }
+  function scopeOptions(){
+    if (state.material === 'none') return SCOPE;
+    return SCOPE.filter(function(it){
+      return !isContentScope(it[0]) && !(state.material === 'glass' && it[0] === 'modal');
+    });
+  }
+  function scopeApplicable(key){
+    if (state.material === 'none') return true;
+    return !isContentScope(key) && !(state.material === 'glass' && key === 'modal');
+  }
+  var SORT_TEXT = { 'default':'默认排序', name:'按名称', kind:'精灵在前' };
+
+  var state = { material:'glass', motion:'full', theme:'light', press:'new', reduceSim:false, scope:defaultScope(), sort:'default', tab:0, seg:0, stack:0, loading:false, modalOpen:false, lastFocus:null, modalTimer:null, toastTimer:null };
 
   var pages = $$('.page');
   var tabs = $$('.tab-btn');
@@ -727,11 +860,50 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     ['我的','设置与偏好']
   ];
 
+  /* 给一个元素补折射层；输入框是替换元素，不参与材质 */
+  function ensureRefract(el){
+    if (!el || el.tagName === 'INPUT' || el.querySelector(':scope > .lg-refract')) return;
+    var span = document.createElement('span');
+    span.className = 'lg-refract';
+    span.setAttribute('aria-hidden', 'true');
+    el.insertBefore(span, el.firstChild);
+  }
+
+  /* 把「材质应用范围」落到每个带 data-mat 的组件上；返回已应用的类数。
+     弹窗面板永远实底（data-mat-on 恒为 off）；「弹窗」范围只控制毛玻璃档是否虚化弹窗外背景。 */
+  function syncScope(){
+    $('[data-mat]').forEach(function(el){
+      var key = el.dataset.mat;
+      var on = scopeApplicable(key) && state.scope[key] !== false;
+      if (key === 'modal') on = false;
+      el.dataset.matOn = on ? 'on' : 'off';
+      if (on && el.classList.contains('surface')) ensureRefract(el);
+    });
+    var options = scopeOptions();
+    var applied = 0;
+    $('.scope-chip').forEach(function(b){
+      var key = b.dataset.scope;
+      var visible = options.some(function(it){ return it[0] === key; });
+      b.hidden = !visible;
+      var on = visible && state.scope[key] !== false;
+      if (on) applied++;
+      b.setAttribute('aria-pressed', String(on));
+    });
+    var off = [];
+    SCOPE.forEach(function(it){
+      if (!scopeApplicable(it[0]) || state.scope[it[0]] === false) off.push(it[0]);
+    });
+    if (off.length) root.dataset.matOff = off.join(' '); else delete root.dataset.matOff;
+    $('#scopeLabel').textContent = applied + ' / ' + options.length + ' 类已应用';
+    return applied;
+  }
+
   function apply(){
     root.dataset.material = state.material;
     root.dataset.motion = effectiveMotion();
     root.dataset.theme = state.theme;
     root.dataset.press = state.press;
+    root.dataset.petMaterial = state.scope.pet ? 'on' : 'off';
 
     $$('.chip[data-material]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.material === state.material)); });
     $$('.chip[data-motion]').forEach(function(b){ b.setAttribute('aria-pressed', String(b.dataset.motion === state.motion)); });
@@ -744,12 +916,14 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     $('#motionDesc').textContent = MOT[state.motion].desc;
     $('#reduceSim').checked = state.reduceSim;
     $('#reduceState').textContent = state.reduceSim ? (state.motion === 'off' ? '保持关闭' : '开 · 实际降为轻柔') : '关';
+    var applied = syncScope();
 
     $$('[data-set-val="material"]').forEach(function(el){ el.textContent = MAT[state.material].label; });
     $$('[data-set-val="motion"]').forEach(function(el){ el.textContent = MOT[state.motion].label + (effectiveMotion() !== state.motion ? '（系统降为轻柔）' : ''); });
     $$('[data-set-val="theme"]').forEach(function(el){ el.textContent = THEME_LABEL[state.theme]; });
+    $$('[data-set-val="petMaterial"]').forEach(function(el){ el.textContent = state.scope.pet ? '应用' : '不应用'; });
 
-    $('#specLine').textContent = 'data-material="' + state.material + '" · data-motion="' + effectiveMotion() + '" · data-theme="' + state.theme + '" · press=' + state.press;
+    $('#specLine').textContent = 'data-material="' + state.material + '" · data-motion="' + effectiveMotion() + '" · data-theme="' + state.theme + '" · press=' + state.press + ' · scope=' + applied + '/' + scopeOptions().length;
   }
 
   /* ---------- 首屏错峰 ---------- */
@@ -780,6 +954,8 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     $('#appSub').textContent = TITLES[idx][1];
     var toastEl = $('#toast');
     if (toastEl) toastEl.classList.remove('on');
+    closeSortMenu();
+    $('#floatWin').hidden = idx !== 0;
     var page = pages[idx];
     page.scrollTop = 0;
     var m = effectiveMotion();
@@ -841,10 +1017,51 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     state.seg = idx;
     segTrack.style.setProperty('--seg-i', String(idx));
     $$('.seg-btn', segTrack).forEach(function(b){ b.setAttribute('aria-selected', String(+b.dataset.seg === idx)); });
-    var kind = ['all','pet','egg'][idx];
-    $$('.coll-card').forEach(function(c){ c.hidden = !(kind === 'all' || c.dataset.kind === kind); });
-    $('#collCount').textContent = idx === 0 ? '共 12 只精灵 · 3 枚蛋' : (idx === 1 ? '精灵 · 9 只' : '蛋 · 3 枚');
+    applyCollectFilter();
     enterPage(pages[2]);
+  }
+
+  /* ---------- 收集页：搜索 + 下拉排序 ---------- */
+  function applyCollectFilter(){
+    var kind = ['all','pet','egg'][state.seg];
+    var input = $('#collSearch');
+    var raw = input ? input.value.trim() : '';
+    var q = raw.toLowerCase();
+    var shown = 0;
+    $$('.coll-card').forEach(function(c){
+      var hitKind = kind === 'all' || c.dataset.kind === kind;
+      var hitText = !q || c.textContent.toLowerCase().indexOf(q) !== -1;
+      c.hidden = !(hitKind && hitText);
+      if (!c.hidden) shown++;
+    });
+    var base = state.seg === 0 ? '共 12 只精灵 · 3 枚蛋' : (state.seg === 1 ? '精灵 · 9 只' : '蛋 · 3 枚');
+    $('#collCount').textContent = raw ? '搜索「' + raw + '」· ' + shown + ' 个结果' : base;
+  }
+  function closeSortMenu(){
+    var menu = $('#sortMenu');
+    if (menu) menu.hidden = true;
+    var trigger = $('#sortSelect');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  }
+  function applySort(){
+    var grid = $('#collGrid');
+    var cards = $$('.coll-card', grid).slice();
+    cards.sort(function(a, b){
+      var d = +a.dataset.order - +b.dataset.order;
+      if (state.sort === 'name') return a.querySelector('.coll-name').textContent.localeCompare(b.querySelector('.coll-name').textContent, 'zh-Hans-CN') || d;
+      if (state.sort === 'kind') return (a.dataset.kind === 'pet' ? 0 : 1) - (b.dataset.kind === 'pet' ? 0 : 1) || d;
+      return d;
+    });
+    cards.forEach(function(c){ grid.appendChild(c); });
+    $$('.drop-opt', $('#sortMenu')).forEach(function(o){ o.setAttribute('aria-selected', String(o.dataset.sort === state.sort)); });
+    $('#sortLabel').textContent = SORT_TEXT[state.sort];
+  }
+  function setSort(key){
+    if (!SORT_TEXT[key]) return;
+    state.sort = key;
+    applySort();
+    closeSortMenu();
+    toast('排序：' + SORT_TEXT[key]);
   }
 
   /* ---------- 弹窗（居中） ---------- */
@@ -861,10 +1078,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     return '<div data-ann="modal-publish">' + eggSvg('eg-mint', 'modal-egg') +
       '<h3 id="modalTitle" data-ann="modal-title">发布需求</h3>' +
       '<p class="modal-sub" data-ann="modal-sub">发布后，小阿布会在群里提醒匹配的蛋友。</p>' +
-      '<label class="field"><span>需求蛋种</span><input id="needName" value="暖阳绒蛋" autocomplete="off" data-ann="modal-input-name"></label>' +
-      '<label class="field"><span>数量</span><input id="needQty" type="number" min="1" max="9" value="1" inputmode="numeric" data-ann="modal-input-qty"></label>' +
-      '<div class="modal-actions"><button type="button" class="btn-ghost press press-text" data-close-modal data-ann="modal-cancel">取消</button>' +
-      '<button type="button" class="btn-primary press press-thick" id="confirmPublish" data-ann="modal-confirm">确认发布</button></div></div>';
+      '<label class="field"><span>需求蛋种</span><input class="surface" data-mat="input" id="needName" value="暖阳绒蛋" autocomplete="off" data-ann="modal-input-name"></label>' +
+      '<label class="field"><span>数量</span><input class="surface" data-mat="input" id="needQty" type="number" min="1" max="9" value="1" inputmode="numeric" data-ann="modal-input-qty"></label>' +
+      '<div class="modal-actions"><button type="button" class="btn-ghost surface press press-text" data-mat="btn" data-close-modal data-ann="modal-cancel">取消</button>' +
+      '<button type="button" class="btn-primary surface press press-thick" data-mat="btn" id="confirmPublish" data-ann="modal-confirm">确认发布</button></div></div>';
   }
   function eggTemplate(info){
     return '<div data-ann="modal-egg-detail">' + eggSvg(info.grad, 'modal-egg') +
@@ -874,13 +1091,13 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
       '<div class="detail-kv"><span>建议亲本</span><b>' + info.parents + '</b></div>' +
       '<div class="detail-kv"><span>预计孵化</span><b>' + info.time + '</b></div>' +
       '<div class="detail-kv"><span>备注</span><b>' + info.note + '</b></div></div>' +
-      '<div class="modal-actions"><button type="button" class="btn-primary press press-thick" data-close-modal data-ann="modal-ok">知道了</button></div></div>';
+      '<div class="modal-actions"><button type="button" class="btn-primary surface press press-thick" data-mat="btn" data-close-modal data-ann="modal-ok">知道了</button></div></div>';
   }
   function successTemplate(name, qty){
     return '<div class="success" data-ann="modal-success"><div class="check-wrap"><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg></div>' +
       '<h3 id="modalTitle" data-ann="modal-title">已发布</h3>' +
       '<p class="modal-sub" data-ann="modal-sub">' + name + ' · 需求 ' + qty + ' 枚<br>已通知 3 位匹配蛋友</p>' +
-      '<button type="button" class="btn-primary press press-thick" data-close-modal data-ann="modal-done">完成</button></div>';
+      '<button type="button" class="btn-primary surface press press-thick" data-mat="btn" data-close-modal data-ann="modal-done">完成</button></div>';
   }
   function bindConfirm(){
     var btn = $('#confirmPublish');
@@ -891,6 +1108,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
       var name = (nameInput && nameInput.value || '暖阳绒蛋').trim() || '暖阳绒蛋';
       var qty = Math.max(1, Math.min(9, parseInt(qtyInput && qtyInput.value || '1', 10) || 1));
       modalBody.innerHTML = successTemplate(name, qty);
+      syncScope();
       var done = $('[data-ann="modal-done"]', modalBody);
       if (done) done.focus({ preventScroll:true });
     });
@@ -903,6 +1121,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     void modalLayer.offsetWidth;
     modalLayer.classList.add('open');
     state.modalOpen = true;
+    syncScope();
     bindConfirm();
     var m = effectiveMotion();
     setTimeout(function(){
@@ -944,6 +1163,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   function toast(msg){
     var t = $('#toast');
     t.textContent = msg;
+    ensureRefract(t);
     t.classList.add('on');
     clearTimeout(state.toastTimer);
     state.toastTimer = setTimeout(function(){ t.classList.remove('on'); }, 1600);
@@ -964,14 +1184,43 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   });
   $('#reduceSim').addEventListener('change', function(e){ state.reduceSim = e.target.checked; apply(); });
 
+  $$('.scope-chip').forEach(function(b){
+    b.addEventListener('click', function(){
+      var key = b.dataset.scope;
+      if (!scopeApplicable(key)) return;
+      var label = (SCOPE.filter(function(it){ return it[0] === key; })[0] || [key, key])[1];
+      state.scope[key] = !state.scope[key];
+      apply();
+      toast(label + '：' + (state.scope[key] ? '应用' : '不应用'));
+    });
+  });
+
   $$('[data-quick]').forEach(function(b){
     b.addEventListener('click', function(){
       var q = b.dataset.quick;
       if (q === 'modal') openModal('publish');
       else if (q === 'refresh') doRefresh();
       else if (q === 'stack') { if (state.tab !== 0) switchTab(0); nextStack(); }
+      else if (q === 'float') { if (state.tab !== 0) switchTab(0); $('#floatWin').hidden = false; }
     });
   });
+
+  /* 浮窗收起；看板左下的浮窗只在家园看板出现 */
+  $('#floatWinClose').addEventListener('click', function(){ $('#floatWin').hidden = true; toast('浮窗已收起'); });
+
+  /* 搜索框与下拉排序 */
+  $('#collSearch').addEventListener('input', applyCollectFilter);
+  $('#sortSelect').addEventListener('click', function(e){
+    e.stopPropagation();
+    var menu = $('#sortMenu');
+    var open = menu.hidden;
+    menu.hidden = !open;
+    $('#sortSelect').setAttribute('aria-expanded', String(open));
+  });
+  $$('.drop-opt', $('#sortMenu')).forEach(function(o){
+    o.addEventListener('click', function(e){ e.stopPropagation(); setSort(o.dataset.sort); $('#sortSelect').focus({ preventScroll:true }); });
+  });
+  document.addEventListener('click', function(e){ if (!e.target.closest || !e.target.closest('.select-wrap')) closeSortMenu(); });
 
   tabs.forEach(function(t, i){ t.addEventListener('click', function(){ switchTab(i); }); });
 
@@ -1002,6 +1251,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   });
 
   $('#setMaterial').addEventListener('click', function(){ var i = MAT_ORDER.indexOf(state.material); state.material = MAT_ORDER[(i + 1) % MAT_ORDER.length]; apply(); toast('材质：' + MAT[state.material].label); });
+  $('#setPetMaterial').addEventListener('click', function(){ state.scope.pet = !state.scope.pet; apply(); toast('精灵卡片：' + (state.scope.pet ? '应用' : '不应用')); });
   $('#setMotion').addEventListener('click', function(){ var i = MOT_ORDER.indexOf(state.motion); state.motion = MOT_ORDER[(i + 1) % MOT_ORDER.length]; apply(); toast('动效：' + MOT[state.motion].label); });
   $('#setTheme').addEventListener('click', function(){ state.theme = state.theme === 'light' ? 'dark' : 'light'; apply(); toast('底色：' + THEME_LABEL[state.theme]); });
 
@@ -1009,7 +1259,10 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
     if (e.target.closest('[data-close-modal]')) { e.preventDefault(); closeModal(); }
   });
   document.addEventListener('keydown', function(e){
-    if (!state.modalOpen) return;
+    if (!state.modalOpen) {
+      if (e.key === 'Escape' && !$('#sortMenu').hidden) { closeSortMenu(); $('#sortSelect').focus({ preventScroll:true }); }
+      return;
+    }
     if (e.key === 'Escape') { e.preventDefault(); closeModal(); return; }
     if (e.key === 'Tab') {
       var focusables = $$('button, input, [href], [tabindex]:not([tabindex="-1"])', modalLayer).filter(function(el){ return !el.disabled && el.offsetParent !== null; });
@@ -1043,6 +1296,7 @@ html[data-motion="off"] .check path{animation:none; stroke-dashoffset:0}
   /* 初始化 */
   apply();
   renderStack(false);
+  applySort();
   setSeg(0);
   switchTab(0, true);
   setTimeout(function(){ enterPage(pages[0]); }, 60);

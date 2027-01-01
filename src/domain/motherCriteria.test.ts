@@ -160,4 +160,11 @@ describe('母本达标口径（看板卡与母本页共用）', () => {
     const narrowed: MotherCriteria = { voices: ['-100'], bodies: ['小不点'] };
     expect(countQualifiedMotherChains(groups, owned, narrowed)).toBe(0);
   });
+
+  test('isChainCollected 对越界下标安全返回 false（2026-12-28 修复）', () => {
+    const owned = [pet({ voiceDb: 100, medalBody: '大块头' })];
+    expect(isChainCollected(group('egg:1', [5]), owned, DEFAULT)).toBe(false);
+    expect(isChainCollected(group('egg:2', [-1, 5]), owned, DEFAULT)).toBe(false);
+    expect(isChainCollected(group('egg:3', [5, 0]), owned, DEFAULT)).toBe(true);
+  });
 });

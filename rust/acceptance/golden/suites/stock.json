@@ -1,0 +1,3009 @@
+{
+  "schema": 1,
+  "source": "T-20270101-02 pre-migration shared module outputs",
+  "entries": [
+    {
+      "id": "shared.recordBirthFromHomeEgg.0",
+      "module": "birthLog",
+      "op": "recordBirthFromHomeEgg",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "accountId": "a",
+          "egg": {
+            "actorId": "actor",
+            "fathers": [],
+            "nestConfigId": 1001072,
+            "nestId": "n"
+          },
+          "eggGameId": 201,
+          "gameAccountKey": "uid:1",
+          "now": 10000
+        }
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 10000,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "birth:[\"uid:1\",\"actor\",10000]",
+            "lastConfirmedAt": 10000,
+            "nestKey": "n",
+            "parents": {}
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordBirthFromHomeEgg.1",
+      "module": "birthLog",
+      "op": "recordBirthFromHomeEgg",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "accountId": "a",
+          "egg": {
+            "actorId": "actor",
+            "fathers": [
+              {
+                "heightCm": 50,
+                "natureId": 2,
+                "nestConfigId": 1,
+                "petId": "f",
+                "speciesGameId": 201,
+                "voiceDb": 100,
+                "weightKg": 5
+              }
+            ],
+            "mother": {
+              "heightCm": 50,
+              "natureId": 2,
+              "nestConfigId": 1001072,
+              "petId": "p",
+              "speciesGameId": 201,
+              "voiceDb": 100,
+              "weightKg": 5
+            },
+            "nestConfigId": 1001072,
+            "nestId": "n"
+          },
+          "eggGameId": 201,
+          "gameAccountKey": "uid:1",
+          "now": 10000
+        },
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "r",
+            "lastConfirmedAt": 10000,
+            "nestKey": "n",
+            "parents": {
+              "fathers": [
+                {
+                  "body": "大块头",
+                  "gameId": 201,
+                  "id": "f",
+                  "name": "喵",
+                  "nature": "开朗",
+                  "voice": "+100",
+                  "voiceDb": 100,
+                  "weightPercent": 98
+                }
+              ],
+              "mother": {
+                "academy": true,
+                "body": "大块头",
+                "gameId": 201,
+                "id": "p",
+                "name": "喵",
+                "nature": "开朗",
+                "nestName": "学院小窝",
+                "voice": "+100",
+                "voiceDb": 100,
+                "weightPercent": 98
+              }
+            }
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordBirthFromPatrol.0",
+      "module": "birthLog",
+      "op": "recordBirthFromPatrol",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "status": "waiting"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordBirthFromPatrol.1",
+      "module": "birthLog",
+      "op": "recordBirthFromPatrol",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "actorId": "actor",
+          "status": "produced"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 10000,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "birth:[\"uid:1\",\"actor\",10000]",
+            "lastConfirmedAt": 10000,
+            "nestKey": "n",
+            "parents": {}
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordBirthFromPatrol.2",
+      "module": "birthLog",
+      "op": "recordBirthFromPatrol",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "actorId": "actor",
+          "status": "produced"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [
+            {
+              "heightCm": 50,
+              "natureId": 2,
+              "nestConfigId": 1,
+              "petId": "f",
+              "speciesGameId": 201,
+              "voiceDb": 100,
+              "weightKg": 5
+            }
+          ],
+          "mother": {
+            "heightCm": 50,
+            "natureId": 2,
+            "nestConfigId": 1001072,
+            "petId": "p",
+            "speciesGameId": 201,
+            "voiceDb": 100,
+            "weightKg": 5
+          },
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000,
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "r",
+            "lastConfirmedAt": 10000,
+            "nestKey": "n",
+            "parents": {
+              "fathers": [
+                {
+                  "body": "大块头",
+                  "gameId": 201,
+                  "id": "f",
+                  "name": "喵",
+                  "nature": "开朗",
+                  "voice": "+100",
+                  "voiceDb": 100,
+                  "weightPercent": 98
+                }
+              ],
+              "mother": {
+                "academy": true,
+                "body": "大块头",
+                "gameId": 201,
+                "id": "p",
+                "name": "喵",
+                "nature": "开朗",
+                "nestName": "学院小窝",
+                "voice": "+100",
+                "voiceDb": 100,
+                "weightPercent": 98
+              }
+            }
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.markBirthDeparted.0",
+      "module": "birthLog",
+      "op": "markBirthDeparted",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [],
+        10000
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.markBirthDeparted.1",
+      "module": "birthLog",
+      "op": "markBirthDeparted",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [],
+        10000
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "id": "r",
+            "lastConfirmedAt": 500,
+            "nestKey": "n",
+            "parents": {},
+            "takenAt": 10000,
+            "takenAtApprox": true,
+            "takenAtSource": "patrol"
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.markBirthDeparted.2",
+      "module": "birthLog",
+      "op": "markBirthDeparted",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [
+          "n"
+        ],
+        10000
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "id": "r",
+            "lastConfirmedAt": 500,
+            "nestKey": "n",
+            "parents": {}
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.backfillBirthTakenAt.0",
+      "module": "birthLog",
+      "op": "backfillBirthTakenAt",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "uid:1",
+        []
+      ],
+      "expect": {
+        "filled": 0,
+        "state": {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.backfillBirthTakenAt.1",
+      "module": "birthLog",
+      "op": "backfillBirthTakenAt",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {},
+              "takenAt": 10000,
+              "takenAtApprox": true,
+              "takenAtSource": "patrol"
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "uid:1",
+        [
+          {
+            "eggGameId": 201,
+            "obtainedAt": "1970-01-01T00:00:02.000Z"
+          }
+        ]
+      ],
+      "expect": {
+        "filled": 1,
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {},
+              "takenAt": 2000,
+              "takenAtApprox": false,
+              "takenAtSource": "capture"
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.deleteBirthRecord.0",
+      "module": "birthLog",
+      "op": "deleteBirthRecord",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "r"
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.deleteBirthRecord.1",
+      "module": "birthLog",
+      "op": "deleteBirthRecord",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "r"
+      ],
+      "expect": {
+        "birthLog": [],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.birthLogOf.0",
+      "module": "birthLog",
+      "op": "birthLogOf",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a"
+      ],
+      "expect": []
+    },
+    {
+      "id": "shared.birthLogOf.1",
+      "module": "birthLog",
+      "op": "birthLogOf",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "uid:1"
+      ],
+      "expect": [
+        {
+          "accountId": "a",
+          "actorId": "actor",
+          "eggGameId": 201,
+          "firstSeenAt": 100,
+          "gameAccountKey": "uid:1",
+          "id": "r",
+          "lastConfirmedAt": 500,
+          "nestKey": "n",
+          "parents": {}
+        }
+      ]
+    },
+    {
+      "id": "shared.birthLogOf.2",
+      "module": "birthLog",
+      "op": "birthLogOf",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "b"
+      ],
+      "expect": []
+    },
+    {
+      "id": "shared.labelSyncActions.0",
+      "module": "eggLabelSync",
+      "op": "labelSyncActions",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a"
+      ],
+      "expect": []
+    },
+    {
+      "id": "shared.labelSyncActions.1",
+      "module": "eggLabelSync",
+      "op": "labelSyncActions",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "胆小",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a"
+      ],
+      "expect": [
+        {
+          "action": {
+            "body": "大块头",
+            "id": "e",
+            "nature": "胆小",
+            "type": "label",
+            "voice": "婉转声"
+          },
+          "eggIds": [
+            "e"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "shared.migrateEggDemands.0",
+      "module": "eggMigration",
+      "op": "migrateEggDemands",
+      "offline": "0",
+      "args": [
+        [],
+        []
+      ],
+      "expect": {
+        "demands": [],
+        "eggs": [],
+        "legacyHistory": [],
+        "trades": []
+      }
+    },
+    {
+      "id": "shared.migrateEggDemands.1",
+      "module": "eggMigration",
+      "op": "migrateEggDemands",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "body": "大块头",
+            "claimer_account_id": null,
+            "created_at": 100,
+            "demander_account_id": "a",
+            "egg_game_id": 201,
+            "gender": "母",
+            "group_id": "g",
+            "nature": "开朗",
+            "placed_at": null,
+            "status": "open",
+            "voice": "+100"
+          }
+        ],
+        []
+      ],
+      "expect": {
+        "demands": [
+          {
+            "body": "大块头",
+            "demanderAccountId": "a",
+            "eggGameId": 201,
+            "fulfilled": 0,
+            "groupId": "g",
+            "id": "legacy:[\"g\",\"a\",201,\"开朗\",\"大块头\",\"+100\",false]",
+            "natures": [
+              "开朗"
+            ],
+            "quantity": 1,
+            "status": "open",
+            "voice": "+100"
+          }
+        ],
+        "eggs": [],
+        "legacyHistory": [],
+        "trades": []
+      }
+    },
+    {
+      "id": "shared.migrateEggDemands.2",
+      "module": "eggMigration",
+      "op": "migrateEggDemands",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "body": "大块头",
+            "claimer_account_id": null,
+            "created_at": 100,
+            "demander_account_id": "a",
+            "egg_game_id": -3,
+            "gender": "母",
+            "group_id": "g",
+            "nature": "开朗",
+            "placed_at": null,
+            "status": "open",
+            "voice": "+100"
+          }
+        ],
+        []
+      ],
+      "expect": {
+        "demands": [],
+        "eggs": [],
+        "legacyHistory": [
+          {
+            "body": "大块头",
+            "createdAt": 100,
+            "demanderAccountId": "a",
+            "eggGroupId": 3,
+            "groupId": "g",
+            "id": "legacy-untyped:[\"g\",\"a\",-3,\"开朗\",\"母\",\"大块头\",\"+100\",100]",
+            "nature": "开朗",
+            "status": "cancelled",
+            "voice": "+100"
+          }
+        ],
+        "trades": []
+      }
+    },
+    {
+      "id": "shared.parentsInfo.0",
+      "module": "eggParentInfo",
+      "op": "parentsInfo",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        }
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "shared.parentsInfo.1",
+      "module": "eggParentInfo",
+      "op": "parentsInfo",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [
+            {
+              "heightCm": 50,
+              "natureId": 2,
+              "nestConfigId": 1,
+              "petId": "f",
+              "speciesGameId": 201,
+              "voiceDb": 100,
+              "weightKg": 5
+            }
+          ],
+          "mother": {
+            "heightCm": 50,
+            "natureId": 2,
+            "nestConfigId": 1001072,
+            "petId": "p",
+            "speciesGameId": 201,
+            "voiceDb": 100,
+            "weightKg": 5
+          },
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "confirmed": {
+          "$undef": true
+        },
+        "fathers": [
+          {
+            "body": "大块头",
+            "gameId": 201,
+            "id": "f",
+            "name": "喵",
+            "nature": "开朗",
+            "voice": "+100",
+            "voiceDb": 100,
+            "weightPercent": 98
+          }
+        ],
+        "mother": {
+          "academy": true,
+          "body": "大块头",
+          "gameId": 201,
+          "id": "p",
+          "name": "喵",
+          "nature": "开朗",
+          "nestName": "学院小窝",
+          "voice": "+100",
+          "voiceDb": 100,
+          "weightPercent": 98
+        }
+      }
+    },
+    {
+      "id": "shared.mergeParentsInfo.0",
+      "module": "eggParentInfo",
+      "op": "mergeParentsInfo",
+      "offline": "0",
+      "args": [],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "shared.mergeParentsInfo.1",
+      "module": "eggParentInfo",
+      "op": "mergeParentsInfo",
+      "offline": "0",
+      "args": [
+        {},
+        {}
+      ],
+      "expect": {}
+    },
+    {
+      "id": "shared.mergeParentsInfo.2",
+      "module": "eggParentInfo",
+      "op": "mergeParentsInfo",
+      "offline": "0",
+      "args": [
+        {
+          "mother": {
+            "id": "p",
+            "name": "甲"
+          }
+        },
+        {
+          "mother": {
+            "id": "p",
+            "name": "乙"
+          }
+        }
+      ],
+      "expect": {
+        "mother": {
+          "body": {
+            "$undef": true
+          },
+          "gameId": {
+            "$undef": true
+          },
+          "id": "p",
+          "name": "甲",
+          "nature": {
+            "$undef": true
+          },
+          "voice": {
+            "$undef": true
+          }
+        }
+      }
+    },
+    {
+      "id": "shared.isGreenNestEgg.0",
+      "module": "eggParentInfo",
+      "op": "isGreenNestEgg",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isGreenNestEgg.1",
+      "module": "eggParentInfo",
+      "op": "isGreenNestEgg",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 0,
+          "nestId": "n"
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.inferEggLabels.0",
+      "module": "eggParentInfo",
+      "op": "inferEggLabels",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "body": "unknown",
+        "nature": "",
+        "voice": "unknown"
+      }
+    },
+    {
+      "id": "shared.inferEggLabels.1",
+      "module": "eggParentInfo",
+      "op": "inferEggLabels",
+      "offline": "0",
+      "args": [
+        {
+          "actorId": "actor",
+          "fathers": [
+            {
+              "heightCm": 50,
+              "natureId": 2,
+              "nestConfigId": 1,
+              "petId": "f",
+              "speciesGameId": 201,
+              "voiceDb": 100,
+              "weightKg": 5
+            }
+          ],
+          "mother": {
+            "heightCm": 50,
+            "natureId": 2,
+            "nestConfigId": 1001072,
+            "petId": "p",
+            "speciesGameId": 201,
+            "voiceDb": 100,
+            "weightKg": 5
+          },
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "body": "大块头",
+        "nature": "开朗",
+        "voice": "+100"
+      }
+    },
+    {
+      "id": "shared.mutationKindOf.0",
+      "module": "eggPatrolStock",
+      "op": "mutationKindOf",
+      "offline": "0",
+      "args": [],
+      "expect": {
+        "kind": "ordinary"
+      }
+    },
+    {
+      "id": "shared.mutationKindOf.1",
+      "module": "eggPatrolStock",
+      "op": "mutationKindOf",
+      "offline": "0",
+      "args": [
+        "普通"
+      ],
+      "expect": {
+        "kind": "ordinary"
+      }
+    },
+    {
+      "id": "shared.mutationKindOf.2",
+      "module": "eggPatrolStock",
+      "op": "mutationKindOf",
+      "offline": "0",
+      "args": [
+        "异色"
+      ],
+      "expect": {
+        "kind": "shiny",
+        "specialCategory": "shiny"
+      }
+    },
+    {
+      "id": "shared.mutationKindOf.3",
+      "module": "eggPatrolStock",
+      "op": "mutationKindOf",
+      "offline": "0",
+      "args": [
+        " 神秘 "
+      ],
+      "expect": {
+        "kind": "special",
+        "specialCategory": "special"
+      }
+    },
+    {
+      "id": "shared.recordPatrolProducedEgg.0",
+      "module": "eggPatrolStock",
+      "op": "recordPatrolProducedEgg",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "status": "waiting"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordPatrolProducedEgg.1",
+      "module": "eggPatrolStock",
+      "op": "recordPatrolProducedEgg",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "actorId": "actor",
+          "status": "produced"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [],
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "autoListEligible": true,
+            "body": "unknown",
+            "confidence": "unknown",
+            "eggGameId": 201,
+            "firstSeenAt": 10000,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "[\"uid:1\",\"home\",\"actor\"]",
+            "kind": "ordinary",
+            "labelSource": "unknown",
+            "lastConfirmedAt": 10000,
+            "listed": false,
+            "location": "home",
+            "nature": "",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "unknown"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordPatrolProducedEgg.2",
+      "module": "eggPatrolStock",
+      "op": "recordPatrolProducedEgg",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        {
+          "eggGameId": 201,
+          "producerAccountId": "a",
+          "uid": "1"
+        },
+        {
+          "actorId": "actor",
+          "status": "produced"
+        },
+        {
+          "actorId": "actor",
+          "fathers": [
+            {
+              "heightCm": 50,
+              "natureId": 2,
+              "nestConfigId": 1,
+              "petId": "f",
+              "speciesGameId": 201,
+              "voiceDb": 100,
+              "weightKg": 5
+            }
+          ],
+          "mother": {
+            "heightCm": 50,
+            "natureId": 2,
+            "nestConfigId": 1001072,
+            "petId": "p",
+            "speciesGameId": 201,
+            "voiceDb": 100,
+            "weightKg": 5
+          },
+          "nestConfigId": 1001072,
+          "nestId": "n"
+        },
+        10000,
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "id": "r",
+            "lastConfirmedAt": 500,
+            "nestKey": "n",
+            "parents": {}
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "e",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "bag",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "a",
+            "autoListEligible": true,
+            "body": "unknown",
+            "confidence": "unknown",
+            "eggGameId": 201,
+            "firstSeenAt": 10000,
+            "gameAccountKey": "uid:1",
+            "greenNest": true,
+            "id": "[\"uid:1\",\"home\",\"actor\"]",
+            "kind": "ordinary",
+            "labelSource": "unknown",
+            "lastConfirmedAt": 10000,
+            "listed": false,
+            "location": "home",
+            "nature": "",
+            "parents": {
+              "confirmed": {
+                "$undef": true
+              },
+              "fathers": [
+                {
+                  "body": "大块头",
+                  "gameId": 201,
+                  "id": "f",
+                  "name": "喵",
+                  "nature": "开朗",
+                  "voice": "+100",
+                  "voiceDb": 100,
+                  "weightPercent": 98
+                }
+              ],
+              "mother": {
+                "academy": true,
+                "body": "大块头",
+                "gameId": 201,
+                "id": "p",
+                "name": "喵",
+                "nature": "开朗",
+                "nestName": "学院小窝",
+                "voice": "+100",
+                "voiceDb": 100,
+                "weightPercent": 98
+              }
+            },
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "unknown"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.markDepartedHomeEggs.0",
+      "module": "eggPatrolStock",
+      "op": "markDepartedHomeEggs",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [],
+        10000
+      ],
+      "expect": {
+        "chances": {},
+        "demands": [],
+        "eggs": [],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.markDepartedHomeEggs.1",
+      "module": "eggPatrolStock",
+      "op": "markDepartedHomeEggs",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "uid:1:home:actor",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "home",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [],
+        10000
+      ],
+      "expect": {
+        "birthLog": [
+          {
+            "accountId": "a",
+            "actorId": "actor",
+            "eggGameId": 201,
+            "firstSeenAt": 100,
+            "gameAccountKey": "uid:1",
+            "id": "r",
+            "lastConfirmedAt": 500,
+            "nestKey": "n",
+            "parents": {}
+          }
+        ],
+        "chances": {},
+        "demands": [],
+        "eggs": [
+          {
+            "accountId": "a",
+            "body": "大块头",
+            "eggGameId": 201,
+            "gameAccountKey": "uid:1",
+            "id": "uid:1:home:actor",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "location": "home",
+            "nature": "开朗",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        "gifts": [],
+        "orders": {},
+        "trades": [],
+        "watermarks": {}
+      }
+    },
+    {
+      "id": "shared.recordIngestedHomeEggs.0",
+      "module": "eggPatrolStock",
+      "op": "recordIngestedHomeEggs",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [],
+        10000
+      ],
+      "expect": {
+        "labeled": 0,
+        "state": {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "written": 0
+      }
+    },
+    {
+      "id": "shared.recordIngestedHomeEggs.1",
+      "module": "eggPatrolStock",
+      "op": "recordIngestedHomeEggs",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [
+          {
+            "egg": {
+              "actorId": "actor",
+              "fathers": [],
+              "nestConfigId": 1001072,
+              "nestId": "n"
+            },
+            "eggGameId": 201
+          }
+        ],
+        10000
+      ],
+      "expect": {
+        "labeled": 0,
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 10000,
+              "gameAccountKey": "uid:1",
+              "greenNest": true,
+              "id": "birth:[\"uid:1\",\"actor\",10000]",
+              "lastConfirmedAt": 10000,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "autoListEligible": true,
+              "body": "unknown",
+              "confidence": "unknown",
+              "eggGameId": 201,
+              "firstSeenAt": 10000,
+              "gameAccountKey": "uid:1",
+              "greenNest": true,
+              "id": "[\"uid:1\",\"home\",\"actor\"]",
+              "kind": "ordinary",
+              "labelSource": "unknown",
+              "lastConfirmedAt": 10000,
+              "listed": false,
+              "location": "home",
+              "nature": "",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "unknown"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "written": 1
+      }
+    },
+    {
+      "id": "shared.recordIngestedHomeEggs.2",
+      "module": "eggPatrolStock",
+      "op": "recordIngestedHomeEggs",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "1",
+        [
+          {
+            "egg": {
+              "actorId": "actor",
+              "fathers": [
+                {
+                  "heightCm": 50,
+                  "natureId": 2,
+                  "nestConfigId": 1,
+                  "petId": "f",
+                  "speciesGameId": 201,
+                  "voiceDb": 100,
+                  "weightKg": 5
+                }
+              ],
+              "mother": {
+                "heightCm": 50,
+                "natureId": 2,
+                "nestConfigId": 1001072,
+                "petId": "p",
+                "speciesGameId": 201,
+                "voiceDb": 100,
+                "weightKg": 5
+              },
+              "nestConfigId": 1001072,
+              "nestId": "n"
+            },
+            "eggGameId": 201
+          }
+        ],
+        10000,
+        {
+          "bodySizeByGameId": {
+            "$map": [
+              [
+                201,
+                {
+                  "big": 5,
+                  "small": 2
+                }
+              ]
+            ]
+          },
+          "natureNameById": {
+            "$map": [
+              [
+                2,
+                "开朗"
+              ]
+            ]
+          },
+          "speciesNameByGameId": {
+            "$map": [
+              [
+                201,
+                "喵"
+              ]
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "labeled": 0,
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 10000,
+              "gameAccountKey": "uid:1",
+              "greenNest": true,
+              "id": "birth:[\"uid:1\",\"actor\",10000]",
+              "lastConfirmedAt": 10000,
+              "nestKey": "n",
+              "parents": {
+                "confirmed": {
+                  "$undef": true
+                },
+                "fathers": [
+                  {
+                    "body": "大块头",
+                    "gameId": 201,
+                    "id": "f",
+                    "name": "喵",
+                    "nature": "开朗",
+                    "voice": "+100",
+                    "voiceDb": 100,
+                    "weightPercent": 98
+                  }
+                ],
+                "mother": {
+                  "academy": true,
+                  "body": "大块头",
+                  "gameId": 201,
+                  "id": "p",
+                  "name": "喵",
+                  "nature": "开朗",
+                  "nestName": "学院小窝",
+                  "voice": "+100",
+                  "voiceDb": 100,
+                  "weightPercent": 98
+                }
+              }
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "autoListEligible": true,
+              "body": "大块头",
+              "confidence": "system",
+              "eggGameId": 201,
+              "firstSeenAt": 10000,
+              "gameAccountKey": "uid:1",
+              "greenNest": true,
+              "id": "[\"uid:1\",\"home\",\"actor\"]",
+              "kind": "ordinary",
+              "labelSource": "system",
+              "lastConfirmedAt": 10000,
+              "listed": false,
+              "location": "home",
+              "nature": "开朗",
+              "parents": {
+                "confirmed": {
+                  "$undef": true
+                },
+                "fathers": [
+                  {
+                    "body": "大块头",
+                    "gameId": 201,
+                    "id": "f",
+                    "name": "喵",
+                    "nature": "开朗",
+                    "voice": "+100",
+                    "voiceDb": 100,
+                    "weightPercent": 98
+                  }
+                ],
+                "mother": {
+                  "academy": true,
+                  "body": "大块头",
+                  "gameId": 201,
+                  "id": "p",
+                  "name": "喵",
+                  "nature": "开朗",
+                  "nestName": "学院小窝",
+                  "voice": "+100",
+                  "voiceDb": 100,
+                  "weightPercent": 98
+                }
+              },
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "+100"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "written": 1
+      }
+    },
+    {
+      "id": "shared.applyBagSnapshot.0",
+      "module": "eggStore",
+      "op": "applyBagSnapshot",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        {
+          "capturedAt": 1,
+          "complete": false,
+          "eggs": [],
+          "gameAccountKey": "uid:1"
+        }
+      ],
+      "expect": {
+        "count": 0,
+        "replaced": false,
+        "stale": true,
+        "state": {
+          "bagSnapshotStale": {
+            "at": 1,
+            "reason": "incomplete"
+          },
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.applyBagSnapshot.1",
+      "module": "eggStore",
+      "op": "applyBagSnapshot",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        {
+          "capturedAt": 3,
+          "complete": true,
+          "eggs": [
+            {
+              "eggGameId": 201,
+              "id": "e"
+            }
+          ],
+          "gameAccountKey": "uid:1"
+        }
+      ],
+      "expect": {
+        "count": 1,
+        "replaced": true,
+        "stale": false,
+        "state": {
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "unknown",
+              "confidence": "unknown",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "unknown",
+              "listed": false,
+              "location": "bag",
+              "nature": "",
+              "provenance": "unknown",
+              "status": "available",
+              "voice": "unknown"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.applyCaptureSnapshot.0",
+      "module": "eggStore",
+      "op": "applyCaptureSnapshot",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        {
+          "capturedAt": 1,
+          "complete": false,
+          "eggs": [],
+          "gameAccountKey": "uid:1"
+        }
+      ],
+      "expect": {
+        "autoLabeled": 0,
+        "backfilled": 0,
+        "count": 0,
+        "pending": 0,
+        "replaced": false,
+        "stale": true,
+        "state": {
+          "bagSnapshotStale": {
+            "at": 1,
+            "reason": "incomplete"
+          },
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.applyCaptureSnapshot.1",
+      "module": "eggStore",
+      "op": "applyCaptureSnapshot",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        {
+          "capturedAt": 3,
+          "complete": true,
+          "eggs": [
+            {
+              "eggGameId": 201,
+              "id": "e"
+            }
+          ],
+          "gameAccountKey": "uid:1"
+        }
+      ],
+      "expect": {
+        "autoLabeled": 0,
+        "backfilled": 0,
+        "count": 1,
+        "pending": 0,
+        "replaced": true,
+        "stale": false,
+        "state": {
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "unknown",
+              "confidence": "unknown",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "unknown",
+              "listed": false,
+              "location": "bag",
+              "nature": "",
+              "provenance": "unknown",
+              "status": "available",
+              "voice": "unknown"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.listBlockedReason.0",
+      "module": "eggStore",
+      "op": "listBlockedReason",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "a",
+          "body": "大块头",
+          "eggGameId": 201,
+          "gameAccountKey": "uid:1",
+          "id": "e",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "location": "bag",
+          "nature": "开朗",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "id": "shared.listBlockedReason.1",
+      "module": "eggStore",
+      "op": "listBlockedReason",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "a",
+          "body": "大块头",
+          "eggGameId": 201,
+          "gameAccountKey": "uid:1",
+          "id": "e",
+          "incubating": true,
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "location": "bag",
+          "nature": "开朗",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": "unavailable"
+    },
+    {
+      "id": "shared.listBlockedReason.2",
+      "module": "eggStore",
+      "op": "listBlockedReason",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "a",
+          "body": "大块头",
+          "chuanwo": true,
+          "eggGameId": 201,
+          "gameAccountKey": "uid:1",
+          "id": "e",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "location": "bag",
+          "nature": "开朗",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": "chuanwo"
+    },
+    {
+      "id": "shared.batchListEggs.0",
+      "module": "eggStore",
+      "op": "batchListEggs",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        []
+      ],
+      "expect": {
+        "listed": [],
+        "skipped": {
+          "chuanwo": 0,
+          "medal": 0,
+          "unavailable": 0,
+          "unlabeled": 0
+        },
+        "state": {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.batchListEggs.1",
+      "module": "eggStore",
+      "op": "batchListEggs",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        "uid:1"
+      ],
+      "expect": {
+        "listed": [
+          "e"
+        ],
+        "skipped": {
+          "chuanwo": 0,
+          "medal": 0,
+          "unavailable": 0,
+          "unlabeled": 0
+        },
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.batchListEggs.2",
+      "module": "eggStore",
+      "op": "batchListEggs",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        },
+        "a",
+        [
+          "uid:2"
+        ]
+      ],
+      "expect": {
+        "listed": [],
+        "skipped": {
+          "chuanwo": 0,
+          "medal": 0,
+          "unavailable": 0,
+          "unlabeled": 0
+        },
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.migrateEggStore.0",
+      "module": "eggStoreMigration",
+      "op": "migrateEggStore",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      ],
+      "expect": {
+        "dropped": 0,
+        "kept": 0,
+        "listedCleared": 0,
+        "movedToLog": 0,
+        "state": {
+          "birthLog": [],
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.migrateEggStore.1",
+      "module": "eggStoreMigration",
+      "op": "migrateEggStore",
+      "offline": "0",
+      "args": [
+        {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      ],
+      "expect": {
+        "dropped": 0,
+        "kept": 1,
+        "listedCleared": 0,
+        "movedToLog": 0,
+        "state": {
+          "birthLog": [
+            {
+              "accountId": "a",
+              "actorId": "actor",
+              "eggGameId": 201,
+              "firstSeenAt": 100,
+              "gameAccountKey": "uid:1",
+              "id": "r",
+              "lastConfirmedAt": 500,
+              "nestKey": "n",
+              "parents": {}
+            }
+          ],
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    },
+    {
+      "id": "shared.migrateEggStore.2",
+      "module": "eggStoreMigration",
+      "op": "migrateEggStore",
+      "offline": "0",
+      "args": [
+        {
+          "chances": {},
+          "demands": [],
+          "eggs": [
+            {
+              "accountId": "a",
+              "body": "大块头",
+              "claimPending": true,
+              "eggGameId": 201,
+              "gameAccountKey": "uid:1",
+              "id": "e",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "location": "bag",
+              "nature": "开朗",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      ],
+      "expect": {
+        "dropped": 1,
+        "kept": 0,
+        "listedCleared": 0,
+        "movedToLog": 0,
+        "state": {
+          "birthLog": [],
+          "chances": {},
+          "demands": [],
+          "eggs": [],
+          "gifts": [],
+          "orders": {},
+          "trades": [],
+          "watermarks": {}
+        }
+      }
+    }
+  ]
+}

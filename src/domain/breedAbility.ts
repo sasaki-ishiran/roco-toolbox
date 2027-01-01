@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /**
@@ -7,8 +8,12 @@ import type { OwnedPet, SpeciesEntry } from './types';
  * 构造同样的 maleCapable Set，口径容易漂移；收敛到这一个工厂。
  */
 export function buildCanBreedMale(species: SpeciesEntry[]): (pet: OwnedPet) => boolean {
-  const maleCapable = new Set(
-    species.filter((entry) => entry.maleCapable === true).map((entry) => entry.gameId),
-  );
+  const ids = invokeOrThrow('buildCanBreedMale', [
+    { species: species.map(({ gameId, maleCapable }) => ({ gameId, maleCapable })) },
+  ]);
+  if (!Array.isArray(ids) || !ids.every(Number.isSafeInteger)) {
+    throw new RocoBridgeError('buildCanBreedMale', 'invalid-result');
+  }
+  const maleCapable = new Set<number>(ids);
   return (pet: OwnedPet): boolean => maleCapable.has(pet.gameId);
 }

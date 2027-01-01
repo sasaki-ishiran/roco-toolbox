@@ -1,10 +1,10 @@
 import type { DesktopOverlayBattle, DesktopOverlayPet, DesktopOverlayPayload } from '../collector/desktopOverlay';
 import type { LiveNearbyPet, SeasonEncounter } from '../collector/captureProgress';
 import type { NearbySnapshot } from '../collector/nearbyStore';
-import { battleTargetAllows, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
+import { battleTargetAllows, battleTargetAllowsBatch, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
 import { buildRadar } from '../pcap/nearbyRadar';
 import { getNearbyFilter, nearbyFilterAllows, type NearbyFilter } from './nearbyFilterStore';
-import { getNearbyTargets, nearbyRangeAllows, nearbyTargetAllows } from './nearbyTargetStore';
+import { getNearbyTargets, nearbyRangeAllows } from './nearbyTargetStore';
 import type { NearbyOverlayPanels } from './overlayPanels';
 import { countPayloadBuild, capturePerfSummary } from '../collector/perfProbe';
 import { encounterHitsUnifiedTarget } from './unifiedTarget';
@@ -53,13 +53,17 @@ export function isOverlayTarget(
 ): boolean {
   if (filter === 'target') return nearbyRangeAllows(filter, pet, targets);
   if (!nearbyFilterAllows(filter, pet)) return false;
-  return battleTargetAllows(target, {
+  return battleTargetAllows(target, overlayFacts(pet));
+}
+
+function overlayFacts(pet: LiveNearbyPet) {
+  return {
     nature: pet.nature || null,
     gender: pet.gender || null,
     voiceDb: pet.voiceDb ?? null,
     // 体型牌与附近列表同源（decorateWildPet → classifyBodySize），不按百分位反推
     bodyKinds: bodyKindsOf(pet.kinds),
-  });
+  };
 }
 
 /** 命中原因（列表只显示最短标识）：可提醒 > 稀有 > 炫彩 / 异色 / 污染。 */
@@ -279,7 +283,12 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
   const updatedAt = source.now ?? snapshot?.updatedAt ?? Date.now();
   const pets = snapshot?.pets ?? [];
   // 地图默认画全部附近精灵；目标档下与列表一致，只留蹲守名单
-  const listed = pets.filter((pet) => isOverlayTarget(pet, filter, target, targets));
+  const candidates = pets.filter(pet => nearbyRangeAllows(filter, pet, targets));
+  // 目标档只看名单；其余范围再按属性过滤，不能用「未设置目标即不命中」的高亮口径。
+  const allowed = filter !== 'target' && candidates.length > 0
+    ? battleTargetAllowsBatch(target, candidates.map(overlayFacts))
+    : null;
+  const listed = allowed ? candidates.filter((_, index) => allowed[index]) : candidates;
   // 307 是稀疏帧：真实坐标缺失时用里程计估算，保证地图 / 雷达随走动更新（2026-11-10）
   const rawSelf = snapshot?.self ?? null;
   const self = rawSelf ?? snapshot?.estimatedSelf ?? null;
@@ -301,9 +310,7 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
 
   // 地图 / 雷达点位：附近所有带坐标的精灵（普通精灵也画），按距离截断；
   // 目标档只画蹲守名单里的（其它精灵就是干扰）
-  const mapSource = filter === 'target'
-    ? pets.filter((pet) => nearbyTargetAllows(targets, pet))
-    : pets;
+  const mapSource = filter === 'target' ? candidates : pets;
   const mapPets = [...mapSource]
     .filter((pet) => pet.pos != null && Number.isFinite(pet.pos.x) && Number.isFinite(pet.pos.y))
     .sort((left, right) => distanceOf(left) - distanceOf(right) || left.key.localeCompare(right.key))

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 import { ImportAdditionCard } from './ImportAdditionCard';
-import { getCollapsedResult, toggleCollapsedResult } from './additionCardStore';
+import { getExpandedResult, toggleExpandedResult } from './additionCardStore';
 import { resetLastImportForTest, setLastImportResult } from '../storage/lastImportStore';
 import type { AccountImportResult } from '../domain/importDiff';
 
@@ -11,8 +11,8 @@ const results: AccountImportResult[] = [
 
 afterEach(() => {
   cleanup();
-  const collapsed = getCollapsedResult();
-  if (collapsed) toggleCollapsedResult(collapsed);
+  const expanded = getExpandedResult();
+  if (expanded) toggleExpandedResult(expanded);
   resetLastImportForTest();
 });
 
@@ -25,9 +25,13 @@ test('本次新增折叠走 roco-collapse-body：常驻 DOM，data-open / aria-h
   expect(inner).toHaveClass('roco-collapse-inner');
   const body = inner.parentElement!;
   expect(body).toHaveClass('roco-collapse-body');
+  expect(body).toHaveAttribute('data-open', 'false');
+  expect(body).toHaveAttribute('aria-hidden', 'true');
+  const dismiss = screen.getByTestId('import-result-dismiss');
+  expect(dismiss).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(dismiss);
   expect(body).toHaveAttribute('data-open', 'true');
   expect(body).toHaveAttribute('aria-hidden', 'false');
-  const dismiss = screen.getByTestId('import-result-dismiss');
   expect(dismiss).toHaveAttribute('aria-expanded', 'true');
 
   fireEvent.click(dismiss);
@@ -69,5 +73,10 @@ test('本次新增有明细时同样由 roco-collapse-inner 包裹账号块', ()
   const wrap = list.parentElement!;
   expect(wrap).toHaveClass('roco-collapse-inner');
   expect(wrap.parentElement).toHaveClass('roco-collapse-body');
+  expect(wrap.parentElement).toHaveAttribute('data-open', 'false');
+  expect(screen.getByRole('heading')).toHaveTextContent('本次新增 1 只');
+  expect(screen.getByRole('heading')).toHaveTextContent('全部导入账号 · 不限异色');
+  fireEvent.click(screen.getByTestId('import-result-dismiss'));
   expect(wrap.parentElement).toHaveAttribute('data-open', 'true');
+  expect(account).toHaveTextContent('测试精灵');
 });

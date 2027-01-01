@@ -40,7 +40,7 @@ function invalid(message: string): never {
   throw new MotherInputError('INVALID_INPUT', message);
 }
 
-const asRecord = (value: unknown, field: string): Record<string, unknown> =>
+export const asRecord = (value: unknown, field: string): Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : invalid(`${field} 必须是对象`);

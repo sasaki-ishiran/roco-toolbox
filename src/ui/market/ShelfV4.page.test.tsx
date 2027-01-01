@@ -229,7 +229,8 @@ async function openShelf(): Promise<void> {
   presetFirstRunSeen();
   window.localStorage.setItem('roco.lastTab', 'swap');
   render(<App />);
-  fireEvent.click(await screen.findByTestId('egg-hub-entry-shelf'));
+  // 首次进入会冷加载换蛋页懒加载块，Windows/CI 上可能超过 findBy 默认的 1s。
+  fireEvent.click(await screen.findByTestId('egg-hub-entry-shelf', {}, { timeout: 5000 }));
   await screen.findByTestId('shelf-sub-tabs');
 }
 
@@ -279,12 +280,12 @@ describe('货架与备货仓库 v4 · 页面级（整份 App）', () => {
     expect(await screen.findByTestId('egg-store-page')).toBeInTheDocument();
   });
 
-  test('AC-V4-S1/01/02/03/04/R1/R4/R7：在售 8 卡、无在售 pill、标签/放心买位置、双动作不误开弹窗、已下单提示、五项导航不变', async () => {
+  test('AC-V4-S1/01/02/03/04/R1/R4/R7：在售 8 卡、无在售 pill、标签/放心买位置、双动作不误开弹窗、已下单提示、四项主导航不变', async () => {
     await openShelf();
 
-    // 五项主导航 & 五项换蛋子导航保留
-    for (const label of ['看板', '家园', '收集', '换蛋', '我的']) {
-      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    // 四项主导航 & 五项换蛋子导航保留
+    for (const label of ['首页', '看板', '收集', '换蛋']) {
+      expect(within(screen.getByRole('tablist', { name: '主导航' })).getByRole('button', { name: label })).toBeInTheDocument();
     }
     const hubNav = screen.getByTestId('egg-hub-nav');
     expect(within(hubNav).getByTestId('egg-hub-tab-mine')).toHaveTextContent('计划收集');

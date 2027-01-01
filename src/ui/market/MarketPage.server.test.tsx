@@ -132,7 +132,7 @@ test('集市：买别人的蛋 → actions.buy(egg)', async () => {
   await waitFor(() => expect(act.buy).toHaveBeenCalledWith(expect.objectContaining({ id: 'e2' })));
 });
 
-test('我的订单：卖家 settling 可发货；买家 settling 可确认 / 撤单；买家 shipped 只能确认', async () => {
+test('我的订单：卖家 placed 可发货；买家 placed 不可确认、delivered 才可确认；状态文案不互换', async () => {
   const act = actions();
   const data = serverData({
     orders: [
@@ -147,18 +147,26 @@ test('我的订单：卖家 settling 可发货；买家 settling 可确认 / 撤
   // 2026-12-08：卡上不再有按钮，点卡片开弹窗再操作
   expect(within(row('sell-1')).queryByTestId('market-ship-order')).toBeNull();
 
-
-  expect(within(row('buy-1')).queryByTestId('market-confirm-order')).toBeNull();
+  // placed 只能等卖家交付 / 撤单，不能确认收货（confirmOrder 只接受 delivered）
+  fireEvent.click(row('buy-1'));
+  const placedDialog = screen.getByTestId('market-order-dialog');
+  expect(within(placedDialog).getByText('待交付')).toBeTruthy();
+  expect(within(placedDialog).queryByText('待确认')).toBeNull();
+  expect(within(placedDialog).queryByTestId('market-confirm-order')).toBeNull();
+  expect(within(placedDialog).getByTestId('market-cancel-order')).toBeTruthy();
 
   fireEvent.click(row('sell-1'));
   fireEvent.click(screen.getByTestId('market-ship-order'));
   await waitFor(() => expect(act.ship).toHaveBeenCalledWith('sell-1'));
-  fireEvent.click(row('buy-1'));
-  fireEvent.click(screen.getByTestId('market-confirm-order'));
-  await waitFor(() => expect(act.confirm).toHaveBeenCalledWith('buy-1'));
   fireEvent.click(row('sell-1'));
   fireEvent.click(screen.getByTestId('market-cancel-order'));
   await waitFor(() => expect(act.cancel).toHaveBeenCalledWith('sell-1'));
+
+  fireEvent.click(row('buy-2'));
+  const deliveredDialog = screen.getByTestId('market-order-dialog');
+  expect(within(deliveredDialog).getByText('已交付，待确认')).toBeTruthy();
+  fireEvent.click(within(deliveredDialog).getByTestId('market-confirm-order'));
+  await waitFor(() => expect(act.confirm).toHaveBeenCalledWith('buy-2'));
 });
 
 test('401：按钮动作提示登录，不把服务端错误码甩给用户', async () => {

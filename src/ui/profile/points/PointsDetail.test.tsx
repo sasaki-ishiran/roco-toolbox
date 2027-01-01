@@ -180,7 +180,7 @@ function seedUnsignedServer() {
   });
 }
 
-/** 驱动「点 A 弹窗里的去绑定 → 关 A、开 B」的真实异步 history.back() 行为。 */
+/** 模拟关闭弹窗后浏览器异步派发 popstate。 */
 function mockAsyncHistory() {
   const stack: unknown[] = [window.history.state];
   vi.spyOn(window.history, 'pushState').mockImplementation((state: unknown) => {
@@ -535,18 +535,30 @@ describe('积分明细页 · 融合签到 / 任务 / 邀请', () => {
     expect(screen.getByTestId('profile-points-detail')).toBeInTheDocument();
   });
 
-  test('旧任务弹窗「去绑定小阿布」交接给绑定弹窗时，异步 history.back 回声不误关新弹窗', async () => {
-    // 该路径存在于首页身份卡的历史「任务与礼包」弹窗；从 points 目录回归，避免再次回来。
+  test('我的积分进入任务页，关闭绑定弹窗后立即重开，异步返回回声不误关新弹窗', async () => {
     const { IdentitySection } = await import('../sections/IdentitySection');
     const { makeCtx } = await import('../testContext');
+    seedServer();
     mockAsyncHistory();
-    render(<IdentitySection ctx={makeCtx()} />);
+    const onGoPoints = vi.fn();
+    const ctx = makeCtx({ onGoPoints });
+    const { rerender } = render(<IdentitySection ctx={ctx} />);
+    expect(screen.queryByTestId('points-rewards-toggle')).toBeNull();
+    expect(screen.queryByText('任务与礼包')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /我的积分/ }));
+    expect(onGoPoints).toHaveBeenCalledTimes(1);
+    rerender(<PointsDetail accountId="acc-1" />);
 
-    fireEvent.click(await screen.findByTestId('points-rewards-toggle'));
     const bindShortcut = await screen.findByTestId(
       'points-task-action-onboard_bind_bot-bind_bot',
     );
     expect(bindShortcut).toHaveTextContent('去绑定小阿布');
+    fireEvent.click(bindShortcut);
+    expect(screen.getByTestId('bot-bind-modal')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('bot-bind-close'));
+    expect(screen.queryByTestId('bot-bind-modal')).toBeNull();
+    expect(window.history.back).toHaveBeenCalledTimes(1);
+    // 不等待旧 popstate，立即从真实任务入口打开新弹窗。
     fireEvent.click(bindShortcut);
 
     await act(async () => {
@@ -563,5 +575,6 @@ describe('积分明细页 · 融合签到 / 任务 / 邀请', () => {
       window.history.back();
     });
     await waitFor(() => expect(screen.queryByTestId('bot-bind-modal')).toBeNull());
+    expect(screen.getByTestId('profile-points-detail')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import type { EggDemand } from '../shared/eggMatching';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { WorkflowTrade } from '../shared/eggWorkflow';
 
 export type CollectionPlanStatus =
@@ -46,14 +47,6 @@ export interface BuildCollectionPlanCardsInput {
   viewerAccountId: string;
 }
 
-const namesOf = (ids: readonly string[], members: readonly CollectionPlanMember[]): string[] => {
-  const byId = new Map(members.map((member) => [member.accountId, member.displayName]));
-  return [...new Set(ids.map((id) => byId.get(id) ?? '组员'))];
-};
-
-const natureOfTrade = (trade: WorkflowTrade, demand: EggDemand): string =>
-  demand.natures.includes(trade.give.nature) ? trade.give.nature : '';
-
 /**
  * 把本地母本计划和小组需求/交换聚合成「收集中」任务卡。
  *
@@ -72,166 +65,50 @@ export function buildCollectionPlanCards(
     members,
     viewerAccountId,
   } = input;
-  const plannedChains = new Set(planKeys);
-  const groupByEgg = new Map<number, CollectionPlanMotherGroup>();
-  const groupByChain = new Map<string, CollectionPlanMotherGroup>();
-  for (const group of motherGroups) {
-    groupByEgg.set(group.eggGameId, group);
-    groupByChain.set(group.chainKey, group);
-  }
-
-  const eggs = new Set<number>();
-  for (const chain of planKeys) {
-    const group = groupByChain.get(chain);
-    if (group) eggs.add(group.eggGameId);
-  }
-  for (const demand of demands) {
-    if (demand.demanderAccountId === viewerAccountId && demand.status !== 'withdrawn') {
-      eggs.add(demand.eggGameId);
-    }
-  }
-
-  const cards: CollectionPlanCard[] = [];
-  for (const eggGameId of eggs) {
-    const group = groupByEgg.get(eggGameId);
-    if (!group) continue;
-    const ownDemands = demands.filter(
-      (demand) =>
-        demand.eggGameId === eggGameId &&
-        demand.demanderAccountId === viewerAccountId &&
-        demand.status !== 'withdrawn',
-    );
-    const planned = plannedChains.has(group.chainKey);
-    if (!planned && ownDemands.length === 0) continue;
-    const plannedNatures = naturesByEgg.get(eggGameId) ?? [];
-    if (planned && plannedNatures.length === 0 && ownDemands.length === 0) continue;
-
-    const demandById = new Map(ownDemands.map((demand) => [demand.id, demand]));
-    const relevantTrades = trades.filter((trade) => demandById.has(trade.demandId));
-    const accepted = relevantTrades.filter((trade) => trade.status === 'accepted');
-    const proposed = relevantTrades.filter((trade) => trade.status === 'proposed');
-    const incoming = proposed.filter(
-      (trade) => trade.initiatorAccountId !== viewerAccountId,
-    );
-    const outgoing = proposed.filter(
-      (trade) => trade.initiatorAccountId === viewerAccountId,
-    );
-
-    const publishedNatures = [...new Set(ownDemands.flatMap((demand) => demand.natures))];
-    const natures = [
-      ...new Set([
-        ...(naturesByEgg.get(eggGameId) ?? []),
-        ...publishedNatures,
-      ]),
-    ];
-    const acceptedNatures = [
-      ...new Set(
-        accepted.map((trade) => {
-          const demand = demandById.get(trade.demandId);
-          return demand ? natureOfTrade(trade, demand) : '';
-        }).filter(Boolean),
-      ),
-    ];
-    const incomingNatures = [
-      ...new Set(
-        incoming.map((trade) => {
-          const demand = demandById.get(trade.demandId);
-          return demand ? natureOfTrade(trade, demand) : '';
-        }).filter(Boolean),
-      ),
-    ];
-    const acceptedBy = namesOf(accepted.map((trade) => trade.supplierAccountId), members);
-    const acceptedCountByDemand = new Map<string, number>();
-    for (const trade of accepted) {
-      acceptedCountByDemand.set(
-        trade.demandId,
-        (acceptedCountByDemand.get(trade.demandId) ?? 0) + 1,
+  const rust = invokeOrThrow('BuildCollectionPlanCards', [{
+    planKeys,
+    motherGroups,
+    naturesByEgg: [...naturesByEgg.entries()],
+    demands,
+    trades,
+    members,
+    viewerAccountId,
+  }]);
+  if (
+    Array.isArray(rust) &&
+    rust.every((item) => {
+      if (typeof item !== 'object' || item === null) return false;
+      const card = item as CollectionPlanCard;
+      return (
+        typeof card.eggGameId === 'number' &&
+        typeof card.chainKey === 'string' &&
+        typeof card.name === 'string' &&
+        typeof card.number === 'string' &&
+        Array.isArray(card.eggGroups) &&
+        Array.isArray(card.natures) &&
+        Array.isArray(card.publishedNatures) &&
+        typeof card.status === 'string' &&
+        typeof card.statusLabel === 'string' &&
+        typeof card.statusDetail === 'string' &&
+        Array.isArray(card.acceptedBy) &&
+        typeof card.remaining === 'number'
       );
-    }
-    const remaining = ownDemands.reduce(
-      (sum, demand) =>
-        sum + Math.max(
-          0,
-          demand.quantity - demand.fulfilled - (acceptedCountByDemand.get(demand.id) ?? 0),
-        ),
-      0,
+    })
+  ) {
+    // Rust 按 Unicode 码点排序；恢复 TS 的 status rank → localeCompare(number/name) 口径。
+    const rank: Record<string, number> = {
+      proposal: 0,
+      in_progress: 1,
+      published: 2,
+      planned: 3,
+      received: 4,
+    };
+    return (rust as CollectionPlanCard[]).sort(
+      (a, b) =>
+        (rank[a.status] ?? 99) - (rank[b.status] ?? 99) ||
+        a.number.localeCompare(b.number) ||
+        a.name.localeCompare(b.name),
     );
-    const openNatures = [
-      ...new Set(
-        ownDemands
-          .filter(
-            (demand) =>
-              demand.status === 'open' &&
-              (acceptedCountByDemand.get(demand.id) ?? 0) < demand.quantity,
-          )
-          .flatMap((demand) =>
-            demand.natures.filter((nature) => !acceptedNatures.includes(nature)),
-          ),
-      ),
-    ];
-    const received = ownDemands.some((demand) => demand.status === 'fulfilled');
-
-    let status: CollectionPlanStatus;
-    let statusLabel: string;
-    let statusDetail: string;
-    if (accepted.length > 0) {
-      status = 'in_progress';
-      statusLabel = acceptedBy.length === 1 ? `${acceptedBy[0]}已接单` : '有人已接单';
-      const acceptedText = `${acceptedBy.join('、')}已接受${acceptedNatures.join('、') || natures.join('、')}`;
-      const remainingText = `还剩 ${remaining} 份`;
-      const openText = openNatures.length > 0 ? `；${openNatures.join('、')}仍在等组员回应` : '';
-      statusDetail = `${acceptedText}，${remainingText}${openText}`;
-    } else if (incoming.length > 0) {
-      status = 'proposal';
-      statusLabel = '收到新意向';
-      const proposers = namesOf(incoming.map((trade) => trade.supplierAccountId), members);
-      statusDetail = `${proposers.join('、')}想换${incomingNatures.join('、') || natures.join('、')}，等你回应`;
-    } else if (outgoing.length > 0) {
-      status = 'proposal';
-      statusLabel = '等待回应';
-      const invitees = namesOf(outgoing.map((trade) => trade.supplierAccountId), members);
-      statusDetail = `已邀请${invitees.join('、')}，其他组员仍可回应`;
-    } else if (ownDemands.some((demand) => demand.status === 'open')) {
-      status = 'published';
-      statusLabel = '已发布';
-      statusDetail = `${publishedNatures.join('、') || natures.join('、')}已发布，仍在等组员回应`;
-    } else if (received) {
-      status = 'received';
-      statusLabel = '已收到';
-      statusDetail = `已收到${publishedNatures.join('、') || natures.join('、')}`;
-    } else {
-      status = 'planned';
-      statusLabel = '已计划';
-      statusDetail = '已加入计划，等待集市或换蛋页处理';
-    }
-
-    cards.push({
-      eggGameId,
-      chainKey: group.chainKey,
-      name: group.formLabel || `精灵${eggGameId}`,
-      number: group.number,
-      eggGroups: group.eggGroups,
-      natures,
-      publishedNatures,
-      status,
-      statusLabel,
-      statusDetail,
-      acceptedBy,
-      remaining,
-    });
   }
-
-  const rank: Record<CollectionPlanStatus, number> = {
-    proposal: 0,
-    in_progress: 1,
-    published: 2,
-    planned: 3,
-    received: 4,
-  };
-  return cards.sort(
-    (a, b) =>
-      rank[a.status] - rank[b.status] ||
-      a.number.localeCompare(b.number) ||
-      a.name.localeCompare(b.name),
-  );
+  throw new RocoBridgeError('BuildCollectionPlanCards', 'invalid-result');
 }

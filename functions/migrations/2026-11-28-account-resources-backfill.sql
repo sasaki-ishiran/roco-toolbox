@@ -111,7 +111,9 @@ SELECT r.owner_account_id,
        1,
        COALESCE(lm.criteria_id, 'all-mothers-v4-perfect'),
        COALESCE(lm.catalog_version, ''),
-       CASE WHEN COALESCE(lm.criteria_id, '') LIKE '%-medal%' THEN 'medal' ELSE 'perfect' END,
+       CASE WHEN COALESCE(lm.criteria_id, '') LIKE '%-single%' THEN 'single'
+            WHEN COALESCE(lm.criteria_id, '') LIKE '%-medal%' THEN 'medal'
+            ELSE 'perfect' END,
        lm.published_at,
        1,
        CAST(strftime('%s', 'now') AS INTEGER) * 1000

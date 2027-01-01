@@ -29,9 +29,6 @@ export interface GroupPlanHubProps {
   openBlessing?: boolean;
   onBlessingOpened?: () => void;
   onStockOpened?: () => void;
-  /** 蛋仓屏「返回」的去向（2026-11-25 U3）：透传给蛋仓屏，不传 = 回换蛋页 */
-  onStockBack?: () => void;
-  stockBackLabel?: string;
 }
 
 export function GroupPlanHub({
@@ -47,8 +44,6 @@ export function GroupPlanHub({
   openBlessing,
   onBlessingOpened,
   onStockOpened,
-  onStockBack,
-  stockBackLabel,
 }: GroupPlanHubProps) {
   return (
     <div>
@@ -65,8 +60,6 @@ export function GroupPlanHub({
         openBlessing={openBlessing}
         onBlessingOpened={onBlessingOpened}
         onStockOpened={onStockOpened}
-        onStockBack={onStockBack}
-        stockBackLabel={stockBackLabel}
       />
     </div>
   );

@@ -1,5 +1,6 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge';
 import { isDemandBody, isDemandVoice, type DemandBody, type DemandVoice } from './collectionGroups';
-import { canCirculateEgg, type EggParentInfo, type EggParentsInfo } from './eggMatching';
+import { type EggParentInfo, type EggParentsInfo } from './eggMatching';
 import { averageVoice, voiceLabelOf } from './eggLabels';
 import type { EggWorkflowState, WorkflowEgg } from './eggWorkflow';
 import type { BirthRecord } from './birthLog';
@@ -135,14 +136,24 @@ function conclusionKey(record: BirthRecord): string {
   ]);
 }
 
-function eligibleEggs(state: EggWorkflowState, accountId: string, gameAccountKey: string): WorkflowEgg[] {
-  return state.eggs.filter(egg => egg.accountId === accountId && egg.gameAccountKey === gameAccountKey &&
-    // 2026-12-26 用户口径：只有家园来源明确的自产蛋参与自动标注（不分 kind，自产异色/特殊蛋不因 kind 被排除）。
-    egg.provenance === 'self-bred' &&
-    egg.incubating !== true &&
-    (egg.location ?? 'bag') === 'bag' &&
-    egg.labelSource !== 'manual' && egg.labelSource !== 'system' &&
-    egg.chuanwo !== true);
+export function isAutoMislabeledActivityEgg(egg: WorkflowEgg): boolean {
+  const result = invokeOrThrow('isAutoMislabeledActivityEgg', [egg]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isAutoMislabeledActivityEgg','invalid-result');
+}
+
+export function healAutoLabeledActivityEggs(state: EggWorkflowState): EggWorkflowState {
+  const result = invokeOrThrow('healAutoLabeledActivityEggs', [{eggs:state.eggs,birthLog:state.birthLog}]) as {
+    eggs:[number,WorkflowEgg][]; log:[number,BirthRecord][];
+  };
+  if (!Array.isArray(result?.eggs) || !Array.isArray(result.log)) throw new RocoBridgeError('healAutoLabeledActivityEggs','invalid-result');
+  if (!result.eggs.length) return state;
+  const eggs = state.eggs.slice();
+  for (const [i,row] of result.eggs) eggs[i]=row;
+  if (!result.log.length) return {...state, eggs};
+  const birthLog = state.birthLog!.slice();
+  for (const [i,row] of result.log) birthLog[i]=row;
+  return {...state,eggs,birthLog};
 }
 
 /** 本角色本物种里「已取走且还没标给任何蛋」的生蛋记录。 */
@@ -163,60 +174,6 @@ export interface AutoLabelResult {
 }
 
 /**
- * 旧规则误标活动/礼包蛋的识别（2026-12-26 用户确认口径）。
- *
- * 只认礼包活动蛋（`kind==='special' && specialCategory==='activity'`）、非 self-bred，
- * 且带旧规则自动写入痕迹（`labelSource==='system'`）；旧规则记录耗尽后多余蛋没有
- * `birthRecordId` 也按同口径自愈（2026-12-27 RV-163）。
- * 异色蛋 / 自产蛋 / 所有 self-bred 蛋一律不算，避免把真实家园孵出的异色蛋误清。
- */
-export const isAutoMislabeledActivityEgg = (egg: WorkflowEgg): boolean =>
-  egg.kind === 'special' && egg.specialCategory === 'activity' &&
-  egg.provenance !== 'self-bred' && egg.labelSource === 'system';
-
-/**
- * 旧规则误标活动/礼包蛋的自愈：清掉自动写入的推断值与标注来源，并释放它占用的生蛋记录。
- *
- * 只处理 `isAutoMislabeledActivityEgg` 的蛋；无命中时返回原 state（幂等）。
- * 读取/展示层与 `autoLabelEggs` 共用这一份同口径逻辑。
- */
-export function healAutoLabeledActivityEggs(state: EggWorkflowState): EggWorkflowState {
-  const healedRecordIds = new Map<string, string>(); // birthRecordId -> eggId
-  let changed = false;
-  const eggs = state.eggs.map(egg => {
-    if (!isAutoMislabeledActivityEgg(egg)) return egg;
-    changed = true;
-    if (egg.birthRecordId) healedRecordIds.set(egg.birthRecordId, egg.id);
-    const next: WorkflowEgg = {
-      ...egg,
-      nature: '',
-      body: 'unknown',
-      voice: 'unknown',
-      labelSource: 'unknown',
-      confidence: 'unknown',
-    };
-    delete next.parents;
-    delete next.birthRecordId;
-    delete next.chuanwo;
-    delete next.greenNest;
-    return next;
-  });
-  if (!changed) return state;
-  const birthLog = state.birthLog?.map(record => {
-    const eggId = healedRecordIds.get(record.id);
-    if (!eggId || record.matchedEggId !== eggId) return record;
-    const next = { ...record };
-    delete next.matchedEggId;
-    return next;
-  });
-  return {
-    ...state,
-    eggs,
-    ...(birthLog && birthLog.some((record, index) => record !== state.birthLog?.[index]) ? { birthLog } : {}),
-  };
-}
-
-/**
  * 自动标注：按生蛋记录匹配背包蛋。
  *
  * 2026-12-26 用户确认口径：只给 `provenance==='self-bred'`（家园来源明确）的蛋自动标注，不分 kind；
@@ -228,11 +185,13 @@ export function healAutoLabeledActivityEggs(state: EggWorkflowState): EggWorkflo
  * 命中多条记录时用「最近未匹配」的一条回写；手动标注的蛋永不覆盖。
  */
 export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAccountKey: string): AutoLabelResult {
-  const base = healAutoLabeledActivityEggs(state);
   // 2026-12-12：自产且带亲本的蛋已有确定结论，不再被自动标注改写（特殊蛋本来就不上架）。
-  const eggs = eligibleEggs(base, accountId, gameAccountKey)
-    .filter(egg => !(egg.provenance === 'self-bred' && !!egg.parents?.mother));
-  if (!eggs.length) return { state: base, labeled: 0, pending: 0, chuanwo: 0 };
+  state = healAutoLabeledActivityEggs(state);
+  const indices = invokeOrThrow('autoLabelIndices',[state.eggs,accountId,gameAccountKey]) as [number,boolean][];
+  if (!Array.isArray(indices)) throw new RocoBridgeError('autoLabelIndices','invalid-result');
+  const canInferBody = new Set(indices.filter(([,allowed])=>allowed).map(([i])=>state.eggs[i]));
+  const eggs = indices.map(([i])=>state.eggs[i]);
+  if (!eggs.length) return { state, labeled: 0, pending: 0, chuanwo: 0 };
 
   const bySpecies = new Map<number, WorkflowEgg[]>();
   for (const egg of eggs) bySpecies.set(egg.eggGameId, [...(bySpecies.get(egg.eggGameId) ?? []), egg]);
@@ -244,7 +203,7 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
   let chuanwo = 0;
 
   for (const [eggGameId, batch] of bySpecies) {
-    const candidates = labelCandidates(base, accountId, gameAccountKey, eggGameId);
+    const candidates = labelCandidates(state, accountId, gameAccountKey, eggGameId);
     if (!candidates.length) continue;
     const distinct = new Map<string, BirthRecord[]>();
     for (const record of candidates) {
@@ -273,12 +232,10 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
     const unmatched = [...records].sort((a, b) => b.firstSeenAt - a.firstSeenAt);
     for (const egg of batch) {
       const record = unmatched.shift();
-      // 满体重 / 零体重是蛋自身已知的极端体型档，父母推断出的普通档（大块头 / 小不点）不得覆盖。
-      const extremeBody = egg.body === '满体重' || egg.body === '零体重';
       const next: WorkflowEgg = {
         ...egg,
         ...(inferred.nature ? { nature: inferred.nature } : {}),
-        ...(inferred.body !== 'unknown' && !extremeBody ? { body: inferred.body } : {}),
+        ...(canInferBody.has(egg) && inferred.body !== 'unknown' ? { body: inferred.body } : {}),
         ...(inferred.voice !== 'unknown' ? { voice: inferred.voice } : {}),
         ...(inferred.greenNest !== undefined ? { greenNest: inferred.greenNest } : {}),
         parents: record?.parents ?? egg.parents,
@@ -294,11 +251,11 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
     }
   }
 
-  if (labeled === 0 && chuanwo === 0) return { state: base, labeled, pending, chuanwo };
-  const eggsOut = base.eggs.map(egg => nextEggs.get(egg.id) ?? egg);
-  const birthLog = base.birthLog?.map(record => nextLog.get(record.id) ?? record);
+  if (labeled === 0 && chuanwo === 0) return { state, labeled, pending, chuanwo };
+  const eggsOut = state.eggs.map(egg => nextEggs.get(egg.id) ?? egg);
+  const birthLog = state.birthLog?.map(record => nextLog.get(record.id) ?? record);
   return {
-    state: { ...base, eggs: eggsOut, ...(birthLog ? { birthLog } : {}) },
+    state: { ...state, eggs: eggsOut, ...(birthLog ? { birthLog } : {}) },
     labeled,
     pending,
     chuanwo,
@@ -310,11 +267,22 @@ export function autoLabelEggs(state: EggWorkflowState, accountId: string, gameAc
  * 已标注（手动 / 系统）+ 双奖牌（体型/声音）+ 父母齐全。
  * 与可上架门槛对齐（`eggTradability` / `listBlockedReason`）；性格不参与该门槛。
  */
+// Label checks only need to know whether a mother is present, not the parent snapshot.
+const labelInput = (egg: WorkflowEgg) => ({
+  id: egg.id, accountId: egg.accountId, gameAccountKey: egg.gameAccountKey,
+  eggGameId: egg.eggGameId, nature: egg.nature, body: egg.body, voice: egg.voice,
+  provenance: egg.provenance, confidence: egg.confidence, status: egg.status,
+  labelSource: egg.labelSource, listed: egg.listed, kind: egg.kind, location: egg.location,
+  incubating: egg.incubating, chuanwo: egg.chuanwo,
+  parents: egg.parents?.mother ? { mother: { id: '', gameId: 0 } } : undefined,
+});
+
 export const isEggFullyAnnotated = (egg: WorkflowEgg): boolean =>
-  (egg.labelSource === 'manual' || egg.labelSource === 'system') &&
-  isDemandBody(egg.body) && egg.body !== '' &&
-  isDemandVoice(egg.voice) && egg.voice !== '' &&
-  !!egg.parents?.mother;
+  {
+  const result = invokeOrThrow('isEggFullyAnnotated', [labelInput(egg)]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isEggFullyAnnotated', 'invalid-result');
+};
 
 /**
  * 是否处于「真缺标注」状态（2026-12-18 统一口径，与 `eggTradability === 'labelable'` 同判定）：
@@ -322,10 +290,9 @@ export const isEggFullyAnnotated = (egg: WorkflowEgg): boolean =>
  * - 在待标注：未标注、缺奖牌、缺父母、系统标注但不完整等。
  */
 export function isEggLabelable(egg: WorkflowEgg): boolean {
-  if (egg.incubating === true || egg.listed === true) return false;
-  if (egg.kind === 'shiny' || egg.kind === 'special' || egg.chuanwo === true) return false;
-  if (!canCirculateEgg(egg) || (egg.location ?? 'bag') !== 'bag') return false;
-  return !isEggFullyAnnotated(egg);
+  const result = invokeOrThrow('isEggLabelable', [labelInput(egg)]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('isEggLabelable', 'invalid-result');
 }
 
 /**
@@ -336,8 +303,11 @@ export function isEggLabelable(egg: WorkflowEgg): boolean {
  * 自产但无父母 / 未标注的同样进待标注。
  */
 export const needsNoPendingLabel = (egg: WorkflowEgg): boolean =>
-  egg.incubating === true || egg.kind === 'special'
-  || (egg.provenance === 'self-bred' && isEggFullyAnnotated(egg));
+  {
+  const result = invokeOrThrow('needsNoPendingLabel', [labelInput(egg)]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('needsNoPendingLabel', 'invalid-result');
+};
 
 /**
  * 待标注清单（2026-12-18 统一口径）：与卡面 `eggTradability === 'labelable'`、
@@ -347,10 +317,9 @@ export const needsNoPendingLabel = (egg: WorkflowEgg): boolean =>
  * 保留 stock 过滤：孵化中的蛋不在待标注；已上架的不待标注；串窝/特殊/异色/不可流通不待标注。
  */
 export function pendingLabelEggIds(state: EggWorkflowState, accountId: string, gameAccountKey: string): string[] {
-  return state.eggs
-    .filter(egg => egg.accountId === accountId && egg.gameAccountKey === gameAccountKey)
-    .filter(egg => egg.incubating !== true && !needsNoPendingLabel(egg) && isEggLabelable(egg))
-    .map(egg => egg.id);
+  const result = invokeOrThrow('pendingLabelEggIds', [state.eggs.map(labelInput), accountId, gameAccountKey]);
+  if (Array.isArray(result)) return result;
+  throw new RocoBridgeError('pendingLabelEggIds', 'invalid-result');
 }
 
 export interface ManualLabelInput {
@@ -424,45 +393,11 @@ export function batchLabelScope(
   gameAccountKeys: GameAccountKeys,
   eggGameId: number,
 ): BatchLabelScope {
-  const editable: string[] = [];
-  const skipped = { labeled: 0, pending: 0 };
-  for (const gameAccountKey of keysOf(gameAccountKeys)) {
-    const scope = batchLabelScopeOfRole(state, accountId, gameAccountKey, eggGameId);
-    editable.push(...scope.editable);
-    skipped.labeled += scope.skipped.labeled;
-    skipped.pending += scope.skipped.pending;
-  }
-  return { editable, skipped };
-}
-
-function batchLabelScopeOfRole(
-  state: EggWorkflowState,
-  accountId: string,
-  gameAccountKey: string,
-  eggGameId: number,
-): BatchLabelScope {
-  const pending = new Set(pendingLabelEggIds(state, accountId, gameAccountKey));
-  const editable: string[] = [];
-  let labeled = 0;
-  let pendingCount = 0;
-  for (const egg of state.eggs) {
-    if (egg.accountId !== accountId || egg.gameAccountKey !== gameAccountKey || egg.eggGameId !== eggGameId) continue;
-    // 孵化装置里的蛋不进入批量标注作用域（RV-125：不写值、不计跳过）。
-    if (egg.incubating === true) continue;
-    if (egg.labelSource === 'manual') {
-      labeled += 1;
-      continue;
-    }
-    if (pending.has(egg.id)) {
-      pendingCount += 1;
-      continue;
-    }
-    // 已上架的蛋标注只读（AC-F7）：批量标注不能改它。
-    if (egg.listed === true) continue;
-    if (!canCirculateEgg(egg)) continue;
-    editable.push(egg.id);
-  }
-  return { editable, skipped: { labeled, pending: pendingCount } };
+  const result = invokeOrThrow('batchLabelScope', [
+    state.eggs.map(labelInput), accountId, keysOf(gameAccountKeys), eggGameId,
+  ]) as BatchLabelScope | null | undefined;
+  if (result && Array.isArray(result.editable) && typeof result.skipped?.pending === 'number' && typeof result.skipped.labeled === 'number') return result;
+  throw new RocoBridgeError('batchLabelScope', 'invalid-result');
 }
 
 /** 批量标注：写入给定标注值，返回改动数与跳过原因（已标注 / 待标注）。 */
