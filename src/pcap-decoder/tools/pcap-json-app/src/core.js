@@ -1657,17 +1657,22 @@ function applyPlaintextToAccount(event, capture, retainRawProtocol = true) {
           `${detail.petId}:${detail.level}:${detail.height}:${detail.weight}`,
           detail,
         );
-        // 形似野生单位的奇遇记录里 field15 是临时 unitId（如 9006），
-        // 真实 petId 只在捕获记录（579/4900/4908）里出现；按等级+身高+体重对齐后回填。
-        // 顺带把捕获后才下发的真实性格补到奇遇卡上（普通野生战斗帧 field7 常是 30 占位）。
-        // 来源划分（R9，2026-11-29）：
-        //   579 捕获成功 / 4934 背包仓库 / 4908 定稿宠物记录 → 个体已定稿，30 = 踏实，按确认处理；
-        //   4890 / 5107 战斗帧 → 同一帧里可能混有玩家出战宠或普通野生单位，30 仍按未生成处理；
-        //     守卫自己的 30 已由 parseSeasonEncounterUnits 确认，不依赖这里二次放宽；
-        //   4900 语义未定（一处注释按捕获记录、一处按战斗同步）→ 保守不动，等真实原包确认。
+        // 形似野生单位的奇遇记录里 field15 是临时 unitId（如 9006 / 9010），
+        // 真实 petId 只在捕获记录（579/4900/4908）或战斗真身帧（4890/4900/5107）里出现；按等级+身高+体重对齐后回填。
         capture.seasonEncounter = mergeEncounterDetail(capture.seasonEncounter, detail, {
           natureAuthoritative: AUTHORITATIVE_NATURE_OPCODES.has(opcode),
         });
+      }
+      // S6 赛季奇遇真机包验证（2027-01-01）：击败守卫「美好的记忆」(form 1662 / unit 9010) 后，
+      // 4900/4890 显现的真身精灵（如 petId 3070）bloodId 为 0，需额外允许 bloodId=0 仅用于奇遇卡真身回填。
+      if (capture.seasonEncounter && (opcode === 4900 || opcode === 4890 || opcode === 5107)) {
+        const battleDetails = parseOwnedPetDetails(event.homePayload, { allowZeroBlood: true });
+        for (const detail of battleDetails) {
+          if (detail.petId >= 9000 && detail.petId < 10000) continue;
+          capture.seasonEncounter = mergeEncounterDetail(capture.seasonEncounter, detail, {
+            natureAuthoritative: false,
+          });
+        }
       }
       // 捕获成功才下发非空 579（失败/丢球是空帧），按 种族+等级+身高+体重 对齐
       // 附近实体后立刻剔除，别让抓到的精灵继续留在地图和列表上（2026-11-10 真机反馈）。
@@ -2027,7 +2032,11 @@ function collectWildCandidates(fields, depth, out) {
  *   field 47 = 血脉、field 93 = 声音。
  * 注意：战斗帧 4886 的单位详情里 field7 恒为 30，**不是**性格，不要用。
  */
-function collectOwnedPetDetails(fields, depth, out) {
+function sanitizeVoiceDb(raw) {
+  return Number.isFinite(raw) && raw > 0 && raw < 1000 ? raw : 0;
+}
+
+function collectOwnedPetDetails(fields, depth, out, allowZeroBlood = false) {
   if (depth > 10) return;
   const natureId = wildFieldNumber(fields, 7);
   const genderId = wildFieldNumber(fields, 8);
@@ -2038,39 +2047,37 @@ function collectOwnedPetDetails(fields, depth, out) {
   const bloodId = wildFieldNumber(fields, 47);
   if (isKnownNatureId(natureId) && genderId >= 1 && genderId <= 3
     && level > 0 && petId >= 3000 && petId <= 99999
-    && height > 0 && weight > 0 && bloodId > 0) {
+    && height > 0 && weight > 0 && (allowZeroBlood ? bloodId >= 0 : bloodId > 0)) {
     out.push({
       petId, level, height, weight, natureId, genderId, bloodId,
-      voiceDb: wildFieldNumber(fields, 93),
+      voiceDb: sanitizeVoiceDb(wildFieldNumber(fields, 93)),
     });
   }
   for (const values of fields.values()) {
     for (const value of values) {
-      if (value instanceof Uint8Array) collectOwnedPetDetails(parseLooseProto(value), depth + 1, out);
+      if (value instanceof Uint8Array) collectOwnedPetDetails(parseLooseProto(value), depth + 1, out, allowZeroBlood);
     }
   }
 }
 
-export function parseOwnedPetDetails(payload) {
+export function parseOwnedPetDetails(payload, options = {}) {
   const out = [];
-  collectOwnedPetDetails(parseLooseProto(payload), 0, out);
+  collectOwnedPetDetails(parseLooseProto(payload), 0, out, Boolean(options && options.allowZeroBlood));
   return out;
 }
 
 /**
- * 赛季奇遇战（2026-11-06 由 capture-1793905516970 验证）。
+ * 赛季奇遇战（S5 2026-11-06 + S6 2027-01-01 真机抓包验证）。
  *
- * 奇遇守卫「龙棋士」在战斗帧 4886/4890 里的宠物记录已经带真实性格：
- *   unit 9006 / 41 级 / 公 / 性格 4（勇敢）/ 身高 32 / 体重 1900 / 血脉 24。
- * 捕获后 field15 会从临时 unitId 换成真实 petId（如 3808 / 3011），
- * 奖励精灵是随机的（可能是蛋包蛋，也可能是恶魔狼），所以这里不写死名字，
- * 由上层按 unitId 查图鉴。
- *
- * 普通对战单位在这两帧里的 field7 是 30（未生成占位），抓后才分配真实性格，
- * 所以这里只认奇遇形态（field2 = 1646）；奇遇守卫是个体定稿，field7 是真实性格（30 = 踏实）。
+ * 已知奇遇守卫：
+ * - S5：formId 1646「龙棋士」（临时 unitId 9006）
+ * - S6：formId 1662「美好的记忆」（临时 unitId 9010）
+ * 同时对未来赛季做前瞻兜底：战斗帧中 `formId ∈ [1000, 9999]` 且 `unitId ∈ [9000, 9999]`
+ * 且带 UTF-8 守卫名时自动识别为赛季奇遇守卫，避免换赛季失效。
  */
 const SEASON_ENCOUNTER_FORMS = new Map([
-  [1646, { guardName: "龙棋士" }]
+  [1646, { guardName: "龙棋士" }],
+  [1662, { guardName: "美好的记忆" }],
 ]);
 /** 普通野生战斗单位尚未分配性格时的占位值。
  *  注意：30 在 data/natures.json 里同时也是真实性格「踏实」；
@@ -2132,14 +2139,19 @@ function collectSeasonEncounterUnits(fields, depth, out) {
   if (depth > 12) return;
   const formId = wildFieldNumber(fields, 2);
   const mapping = SEASON_ENCOUNTER_FORMS.get(formId);
-  if (mapping) {
+  const unitId = wildFieldNumber(fields, 15) || wildFieldNumber(fields, 42);
+  const rawGuardName = decodeUtf8(fields.get(3) && fields.get(3)[0]);
+  const isGenericSeasonGuard = !mapping
+    && formId >= 1000 && formId < 3000
+    && unitId >= 9000 && unitId < 10000
+    && Boolean(rawGuardName);
+  if (mapping || isGenericSeasonGuard) {
     const natureId = wildFieldNumber(fields, 7);
     const genderId = wildFieldNumber(fields, 8);
     const level = wildFieldNumber(fields, 10);
-    const unitId = wildFieldNumber(fields, 15) || wildFieldNumber(fields, 42);
     const height = wildFieldNumber(fields, 26);
     const weight = wildFieldNumber(fields, 27);
-    const guardName = decodeUtf8(fields.get(3) && fields.get(3)[0]) || mapping.guardName;
+    const guardName = rawGuardName || (mapping ? mapping.guardName : "");
     if (isKnownNatureId(natureId) && genderId >= 1 && genderId <= 3
       && level > 0 && height > 0 && weight > 0 && unitId > 0) {
       out.push({
@@ -2148,14 +2160,14 @@ function collectSeasonEncounterUnits(fields, depth, out) {
         unitId,
         level,
         natureId,
-        // 赛季奇遇守卫帧（form 1646 / 4886·4890）的 field7 是这只守卫的定稿性格，
+        // 赛季奇遇守卫帧（4886/4890）的 field7 是这只守卫的定稿性格，
         // 30 就是「踏实」。普通野生对战单位那套「field7 恒为 30 = 未生成」不适用于这里。
         natureConfirmed: isKnownNatureId(natureId),
         genderId,
         height,
         weight,
         bloodId: wildFieldNumber(fields, 47),
-        voiceDb: wildFieldNumber(fields, 93)
+        voiceDb: sanitizeVoiceDb(wildFieldNumber(fields, 93))
       });
     }
   }

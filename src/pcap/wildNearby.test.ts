@@ -206,6 +206,45 @@ describe('赛季奇遇战（龙棋士）', () => {
     expect(parseSeasonEncounterUnits(encounterFrame(4, 3572))).toEqual([]);
   });
 
+  test('S6 赛季奇遇守卫「美好的记忆」（form 1662 / unit 9010）可正常解析并过滤无效 -1 声音', () => {
+    const s6Frame = new Uint8Array(message(1, [
+      ...scalar(2, 1662),
+      ...message(3, [...new TextEncoder().encode('美好的记忆')]),
+      ...scalar(7, 2), ...scalar(8, 1), ...scalar(10, 43),
+      ...scalar(15, 9010), ...scalar(26, 79), ...scalar(27, 15745), ...scalar(47, 0),
+    ]));
+    const [unit] = parseSeasonEncounterUnits(s6Frame);
+    expect(unit).toMatchObject({
+      formId: 1662,
+      guardName: '美好的记忆',
+      unitId: 9010,
+      level: 43,
+      natureId: 2,
+      natureConfirmed: true,
+      genderId: 1,
+      height: 79,
+      weight: 15745,
+      voiceDb: 0,
+    });
+  });
+
+  test('未来新赛季奇遇守卫（form 1700 / unit 9012 + 守卫名）走通用兜底自动识别', () => {
+    const futureFrame = new Uint8Array(message(1, [
+      ...scalar(2, 1700),
+      ...message(3, [...new TextEncoder().encode('星辰守卫')]),
+      ...scalar(7, 14), ...scalar(8, 2), ...scalar(10, 45),
+      ...scalar(15, 9012), ...scalar(26, 80), ...scalar(27, 16000),
+    ]));
+    const [unit] = parseSeasonEncounterUnits(futureFrame);
+    expect(unit).toMatchObject({
+      formId: 1700,
+      guardName: '星辰守卫',
+      unitId: 9012,
+      natureId: 14,
+      natureConfirmed: true,
+    });
+  });
+
   describe('跨战斗残留（2026-11-11 真机：伊雷龙战斗显示上一场的小翼龙）', () => {
     const previous: SeasonEncounterRaw = {
       formId: 1646, guardName: '龙棋士', unitId: 3209, level: 42, natureId: 23,
