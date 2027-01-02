@@ -62,6 +62,16 @@
       "note": "修复 BattleHudOrb / NearbyBattleCard / overlayPayload / Nearby（战斗 hitTarget + 跑图列表与地图点位 + 站内通知无条件放行 ±100dB）"
     },
     {
+      "id": "FB-20270102-10",
+      "category": "feature",
+      "priority": "P1",
+      "title": "安卓悬浮窗加强大块头/小不点彩色标签提醒与极品声音/体型文字高亮（含 ServerConfigTest 顺手修复）",
+      "status": "test_ready",
+      "source": "团长 2027-01-02 悬浮窗优化拍板",
+      "commit": "ddaacfe9",
+      "note": "BattleHudView 放开大块头/小不点徽章并高亮达标体型与±96/±100dB声音，NearbyPanelController 列表行增加橙色体型标签，修复 ServerConfigTest release 通道断言"
+    },
+    {
       "id": "FB-20270102-05",
       "category": "feedback",
       "priority": "P2",
