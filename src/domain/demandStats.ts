@@ -1,5 +1,4 @@
 import type { CollectionDemand } from '../shared/collectionGroups';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 
 /**
  * 已结单：本组内 `status = done` 且承接人是该成员的需求条数（全时段）。
@@ -10,21 +9,10 @@ import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 export function completedDemandCounts(
   demands: readonly CollectionDemand[],
 ): Map<string, number> {
-  // Rust 返回 [[account, count], ...] pairs，按首次出现顺序还原为 Map。
-  const raw = invokeOrThrow('completedDemandCounts', [demands]);
-  if (Array.isArray(raw)) {
-    const counts = new Map<string, number>();
-    let valid = true;
-    for (const pair of raw) {
-      if (
-        !Array.isArray(pair) ||
-        pair.length !== 2 ||
-        typeof pair[0] !== 'string' ||
-        typeof pair[1] !== 'number'
-      ) { valid = false; break; }
-      counts.set(pair[0], pair[1]);
-    }
-    if (valid) return counts;
+  const counts = new Map<string, number>();
+  for (const demand of demands) {
+    if (demand.status !== 'done' || !demand.claimerAccountId) continue;
+    counts.set(demand.claimerAccountId, (counts.get(demand.claimerAccountId) ?? 0) + 1);
   }
-  throw new RocoBridgeError('completedDemandCounts', 'invalid-result');
+  return counts;
 }

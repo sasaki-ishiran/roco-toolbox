@@ -840,7 +840,7 @@ public class MainActivity extends Activity {
     }
 
     private void registerBackInvokedCallbackIfSupported() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallback == null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = Api33BackCompat.register(this, () -> {
                 if (!tryWebViewGoBack()) {
                     finish();

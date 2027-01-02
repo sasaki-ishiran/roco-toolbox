@@ -2,7 +2,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SeasonEncounter } from '../collector/captureProgress';
 import { resetBattleTargetForTest, setBattleTarget } from '../collector/battleTargetStore';
-import { resetNearbyTargetsForTest, setNearbyTargets } from '../nearby/nearbyTargetStore';
 import { useNearbySnapshot } from '../collector/nearbyStore';
 import { BattleHudOrb, battleOverlayFields, resetBattleOrbPosForTest } from './BattleHudOrb';
 
@@ -57,7 +56,6 @@ const tapOrb = (orb: HTMLElement, x = 300, y = 300) => {
 beforeEach(() => {
   window.localStorage.clear();
   resetBattleTargetForTest();
-  resetNearbyTargetsForTest();
   resetBattleOrbPosForTest();
   feed();
 });
@@ -194,27 +192,6 @@ describe('系统悬浮窗模式（安卓壳）', () => {
     await flushState();
     expect(lastPush(update).hit).toBe(true);
   });
-
-  for (const voiceDb of [100, -100] as const) {
-    test(`声音 ${voiceDb}dB 在无目标 / 蹲守其他精灵 / 属性不匹配时原生悬浮球均推送 hit=true`, async () => {
-      const { update } = nativeBridge();
-      feed({ ...encounter, voiceDb });
-      render(<BattleHudOrb />);
-      await flushState();
-      // 1. 无目标设置
-      expect(lastPush(update).hit).toBe(true);
-
-      // 2. 仅蹲守其它精灵
-      act(() => { setNearbyTargets([9999]); });
-      await flushState();
-      expect(lastPush(update).hit).toBe(true);
-
-      // 3. 属性筛选不匹配
-      act(() => { setBattleTarget({ natures: ['胆小'], gender: '母', bodies: ['big'], mode: 'all' }); });
-      await flushState();
-      expect(lastPush(update).hit).toBe(true);
-    });
-  }
 
   test('采集结束后推送 visible=false 隐藏浮窗', async () => {
     vi.useFakeTimers();

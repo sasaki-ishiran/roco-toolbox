@@ -1,12 +1,15 @@
-/**
- * 导入差异分析（薄包装）：领域规则全在 Rust（op：computeAddedPets / analyzeImport）。
- *
- * 桥不可用、桥判不支持、返回形状不符都会抛 RocoBridgeError，不再回退 TS 实现。
- * accessor 入参不再保证引用身份，调用方传普通对象（getter 会随 JSON 序列化被求值成普通值）。
- */
-import { RocoBridgeError, invokeOrThrow } from '../shared/rustBridge';
-import type { MotherClass, PetGrade, TargetMode } from './petFilters';
-import type { AccountSnapshot } from './parseBackup';
+import { boxLabel } from './coverageDetail';
+import {
+  MOTHER_CLASS_ORDER,
+  classifyGrade,
+  classifyMother,
+  type MotherClass,
+  type PetGrade,
+  type TargetMode,
+} from './petFilters';
+import { isBreedableGroup } from './eggs';
+import { speciesDisplayName } from './speciesName';
+import { accountKeyOf, type AccountSnapshot } from './parseBackup';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /** 单个账号这次新抓到的精灵 */
@@ -65,60 +68,160 @@ const fingerprint = (pet: OwnedPet): string =>
 export const petIdentity = (pet: OwnedPet): string =>
   pet.captureId ? `id:${pet.captureId}` : `fp:${fingerprint(pet)}`;
 
-// 仅在两边所有精灵都有捕获编号时压缩载荷。旧记录可能需要整组按内容指纹比对。
-function captureSnapshots(snapshots: AccountSnapshot[]) {
-  if (!Array.isArray(snapshots)) return null;
-  const rows: [string, number, string[]][] = [];
-  for (const snapshot of snapshots) {
-    if (!Array.isArray(snapshot?.pets) || typeof snapshot.accountName !== 'string'
-      || typeof snapshot.gameId !== 'number') return null;
-    const ids: string[] = [];
-    for (const pet of snapshot.pets) {
-      const id = pet?.captureId;
-      if (typeof id !== 'string' || !id) return null;
-      ids.push(id);
-    }
-    rows.push([snapshot.accountName, snapshot.gameId, ids]);
-  }
-  return rows;
-}
-
 /**
- * 按账号对比「导入前 / 导入后」，算出这次新抓到的精灵（判定规则在 Rust）。
- * 桥结果每项是 [accountKey, isFirstImport, 新增下标[]]，这里只映射回调用方的展示结构。
+ * 按账号对比"导入前 / 导入后"，算出这次新抓到的精灵。
+ *
+ * 判定靠抓包里的唯一编号（captureId）。升级前导入的老数据没这个编号，
+ * 这时两边都退回内容指纹，避免把已经拥有的精灵全判成"新增"。
+ * 用多重集合配对（而不是 Set），这样"内容一模一样的多只"也能正确计数；
+ * 放生掉的精灵只是从新数据里消失，不会反过来被算成新增。
  */
 export function computeAddedPets(
   previous: AccountSnapshot[],
   imported: AccountSnapshot[],
 ): AccountAddition[] {
-  const before = captureSnapshots(previous);
-  const after = before && captureSnapshots(imported);
-  const payload = before && after ? [before, after, 'captureIds'] : [previous, imported];
-  const result = invokeOrThrow('computeAddedPets', payload);
-  if (!Array.isArray(result)) {
-    throw new RocoBridgeError('computeAddedPets', 'invalid-result');
-  }
-  return (result as Array<[string, boolean, number[]]>).map(
-    ([accountKey, isFirstImport, indices], index) => {
-      const snapshot = imported[index];
+  // 按**账号身份（游戏 UID）**配对：重名但不同 UID 的两个账号各比各的，
+  // 游戏内改过名也仍是同一账号（否则改名后会被误判成「首次导入」）
+  const previousByAccount = new Map(previous.map((snapshot) => [accountKeyOf(snapshot), snapshot]));
+
+  return imported.map((snapshot) => {
+    const before = previousByAccount.get(accountKeyOf(snapshot));
+    if (!before) {
       return {
         accountName: snapshot.accountName,
-        accountKey,
-        isFirstImport,
-        added: indices.map((petIndex) => snapshot.pets[petIndex]),
+        accountKey: accountKeyOf(snapshot),
+        isFirstImport: true,
+        added: [...snapshot.pets],
       };
-    },
-  );
+    }
+
+    // 只要**任意一边**整体没有编号（升级前导入的老数据），就退回内容指纹。
+    // 只判断 before 一侧是不够的：本地是新格式、再导一份旧格式抓包时，
+    // 两边 key 前缀不同（id: / fp:）会永远对不上 → 整份精灵被误报成「新增」。
+    const useFingerprint =
+      !before.pets.some((pet) => pet.captureId) || !snapshot.pets.some((pet) => pet.captureId);
+    const keyOf = useFingerprint ? (pet: OwnedPet) => `fp:${fingerprint(pet)}` : petIdentity;
+
+    const remaining = new Map<string, number>();
+    for (const pet of before.pets) {
+      const key = keyOf(pet);
+      remaining.set(key, (remaining.get(key) ?? 0) + 1);
+    }
+
+    const added: OwnedPet[] = [];
+    for (const pet of snapshot.pets) {
+      const key = keyOf(pet);
+      const left = remaining.get(key) ?? 0;
+      if (left > 0) remaining.set(key, left - 1);
+      else added.push(pet);
+    }
+
+    return {
+      accountName: snapshot.accountName,
+      accountKey: accountKeyOf(snapshot),
+      isFirstImport: false,
+      added,
+    };
+  });
 }
 
 /**
- * 分析导入差异：把新增精灵过滤成够格进看板的种公（当前模式档位达标，不按性格过滤）
- * 与母本（档位 4 档），并带上盒子位置；规则全在 Rust，畸形输入下桥自身抛的错原样传播。
+ * 把"这次新增"过滤成符合看板分类的精灵：
+ * 种公（公 · 当前模式档位达标，**不按目标性格过滤**——够格就该被看到，
+ * 否则「明明自己有、却不知道哪去了」，2026-10-03 用户报的缺陷）与母本（档位 4 档）。
+ * 其余新增（普通精灵）直接丢掉——用户只想知道够格的那些、以及在哪个盒子。
  */
 export function analyzeImport(input: ImportAnalysisInput): AccountImportResult[] {
-  const result = invokeOrThrow('analyzeImport', [input]);
-  if (!Array.isArray(result)) {
-    throw new RocoBridgeError('analyzeImport', 'invalid-result');
+  const { previous, imported, species, eggGroupNames, mode } = input;
+
+  const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
+  const groupsByGameId = new Map<number, number[]>();
+  for (const entry of species) {
+    groupsByGameId.set(
+      entry.gameId,
+      (entry.eggGroups ?? []).filter(isBreedableGroup),
+    );
   }
-  return result as AccountImportResult[];
+
+  const labelOf = (pet: OwnedPet): string =>
+    speciesDisplayName(speciesByGameId.get(pet.gameId), pet.name);
+
+  /** 这只精灵能当种公的蛋组（双蛋组可能跨组）；不按性格过滤 */
+  const studGroups = (pet: OwnedPet): number[] => {
+    // 档位口径随模式（追满分 ±100 / 追双牌 ≥96 拿牌）；体型是大块头或小不点都算
+    if (pet.gender !== '公' || classifyGrade(pet, mode) === null) return [];
+    return groupsByGameId.get(pet.gameId) ?? [];
+  };
+
+  // 同名不同 UID 的两个账号在界面上要能分开：重名时补 (gameId)，
+  // 与 useOwnedPets 的账号显示口径一致（列表 key 用 accountKey，不看展示名）。
+  const nameCount = new Map<string, number>();
+  for (const snapshot of imported) {
+    nameCount.set(snapshot.accountName, (nameCount.get(snapshot.accountName) ?? 0) + 1);
+  }
+  const gameIdByKey = new Map(imported.map((snapshot) => [accountKeyOf(snapshot), snapshot.gameId]));
+  const displayNameOf = (addition: AccountAddition): string => {
+    if ((nameCount.get(addition.accountName) ?? 0) <= 1) return addition.accountName;
+    const gameId = gameIdByKey.get(addition.accountKey);
+    return gameId === undefined ? addition.accountName : `${addition.accountName}(${gameId})`;
+  };
+
+  return computeAddedPets(previous, imported).map((addition) => {
+    const { accountKey, isFirstImport, added } = addition;
+    const studBuckets = new Map<PetGrade, QualifiedPetRow[]>();
+    const motherBuckets = new Map<MotherClass, QualifiedPetRow[]>();
+
+    for (const pet of added) {
+      if (pet.voiceDb == null) continue;
+      const groups = studGroups(pet);
+      if (groups.length > 0) {
+        const studClass = classifyGrade(pet, mode) as PetGrade;
+        const bucket = studBuckets.get(studClass) ?? [];
+        bucket.push({
+          label: labelOf(pet),
+          box: boxLabel(pet),
+          nature: pet.nature,
+          voiceDb: pet.voiceDb,
+          gender: '公',
+          groupLabels: groups.map((groupId) => eggGroupNames[groupId] ?? `蛋组${groupId}`),
+        });
+        studBuckets.set(studClass, bucket);
+      }
+
+      const motherClass = classifyMother(pet, mode);
+      if (motherClass !== null && motherClass !== '其他') {
+        const bucket = motherBuckets.get(motherClass) ?? [];
+        bucket.push({
+          label: labelOf(pet),
+          box: boxLabel(pet),
+          nature: pet.nature,
+          voiceDb: pet.voiceDb,
+          gender: '母',
+        });
+        motherBuckets.set(motherClass, bucket);
+      }
+    }
+
+    const studs = MOTHER_CLASS_ORDER.filter(
+      (studClass) => studClass !== '其他' && studBuckets.has(studClass as PetGrade),
+    ).map((studClass) => ({
+      studClass: studClass as PetGrade,
+      pets: studBuckets.get(studClass as PetGrade) as QualifiedPetRow[],
+    }));
+
+    const mothers = MOTHER_CLASS_ORDER.filter(
+      (motherClass) => motherClass !== '其他' && motherBuckets.has(motherClass),
+    ).map((motherClass) => ({
+      motherClass,
+      pets: motherBuckets.get(motherClass) as QualifiedPetRow[],
+    }));
+
+    return {
+      accountKey,
+      accountName: displayNameOf(addition),
+      isFirstImport,
+      studs,
+      mothers,
+    };
+  });
 }

@@ -1,7 +1,7 @@
 {
-    "versionName":  "1.6.6",
-    "versionCode":  51,
+    "versionName":  "1.6.5",
+    "versionCode":  50,
     "apkUrl":  "https://xbzs.fun/dl/android/roco-toolbox-latest.apk",
-    "notes":  "全新 Rust/WASM 轻量化领域计算引擎上线（首屏独立流式加载、运行更丝滑）；声音 ±100dB 精灵在战斗与跑图悬浮窗/悬浮球无条件触发强提醒；悬浮窗新增大块头/小不点醒目橙色标签及达标体型、±96/±100dB 声音加粗高亮。",
+    "notes":  "手机悬浮窗 HUD 全新升级（三行清晰排版 + 主题/透明度/大小自定义，实时覆盖面板与列表）；4 个拓展玩法（珍稀日历/附近奇遇/精灵赐福/家园记录）重构为统一流畅浮层；附近目标精灵支持拼音/首字母/同音字模糊搜索；集市与赐福查在线支持离线30分钟直显下线时间与随时刷新。",
     "minSupportedVersionCode":  0
 }

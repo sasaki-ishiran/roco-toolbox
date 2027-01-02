@@ -1,4 +1,3 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
 /**
  * 家园摆位的几何模型。
  *
@@ -27,25 +26,16 @@ export const NEST_SIZE = 8;
 export const PAIR_RANGE = 17;
 
 /** 两个小窝中心的**欧氏**距离（传入左上角坐标，单位：单元）。 */
-export const centerDistance = (a: NestPosition, b: NestPosition): number => {
-  const result = invokeOrThrow('centerDistance', [a, b]);
-  if (typeof result === 'number' && Number.isFinite(result)) return result;
-  throw new RocoBridgeError('centerDistance', 'invalid-result');
-};
+export const centerDistance = (a: NestPosition, b: NestPosition): number =>
+  Math.hypot(a.x - b.x, a.y - b.y);
 
 /** 两个 8×8 小窝是否重叠。 */
-export const nestsOverlap = (a: NestPosition, b: NestPosition): boolean => {
-  const result = invokeOrThrow('nestsOverlap', [a, b]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('nestsOverlap', 'invalid-result');
-};
+export const nestsOverlap = (a: NestPosition, b: NestPosition): boolean =>
+  Math.abs(a.x - b.x) < NEST_SIZE && Math.abs(a.y - b.y) < NEST_SIZE;
 
 /** 两窝能否配对（中心欧氏距离 ≤ 17 单元）。 */
-export const nestsConnect = (a: NestPosition, b: NestPosition): boolean => {
-  const result = invokeOrThrow('nestsConnect', [a, b]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('nestsConnect', 'invalid-result');
-};
+export const nestsConnect = (a: NestPosition, b: NestPosition): boolean =>
+  centerDistance(a, b) <= PAIR_RANGE;
 
 /**
  * 相对一个已放置的窝，所有「不压到它、又在可连范围内」的偏移（1 单元精度）。
@@ -69,9 +59,28 @@ export const RING_OFFSETS = ringOffsets();
 
 /** 已有的窝把周围全占满时的兜底：从原点向外找最近的空位。 */
 export function nearestFreeSpot(placed: NestPosition[]): NestPosition {
-  const result = invokeOrThrow('nearestFreeSpot', [placed]);
-  if (isGridPoint(result)) return result;
-  throw new RocoBridgeError('nearestFreeSpot', 'invalid-result');
+  for (let radius = 1; radius <= 3 * PAIR_RANGE; radius += 1) {
+    for (let dx = -radius; dx <= radius; dx += 1) {
+      for (const dy of [-radius, radius]) {
+        const candidate = { x: dx, y: dy };
+        if (!placed.some((p) => nestsOverlap(p, candidate))) return candidate;
+      }
+    }
+    for (let dy = -radius + 1; dy <= radius - 1; dy += 1) {
+      for (const dx of [-radius, radius]) {
+        const candidate = { x: dx, y: dy };
+        if (!placed.some((p) => nestsOverlap(p, candidate))) return candidate;
+      }
+    }
+  }
+  return { x: 0, y: 0 };
+}
+
+/** 把一组偏移平移到左上角为 (0,0)，方便拼多个簇。 */
+function normalize(offsets: NestPosition[]): NestPosition[] {
+  const minX = Math.min(...offsets.map((offset) => offset.x));
+  const minY = Math.min(...offsets.map((offset) => offset.y));
+  return offsets.map((offset) => ({ x: offset.x - minX, y: offset.y - minY }));
 }
 
 export interface Placement<T> {
@@ -133,9 +142,15 @@ export function placeGreedy<T>(
  * （nestPlan 会用带蛋组/性格权重的评分走 `placeGreedy`，这里是不知道领域信息的通用版。）
  */
 export function buildClusterOffsets(size: number): NestPosition[] {
-  const result = invokeOrThrow('buildClusterOffsets', [size]);
-  if (Array.isArray(result) && result.every(isGridPoint)) return result;
-  throw new RocoBridgeError('buildClusterOffsets', 'invalid-result');
+  if (size <= 0) return [];
+  const placed = placeGreedy(
+    Array.from({ length: size }, (_, index) => index),
+    (_item, position, already) => [
+      already.filter((p) => nestsConnect(p.position, position)).length,
+      -already.reduce((sum, p) => sum + centerDistance(p.position, position), 0),
+    ],
+  );
+  return normalize(placed.map((p) => p.position));
 }
 
 /** 组间横向间距（单元）：必须 > 17，取 24（= 3 窝）留余量。 */
@@ -145,9 +160,18 @@ export const GROUP_GAP = 24;
  * 把若干个簇并排摆开：每个簇内部平移到左上角 (0,0)，簇与簇横向拉开 ≥24 单元（互不连线，防串窝）。
  */
 export function arrangeClusters(clusters: NestPosition[][]): NestPosition[][] {
-  const result = invokeOrThrow('arrangeClusters', [clusters]);
-  if (Array.isArray(result) && result.every(group => Array.isArray(group) && group.every(isGridPoint))) return result;
-  throw new RocoBridgeError('arrangeClusters', 'invalid-result');
+  const arranged: NestPosition[][] = [];
+  let cursor = 0;
+  for (const cluster of clusters) {
+    if (cluster.length === 0) {
+      arranged.push([]);
+      continue;
+    }
+    const normalized = normalize(cluster);
+    arranged.push(normalized.map((position) => ({ x: cursor + position.x, y: position.y })));
+    cursor += Math.max(...normalized.map((position) => position.x), 0) + GROUP_GAP;
+  }
+  return arranged;
 }
 
 export interface LayoutViolation {
@@ -176,28 +200,36 @@ export function checkLayout(
   clusters: NestPosition[][],
   intendedPairs: Array<[NestPosition, NestPosition]> = [],
 ): LayoutReport {
-  const source = new Map<string, NestPosition>();
-  const key = ({ x, y }: NestPosition) => x + ',' + y;
-  const project = ({ x, y }: NestPosition) => ({ x, y });
-  const points = [...clusters.flat(), ...intendedPairs.flat()];
-  for (const point of points) source.set(key(point), point);
-  const report = invokeOrThrow('checkLayout', [
-    clusters.map(group => group.map(project)), intendedPairs.map(pair => pair.map(project)),
-  ]) as LayoutReport;
-  if (!report || typeof report.ok !== 'boolean' || ![report.crossLinks, report.overlaps, report.outOfRange].every(Array.isArray)) throw new RocoBridgeError('checkLayout', 'invalid-result');
-  for (const rows of [report.crossLinks, report.overlaps, report.outOfRange]) {
-    for (const row of rows) {
-      row.a = source.get(key(row.a)) ?? row.a;
-      row.b = source.get(key(row.b)) ?? row.b;
-      // Use the host's Math.hypot rounding for display.
-      row.distance = centerDistance(row.a, row.b);
+  const crossLinks: LayoutViolation[] = [];
+  const overlaps: LayoutViolation[] = [];
+  const outOfRange: LayoutViolation[] = [];
+  for (let i = 0; i < clusters.length; i += 1) {
+    for (let j = i + 1; j < clusters.length; j += 1) {
+      for (const a of clusters[i]) {
+        for (const b of clusters[j]) {
+          const distance = centerDistance(a, b);
+          if (nestsOverlap(a, b)) overlaps.push({ a, b, distance });
+          else if (distance <= PAIR_RANGE) crossLinks.push({ a, b, distance });
+        }
+      }
+    }
+    for (let m = 0; m < clusters[i].length; m += 1) {
+      for (let n = m + 1; n < clusters[i].length; n += 1) {
+        const a = clusters[i][m];
+        const b = clusters[i][n];
+        if (nestsOverlap(a, b)) overlaps.push({ a, b, distance: centerDistance(a, b) });
+      }
     }
   }
-  return report;
-}
-
-function isGridPoint(value: unknown): value is NestPosition {
-  if (!value || typeof value !== 'object') return false;
-  const { x, y } = value as NestPosition;
-  return Number.isInteger(x) && Number.isInteger(y) && Math.abs(x) <= 10000 && Math.abs(y) <= 10000;
+  for (const [a, b] of intendedPairs) {
+    if (nestsOverlap(a, b)) continue; // 重叠单独报
+    const distance = centerDistance(a, b);
+    if (distance > PAIR_RANGE) outOfRange.push({ a, b, distance });
+  }
+  return {
+    ok: crossLinks.length === 0 && overlaps.length === 0 && outOfRange.length === 0,
+    crossLinks,
+    overlaps,
+    outOfRange,
+  };
 }

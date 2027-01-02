@@ -1,4 +1,4 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
+import eggWeights from '../data/eggWeights.json';
 
 /**
  * 蛋重（2026-11-01 接入）：
@@ -15,11 +15,13 @@ interface EggWeightEntry {
   big?: number;
 }
 
+const table = eggWeights as Record<string, EggWeightEntry>;
+
 /** 蛋物种名（不含形态后缀）→ 蛋重区间；查不到返回 null（新蛋还没收录）。 */
 export function eggWeightOf(name: string | null | undefined): EggWeightEntry | null {
-  const result = invokeOrThrow('eggWeightOf', [name]) as EggWeightEntry | null;
-  if (result === null || (Number.isFinite(result.min) && Number.isFinite(result.max))) return result;
-  throw new RocoBridgeError('eggWeightOf', 'invalid-result');
+  if (!name) return null;
+  const key = name.split('_')[0];
+  return table[key] ?? null;
 }
 
 /**
@@ -30,7 +32,9 @@ export function requiredEggWeight(
   body: string,
   name: string | null | undefined,
 ): { kind: 'max' | 'min'; weight: number } | null {
-  const result = invokeOrThrow('requiredEggWeight', [body, name]) as ReturnType<typeof requiredEggWeight>;
-  if (result === null || ((result.kind === 'min' || result.kind === 'max') && Number.isFinite(result.weight))) return result;
-  throw new RocoBridgeError('requiredEggWeight', 'invalid-result');
+  if (body !== '满体重' && body !== '零体重') return null;
+  const entry = eggWeightOf(name);
+  const weight = body === '满体重' ? entry?.max : entry?.min;
+  if (typeof weight !== 'number' || !Number.isFinite(weight)) return null;
+  return { kind: body === '满体重' ? 'max' : 'min', weight };
 }

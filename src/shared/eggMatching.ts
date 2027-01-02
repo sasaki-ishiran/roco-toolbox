@@ -1,5 +1,5 @@
-import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 import {
+  DEMAND_NATURE_LENGTH_MAX, DEMAND_NATURE_MAX, isDemandBody, isDemandVoice,
   type DemandBody, type DemandVoice,
 } from './collectionGroups';
 
@@ -126,47 +126,48 @@ type DemandPatch = Partial<Pick<EggDemand, 'natures' | 'body' | 'voice' | 'quant
 };
 
 export function createDemand(input: DemandInput): EggDemand {
-  // M3 扩展校验：Rust 内核保留基础需求规则，预算上限与到货提醒在 TS 侧校验并回填（2026-12-26）。
+  if (!input.id?.trim() || !input.groupId?.trim() || !input.demanderAccountId?.trim() ||
+      !Number.isSafeInteger(input.eggGameId) || input.eggGameId <= 0) throw new Error('需求标识无效');
+  const fulfilled = input.fulfilled ?? 0;
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 99 ||
+      !Number.isInteger(fulfilled) || fulfilled < 0 || fulfilled > input.quantity) throw new Error('需求数量无效');
   const budgetPoints = input.budgetPoints ?? undefined;
   if (budgetPoints !== undefined &&
       (typeof budgetPoints !== 'number' || !Number.isInteger(budgetPoints) ||
        budgetPoints < 0 || budgetPoints > DEMAND_BUDGET_MAX)) throw new Error('预算上限无效');
   if (input.notifyEnabled !== undefined && input.notifyEnabled !== null &&
       typeof input.notifyEnabled !== 'boolean') throw new Error('到货提醒开关无效');
-  const result = invokeOrThrow('createDemand', [input]) as EggDemand | {error: string};
-  if (result && typeof result === 'object') {
-    if ('error' in result) throw new Error(result.error);
-    if (typeof result.id === 'string' && Array.isArray(result.natures)) {
-      if (input.notifyEnabled === true && result.status !== 'open') throw new Error('只有进行中的需求可以开启到货提醒');
-      return {
-        ...result,
-        ...(budgetPoints !== undefined ? { budgetPoints } : {}),
-        ...(input.notifyEnabled === true ? { notifyEnabled: true } : {}),
-      };
-    }
-  }
-  throw new RocoBridgeError('createDemand', 'invalid-result');
+  const status: EggDemand['status'] = fulfilled === input.quantity ? 'fulfilled' : 'open';
+  if (input.notifyEnabled === true && status !== 'open') throw new Error('只有进行中的需求可以开启到货提醒');
+  if (!Array.isArray(input.natures) || input.natures.some(n => typeof n !== 'string' || !n.trim() || n.trim().length > DEMAND_NATURE_LENGTH_MAX)) throw new Error('目标性格无效');
+  const natures = [...new Set(input.natures.map(n => n.trim()))];
+  if (natures.length > DEMAND_NATURE_MAX) throw new Error('目标性格过多');
+  if (!isDemandBody(input.body) || !isDemandVoice(input.voice)) throw new Error('需求奖牌无效');
+  if (input.greenNest && !natures.length) throw new Error('绿窝需指定性格');
+  // Explicit fields: legacy gender and arbitrary payload properties never enter the new model.
+  return { id: input.id, groupId: input.groupId, demanderAccountId: input.demanderAccountId,
+    eggGameId: input.eggGameId, natures, body: input.body, voice: input.voice,
+    quantity: input.quantity, fulfilled, status,
+    ...(input.greenNest ? {greenNest:true} : {}),
+    ...(budgetPoints !== undefined ? { budgetPoints } : {}),
+    ...(input.notifyEnabled === true ? { notifyEnabled: true } : {}) };
 }
 
 export function canCirculateEgg(egg: EggRecord & { incubating?: boolean }): boolean {
-  const result = invokeOrThrow('canCirculateEgg', [{ status: egg.status, kind: egg.kind, incubating: egg.incubating === true }]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('canCirculateEgg', 'invalid-result');
+  // 孵化装置里的蛋仍在培育中，不能流通 / 上架 / 交易（2026-12-18 RV-125）。
+  return egg.status === 'available' && egg.kind !== 'shiny' && egg.kind !== 'special' && egg.incubating !== true;
 }
 
 export function canMatchDemand(demand: EggDemand, egg: Pick<EggRecord, 'eggGameId' | 'nature' | 'body' | 'voice'>): boolean {
-  const fullDemand: EggDemand = {
-    ...demand,
-    id: demand.id ?? '',
-    groupId: demand.groupId ?? '',
-    demanderAccountId: demand.demanderAccountId ?? '',
-    quantity: demand.quantity ?? 1,
-    fulfilled: demand.fulfilled ?? 0,
-    status: demand.status ?? 'open',
-  };
-  const result = invokeOrThrow('canMatchDemand', [fullDemand, { eggGameId: egg.eggGameId, nature: egg.nature, body: egg.body, voice: egg.voice }]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('canMatchDemand', 'invalid-result');
+  if (demand.eggGameId !== egg.eggGameId) return false;
+  if (demand.natures.length && !demand.natures.includes(egg.nature)) return false;
+  const body = !demand.body || demand.body === egg.body ||
+    (demand.body === '大块头' && egg.body === '满体重') ||
+    (demand.body === '小不点' && egg.body === '零体重');
+  const voice = !demand.voice || demand.voice === egg.voice ||
+    (demand.voice === '婉转声' && egg.voice === '+100') ||
+    (demand.voice === '粗嗓门' && egg.voice === '-100');
+  return body && voice;
 }
 
 const copyEgg = (egg: EggRecord): EggRecord => ({ ...egg });

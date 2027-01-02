@@ -1,10 +1,9 @@
-/**
- * 精灵头像地址（Rust 域实现，经 rustBridge 调用；对应 `rust/roco-domain/src/pet_display.rs`）。
- * 无 TS 回退：桥不可用 → RocoBridgeError('petAvatarUrl', 'bridge-unavailable')，结果非 string/null → 'invalid-result'。
- */
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
 import petIconOverrides from '../data/petIconOverrides.json';
 
+/** 腾讯官方素材 CDN（资源清单取自蛋神助手 1.2.8 的 official-resources manifest） */
+const OFFICIAL_CDN_ROOT = 'https://game.gtimg.cn/images/rocom/rocodata';
+
+/** 魔法书补录的新形态：官方 CDN 还没有图，普通头像优先用魔法书 icon，避免破图/白图。 */
 const iconOverrides: Record<string, string> = petIconOverrides;
 
 /** 头像档位：普通 / 异色（炫彩是游戏内染色，官方素材里没有单独的炫彩立绘） */
@@ -23,12 +22,11 @@ export function petAvatarUrl(
   gameId: number | null | undefined,
   variant: PetAvatarVariant = 'normal',
 ): string | null {
-  // test 新增：普通档头像覆盖（数据层维护的官方 CDN 修正），优先于 Rust 默认路径。
-  if (variant === 'normal' && gameId != null) {
+  if (gameId == null || !Number.isInteger(gameId) || gameId <= 0) return null;
+  if (variant === 'normal') {
     const override = iconOverrides[String(gameId)];
     if (override) return override;
   }
-  const result = invokeOrThrow('petAvatarUrl', [gameId, variant]);
-  if (result === null || typeof result === 'string') return result;
-  throw new RocoBridgeError('petAvatarUrl', 'invalid-result');
+  const file = variant === 'shiny' ? 'icon_yise.png' : 'icon.png';
+  return `${OFFICIAL_CDN_ROOT}/jingling/${gameId}/${file}`;
 }

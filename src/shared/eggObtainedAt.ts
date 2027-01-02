@@ -1,4 +1,3 @@
-import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 /**
  * 获得时间口径（客户端与服务端共用）。
  *
@@ -6,7 +5,8 @@ import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
  * 不能把 `''` 当成有效值：抓包缺字段时解析层会给空串，合并时会把已知时间清掉。
  */
 export function obtainedAtOf(value: unknown): string | undefined {
-  const result = invokeOrThrow('obtainedAtOf', [typeof value === 'string' ? value.trim() : null]);
-  if (result === null || typeof result === 'string') return result ?? undefined;
-  throw new RocoBridgeError('obtainedAtOf', 'invalid-result');
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!text || text.length > 40 || Number.isNaN(Date.parse(text))) return undefined;
+  return text;
 }

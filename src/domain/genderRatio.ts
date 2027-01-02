@@ -1,14 +1,8 @@
+import type { SpeciesEntry } from './types';
+
 /**
- * 性别比例门（Rust 域实现，经 rustBridge 调用）。
+ * 性别比例门（2026-11-18 用户口径，配窝补全计划）。
  *
- * 去 TS 兼容（P1，T-20270101-01）：所有计算走 Rust 桥，无 TS 回退。
- * - `invokeOrThrow` 是唯一桥入口：桥不可用 → RocoBridgeError(op, 'bridge-unavailable')；
- *   桥判不支持（undefined / 显式 { unsupported: true }）→ 'unsupported'；桥自身抛错原样传播。
- * - 结果形状由本模块按各 op 语义校验（genderShareOf / genderFactorOf → number，
- *   canProduceGender / isSkewedGender → boolean），不符 → RocoBridgeError(op, 'invalid-result')。
- * - 入参仍经 genderInput 投影为普通对象 { genderRatio, maleCapable } 后 JSON 序列化传给 Rust。
- *
- * 口径（2026-11-18 用户口径，配窝补全计划）：
  * 图鉴 `genderRatio` 是 10 分制（male + female = 10），5:5 是标准比。
  * 用户确认的三条：
  * 1. 种公路线：**0 公（0:10）和少公（2:8）不参与**；8:2 公多，保留。
@@ -19,18 +13,19 @@
  * 5:5（和缺数据）正好是 1，8:2 出公 1.6、出母 0.4。
  * 排列时用它乘进期望，展示时保留原始的 100% / 60% / 30% 档位概率。
  */
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
-import type { SpeciesEntry } from './types';
-
 export type TargetGender = '公' | '母';
 
-const genderInput = (entry?: SpeciesEntry) => entry && ({ genderRatio: entry.genderRatio, maleCapable: entry.maleCapable });
+/** 标准比例：5:5 */
+const BASELINE_SHARE = 0.5;
+/** 出目标性别 ≤ 2/10 视为「少」，不进对应路线 */
+const SCARCE_MAX_SHARE = 0.2;
 
 /** 出某个性别的比例（0~1）。缺 `genderRatio` 的按 5:5。 */
 export function genderShareOf(species: SpeciesEntry | undefined, gender: TargetGender): number {
-  const result = invokeOrThrow('genderShareOf', [genderInput(species), gender]);
-  if (typeof result !== 'number') throw new RocoBridgeError('genderShareOf', 'invalid-result');
-  return result;
+  const ratio = species?.genderRatio;
+  if (!ratio || ratio.male + ratio.female <= 0) return BASELINE_SHARE;
+  const share = gender === '公' ? ratio.male : ratio.female;
+  return share / (ratio.male + ratio.female);
 }
 
 /**
@@ -42,9 +37,10 @@ export function canProduceGender(
   species: SpeciesEntry | undefined,
   gender: TargetGender,
 ): boolean {
-  const result = invokeOrThrow('canProduceGender', [genderInput(species), gender]);
-  if (typeof result !== 'boolean') throw new RocoBridgeError('canProduceGender', 'invalid-result');
-  return result;
+  // 图鉴的 maleCapable 是更硬的「这物种根本没有公」标志（老数据没有 genderRatio 时只能靠它）
+  if (gender === '公' && species?.maleCapable === false) return false;
+  const share = genderShareOf(species, gender);
+  return gender === '公' ? share > SCARCE_MAX_SHARE : share > 0;
 }
 
 /**
@@ -52,14 +48,12 @@ export function canProduceGender(
  * 只用于排序与期望值，不改变 100% / 60% / 30% 的档位口径。
  */
 export function genderFactorOf(species: SpeciesEntry | undefined, gender: TargetGender): number {
-  const result = invokeOrThrow('genderFactorOf', [genderInput(species), gender]);
-  if (typeof result !== 'number') throw new RocoBridgeError('genderFactorOf', 'invalid-result');
-  return result;
+  return genderShareOf(species, gender) / BASELINE_SHARE;
 }
 
 /** 是否「非标准比例」，界面据此决定要不要显示折算提示。 */
 export function isSkewedGender(species: SpeciesEntry | undefined): boolean {
-  const result = invokeOrThrow('isSkewedGender', [genderInput(species)]);
-  if (typeof result !== 'boolean') throw new RocoBridgeError('isSkewedGender', 'invalid-result');
-  return result;
+  const ratio = species?.genderRatio;
+  if (!ratio) return false;
+  return ratio.male !== ratio.female;
 }

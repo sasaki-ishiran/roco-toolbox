@@ -113,24 +113,4 @@ describe('buildStudMatrix', () => {
     );
     expect(missing?.account).toBe('甲');
   });
-
-  test('列顺序：次数降序、同次数按首次出现顺序；重复槽位不重复计候选（2026-12-28 性能重构回归）', () => {
-    const slots = [
-      slot(2, '固执'),
-      slot(2, '开朗'),
-      slot(2, '固执'),
-      slot(2, '固执'),
-      slot(6, '开朗'),
-      slot(6, '急躁'),
-      slot(6, '急躁'),
-    ];
-    const matrix = build({
-      slots,
-      owned: [pet({ gameId: 101, nature: '固执', captureId: 'c1' })],
-    });
-    // 固执 3 次；开朗 2 次（首次出现早于急躁）；急躁 2 次
-    expect(matrix.natures).toEqual(['固执', '开朗', '急躁']);
-    const giant = matrix.rows.find((row) => row.groupId === 2)!;
-    expect(giant.cells.find((cell) => cell.natureName === '固执')!.candidates).toHaveLength(1);
-  });
 });

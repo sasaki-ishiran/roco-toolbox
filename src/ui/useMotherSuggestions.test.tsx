@@ -126,23 +126,4 @@ describe('母本建议的账号范围', () => {
     expect(builderCalls.count).toBe(1);
     expect(result.current.suggestions.size).toBe(0);
   });
-
-  test('停用全部账号（空数组）返回空 Map，未传 selectedAccounts 才按全选', () => {
-    const allOwned = [pet('公', '甲'), pet('母', '乙'), pet('公', '乙')];
-    const summary = {
-      owned: allOwned,
-      allOwned,
-      mode: 'perfect' as const,
-      coverageByAccount: new Map(),
-      plans: [],
-    };
-
-    const { result: none } = renderHook(() => useMotherSuggestions(summary, []));
-    expect(none.current.suggestions.size).toBe(0);
-    expect(builderCalls.count).toBe(0);
-
-    const { result: all } = renderHook(() => useMotherSuggestions(summary, undefined));
-    expect([...all.current.suggestions.keys()].sort()).toEqual(['乙', '甲'].sort());
-    expect(builderCalls.count).toBe(1);
-  });
 });

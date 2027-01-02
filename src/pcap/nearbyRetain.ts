@@ -1,4 +1,3 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { LiveNearbyPet } from '../collector/captureProgress';
 
 /**
@@ -30,55 +29,8 @@ export interface RetainClassify {
   highValue: boolean;
 }
 
-function invalid(op: string): never {
-  throw new RocoBridgeError(op, 'invalid-result');
-}
-
-// 帧内仅传分类字段。名称、坐标、个体详情等始终保留在宿主。
-function facts(pet: LiveNearbyPet) {
-  return [pet.rare, Boolean(pet.alertReason), pet.kinds];
-}
-
-function shownKeys(shown: readonly RetainedEntry[]) {
-  return shown.map(row => [row.key, row.firstSeenAt]);
-}
-
-function retainedKeys(rows: readonly RetainedEntry[]) {
-  return rows.map(row => [row.key, row.firstSeenAt, row.lastSeenAt, row.highValue]);
-}
-
-// 回调由宿主依次调用一次，Rust 根据回调结果做排序、淘汰和保留判定。
-function classified(current: readonly LiveNearbyPet[], classify: (pet: LiveNearbyPet) => RetainClassify) {
-  return current.map(pet => [pet.key, classify(pet).highValue]);
-}
-
-// 在场行是 [当前下标, 首次出现时间, 高价值]，离场行只返回旧常驻下标。
-// 两类下标各自保持原始顺序，恢复原始 pet 引用，拒绝越界、乱序和重复下标。
-function restoreRows(
-  op: string,
-  result: unknown,
-  current: readonly LiveNearbyPet[],
-  previous: readonly RetainedEntry[],
-  now: number,
-): RetainedEntry[] {
-  if (!Array.isArray(result)) return invalid(op);
-  let lastCurrent = -1;
-  let lastPrevious = -1;
-  return result.map(row => {
-    if (typeof row === 'number') {
-      if (!Number.isInteger(row) || row <= lastPrevious || row >= previous.length) return invalid(op);
-      lastPrevious = row;
-      return { ...previous[row], present: false };
-    }
-    if (!Array.isArray(row) || row.length !== 3 || lastPrevious >= 0) return invalid(op);
-    const [index, firstSeenAt, highValue] = row;
-    if (!Number.isInteger(index) || index <= lastCurrent || index >= current.length
-      || !Number.isFinite(firstSeenAt) || typeof highValue !== 'boolean') return invalid(op);
-    lastCurrent = index;
-    const pet = current[index];
-    return { key: pet.key, pet, firstSeenAt, lastSeenAt: now, present: true, highValue };
-  });
-}
+/** 真正值得常驻的牌子：炫彩 / 异色 / 污染；体重牌、单声音牌不常驻。 */
+const KEEP_KINDS = new Set(['colorful', 'shiny', 'pollution']);
 
 /**
  * 常驻列表的「高价值」口径（2026-11-06 用户反馈收紧，2026-11-09 补回稀有）：
@@ -90,8 +42,9 @@ function restoreRows(
  * 不再进入常驻列表。
  */
 export function isHighValuePet(pet: LiveNearbyPet): boolean {
-  const result = invokeOrThrow('isHighValuePet', [facts(pet)]);
-  return typeof result === 'boolean' ? result : invalid('isHighValuePet');
+  return pet.rare
+    || Boolean(pet.alertReason)
+    || pet.kinds.some((kind) => KEEP_KINDS.has(kind));
 }
 
 export interface RetainOptions {
@@ -107,15 +60,7 @@ export function retainablePets(
   current: readonly LiveNearbyPet[],
   classify: (pet: LiveNearbyPet) => RetainClassify,
 ): LiveNearbyPet[] {
-  const flags = current.map(pet => classify(pet).highValue);
-  const result = invokeOrThrow('retainablePets', [flags]);
-  if (!Array.isArray(result)) return invalid('retainablePets');
-  let last = -1;
-  return result.map(index => {
-    if (!Number.isInteger(index) || index <= last || index >= current.length) return invalid('retainablePets');
-    last = index;
-    return current[index];
-  });
+  return current.filter((pet) => classify(pet).highValue);
 }
 
 /**
@@ -134,16 +79,29 @@ export function composeNearbyRows(
   now: number,
   classify: (pet: LiveNearbyPet) => RetainClassify,
 ): RetainedEntry[] {
-  const result = invokeOrThrow('composeNearbyRows', [
-    shownKeys(shown), retainedKeys(retained), classified(current, classify), now,
-  ]);
-  return restoreRows('composeNearbyRows', result, current, retained, now);
-}
+  const shownByKey = new Map(shown.map((entry) => [entry.key, entry]));
+  const retainedByKey = new Map(retained.map((entry) => [entry.key, entry]));
+  const currentKeys = new Set(current.map((pet) => pet.key));
+  const rows: RetainedEntry[] = [];
 
-// JSON 将非有限数写成 null。保留显式 Infinity（无上限）及 NaN（比较恒假）的语义。
-function numericLimit(value: number): number {
-  if (Number.isFinite(value)) return value;
-  return value === -Infinity ? -Number.MAX_VALUE : Number.MAX_VALUE;
+  for (const pet of current) {
+    const before = shownByKey.get(pet.key) ?? retainedByKey.get(pet.key);
+    rows.push({
+      key: pet.key,
+      pet,
+      firstSeenAt: before?.firstSeenAt ?? now,
+      lastSeenAt: now,
+      present: true,
+      highValue: classify(pet).highValue,
+    });
+  }
+
+  for (const entry of retained) {
+    if (currentKeys.has(entry.key)) continue;
+    rows.push({ ...entry, present: false });
+  }
+
+  return rows;
 }
 
 export function pruneRetained(
@@ -153,36 +111,37 @@ export function pruneRetained(
   classify: (pet: LiveNearbyPet) => RetainClassify,
   options: RetainOptions = {},
 ): RetainedEntry[] {
-  const result = invokeOrThrow('pruneRetained', [
-    [], retainedKeys(previous), classified(current, classify), now,
-    numericLimit(options.ttlMs ?? RETAIN_TTL_MS), numericLimit(options.maxEntries ?? RETAIN_MAX_ENTRIES),
-  ]);
-  return restoreRows('pruneRetained', result, current, previous, now);
-}
+  const ttlMs = options.ttlMs ?? RETAIN_TTL_MS;
+  const maxEntries = options.maxEntries ?? RETAIN_MAX_ENTRIES;
+  const previousByKey = new Map(previous.map((entry) => [entry.key, entry]));
+  const currentKeys = new Set(current.map((pet) => pet.key));
+  const rows: RetainedEntry[] = [];
 
-/** 同一批快照只跨桥一次，常驻与展示两份结果引用同一批原始精灵。 */
-export function updateNearbyFrame(
-  shown: readonly RetainedEntry[],
-  previous: readonly RetainedEntry[],
-  current: readonly LiveNearbyPet[],
-  now: number,
-  hits: ReadonlyMap<LiveNearbyPet, boolean>,
-): { retained: RetainedEntry[]; rows: RetainedEntry[] } {
-  // 旧桥按固定下标读取，只省略末尾的 false / 空标签；命中时保留分类占位。
-  const live = current.map(pet => {
-    const hit = hits.get(pet) === true;
-    if (!hit && !pet.rare && !pet.alertReason && !pet.kinds?.length) return [pet.key];
-    const flags = pet.kinds?.length ? facts(pet)
-      : pet.alertReason ? [pet.rare, true]
-      : pet.rare ? [true] : [];
-    return hit ? [pet.key, flags, true] : [pet.key, flags];
-  });
-  const result = invokeOrThrow('updateNearbyFrame', [
-    shownKeys(shown), retainedKeys(previous), live, now, RETAIN_TTL_MS, RETAIN_MAX_ENTRIES,
-  ]);
-  if (!Array.isArray(result) || result.length !== 2) return invalid('updateNearbyFrame');
-  return {
-    retained: restoreRows('updateNearbyFrame', result[0], current, previous, now),
-    rows: restoreRows('updateNearbyFrame', result[1], current, previous, now),
-  };
+  for (const pet of current) {
+    const before = previousByKey.get(pet.key);
+    const result = classify(pet);
+    rows.push({
+      key: pet.key,
+      pet,
+      firstSeenAt: before?.firstSeenAt ?? now,
+      lastSeenAt: now,
+      present: true,
+      highValue: result.highValue,
+    });
+  }
+
+  for (const entry of previous) {
+    if (currentKeys.has(entry.key)) continue;
+    // 普通精灵离开视野即清理，不进入常驻
+    if (!entry.highValue) continue;
+    if (now - entry.lastSeenAt > ttlMs) continue;
+    rows.push({ ...entry, present: false });
+  }
+
+  if (rows.length <= maxEntries) return rows;
+  // 超上限时先淘汰「已离开」的旧记录，再淘汰最久没出现的
+  const ordered = [...rows].sort((left, right) =>
+    Number(left.present) - Number(right.present) || left.lastSeenAt - right.lastSeenAt);
+  const keep = new Set(ordered.slice(ordered.length - maxEntries).map((row) => row.key));
+  return rows.filter((row) => keep.has(row.key));
 }

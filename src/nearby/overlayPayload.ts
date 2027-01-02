@@ -1,13 +1,13 @@
 import type { DesktopOverlayBattle, DesktopOverlayPet, DesktopOverlayPayload } from '../collector/desktopOverlay';
 import type { LiveNearbyPet, SeasonEncounter } from '../collector/captureProgress';
 import type { NearbySnapshot } from '../collector/nearbyStore';
-import { battleTargetAllows, battleTargetAllowsBatch, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
+import { battleTargetAllows, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
 import { buildRadar } from '../pcap/nearbyRadar';
 import { getNearbyFilter, nearbyFilterAllows, type NearbyFilter } from './nearbyFilterStore';
-import { getNearbyTargets, nearbyRangeAllows } from './nearbyTargetStore';
+import { getNearbyTargets, nearbyRangeAllows, nearbyTargetAllows } from './nearbyTargetStore';
 import type { NearbyOverlayPanels } from './overlayPanels';
 import { countPayloadBuild, capturePerfSummary } from '../collector/perfProbe';
-import { encounterHitsUnifiedTarget, isExtremeVoice } from './unifiedTarget';
+import { encounterHitsUnifiedTarget } from './unifiedTarget';
 
 /**
  * 手机端悬浮面板 payload 组装（2026-11-08，口径 2026-11-09 改为「用户感兴趣」）。
@@ -17,16 +17,14 @@ import { encounterHitsUnifiedTarget, isExtremeVoice } from './unifiedTarget';
  * - 总范围沿用附近页顶部档位：全部 / 稀有（`nearbyFilterStore`，与页面共用同一份状态）；
  * - 再叠加战斗目标那组维度筛选（性格 / 公母 / 声音 / 体型，`battleTargetStore`）：
  *   某维度没勾 = 该维度全部档位通过，勾了只放行命中项，维度之间按目标的 any / all 叠加；
- * - **声音极端值（±100dB）恒放行**：无论当前处于全部 / 稀有 / 目标档，或设置了任何属性筛选，
- *   ±100dB 精灵都无条件进入悬浮窗列表 `pets` 与地图点位 `mapPets`，并恒标 `alert: true`
- *   且计入 `alertTotal`；战斗卡 `hitTarget` 同样对 ±100dB 无条件置为 `true`；
- * - 其余「可提醒」（如体重 + 声音双牌）不能绕过筛选单独放行；
+ * - 命中需求中心恒放行，不受上面两层影响；
+ * - 「可提醒」只是解析阶段按声音 / 体重算出的标记，不能绕过筛选单独放行；
  * - `mapPets` 仍给出附近所有带坐标的精灵（最多 24 只），地图 / 雷达照常画全部；
  * - 方向为 8 方位标签 + 箭头，距离 100 世界单位 = 1 米；
  * - 没有自身坐标时以附近精灵几何中位数为中心，并标记 `selfEstimated`。
  *
  * 2026-11-13 目标精灵：范围选到 `'target'` 时是**替换**语义——列表与 `mapPets` 都只留
- * 蹲守名单里的精灵（±100dB 声音极端值仍恒放行），跳过三档 / 维度放行。
+ * 蹲守名单里的精灵，跳过三档 / 维度 / 需求放行（蹲守时别的精灵都是干扰）。
  */
 
 /**
@@ -42,14 +40,9 @@ export const OVERLAY_MAP_POINT_LIMIT = 24;
 /** 列表标识用的牌子：炫彩 / 异色 / 污染。 */
 const TARGET_KINDS = new Set(['colorful', 'shiny', 'pollution']);
 
-/** 是否触发悬浮窗强提醒：解析标记 alertReason 或声音极端值 ±100dB（兜底异常/老帧）。 */
-function isOverlayAlert(pet: LiveNearbyPet): boolean {
-  return pet.alertReason != null || isExtremeVoice(pet.voiceDb);
-}
-
 /**
- * 精灵是否进悬浮窗列表（2026-11-09；2026-11-13 加目标档；2026-11-25 需求下线；2027-01-02 ±100dB 恒放行）：
- * ±100dB 声音极端值无视范围与维度筛选恒放行；目标档只看蹲守名单；其余档先过附近页总范围（全部 / 稀有），
+ * 精灵是否进悬浮窗列表（2026-11-09；2026-11-13 加目标档；2026-11-25 需求下线）：
+ * 目标档只看蹲守名单；其余档先过附近页总范围（全部 / 稀有），
  * 再过战斗目标那组维度筛选（没设维度 = 全部通过）。
  */
 export function isOverlayTarget(
@@ -58,25 +51,20 @@ export function isOverlayTarget(
   target: BattleTarget = getBattleTarget(),
   targets: readonly number[] = getNearbyTargets(),
 ): boolean {
-  if (isExtremeVoice(pet.voiceDb)) return true;
   if (filter === 'target') return nearbyRangeAllows(filter, pet, targets);
   if (!nearbyFilterAllows(filter, pet)) return false;
-  return battleTargetAllows(target, overlayFacts(pet));
-}
-
-function overlayFacts(pet: LiveNearbyPet) {
-  return {
+  return battleTargetAllows(target, {
     nature: pet.nature || null,
     gender: pet.gender || null,
     voiceDb: pet.voiceDb ?? null,
     // 体型牌与附近列表同源（decorateWildPet → classifyBodySize），不按百分位反推
     bodyKinds: bodyKindsOf(pet.kinds),
-  };
+  });
 }
 
-/** 命中原因（列表只显示最短标识）：可提醒（含 ±100dB）> 稀有 > 炫彩 / 异色 / 污染。 */
+/** 命中原因（列表只显示最短标识）：可提醒 > 稀有 > 炫彩 / 异色 / 污染。 */
 export function overlayHitReason(pet: LiveNearbyPet): string | null {
-  if (isOverlayAlert(pet)) return 'alert';
+  if (pet.alertReason != null) return 'alert';
   if (pet.rare) return 'rare';
   for (const kind of pet.kinds) {
     if (TARGET_KINDS.has(kind)) return kind;
@@ -226,8 +214,8 @@ export function buildDesktopBattle(
     weightPct: encounter.weightPct ?? null,
     voiceDb: encounter.voiceDb ?? null,
     bodyKinds: encounter.bodyKinds ?? [],
-    // 统一提醒目标：精灵名单 + 属性条件（两组都设时需同时命中）；±100dB 声音极端值恒命中。
-    hitTarget: encounterHitsUnifiedTarget(encounter, targets, target) || isExtremeVoice(encounter.voiceDb),
+    // 统一提醒目标：精灵名单 + 属性条件（两组都设时需同时命中），与跑图提醒同源。
+    hitTarget: encounterHitsUnifiedTarget(encounter, targets, target),
     updatedAt,
   };
 }
@@ -290,17 +278,8 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
   const panels = source.panels ?? DEFAULT_PANELS;
   const updatedAt = source.now ?? snapshot?.updatedAt ?? Date.now();
   const pets = snapshot?.pets ?? [];
-  // 地图默认画全部附近精灵；目标档下与列表一致，只留蹲守名单；±100dB 声音极端值无条件恒放行
-  const candidates = pets.filter(
-    (pet) => isExtremeVoice(pet.voiceDb) || nearbyRangeAllows(filter, pet, targets),
-  );
-  // 目标档只看名单（含 ±100dB 恒放行）；其余范围再按属性过滤，±100dB 同样不受属性过滤拦截。
-  const allowed = filter !== 'target' && candidates.length > 0
-    ? battleTargetAllowsBatch(target, candidates.map(overlayFacts))
-    : null;
-  const listed = allowed
-    ? candidates.filter((pet, index) => isExtremeVoice(pet.voiceDb) || allowed[index])
-    : candidates;
+  // 地图默认画全部附近精灵；目标档下与列表一致，只留蹲守名单
+  const listed = pets.filter((pet) => isOverlayTarget(pet, filter, target, targets));
   // 307 是稀疏帧：真实坐标缺失时用里程计估算，保证地图 / 雷达随走动更新（2026-11-10）
   const rawSelf = snapshot?.self ?? null;
   const self = rawSelf ?? snapshot?.estimatedSelf ?? null;
@@ -322,7 +301,9 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
 
   // 地图 / 雷达点位：附近所有带坐标的精灵（普通精灵也画），按距离截断；
   // 目标档只画蹲守名单里的（其它精灵就是干扰）
-  const mapSource = filter === 'target' ? candidates : pets;
+  const mapSource = filter === 'target'
+    ? pets.filter((pet) => nearbyTargetAllows(targets, pet))
+    : pets;
   const mapPets = [...mapSource]
     .filter((pet) => pet.pos != null && Number.isFinite(pet.pos.x) && Number.isFinite(pet.pos.y))
     .sort((left, right) => distanceOf(left) - distanceOf(right) || left.key.localeCompare(right.key))
@@ -334,7 +315,7 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
         key: pet.key,
         kinds: pet.kinds,
         rare: pet.rare,
-        alert: isOverlayAlert(pet),
+        alert: pet.alertReason != null,
         reason: overlayHitReason(pet),
         x: pos.x,
         y: pos.y,
@@ -352,7 +333,7 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
       level: item.level,
       kinds: item.kinds,
       rare: item.rare,
-      alert: isOverlayAlert(item),
+      alert: item.alertReason != null,
       reason: overlayHitReason(item),
       nature: item.nature || null,
       gender: item.gender || null,
@@ -379,7 +360,7 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
     matched: items.length,
     mapPets,
     rareTotal: pets.filter((item) => item.rare).length,
-    alertTotal: pets.filter((item) => isOverlayAlert(item)).length,
+    alertTotal: pets.filter((item) => item.alertReason != null).length,
     selfEstimated: !hasRawSelf,
     selfSource,
     selfAt: snapshot?.selfAt ?? null,

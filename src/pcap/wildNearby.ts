@@ -1,9 +1,10 @@
 import { parseSceneInfo, parseWildEntities, type WildEntityRaw } from '../pcap-decoder/tools/pcap-json-app/src/core';
 import catalog from '../pcap-decoder/tools/pcap-json-app/src/generated/catalog.json';
 import cfgPetMap from '../pcap-decoder/tools/pcap-json-app/src/generated/cfgPetMap.json';
+import { heightPercentOf } from '../shared/bodySize';
 import { species } from '../data/catalog';
-import { weightRangeOf } from './bodySizeClass';
-import { evaluateRareBatch, type RareKind } from './rareRules';
+import { classifyBodySize, weightRangeOf } from './bodySizeClass';
+import { kindsOf, rareAlertReason, weightPercentile, type RareKind } from './rareRules';
 
 /**
  * 野外附近精灵（2026-11-05）。
@@ -105,67 +106,59 @@ export function genderNameOf(genderId: number | null): string {
   return genderId == null ? '' : GENDER_NAMES[genderId] ?? '';
 }
 
-/** 查表、传入真实体型阈值；不根据百分位推断体型牌。 */
-function projectWildPet(raw: WildEntityRaw) {
+/** 给协议实体补上名称、体重百分位、牌子与提醒原因；宠物记录可回填性格/性别。 */
+export function decorateWildPet(raw: WildEntityRaw, detail: WildDetail | null = null): WildPet {
   const special = SPECIAL_CFG_PETS[raw.cfgId];
   const petId = special ? special.petId : cfgToPet[String(raw.cfgId)] ?? null;
   const entry = petId != null ? petById.get(petId) : undefined;
   const weightKg = raw.weight / 1000;
   // 百分位只用于显示，分母是真实区间（25.1~36.5kg），不再是 2% 阈值（25.328 / 36.272）。
   const weightRange = weightRangeOf(entry);
+  const weightPct = weightRange && raw.weight > 0
+    ? weightPercentile({ weightKg, lowKg: weightRange.min, highKg: weightRange.max })
+    : null;
   const heightSize = petId != null ? heightSizeByGameId.get(petId) : undefined;
+  const heightPct = petId != null && raw.height > 0
+    ? heightPercentOf(heightSize, raw.height)
+    : null;
   // 大块头 / 小不点按游戏真实阈值判（阈值 = 区间两端各 2%），与显示百分位解耦。
   const bodySize = petId != null ? bodySizeByGameId.get(petId) : undefined;
+  const bodyKinds = bodySize && heightSize && raw.weight > 0 && raw.height > 0
+    ? classifyBodySize({
+        weightKg,
+        heightM: raw.height / 100,
+        adultSmallWeight: bodySize.small,
+        adultBigWeight: bodySize.big,
+        heightMin: heightSize.min,
+        heightMax: heightSize.max,
+      })
+    : [];
+  const kinds = kindsOf({
+    mutation: raw.mutation,
+    glassType: raw.glassType,
+    voiceDb: raw.voiceDb,
+    small: bodyKinds.includes('small'),
+    big: bodyKinds.includes('big'),
+  });
   return {
+    ...raw,
     petId,
     name: entry?.name ?? special?.name ?? `未知精灵 ${raw.cfgId}`,
-    facts: {
-      mutation: raw.mutation,
-      glassType: raw.glassType,
-      voiceDb: raw.voiceDb,
-      adultSmallWeight: bodySize?.small,
-      adultBigWeight: bodySize?.big,
-      weightKg: raw.weight > 0 ? weightKg : undefined,
-      lowKg: weightRange?.min,
-      highKg: weightRange?.max,
-      heightCm: raw.height,
-      heightMin: heightSize?.min,
-      heightMax: heightSize?.max,
-    },
+    weightPct,
+    heightPct,
+    natureId: detail?.natureId ?? null,
+    nature: detail ? natureNames[String(detail.natureId)] ?? '' : '',
+    gender: detail ? GENDER_NAMES[detail.genderId] ?? '' : '',
+    kinds,
+    rare: kinds.length > 0,
+    alertReason: rareAlertReason({ voiceDb: raw.voiceDb, kinds }),
+    key: String(raw.uniqueId || `${raw.cfgId}:${raw.actorId}`),
   };
-}
-
-/** 采集帧批量查表与判定。记录回填在已知 petId 后执行，不重复计算体型与提醒。 */
-export function decorateWildPets(
-  raws: readonly WildEntityRaw[],
-  detailOf?: (petId: number | null, raw: WildEntityRaw) => WildDetail | null | undefined,
-): WildPet[] {
-  if (!raws.length) return [];
-  const projected = raws.map(projectWildPet);
-  const results = evaluateRareBatch(projected.map(row => row.facts));
-  return raws.map((raw, index) => {
-    const { petId, name } = projected[index];
-    const detail = detailOf?.(petId, raw);
-    return {
-      ...raw,
-      petId,
-      name,
-      ...results[index],
-      natureId: detail?.natureId ?? null,
-      nature: natureNameOf(detail?.natureId ?? null),
-      gender: genderNameOf(detail?.genderId ?? null),
-      key: String(raw.uniqueId || `${raw.cfgId}:${raw.actorId}`),
-    };
-  });
-}
-
-export function decorateWildPet(raw: WildEntityRaw, detail: WildDetail | null = null): WildPet {
-  return decorateWildPets([raw], () => detail)[0];
 }
 
 /** 把一帧业务 payload 解成附近精灵；非实体帧返回空数组。 */
 export function readWildPets(payload: Uint8Array): WildPet[] {
-  return decorateWildPets(parseWildEntities(payload));
+  return parseWildEntities(payload).map((raw) => decorateWildPet(raw));
 }
 
 /** 338 进场景帧 → 场景号。 */

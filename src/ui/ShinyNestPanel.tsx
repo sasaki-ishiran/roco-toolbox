@@ -126,38 +126,6 @@ function pairCardPet(pet: OwnedPet, index = 0): PairCardPet {
   };
 }
 
-/**
- * Rust 桥以 JSON.stringify 序列化入参，会无条件读取背包精灵的每个展示属性。
- * 异色方案计算并不使用身高百分位，桥接入参剔除该字段，避免尚未渲染的亲本被读取。
- */
-function bridgeOwnedPet(pet: OwnedPet): OwnedPet {
-  const {
-    account, gameId, name, form, gender, nature, voiceDb, medalBody, isShiny,
-    weightPercent, captureId, individualBonuses, boxGroup, boxNumber, slotOrder,
-  } = pet;
-  return {
-    account, gameId, name, form, gender, nature, voiceDb, medalBody, isShiny,
-    weightPercent, captureId, individualBonuses, boxGroup, boxNumber, slotOrder,
-  };
-}
-
-/** 桥返回的亲本是普通 JSON 副本；回绑到原背包对象，使卡片只读取实际展示的亲本。 */
-function rebindPlanPets(plans: readonly ShinyPlan[], owned: readonly OwnedPet[]): ShinyPlan[] {
-  const byKey = new Map<string, OwnedPet>();
-  owned.forEach((pet, index) => byKey.set(petKeyOf(pet, index), pet));
-  return plans.map((plan) => {
-    const mother = byKey.get(plan.motherKey) ?? byKey.get(petKeyOf(plan.mother)) ?? plan.mother;
-    const stud = byKey.get(plan.studKey) ?? byKey.get(petKeyOf(plan.stud)) ?? plan.stud;
-    if (mother === plan.mother && stud === plan.stud) return plan;
-    return {
-      ...plan,
-      mother,
-      stud,
-      alternatives: plan.alternatives.map((pet) => byKey.get(petKeyOf(pet)) ?? pet),
-    };
-  });
-}
-
 const GROUP_RANK: Record<ShinyPairGroup, number> = { double: 0, single: 1, form: 2 };
 
 function comparePlans(a: ShinyPlan, b: ShinyPlan, sort: SortKey): number {
@@ -613,24 +581,21 @@ export function ShinyNestPanel({
     () => (activeAccount ? owned.filter((pet) => pet.account === activeAccount) : []),
     [activeAccount, owned],
   );
-  const bridgeOwned = useMemo(() => scopedOwned.map(bridgeOwnedPet), [scopedOwned]);
   const basePlans = useMemo(() => {
     if (waitingGrade) return [];
     // 切回相同条件时覆盖度会重建槽位数组，按内容识别。母本配对不依赖种公的目标槽位。
     const key = JSON.stringify([activeAccount, scope, studTarget ? coverageSlots : null]);
     return cachedPlans(owned, natureOverrides, key, () => {
-      if (studTarget) {
-        return scope ? rebindPlanPets(buildShinyStudPlans(species, bridgeOwned, scope, coverageSlots), scopedOwned) : [];
-      }
-      const built = rebindPlanPets(buildShinyPlans(species, bridgeOwned, naturesOf, scope), scopedOwned);
+      if (studTarget) return scope ? buildShinyStudPlans(species, scopedOwned, scope, coverageSlots) : [];
+      const built = buildShinyPlans(species, scopedOwned, naturesOf, scope);
       if (built.length > 0 || scope?.mode === 'perfect') return built;
       // 常规方案已按 scope 评估。只有兜底路线需要补算目标档位。
-      const fallback = rebindPlanPets(buildShinyFallbackPlans(species, bridgeOwned, naturesOf), scopedOwned);
+      const fallback = buildShinyFallbackPlans(species, scopedOwned, naturesOf);
       return scope ? fallback.map((plan) => ({
         ...plan, evaluation: evaluateShinyPair(plan.mother, plan.stud, scope),
       })) : fallback;
     });
-  }, [owned, activeAccount, scopedOwned, bridgeOwned, natureOverrides, naturesOf, scope, studTarget, coverageSlots, waitingGrade]);
+  }, [owned, activeAccount, scopedOwned, natureOverrides, naturesOf, scope, studTarget, coverageSlots, waitingGrade]);
   /**
    * 真实缺口（2026-12-26 用户口径）：当前账号 + 当前 mode 下，buildShinyMotherGroups 里 quality===true
    * 的蛋物种形态链集合。只在 focus==='mothers' 生效；mode 未选时不传该集合，退回「已配成(done)不算缺口」。

@@ -1,8 +1,6 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
-import { collation } from './rustPlanning';
-import { GRADE_BODY, type PetGrade, type TargetMode } from './petFilters';
+import { classifyGrade, GRADE_BODY, type PetGrade, type TargetMode } from './petFilters';
 import { isBreedableGroup } from './eggs';
-import { type AccountSnapshot } from './parseBackup';
+import { accountKeyOf, type AccountSnapshot } from './parseBackup';
 import type { SpeciesEntry } from './types';
 
 /**
@@ -56,24 +54,18 @@ export type ProductionTarget =
       voice: string;
     };
 
-const indexPayload = (index: ProductionIndex) => ({
-  groups: Object.fromEntries(index.eggGroupsByGameId),
-  capable: Object.fromEntries(index.maleCapableByGameId),
-  eggs: Object.fromEntries(index.eggsByGroup),
-});
+const sortNatures = (natures: Iterable<string>): string[] =>
+  [...new Set(natures)].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
 
-const linesIndexPayload = (lines: ProductionLinesIndex | undefined) =>
-  lines
-    ? Object.fromEntries(
-        [...lines].map(([eggGameId, byGrade]) => [
-          eggGameId,
-          Object.fromEntries([...byGrade].map(([grade, natures]) => [grade, [...natures]])),
-        ]),
-      )
-    : null;
-
-const boolFromRust = (result: unknown): boolean | null =>
-  typeof result === 'boolean' ? result : null;
+const eggGroupsOf = (species: readonly SpeciesEntry[]): Map<number, number[]> => {
+  const map = new Map<number, number[]>();
+  for (const entry of species) {
+    if (entry.eggGameId != null && entry.eggGameId === entry.gameId) {
+      map.set(entry.gameId, (entry.eggGroups ?? []).filter(isBreedableGroup));
+    }
+  }
+  return map;
+};
 
 /**
  * 从账号快照生成产线。每个账号单独算，绝不跨账号拼父母。
@@ -81,14 +73,91 @@ const boolFromRust = (result: unknown): boolean | null =>
 export function buildProductionLines(
   input: BuildProductionLinesInput,
 ): AccountProductionLines[] {
-  const result = invokeOrThrow('buildProductionLines', [input, {
-    natures: collation(input.snapshots.flatMap(({ pets }) =>
-      pets.map(({ nature }) => nature)), 'zh-Hans-CN'),
-    grades: collation(Object.keys(GRADE_BODY)),
-  }]);
-  if (Array.isArray(result)) return result as AccountProductionLines[];
-  throw new RocoBridgeError('buildProductionLines', 'invalid-result');
+  const { snapshots, species, mode } = input;
+  const eggOfGameId = new Map<number, number>();
+  for (const entry of species) {
+    if (entry.eggGameId != null && entry.eggGameId > 0) {
+      eggOfGameId.set(entry.gameId, entry.eggGameId);
+    }
+  }
+  const groupsByEgg = eggGroupsOf(species);
+  const groupsByGameId = new Map<number, number[]>();
+  for (const entry of species) {
+    groupsByGameId.set(entry.gameId, (entry.eggGroups ?? []).filter(isBreedableGroup));
+  }
+
+  return snapshots.map((snapshot) => {
+    const mothers = new Map<string, { eggGameId: number; grade: PetGrade; natures: Set<string> }>();
+    const males = new Map<PetGrade, Array<{ groups: number[]; nature: string }>>();
+
+    for (const pet of snapshot.pets) {
+      const grade = classifyGrade(pet, mode);
+      if (!grade) continue;
+      if (pet.gender === '公') {
+        const groups = groupsByGameId.get(pet.gameId) ?? [];
+        if (groups.length === 0) continue;
+        const list = males.get(grade) ?? [];
+        list.push({ groups, nature: pet.nature });
+        males.set(grade, list);
+        continue;
+      }
+      if (pet.gender !== '母') continue;
+      const eggGameId = eggOfGameId.get(pet.gameId);
+      if (eggGameId == null) continue;
+      const key = `${eggGameId}|${grade}`;
+      const entry = mothers.get(key) ?? {
+        eggGameId,
+        grade,
+        natures: new Set<string>(),
+      };
+      entry.natures.add(pet.nature);
+      mothers.set(key, entry);
+    }
+
+    const lines: ProductionLine[] = [];
+    for (const mother of mothers.values()) {
+      const eggGroups = groupsByEgg.get(mother.eggGameId) ?? [];
+      if (eggGroups.length === 0) continue;
+      const compatibleMales = (males.get(mother.grade) ?? []).filter((male) =>
+        male.groups.some((group) => eggGroups.includes(group)),
+      );
+      if (compatibleMales.length === 0) continue;
+      const natures = new Set(mother.natures);
+      for (const male of compatibleMales) natures.add(male.nature);
+      lines.push({
+        eggGameId: mother.eggGameId,
+        grade: mother.grade,
+        natures: sortNatures(natures),
+      });
+    }
+
+    lines.sort((a, b) => a.eggGameId - b.eggGameId || a.grade.localeCompare(b.grade));
+    return {
+      accountKey: snapshot.accountKey ?? accountKeyOf(snapshot),
+      lines,
+    };
+  });
 }
+
+/**
+ * 产线档位 → 能匹配的声音标签。
+ *
+ * 产线只记档位、不记具体分贝，所以 +100 与婉转声 / -100 与粗嗓门在档位上等价，
+ * 四标签互通（2026-10-28b）。这里与目标模式无关，判定统一用这一张表
+ * （2026-10-29 代码审查 B1-L01：原来按 mode 分层再合并，mode 实际不生效）。
+ */
+const VOICE_GRADES: Record<string, readonly PetGrade[]> = {
+  '+100': ['大婉', '小婉'],
+  婉转声: ['大婉', '小婉'],
+  '-100': ['大粗', '小粗'],
+  粗嗓门: ['大粗', '小粗'],
+};
+
+const gradeMatchesTarget = (grade: PetGrade, target: ProductionTarget): boolean => {
+  if (target.body && GRADE_BODY[grade] !== target.body) return false;
+  if (!target.voice) return true;
+  return (VOICE_GRADES[target.voice] ?? []).includes(grade);
+};
 
 /**
  * 产线判定用的图鉴索引：一次构建，供 `lineSuppliesTarget` 反复使用。
@@ -140,9 +209,15 @@ export function lineSuppliesTarget(
   target: ProductionTarget,
   index: ProductionIndex,
 ): boolean {
-  const result = boolFromRust(invokeOrThrow('lineSuppliesTarget', [line, target, indexPayload(index)]));
-  if (result !== null) return result;
-  throw new RocoBridgeError('lineSuppliesTarget', 'invalid-result');
+  if (target.kind === 'mother') {
+    if (line.eggGameId !== target.eggGameId) return false;
+  } else {
+    const groups = index.eggGroupsByGameId.get(line.eggGameId) ?? [];
+    if (!groups.includes(target.groupId)) return false;
+    if (index.maleCapableByGameId.get(line.eggGameId) !== true) return false;
+  }
+  if (target.nature && !line.natures.includes(target.nature)) return false;
+  return gradeMatchesTarget(line.grade, target);
 }
 
 /** 一组产线（一个账号 / 一个小组）里是否有人能满足目标。 */
@@ -151,9 +226,7 @@ export function linesSupplyTarget(
   target: ProductionTarget,
   index: ProductionIndex,
 ): boolean {
-  const result = boolFromRust(invokeOrThrow('linesSupplyTarget', [lines, target, indexPayload(index)]));
-  if (result !== null) return result;
-  throw new RocoBridgeError('linesSupplyTarget', 'invalid-result');
+  return lines.some((line) => lineSuppliesTarget(line, target, index));
 }
 
 /**
@@ -194,11 +267,14 @@ export function linesIndexSuppliesEgg(
   eggGameId: number,
   target: ProductionTarget,
 ): boolean {
-  const result = boolFromRust(
-    invokeOrThrow('linesIndexSuppliesEgg', [linesIndexPayload(lines), eggGameId, target]),
-  );
-  if (result !== null) return result;
-  throw new RocoBridgeError('linesIndexSuppliesEgg', 'invalid-result');
+  const byGrade = lines?.get(eggGameId);
+  if (!byGrade) return false;
+  for (const [grade, natures] of byGrade) {
+    if (!gradeMatchesTarget(grade, target)) continue;
+    if (target.nature && !natures.has(target.nature)) continue;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -210,13 +286,10 @@ export function linesIndexSuppliesTarget(
   target: ProductionTarget,
   productionIndex: ProductionIndex,
 ): boolean {
-  const result = boolFromRust(
-    invokeOrThrow('linesIndexSuppliesTarget', [
-      linesIndexPayload(lines),
-      target,
-      indexPayload(productionIndex),
-    ]),
-  );
-  if (result !== null) return result;
-  throw new RocoBridgeError('linesIndexSuppliesTarget', 'invalid-result');
+  if (!lines) return false;
+  if (target.kind === 'mother') return linesIndexSuppliesEgg(lines, target.eggGameId, target);
+  for (const eggGameId of productionIndex.eggsByGroup.get(target.groupId) ?? []) {
+    if (linesIndexSuppliesEgg(lines, eggGameId, target)) return true;
+  }
+  return false;
 }

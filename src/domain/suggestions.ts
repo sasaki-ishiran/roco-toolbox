@@ -1,15 +1,3 @@
-/**
- * 优质种公推荐与空清单提示（Rust 域实现，经 rustBridge 调用）。
- *
- * 去 TS 兼容（P1，T-20270101-01）：所有计算走 Rust 桥，无 TS 回退。
- * - `invokeOrThrow` 是唯一桥入口：桥不可用 → RocoBridgeError(op, 'bridge-unavailable')；
- *   桥判不支持（undefined / 显式 { unsupported: true }）→ 'unsupported'；桥自身抛错原样传播。
- * - 结果形状由本模块按各 op 语义校验（computeStudRecommendations → Array，
- *   emptyRecommendationsNote / studEmptyNote → string，findUncataloguedCount → number），
- *   不符 → RocoBridgeError(op, 'invalid-result')。
- * - 入参仍按原口径整形后 JSON 序列化传给 Rust（wishes 投影 / stud 投影 / speciesGameIds 展开为数组）。
- */
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { SwapWish } from './swapPlan';
 import type { TargetGrade } from './petFilters';
 
@@ -41,28 +29,44 @@ export interface StudRecommendation {
  *
  * 去重：多个缺口（不同蛋组）可能收敛到同一只精灵的同一性格同一档位，
  * 按 (gameId, natureName, grade) 聚合成一条，组别合并展示（组A × 组B）。
- * 去重与聚合在 Rust 侧完成；本模块只做 wishes 投影后传桥。
  */
 export function computeStudRecommendations(wishes: SwapWish[]): StudRecommendation[] {
-  const input = wishes.map(({ suggested, fillGroups, groupLabels, natureName, grade }) => ({
-    suggested: { gameId: suggested.gameId, displayName: suggested.displayName, name: '', number: '', owned: false },
-    fillGroups, groupLabels, natureName, grade,
-    score: 0, optionCount: 0, unownedOptionCount: 0, unlockedCells: 0, unlockedCellKeys: [],
-  }));
-  const result = invokeOrThrow('computeStudRecommendations', [input]);
-  if (!Array.isArray(result)) throw new RocoBridgeError('computeStudRecommendations', 'invalid-result');
-  return result as StudRecommendation[];
+  const byPair = new Map<string, StudRecommendation>();
+  for (const wish of wishes) {
+    const gameId = wish.suggested.gameId;
+    const natureName = wish.natureName;
+    const key = `${gameId}|${natureName}|${wish.grade}`;
+    const existing = byPair.get(key);
+    if (existing) {
+      // 同一个缺口反复出现时，组别取并集
+      for (const label of wish.groupLabels) {
+        if (!existing.groupLabels.includes(label)) existing.groupLabels.push(label);
+      }
+      for (const groupId of wish.fillGroups) {
+        if (!existing.groupIds.includes(groupId)) existing.groupIds.push(groupId);
+      }
+      continue;
+    }
+    byPair.set(key, {
+      id: `${gameId}|${natureName}|${wish.grade}|${wish.fillGroups.join('+')}`,
+      natureName,
+      displayName: wish.suggested.displayName,
+      groupIds: [...wish.fillGroups],
+      groupLabels: [...wish.groupLabels],
+      grade: wish.grade,
+      gameId,
+    });
+  }
+  return [...byPair.values()];
 }
 
 /** 当推荐清单为空时给一句收尾说明。 */
 export function emptyRecommendationsNote(
   stud: { groupCount: number; passedGroups: number },
 ): string {
-  const result = invokeOrThrow('emptyRecommendationsNote', [
-    { groupCount: stud.groupCount, passedGroups: stud.passedGroups },
-  ]);
-  if (typeof result !== 'string') throw new RocoBridgeError('emptyRecommendationsNote', 'invalid-result');
-  return result;
+  return stud.groupCount > 0 && stud.passedGroups === stud.groupCount
+    ? '种公网络已全通，没有要补的缺口'
+    : '当前没有要换的缺口';
 }
 
 /**
@@ -76,19 +80,16 @@ export function studEmptyNote(input: {
   hasData: boolean;
   stud: { groupCount: number; passedGroups: number };
 }): string {
-  const result = invokeOrThrow('studEmptyNote', [{
-    hasData: input.hasData,
-    stud: { groupCount: input.stud.groupCount, passedGroups: input.stud.passedGroups },
-  }]);
-  if (typeof result !== 'string') throw new RocoBridgeError('studEmptyNote', 'invalid-result');
-  return result;
+  if (!input.hasData) return '采集或同步数据后给出建议';
+  if (input.stud.groupCount === 0) {
+    return '还没设置有效的种公目标：先在看板勾目标档位、覆盖度勾蛋组';
+  }
+  return emptyRecommendationsNote(input.stud);
 }
 
 export function findUncataloguedCount(
   ownedGameIds: number[],
   speciesGameIds: Set<number>,
 ): number {
-  const result = invokeOrThrow('findUncataloguedCount', [ownedGameIds, [...speciesGameIds]]);
-  if (typeof result !== 'number') throw new RocoBridgeError('findUncataloguedCount', 'invalid-result');
-  return result;
+  return ownedGameIds.filter((id) => !speciesGameIds.has(id)).length;
 }

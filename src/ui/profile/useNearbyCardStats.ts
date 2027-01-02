@@ -3,7 +3,6 @@ import { battleTargetHit, useBattleTarget } from '../../collector/battleTargetSt
 import { useNearbySnapshot } from '../../collector/nearbyStore';
 import { useNearbyTargets } from '../../nearby/nearbyTargetStore';
 import type { SeasonEncounter } from '../../collector/captureProgress';
-import { useRustBridgeReady } from '../useRustBridgeReady';
 
 /**
  * 「我的」页附近卡的数据（2026-11-28 UX1 方案 A）。
@@ -26,7 +25,6 @@ export function useNearbyCardStats(): NearbyCardStats {
   const snapshot = useNearbySnapshot();
   const targets = useNearbyTargets();
   const battleTarget = useBattleTarget();
-  const bridgeReady = useRustBridgeReady();
 
   return useMemo(() => {
     const pets = snapshot?.pets ?? [];
@@ -36,8 +34,8 @@ export function useNearbyCardStats(): NearbyCardStats {
       rare: pets.filter((pet) => pet.rare).length,
       targets: targets.length,
       encounter,
-      hit: bridgeReady && encounter != null && battleTargetHit(battleTarget, encounter),
+      hit: encounter != null && battleTargetHit(battleTarget, encounter),
       updatedAt: snapshot?.updatedAt ?? null,
     };
-  }, [snapshot, targets.length, battleTarget, bridgeReady]);
+  }, [snapshot, targets.length, battleTarget]);
 }

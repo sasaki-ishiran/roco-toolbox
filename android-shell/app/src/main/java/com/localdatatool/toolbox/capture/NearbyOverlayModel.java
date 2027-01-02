@@ -453,14 +453,6 @@ public final class NearbyOverlayModel {
         return builder.toString();
     }
 
-    /** 卡片第一行体型徽章文案：含 big 返回「大块头」，含 small 返回「小不点」，否则空串。 */
-    public static String petBodyBadgeLabel(Pet pet) {
-        if (pet == null || pet.kinds == null) return "";
-        if (pet.kinds.contains("big")) return "大块头";
-        if (pet.kinds.contains("small")) return "小不点";
-        return "";
-    }
-
     /** 声音只显示具体分贝（用户要求）；没有数据整段省略，不输出 null。 */
     private static String voiceText(Pet pet) {
         if (pet.voiceDb == null) return "";
@@ -597,33 +589,6 @@ public final class NearbyOverlayModel {
             if (!label.isEmpty()) badges.add(new BattleBadge(label, badgeToneOf(kind)));
         }
         return badges;
-    }
-
-    /** 战斗 HUD 顶部徽章栏放行的 tone：特性（异色/奇异/污染/炫彩）+ 体型（大块头/小不点）。 */
-    public static boolean isBattleHeaderBadgeTone(String tone) {
-        return "shiny".equals(tone)
-            || "exotic".equals(tone)
-            || "pollution".equals(tone)
-            || "colorful".equals(tone)
-            || "body".equals(tone);
-    }
-
-    /** 战斗个体是否命中大块头 / 小不点（用于第三行体重/身高文字高亮）。 */
-    public static boolean battleHasBodyHighlight(Battle battle) {
-        if (battle == null) return false;
-        return battle.bodyKinds.contains("big")
-            || battle.bodyKinds.contains("small")
-            || battle.kinds.contains("big")
-            || battle.kinds.contains("small");
-    }
-
-    /** 战斗个体声音极端值档位：0 = 普通，1 = 96 <= |dB| < 100，2 = |dB| >= 100。 */
-    public static int battleVoiceHighlightLevel(Double voiceDb) {
-        if (voiceDb == null || !Double.isFinite(voiceDb)) return 0;
-        double absDb = Math.abs(voiceDb);
-        if (absDb >= 100.0) return 2;
-        if (absDb >= 96.0) return 1;
-        return 0;
     }
 
     /** 战斗区性格值：没有确认/缺失时给「—」，不伪造性格。 */
