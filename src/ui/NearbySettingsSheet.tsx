@@ -11,6 +11,7 @@ import { isDesktopOverlaySupported } from '../collector/desktopOverlay';
 import { isDesktopShell } from '../collector/nativeCollector';
 import { toggleRareAlert, useRareAlert } from '../collector/rareAlertStore';
 import { allNatureNames, eggGroupNames, species, targetNaturePool } from '../data/catalog';
+import { fuzzySpeciesScore } from '../domain/blessing';
 import type { PetTag } from '../domain/petFilters';
 import { setNearbyFilter, useNearbyFilter, type NearbyFilter } from '../nearby/nearbyFilterStore';
 import {
@@ -92,8 +93,17 @@ function NearbySettingsSheetContent({
     const keyword = targetQuery.trim();
     if (!keyword) return [];
     return species
-      .filter((entry) => entry.name.includes(keyword) || (entry.officialName ?? '').includes(keyword))
-      .slice(0, TARGET_SEARCH_LIMIT);
+      .map((entry) => ({
+        entry,
+        score: Math.min(
+          fuzzySpeciesScore(entry.name, keyword),
+          entry.officialName ? fuzzySpeciesScore(entry.officialName, keyword) : 99,
+        ),
+      }))
+      .filter(({ score }) => score < 99)
+      .sort((a, b) => a.score - b.score)
+      .slice(0, TARGET_SEARCH_LIMIT)
+      .map(({ entry }) => entry);
   }, [targetQuery]);
 
   const selectedNatures = useMemo(

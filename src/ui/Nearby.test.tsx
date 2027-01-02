@@ -274,6 +274,26 @@ describe('附近页（推倒重制版）', () => {
     expect(screen.getByTestId('nearby-tier-focus').textContent).not.toContain('护主犬');
   });
 
+  test('目标精灵搜索支持中文片段、拼音全拼/首字母与同音错字', () => {
+    feed();
+    render(<Nearby onNavigate={vi.fn()} />);
+    openSettings();
+
+    const search = screen.getByTestId('nearby-target-search');
+    fireEvent.change(search, { target: { value: 'maodou' } });
+    expect(screen.getByTestId('nearby-target-option-3122')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'mm' } });
+    expect(screen.getByTestId('nearby-target-option-3001')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '毛豆' } });
+    expect(screen.getByTestId('nearby-target-option-3122')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '喷火龙' } });
+    expect(screen.queryByTestId(/^nearby-target-option-/)).toBeNull();
+    expect(screen.getByText('没有匹配的精灵，换个关键词试试')).toBeTruthy();
+  });
+
   test('目标都不在视野时只给等待提示，不列别的精灵', () => {
     feed();
     act(() => {
