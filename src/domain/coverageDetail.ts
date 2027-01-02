@@ -1,6 +1,12 @@
 import type { TargetGrade, TargetMode } from './petFilters';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
-import { buildCoverageIndex, matchedPetsOfCell, type CoverageCell, type CoverageState } from './studCoverage';
+import {
+  buildCoverageIndex,
+  matchedPetsOfCell,
+  type CoverageCell,
+  type CoverageIndex,
+  type CoverageState,
+} from './studCoverage';
+import { speciesDisplayName } from './speciesName';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 export interface PetRef {
@@ -43,11 +49,23 @@ export interface CoverageDetailInput {
   mode: TargetMode;
 }
 
-/** 盒子位置文案（纯展示辅助，不参与任何判定；UI 直接拿 OwnedPet 调它）。 */
 export const boxLabel = (pet: OwnedPet): string => {
   if (!pet.boxGroup) return '位置未知';
   return pet.slotOrder != null ? `${pet.boxGroup} 第${pet.slotOrder}位` : pet.boxGroup;
 };
+
+const toRef = (pet: OwnedPet, label: string): PetRef => ({
+  gameId: pet.gameId,
+  name: label,
+  account: pet.account,
+  box: boxLabel(pet),
+  gender: pet.gender,
+  voiceDb: pet.voiceDb,
+  medalBody: pet.medalBody,
+  nature: pet.nature,
+  ...(pet.isShiny && { isShiny: true }),
+  ...(pet.isColorful && { isColorful: true }),
+});
 
 /**
  * 把覆盖度的每个目标展开成「具体是哪几只精灵」。
@@ -64,60 +82,66 @@ export const boxLabel = (pet: OwnedPet): string => {
 export function describeCoverageCells(input: CoverageDetailInput): CoverageCellDetail[] {
   const { cells, species, owned, mode } = input;
 
-  // Rust 的 CoverageCell.matched 是必填 Vec；旧数据缺 matched 时按同一口径补齐。
-  const bridgedCells = cells.some((cell) => cell.matched === undefined)
-    ? cells.map((cell) =>
-        cell.matched !== undefined
-          ? cell
-          : { ...cell, matched: matchedPetsOfCell(owned, buildCoverageIndex(species), cell, mode) },
-      )
-    : cells;
-  const rust = invokeOrThrow('DescribeCoverageCells', [{ cells: bridgedCells, species, owned, mode }]);
-  // Rust 的 PetRef 对 isShiny/isColorful 总是序列化布尔值；上游 TS 仅在真值时才带键。
-  const normalizeRef = (value: unknown): PetRef => {
-    const ref = { ...(value as PetRef) };
-    if (ref.isShiny === false) delete ref.isShiny;
-    if (ref.isColorful === false) delete ref.isColorful;
-    return ref;
-  };
-  const isRef = (value: unknown): boolean =>
-    typeof value === 'object' && value !== null &&
-    typeof (value as PetRef).gameId === 'number' &&
-    typeof (value as PetRef).name === 'string' &&
-    typeof (value as PetRef).account === 'string' &&
-    typeof (value as PetRef).box === 'string' &&
-    typeof (value as PetRef).voiceDb === 'number' &&
-    typeof (value as PetRef).medalBody === 'string' &&
-    typeof (value as PetRef).nature === 'string';
-  if (
-    Array.isArray(rust) &&
-    rust.every((item) => {
-      if (typeof item !== 'object' || item === null) return false;
-      const detail = item as CoverageCellDetail;
-      return (
-        typeof detail.groupId === 'number' &&
-        typeof detail.natureId === 'number' &&
-        typeof detail.natureName === 'string' &&
-        typeof detail.grade === 'string' &&
-        typeof detail.state === 'string' &&
-        Array.isArray(detail.studs) &&
-        detail.studs.every(isRef) &&
-        (detail.mother === undefined || isRef(detail.mother)) &&
-        (detail.academyParent === undefined || isRef(detail.academyParent)) &&
-        (detail.partner === undefined || isRef(detail.partner))
-      );
-    })
-  ) {
-    return (rust as CoverageCellDetail[]).map((detail) => {
-      const normalized: CoverageCellDetail = {
-        ...detail,
-        studs: detail.studs.map(normalizeRef),
-      };
-      if (normalized.mother !== undefined) normalized.mother = normalizeRef(normalized.mother);
-      if (normalized.academyParent !== undefined) normalized.academyParent = normalizeRef(normalized.academyParent);
-      if (normalized.partner !== undefined) normalized.partner = normalizeRef(normalized.partner);
-      return normalized;
-    });
-  }
-  throw new RocoBridgeError('DescribeCoverageCells', 'invalid-result');
+  const speciesByGameId = new Map<number, SpeciesEntry>();
+  for (const entry of species) speciesByGameId.set(entry.gameId, entry);
+  /**
+   * 图鉴索引与「哪些精灵属于这一格」只在 studCoverage 有一份：
+   * 统计层把匹配结果放进 `cell.matched`，这里直接用；只有手工构造的旧数据才按同一判定现算（R2-4-M04）。
+   */
+  let index: CoverageIndex | null = null;
+  const indexOf = (): CoverageIndex => (index ??= buildCoverageIndex(species));
+  const labelFor = (pet: OwnedPet): string =>
+    speciesDisplayName(speciesByGameId.get(pet.gameId), pet.name);
+
+  return cells.map((cell) => {
+    // 该蛋组里、档位正好是这个槽位要求的个体
+    const matched = cell.matched ?? matchedPetsOfCell(owned, indexOf(), cell, mode);
+
+    const studs = matched
+      .filter((pet) => pet.gender === '公' && pet.nature === cell.natureName)
+      .map((pet) => toRef(pet, labelFor(pet)));
+    // 母本必须**自带这个性格**、且**她这物种能出公**（后代随母方，出不了公就孵不出种公）
+    const mother = matched.find(
+      (pet) => pet.gender === '母' && pet.nature === cell.natureName && indexOf().canBreedMale(pet),
+    );
+    // 学院小窝那一对必须**同账号**（2026-10-07 修）：不同账号的精灵不能一起孵蛋，
+    // 之前是在全账号混池里各挑一只，会把两个账号的精灵配成一对（假的「可迭代」）。
+    // 所以按账号分组，找「本账号里既有学院那只、又有同档位异性」的账号；
+    // 一只账号里配不上就换下一个账号；都配不上就都不给（界面本来也只在两只都有时才显示）。
+    let academyParent: OwnedPet | undefined;
+    let partner: OwnedPet | undefined;
+    if (studs.length === 0) {
+      const byAccount = new Map<string, OwnedPet[]>();
+      for (const pet of matched) {
+        const list = byAccount.get(pet.account) ?? [];
+        list.push(pet);
+        byAccount.set(pet.account, list);
+      }
+      for (const pets of byAccount.values()) {
+        const parent = pets.find(
+          (pet) => pet.nature === cell.natureName && pet.gender !== '未知' && indexOf().canBreedMale(pet),
+        );
+        if (!parent) continue;
+        const mate = pets.find(
+          (pet) => pet !== parent && pet.gender !== parent.gender && pet.gender !== '未知',
+        );
+        if (!mate) continue;
+        academyParent = parent;
+        partner = mate;
+        break;
+      }
+    }
+
+    return {
+      groupId: cell.groupId,
+      natureId: cell.natureId,
+      natureName: cell.natureName,
+      grade: cell.grade,
+      state: cell.state,
+      studs,
+      mother: mother ? toRef(mother, labelFor(mother)) : undefined,
+      academyParent: academyParent ? toRef(academyParent, labelFor(academyParent)) : undefined,
+      partner: partner ? toRef(partner, labelFor(partner)) : undefined,
+    };
+  });
 }

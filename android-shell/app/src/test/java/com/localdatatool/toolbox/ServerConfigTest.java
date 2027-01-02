@@ -15,16 +15,10 @@ import static org.junit.Assert.fail;
  */
 public class ServerConfigTest {
 
-    @Test public void defaultMatchesChannelBuildConfigAndProductionIsKept() {
-        // 默认地址与测试站地址随 BuildConfig 通道参数切换；正式服地址恒定保留
-        assertEquals(BuildConfig.DEFAULT_SERVER_URL, ServerConfig.DEFAULT_BASE_URL);
-        assertEquals(BuildConfig.TEST_SERVER_URL, ServerConfig.TEST_BASE_URL);
+    @Test public void defaultIsTestSiteAndProductionIsKept() {
+        // 1.3 内测包：装上就是测试服，正式服地址保留给连点互切
+        assertEquals("https://test.roco-toolbox.pages.dev", ServerConfig.DEFAULT_BASE_URL);
         assertEquals("https://roco-toolbox.pages.dev", ServerConfig.PRODUCTION_BASE_URL);
-        if ("internal".equals(BuildConfig.CHANNEL)) {
-            assertEquals("https://test.roco-toolbox.pages.dev", ServerConfig.DEFAULT_BASE_URL);
-        } else {
-            assertEquals(ServerConfig.PRODUCTION_BASE_URL, ServerConfig.DEFAULT_BASE_URL);
-        }
     }
 
     @Test public void trimsAndStripsTrailingSlashes() {

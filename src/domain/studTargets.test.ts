@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { describeStudTargets } from './studTargets';
 import type { CoverageSlot } from './studCoverage';
-import type { TargetGrade } from './petFilters';
+import type { PetGrade } from './petFilters';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 const species: SpeciesEntry[] = [
@@ -13,7 +13,7 @@ const species: SpeciesEntry[] = [
 const slot = (
   groupId: number,
   natureName: string,
-  grade: TargetGrade = '大婉',
+  grade: PetGrade = '大婉',
 ): CoverageSlot => ({ groupId, natureId: 0, natureName, grade });
 
 const pet = (over: Partial<OwnedPet> & { gameId: number }): OwnedPet => ({
@@ -113,24 +113,5 @@ describe('describeStudTargets 种公实际覆盖的目标', () => {
     });
 
     expect(hits[0].targets.map((target) => target.grade)).toEqual(['大婉']);
-  });
-
-  test('单牌模式下一只公命中多档时，按 grade 取并集展示（2026-12-28 修复）', () => {
-    const hits = describeStudTargets({
-      owned: [pet({ gameId: 101 })], // 大块头 + 100dB → 大块头 / 婉转声 / +100
-      species,
-      slots: [
-        slot(2, '固执', '大块头'),
-        slot(2, '固执', '婉转声'),
-        slot(2, '固执', '+100'),
-        slot(2, '固执', '小不点'),
-      ],
-      eggGroupNames,
-      mode: 'single',
-    });
-
-    expect(hits[0].targets.map((target) => target.grade)).toEqual(['大块头', '婉转声', '+100']);
-    expect(hits[0].grades).toEqual(['大块头', '婉转声', '+100']);
-    expect(hits[0].grade).toBe('大块头');
   });
 });

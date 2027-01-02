@@ -1,35 +1,7 @@
-import { type TargetGrade, type TargetMode } from './petFilters';import type { CoverageSlot } from './studCoverage';
+import { matchesTargetGrade, type TargetGrade, type TargetMode } from './petFilters';
+import { isBreedableGroup } from './eggs';
+import type { CoverageSlot } from './studCoverage';
 import type { OwnedPet, SpeciesEntry } from './types';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
-
-const TARGET_GRADES: readonly string[] = [
-  '大婉', '小婉', '大粗', '小粗',
-  '大块头', '小不点', '婉转声', '+100', '粗嗓门', '-100',
-];
-const isTargetGrade = (value: unknown): value is TargetGrade =>
-  typeof value === 'string' && TARGET_GRADES.includes(value);
-const isStudPetHits = (value: unknown): value is StudPetHit[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as StudPetHit).petIndex === 'number' &&
-      ((item as StudPetHit).grade === null || isTargetGrade((item as StudPetHit).grade)) &&
-      ((item as StudPetHit).grades === undefined ||
-        (Array.isArray((item as StudPetHit).grades) &&
-          ((item as StudPetHit).grades?.every(isTargetGrade) ?? true))) &&
-      Array.isArray((item as StudPetHit).targets) &&
-      (item as StudPetHit).targets.every(
-        (target) =>
-          typeof target === 'object' &&
-          target !== null &&
-          typeof target.groupId === 'number' &&
-          typeof target.groupLabel === 'string' &&
-          typeof target.natureName === 'string' &&
-          isTargetGrade(target.grade),
-      ),
-  );
 
 /** 一只种公实际覆盖的一个目标：蛋组 × 性格 × 档位 */
 export interface StudTargetHit {
@@ -44,8 +16,6 @@ export interface StudPetHit {
   petIndex: number;
   /** 这只精灵自己的档位（公且够档时才有；界面用它做四档筛选） */
   grade: TargetGrade | null;
-  /** 这只精灵命中的全部档位（单牌模式可同时命中多张单奖牌，去重后按首次出现顺序）；桥接层默认不返回该键 */
-  grades?: TargetGrade[];
   targets: StudTargetHit[];
 }
 
@@ -70,18 +40,36 @@ export interface DescribeStudTargetsInput {
  * 性别公、档位正好吻合、性格是该蛋组**选中的目标性格**、物种属于该蛋组。
  */
 export function describeStudTargets(input: DescribeStudTargetsInput): StudPetHit[] {
-  // 单牌模式一只公可同时命中多张单奖牌，桥接层需显式 includeGrades 才保留 grades 数组；
-  // 双牌/满分双牌模式沿用旧契约（仅 grade 与 targets）。
-  const rust = invokeOrThrow('describeStudTargets', [
-    { ...input, includeGrades: input.mode === 'single' },
-  ]);
-  if (!isStudPetHits(rust)) throw new RocoBridgeError('describeStudTargets', 'invalid-result');
-  // 桥接层旧产物可能未返回 grades；单牌模式的 grades 与 targets 档位按首次出现顺序一致。
-  if (input.mode === 'single') {
-    return rust.map((hit) => ({
-      ...hit,
-      grades: hit.grades ?? Array.from(new Set(hit.targets.map((target) => target.grade))),
-    }));
+  const { owned, species, slots, eggGroupNames, mode } = input;
+
+  const groupsByGameId = new Map<number, number[]>();
+  for (const entry of species) {
+    groupsByGameId.set(
+      entry.gameId,
+      (entry.eggGroups ?? []).filter(isBreedableGroup),
+    );
   }
-  return rust;
+
+  const hits = owned.map((pet, petIndex): StudPetHit => {
+    const targets: StudTargetHit[] = [];
+    let grade: TargetGrade | null = null;
+    if (pet.gender === '公') {
+      const groups = groupsByGameId.get(pet.gameId) ?? [];
+      for (const slot of slots) {
+        if (!matchesTargetGrade(pet, slot.grade, mode)) continue;
+        if (slot.natureName !== pet.nature) continue;
+        if (!groups.includes(slot.groupId)) continue;
+        grade ??= slot.grade;
+        targets.push({
+          groupId: slot.groupId,
+          groupLabel: eggGroupNames[slot.groupId] ?? `蛋组${slot.groupId}`,
+          natureName: slot.natureName,
+          grade: slot.grade,
+        });
+      }
+    }
+    return { petIndex, grade, targets };
+  });
+
+  return hits.sort((a, b) => b.targets.length - a.targets.length || a.petIndex - b.petIndex);
 }

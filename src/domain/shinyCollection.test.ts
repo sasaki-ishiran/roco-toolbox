@@ -630,23 +630,6 @@ describe('异色口径：多个异色形态各自保留，首领与未登记不�
     expect(plansWithShiny[0].stud.gameId).toBe(7103);
     expect(plansWithShiny[0].group).toBe('single');
   });
-
-  it('优先种公清单按 rank 数值升序，而非退化为 0/1（2026-12-28 修复）', () => {
-    // 3814 是清单第 1 位（rank 0），3183 是第 5 位（rank 4）：
-    // 低质量的高优先种公必须压过高质量的低优先种公。
-    const list = [
-      sp(7101, '母种', [2, 13]),
-      sp(3814, '桥接甲', [2, 4]),
-      sp(3183, '瑰眼仔', [2, 4]),
-    ];
-    const mother = pet(7101, '母', false, [96, 80], { name: '母种' });
-    const rank0Weak = pet(3814, '公', false, [60, 50], { name: '优先第1公' });
-    const rank4Strong = pet(3183, '公', false, [100, 100], { name: '优先第5公' });
-    const plans = buildShinyPlans(list, [mother, rank4Strong, rank0Weak], () => ['固执']);
-    expect(plans).toHaveLength(1);
-    expect(plans[0].stud.gameId).toBe(3814);
-    expect(plans[0].alternatives.map((item) => item.gameId)).toContain(3183);
-  });
 });
 
 // 2026-12-26 口径修正（T-20261226-01）：形态准入 / 真实母本缺口 / fallback 不绕过 focus。

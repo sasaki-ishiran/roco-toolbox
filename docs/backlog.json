@@ -48,28 +48,8 @@
       "title": "正式站发版 + 正式签名 APK 1.6.5(50) + 知识库同步 + 小阿布群内更新公告",
       "status": "verified",
       "source": "团长 2027-01-02 正式发版授权",
-      "commit": "57eac45d",
-      "note": "release@92bcd3aa：CF/HK 正式站 index-Cb-rg0jv.js 双核回读一致，APK 1.6.5(50) 上传校验通过，小阿布知识库同步且群公告已发送"
-    },
-    {
-      "id": "FB-20270102-09",
-      "category": "bug",
-      "priority": "P0",
-      "title": "声音 ±100dB 精灵在战斗悬浮窗/跑图悬浮窗及悬浮球无条件强提醒（不受用户筛选设置影响）",
-      "status": "verified",
-      "source": "团长 2027-01-02 线上实机反馈（-100dB 未触发悬浮窗与悬浮球强提醒）",
-      "commit": "1c701237",
-      "note": "修复 BattleHudOrb / NearbyBattleCard / overlayPayload / Nearby（战斗 hitTarget + 跑图列表与地图点位 + 站内通知无条件放行 ±100dB）"
-    },
-    {
-      "id": "FB-20270102-10",
-      "category": "feedback",
-      "priority": "P1",
-      "title": "安卓悬浮窗加强大块头/小不点彩色标签提醒与极品声音/体型文字高亮（含 ServerConfigTest 顺手修复）",
-      "status": "verified",
-      "source": "团长 2027-01-02 悬浮窗优化拍板",
-      "commit": "ddaacfe9",
-      "note": "BattleHudView 放开大块头/小不点徽章并高亮达标体型与±96/±100dB声音，NearbyPanelController 列表行增加橙色体型标签，修复 ServerConfigTest release 通道断言"
+      "commit": "92bcd3aa",
+      "note": "CF/HK 正式站 index-Cb-rg0jv.js 双核回读一致，APK 1.6.5(50) 上传校验通过，小阿布知识库同步且群公告已发送"
     },
     {
       "id": "FB-20270102-05",

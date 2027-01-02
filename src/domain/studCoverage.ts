@@ -1,6 +1,7 @@
-import { type TargetGrade, type TargetMode } from './petFilters';
+import { matchesTargetGrade, type TargetGrade, type TargetMode } from './petFilters';
+import { isBreedableGroup } from './eggs';
+import { buildCanBreedMale } from './breedAbility';
 import type { OwnedPet, SpeciesEntry } from './types';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 
 export type CoverageState = 'covered' | 'breedable' | 'missingStud' | 'empty';
 
@@ -60,11 +61,7 @@ export interface StudCoverageResult {
  * 主数字（已通 N / 14 组）用它，而不是「已覆盖 N / 42」——蛋组数才是玩家能拿去说的进度。
  */
 export const isGroupPassed = (row: { covered: number; total: number }): boolean =>
-  {
-  const result = invokeOrThrow('isGroupPassed', [row]);
-    if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isGroupPassed', 'invalid-result');
-};
+  row.total > 0 && row.covered === row.total;
 
 /**
  * 这个号的种公目标是否已经全齐（2026-11-20 用户口径）。
@@ -75,89 +72,23 @@ export const isGroupPassed = (row: { covered: number; total: number }): boolean 
 export function isStudCoverageComplete(
   coverage: Pick<StudCoverageResult, 'cells'> | null | undefined,
 ): boolean {
-  const result = invokeOrThrow('isStudCoverageComplete', [coverage?.cells.map(cell => cell.state) ?? []]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isStudCoverageComplete', 'invalid-result');
+  return (
+    coverage != null &&
+    coverage.cells.length > 0 &&
+    coverage.cells.every((cell) => cell.state === 'covered')
+  );
 }
 
-const COVERAGE_STATES = new Set<string>(['covered', 'breedable', 'missingStud', 'empty']);
+// 状态优先级：covered 最好，empty 最差
+const STATE_RANK: Record<CoverageState, number> = {
+  covered: 0,
+  breedable: 1,
+  missingStud: 2,
+  empty: 3,
+};
 
-/**
- * Rust 桥返回的是「背包下标」版覆盖结果；还原成与 TS 同形状的 JS 对象，
- * 并让 `matched` 直接引用入参 `owned` 的精灵对象（保持对象引用语义）。
- * 形状不符返回 null，由调用方回退原 TS 计算。
- */
-function coverageResultFromRust(raw: unknown, owned: readonly OwnedPet[]): StudCoverageResult | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const value = raw as Record<string, unknown>;
-  if (
-    !Array.isArray(value.cells) ||
-    !Array.isArray(value.groupSummary) ||
-    typeof value.total !== 'number' ||
-    typeof value.covered !== 'number' ||
-    typeof value.passedGroups !== 'number' ||
-    typeof value.groupCount !== 'number'
-  ) return null;
-
-  const cells: CoverageCell[] = [];
-  for (const item of value.cells) {
-    if (!item || typeof item !== 'object') return null;
-    const cell = item as Record<string, unknown>;
-    if (
-      typeof cell.groupId !== 'number' ||
-      typeof cell.natureId !== 'number' ||
-      typeof cell.natureName !== 'string' ||
-      typeof cell.grade !== 'string' ||
-      typeof cell.state !== 'string' ||
-      !COVERAGE_STATES.has(cell.state) ||
-      !Array.isArray(cell.matched)
-    ) return null;
-    const matched: OwnedPet[] = [];
-    for (const index of cell.matched) {
-      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= owned.length) {
-        return null;
-      }
-      matched.push(owned[index]);
-    }
-    cells.push({
-      groupId: cell.groupId,
-      natureId: cell.natureId,
-      natureName: cell.natureName,
-      grade: cell.grade as TargetGrade,
-      matched,
-      state: cell.state as CoverageState,
-      owner: typeof cell.owner === 'string' ? cell.owner : undefined,
-    });
-  }
-
-  const groupSummary: StudCoverageResult['groupSummary'] = [];
-  for (const item of value.groupSummary) {
-    if (!item || typeof item !== 'object') return null;
-    const row = item as Record<string, unknown>;
-    if (
-      typeof row.groupId !== 'number' ||
-      typeof row.covered !== 'number' ||
-      typeof row.total !== 'number' ||
-      typeof row.state !== 'string' ||
-      !COVERAGE_STATES.has(row.state)
-    ) return null;
-    groupSummary.push({
-      groupId: row.groupId,
-      covered: row.covered,
-      total: row.total,
-      state: row.state as CoverageState,
-    });
-  }
-
-  return {
-    total: value.total,
-    covered: value.covered,
-    cells,
-    groupSummary,
-    passedGroups: value.passedGroups,
-    groupCount: value.groupCount,
-  };
-}
+const worst = (a: CoverageState, b: CoverageState): CoverageState =>
+  STATE_RANK[a] >= STATE_RANK[b] ? a : b;
 
 /**
  * 一个格子在「手上是这些精灵」时的状态（2026-10-05 与用户逐条对齐）。
@@ -180,27 +111,31 @@ export function cellStateFor(
   slot: CoverageSlot,
   canBreedMale: (pet: OwnedPet) => boolean,
 ): CoverageState {
-  const plan = invokeOrThrow('cellStateFor', [matched, slot, null]) as
-    | { requests?: number[]; state?: CoverageState }
-    | undefined;
-  if (plan && Array.isArray(plan.requests)) {
-    if (plan.requests.length > 0) {
-      const answers = plan.requests.map((index) => Boolean(canBreedMale(matched[index])));
-      const state = invokeOrThrow('cellStateFor', [matched, slot, answers]);
-      if (typeof state === 'string') return state as CoverageState;
-    } else if (typeof plan.state === 'string') {
-      return plan.state;
-    }
+  const carries = (pet: OwnedPet): boolean => pet.nature === slot.natureName;
+  const males = matched.filter((pet) => pet.gender === '公');
+  // 1) 种公到位：同档位 + 公 + 该性格
+  if (males.some(carries)) return 'covered';
+  // 母方物种出不了公的（如只能出母的物种），后代永远不是种公 → 她在这格上不算「有母本」
+  const mothers = matched.filter(
+    (pet) => pet.gender === '母' && carries(pet) && canBreedMale(pet),
+  );
+  // 2) 带该性格的母 + **同账号**的一只公 → 自己孵
+  if (mothers.some((mother) => males.some((male) => male.account === mother.account))) {
+    return 'breedable';
   }
-  throw new RocoBridgeError('cellStateFor', 'invalid-result');
+  // 3) 有母本、本账号内缺公
+  if (mothers.length > 0) return 'missingStud';
+  return 'empty';
 }
 
 /** 覆盖度里那只「起作用」的精灵所属账号（便于用户回游戏里找）。 */
 export function ownerAccountFor(matched: OwnedPet[], slot: CoverageSlot): string | undefined {
-  const result = invokeOrThrow('ownerAccountFor', [matched, slot]);
-  if (typeof result === 'string') return result;
-  if (result === null) return undefined;
-  throw new RocoBridgeError('ownerAccountFor', 'invalid-result');
+  const carries = (pet: OwnedPet): boolean => pet.nature === slot.natureName;
+  const stud = matched.find((pet) => pet.gender === '公' && carries(pet));
+  if (stud) return stud.account;
+  const mother = matched.find((pet) => pet.gender === '母' && carries(pet));
+  if (mother) return mother.account;
+  return matched.find((pet) => pet.gender !== '未知')?.account ?? matched[0]?.account;
 }
 
 /**
@@ -213,22 +148,12 @@ export interface CoverageIndex {
 }
 
 export function buildCoverageIndex(species: SpeciesEntry[]): CoverageIndex {
-  const plan = invokeOrThrow('buildCoverageIndex', [species]) as
-    | { groups: [number, number[]][]; capable: number[] }
-    | undefined;
-  if (
-    plan &&
-    Array.isArray(plan.groups) &&
-    Array.isArray(plan.capable) &&
-    plan.groups.every((row) => Array.isArray(row) && typeof row[0] === 'number' && Array.isArray(row[1]))
-  ) {
-    const capable = new Set<number>(plan.capable);
-    return {
-      gameToEggGroups: new Map(plan.groups),
-      canBreedMale: ({ gameId }) => capable.has(gameId),
-    };
+  const gameToEggGroups = new Map<number, number[]>();
+  for (const entry of species) {
+    gameToEggGroups.set(entry.gameId, entry.eggGroups.filter(isBreedableGroup));
   }
-  throw new RocoBridgeError('buildCoverageIndex', 'invalid-result');
+  // 母方物种能不能出公：后代随母方，母方出不了公就永远孵不出种公（`maleCapable` 由管线烘焙）
+  return { gameToEggGroups, canBreedMale: buildCanBreedMale(species) };
 }
 
 /**
@@ -241,12 +166,11 @@ export function matchedPetsOfCell(
   slot: Pick<CoverageSlot, 'groupId' | 'grade'>,
   mode: TargetMode,
 ): OwnedPet[] {
-  const groups = [...index.gameToEggGroups].map(([gameId, groupIds]) => [gameId, [...groupIds]]);
-  const plan = invokeOrThrow('matchedPetsOfCell', [owned, { groups }, slot, mode]);
-  if (Array.isArray(plan) && plan.every((i) => typeof i === 'number' && Number.isInteger(i) && i >= 0 && i < owned.length)) {
-    return plan.map((i) => owned[i]);
-  }
-  throw new RocoBridgeError('matchedPetsOfCell', 'invalid-result');
+  return owned.filter(
+    (pet) =>
+      matchesTargetGrade(pet, slot.grade, mode) &&
+      (index.gameToEggGroups.get(pet.gameId) ?? []).includes(slot.groupId),
+  );
 }
 
 export function computeStudCoverage(
@@ -256,13 +180,66 @@ export function computeStudCoverage(
   _eggGroupNames: Record<number, string>,
   mode: TargetMode,
 ): StudCoverageResult {
-  // Rust tuple 只取 (slots, species, owned, mode)，蛋组名不参与覆盖度计算。
-  const result = coverageResultFromRust(
-    invokeOrThrow('computeStudCoverage', [slots, species, owned, mode]),
-    owned,
-  );
-  if (result) return result;
-  throw new RocoBridgeError('computeStudCoverage', 'invalid-result');
+  const index = buildCoverageIndex(species);
+
+  // 档位决定哪些个体合格，蛋组决定它们在哪些行。性格列只改变判定，不重扫背包。
+  const buckets = new Map<TargetGrade, Map<number, OwnedPet[]>>();
+  for (const { grade, groupId } of slots) {
+    const rows = buckets.get(grade) ?? new Map<number, OwnedPet[]>();
+    if (!rows.has(groupId)) rows.set(groupId, []);
+    buckets.set(grade, rows);
+  }
+  for (const [grade, rows] of buckets) {
+    for (const pet of owned) {
+      if (!matchesTargetGrade(pet, grade, mode)) continue;
+      const groups = index.gameToEggGroups.get(pet.gameId) ?? [];
+      groups.forEach((groupId, i) => {
+        // 保持 includes 的语义，图鉴重复蛋组也只放一次。
+        if (groups.indexOf(groupId) === i) rows.get(groupId)?.push(pet);
+      });
+    }
+  }
+  const cells: CoverageCell[] = slots.map((slot) => {
+    const matched = buckets.get(slot.grade)!.get(slot.groupId)!.slice();
+    return {
+      ...slot,
+      matched,
+      state: cellStateFor(matched, slot, index.canBreedMale),
+      owner: ownerAccountFor(matched, slot),
+    };
+  });
+
+  const covered = cells.filter((c) => c.state === 'covered').length;
+
+  const groupMap = new Map<number, { covered: number; total: number; state: CoverageState }>();
+  for (const cell of cells) {
+    const existing = groupMap.get(cell.groupId);
+    if (!existing) {
+      groupMap.set(cell.groupId, {
+        covered: cell.state === 'covered' ? 1 : 0,
+        total: 1,
+        state: cell.state,
+      });
+    } else {
+      existing.total += 1;
+      if (cell.state === 'covered') existing.covered += 1;
+      existing.state = worst(existing.state, cell.state);
+    }
+  }
+
+  const groupSummary = [...groupMap.entries()].map(([groupId, summary]) => ({
+    groupId,
+    ...summary,
+  }));
+
+  return {
+    total: cells.length,
+    covered,
+    cells,
+    groupSummary,
+    passedGroups: groupSummary.filter(isGroupPassed).length,
+    groupCount: groupSummary.length,
+  };
 }
 
 /**
@@ -275,27 +252,18 @@ export function computeStudCoverageByAccount(
   slots: CoverageSlot[],
   species: SpeciesEntry[],
   owned: OwnedPet[],
-  _eggGroupNames: Record<number, string>,
+  eggGroupNames: Record<number, string>,
   mode: TargetMode,
 ): Map<string, StudCoverageResult> {
-  // Rust 返回 [[account, coverage], ...] pairs，保持首次出现顺序还原为 Map。
-  const raw = invokeOrThrow('computeStudCoverageByAccount', [slots, species, owned, mode]);
-  if (Array.isArray(raw)) {
-    const result = new Map<string, StudCoverageResult>();
-    let valid = true;
-    for (const pair of raw) {
-      if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== 'string') {
-        valid = false;
-        break;
-      }
-      const coverage = coverageResultFromRust(pair[1], owned);
-      if (!coverage) {
-        valid = false;
-        break;
-      }
-      result.set(pair[0], coverage);
-    }
-    if (valid) return result;
+  const byAccount = new Map<string, OwnedPet[]>();
+  for (const pet of owned) {
+    const list = byAccount.get(pet.account) ?? [];
+    list.push(pet);
+    byAccount.set(pet.account, list);
   }
-  throw new RocoBridgeError('computeStudCoverageByAccount', 'invalid-result');
+  const result = new Map<string, StudCoverageResult>();
+  for (const [account, pets] of byAccount) {
+    result.set(account, computeStudCoverage(slots, species, pets, eggGroupNames, mode));
+  }
+  return result;
 }

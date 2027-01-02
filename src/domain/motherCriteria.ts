@@ -1,5 +1,11 @@
-import { type MotherGroup, type TargetGrade, type TargetMode } from './petFilters';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
+import {
+  matchesVoiceOption,
+  matchesTargetGrade,
+  type MotherGroup,
+  type TargetGrade,
+  type TargetMode,
+} from './petFilters';
+import { breedingBodyGradeOf } from '../shared/bodySize.js';
 import type { OwnedPet } from './types';
 
 /**
@@ -38,11 +44,8 @@ export const DEFAULT_MOTHER_CRITERIA: MotherCriteria = {
 };
 
 /** 每个目标模式可用的声音档（与母本页筛选选项一致）。 */
-export const motherVoicesForMode = (mode: TargetMode): MotherVoice[] => {
-  const result = invokeOrThrow('motherVoicesForMode', [mode]);
-  if (Array.isArray(result)) return result;
-  throw new RocoBridgeError('motherVoicesForMode', 'invalid-result');
-};
+export const motherVoicesForMode = (mode: TargetMode): MotherVoice[] =>
+  mode === 'perfect' ? ['+100', '-100'] : ['婉转声', '粗嗓门'];
 
 /**
  * 该模式下的**有效**声音选择：把与当前模式无交集的选择换成该模式的全集
@@ -53,17 +56,15 @@ export const effectiveMotherVoices = (
   voices: MotherVoice[],
   mode: TargetMode,
 ): MotherVoice[] => {
-  const result = invokeOrThrow('effectiveMotherVoices', [voices, mode]);
-  if (Array.isArray(result)) return result;
-  throw new RocoBridgeError('effectiveMotherVoices', 'invalid-result');
+  const allowed = motherVoicesForMode(mode);
+  const active = voices.filter((voice) => allowed.includes(voice));
+  if (active.length > 0) return active;
+  return voices.length > 0 ? allowed : [];
 };
 
 /** 声音数字是否命中某个声音选项（统一走 petFilters.matchesVoiceOption）。 */
-export const matchesMotherVoice = (voiceDb: number, voices: readonly string[]): boolean => {
-  const rust = invokeOrThrow('matchesMotherVoice', [voiceDb, voices]);
-  if (typeof rust === 'boolean') return rust;
-  throw new RocoBridgeError('matchesMotherVoice', 'invalid-result');
-};
+export const matchesMotherVoice = (voiceDb: number, voices: readonly string[]): boolean =>
+  voices.some((voice) => matchesVoiceOption(voiceDb, voice));
 
 /**
  * 该精灵是否命中选中的体型。
@@ -72,9 +73,9 @@ export const matchesMotherVoice = (voiceDb: number, voices: readonly string[]): 
  * 分别等效大块头 / 小不点，不再要求体重阈值。奖牌拥有与展示仍按体重 98% / 2%。
  */
 export function matchesMotherBody(pet: OwnedPet, bodies: readonly MotherBody[]): boolean {
-  const rust = invokeOrThrow('matchesMotherBody', [pet, bodies]);
-  if (typeof rust === 'boolean') return rust;
-  throw new RocoBridgeError('matchesMotherBody', 'invalid-result');
+  if (bodies.length === 0) return true;
+  const body = breedingBodyGradeOf(pet);
+  return body !== '' && (bodies as readonly string[]).includes(body);
 }
 
 /** 单只精灵是否是「达标母本」。`naturesOf` 只在要求推荐性格时才会被用到。 */
@@ -84,13 +85,19 @@ export function isQualifiedMother(
   naturesOf?: (gameId: number) => readonly string[],
   onlyMother = true,
 ): boolean {
-  const naturesByGameId: Record<string, string[]> = {};
-  if (criteria.recommendedNatures && naturesOf) {
-    naturesByGameId[String(pet.gameId)] = [...(naturesOf(pet.gameId) ?? [])];
+  if (onlyMother && pet.gender !== '母') return false;
+  if (criteria.grades !== undefined) {
+    const targetMode = criteria.targetMode ?? 'perfect';
+    if (!criteria.grades.some((grade) => matchesTargetGrade(pet, grade, targetMode))) return false;
+  } else {
+    if (!matchesMotherBody(pet, criteria.bodies)) return false;
+    if (criteria.voices.length > 0 && (pet.voiceDb == null || !matchesMotherVoice(pet.voiceDb, criteria.voices))) return false;
   }
-  const rust = invokeOrThrow('IsQualifiedMother', [pet, criteria, naturesByGameId, onlyMother]);
-  if (typeof rust === 'boolean') return rust;
-  throw new RocoBridgeError('IsQualifiedMother', 'invalid-result');
+  if (criteria.recommendedNatures) {
+    const allowed = naturesOf ? naturesOf(pet.gameId) : [];
+    if (allowed.length === 0 || !allowed.includes(pet.nature)) return false;
+  }
+  return true;
 }
 
 /** 这条蛋（血脉）是否已收集 = 归属它的任意一只精灵是达标母本。 */
@@ -101,27 +108,9 @@ export function isChainCollected(
   naturesOf?: (gameId: number) => readonly string[],
   onlyMother = true,
 ): boolean {
-  const naturesByGameId: Record<string, string[]> = {};
-  if (criteria.recommendedNatures && naturesOf) {
-    // 只预计算本条血脉成员实际会查的 gameId，避免无谓调用回调。
-    const gameIds = new Set<number>();
-    for (const index of group.memberIndexes) {
-      const member = owned[index];
-      if (member) gameIds.add(member.gameId);
-    }
-    for (const gameId of gameIds) {
-      naturesByGameId[String(gameId)] = [...(naturesOf(gameId) ?? [])];
-    }
-  }
-  // 桥的 MotherGroupWire.member_indexes 反序列化为 Vec<usize>，负下标会让整次调用失败；
-  // 与 2026-12-28 口径一致：越界/负下标直接忽略，只把合法非负下标交给 Rust。
-  const safeGroup: MotherGroup = {
-    ...group,
-    memberIndexes: group.memberIndexes.filter((index) => Number.isInteger(index) && index >= 0),
-  };
-  const rust = invokeOrThrow('IsChainCollected', [safeGroup, owned, criteria, naturesByGameId, onlyMother]);
-  if (typeof rust === 'boolean') return rust;
-  throw new RocoBridgeError('IsChainCollected', 'invalid-result');
+  return group.memberIndexes.some((index) =>
+    isQualifiedMother(owned[index], criteria, naturesOf, onlyMother),
+  );
 }
 
 /** 已收集的蛋数（看板卡与母本页共用这一个计数）。 */
@@ -132,32 +121,5 @@ export function countQualifiedMotherChains(
   naturesOf?: (gameId: number) => readonly string[],
   onlyMother = true,
 ): number {
-  const safeGroups = groups.map((group) => ({
-    ...group,
-    memberIndexes: group.memberIndexes.filter((index) => Number.isInteger(index) && index >= 0),
-  }));
-  let reply = invokeOrThrow('countQualifiedMotherChains', [
-    safeGroups,
-    owned,
-    criteria,
-    null,
-    onlyMother,
-  ]) as number | { requests?: number[] } | undefined;
-  const answers: string[][] = [];
-  let guard = 0;
-  while (reply && typeof reply === 'object' && Array.isArray(reply.requests) && reply.requests.length > 0) {
-    if (++guard > 10000) break;
-    for (const id of reply.requests) {
-      answers.push([...(naturesOf ? naturesOf(id) ?? [] : [])]);
-    }
-    reply = invokeOrThrow('countQualifiedMotherChains', [
-      safeGroups,
-      owned,
-      criteria,
-      answers,
-      onlyMother,
-    ]) as number | { requests?: number[] } | undefined;
-  }
-  if (typeof reply === 'number') return reply;
-  throw new RocoBridgeError('countQualifiedMotherChains', 'invalid-result');
+  return groups.filter((group) => isChainCollected(group, owned, criteria, naturesOf, onlyMother)).length;
 }

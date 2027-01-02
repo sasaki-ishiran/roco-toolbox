@@ -7,42 +7,7 @@ import {
   type TargetMode,
 } from './petFilters';
 import type { CoverageSlot, TargetNature } from './studCoverage';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
-
-const PET_GRADES: readonly string[] = ['大婉', '小婉', '大粗', '小粗'];
-const isTargetGrade = (value: unknown): value is TargetGrade =>
-  typeof value === 'string' && (PET_GRADES.includes(value) || isSingleMedal(value));
-const isGroupList = (value: unknown): value is NatureColumnGroup[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as NatureColumnGroup).label === 'string' &&
-      Array.isArray((item as NatureColumnGroup).natures) &&
-      (item as NatureColumnGroup).natures.every((name) => typeof name === 'string'),
-  );
-const isGroupMap = (value: unknown): value is Record<number, string[]> =>
-  typeof value === 'object' &&
-  value !== null &&
-  !Array.isArray(value) &&
-  Object.entries(value).every(
-    ([key, names]) =>
-      /^\d+$/.test(key) &&
-      Array.isArray(names) &&
-      names.every((name) => typeof name === 'string'),
-  );
-const isSlotList = (value: unknown): value is CoverageSlot[] =>
-  Array.isArray(value) &&
-  value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as CoverageSlot).groupId === 'number' &&
-      typeof (item as CoverageSlot).natureId === 'number' &&
-      typeof (item as CoverageSlot).natureName === 'string' &&
-      isTargetGrade((item as CoverageSlot).grade),
-  );
+import { SHINY_FACES, SHINY_NATURE_TYPES } from './shinyCollection';
 
 /**
  * 覆盖矩阵的筛选条件（用户 2026-10-03 确认要做成可筛选）。
@@ -96,9 +61,13 @@ export interface NatureColumnGroup {
 }
 
 export function coverageNatureGroups(mode: CoverageNatureMode): readonly NatureColumnGroup[] | null {
-  const rust = invokeOrThrow('coverageNatureGroups', [mode]);
-  if (rust === null || isGroupList(rust)) return rust;
-  throw new RocoBridgeError('coverageNatureGroups', 'invalid-result');
+  if (mode === 'six') return SHINY_NATURE_TYPES.map((item) => ({ label: item.label, natures: item.natures }));
+  if (mode === 'face') return SHINY_FACES.map((item) => ({ label: item.label, natures: item.natures }));
+  return null;
+}
+
+function dedupeNames(names: readonly string[]): string[] {
+  return [...new Set(names)];
 }
 
 /** 4 个档位，顺序与展示一致（展示时按模式加「满分」前缀）。 */
@@ -122,9 +91,10 @@ export const ALL_EGG_GROUP_IDS: number[] = Array.from({ length: 14 }, (_, i) => 
 export function groupRecommendedNatures(
   targetNatures: TargetNature[],
 ): Record<number, string[]> {
-  const rust = invokeOrThrow('groupRecommendedNatures', [targetNatures]);
-  if (isGroupMap(rust)) return rust;
-  throw new RocoBridgeError('groupRecommendedNatures', 'invalid-result');
+  const byGroup: Record<number, string[]> = {};
+  for (const groupId of ALL_EGG_GROUP_IDS) byGroup[groupId] = [];
+  for (const target of targetNatures) (byGroup[target.groupId] ??= []).push(target.name);
+  return byGroup;
 }
 
 /** 默认筛选：蛋组全选、每蛋组取推荐前 3、档位只勾「大婉」，性格走「推荐模式」。 */
@@ -145,7 +115,31 @@ export function buildCoverageSlots(
   naturePool: Array<{ id: number; name: string }>,
   mode: TargetMode = 'medal',
 ): CoverageSlot[] {
-  const rust = invokeOrThrow('buildCoverageSlots', [filter, naturePool, mode]);
-  if (isSlotList(rust)) return rust;
-  throw new RocoBridgeError('buildCoverageSlots', 'invalid-result');
+  const natureIdByName = new Map(naturePool.map((entry) => [entry.name, entry.id]));
+  const slots: CoverageSlot[] = [];
+  // 八大性格：池里 8 个性格应用到所有蛋组；
+  // 自选模式：全局勾选的性格应用到所有蛋组（用户拍板 2026-10-05）；
+  // 推荐模式（默认）：每蛋组用自己的推荐前 3
+  const poolNames = naturePool.map((entry) => entry.name);
+  const grouped = coverageNatureGroups(filter.natureMode);
+  const groupedNatures = grouped ? dedupeNames(grouped.flatMap((item) => [...item.natures])) : null;
+  const naturesOf = (groupId: number): string[] =>
+    filter.natureMode === 'custom'
+      ? filter.customNatures
+      : filter.natureMode === 'eight'
+        ? poolNames
+        : groupedNatures ?? filter.naturesByGroup[groupId] ?? [];
+  // 单牌模式：拆成 6 种单奖牌，每格只追踪当前选中的那一张，不再套「体型 × 声音」四组合。
+  const targetGrades: TargetGrade[] =
+    mode === 'single'
+      ? [isSingleMedal(filter.singleMedal) ? filter.singleMedal : DEFAULT_SINGLE_MEDAL]
+      : filter.grades;
+  for (const groupId of filter.groupIds) {
+    for (const natureName of naturesOf(groupId)) {
+      for (const grade of targetGrades) {
+        slots.push({ groupId, natureId: natureIdByName.get(natureName) ?? 0, natureName, grade });
+      }
+    }
+  }
+  return slots;
 }

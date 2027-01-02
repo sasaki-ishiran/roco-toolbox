@@ -51,7 +51,3 @@ playwright-report/
 
 # 待清理：历史产物集中区（只归档，不删）
 /待清理/
-
-# Rust workspace & bridge build artifacts
-/target/
-/rust/bridge/dist/

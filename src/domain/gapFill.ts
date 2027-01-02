@@ -1,7 +1,6 @@
 import type { NestPet, NestPlan } from './nestPlan';
 import type { MotherNestAccount } from './motherNest';
 import type { TargetGrade } from './petFilters';
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 
 /**
  * 「这个缺口怎么补」悬浮窗的数据（2026-11-19 用户口径）。
@@ -41,29 +40,7 @@ export interface GapFill {
   helpChance: number | null;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isGapRoute = (value: unknown): value is GapRoute =>
-  isRecord(value) &&
-  (value.kind === 'self' || value.kind === 'transfer') &&
-  typeof value.account === 'string' &&
-  isRecord(value.mother) &&
-  isRecord(value.father) &&
-  Array.isArray(value.recommendedNatures) &&
-  typeof value.natureChance === 'number' &&
-  typeof value.genderChance === 'number' &&
-  typeof value.chance === 'number' &&
-  (value.sourceAccount === undefined || typeof value.sourceAccount === 'string') &&
-  (value.academyParent === undefined ||
-    value.academyParent === 'mother' ||
-    value.academyParent === 'father');
-
-const isGapFill = (value: unknown): value is GapFill =>
-  isRecord(value) &&
-  (value.self === null || isGapRoute(value.self)) &&
-  (value.transfer === null || isGapRoute(value.transfer)) &&
-  (value.helpChance === null || typeof value.helpChance === 'number');
+const EMPTY: GapFill = { self: null, transfer: null, helpChance: null };
 
 /** 母本缺口：同一颗蛋在本号 / 别的号的建议里找「本号直配」和「跨号传蛋」。 */
 export function findMotherGapFill(
@@ -71,9 +48,87 @@ export function findMotherGapFill(
   suggestions: ReadonlyMap<string, MotherNestAccount>,
   accounts: readonly string[],
 ): GapFill {
-  const rust = invokeOrThrow('FindMotherGapFill', [eggGameId, [...suggestions.entries()], accounts]);
-  if (isGapFill(rust)) return rust;
-  throw new RocoBridgeError('FindMotherGapFill', 'invalid-result');
+  let self: GapRoute | null = null;
+  let transfer: GapRoute | null = null;
+  let helpChance: number | null = null;
+
+  for (const account of accounts) {
+    const entry = suggestions.get(account);
+    if (!entry) continue;
+
+    if (!self) {
+      const pairing =
+        entry.pairings.find((item) => item.eggGameId === eggGameId) ??
+        entry.lowPairings?.find((item) => item.eggGameId === eggGameId) ??
+        entry.noRoomPairings?.find((item) => item.eggGameId === eggGameId);
+      if (pairing) {
+        self = {
+          kind: 'self',
+          account,
+          mother: pairing.mother,
+          father: pairing.father,
+          recommendedNatures: pairing.recommendedNatures,
+          natureChance: pairing.natureChance,
+          genderChance: pairing.femaleChance,
+          chance: pairing.motherGain,
+          academyParent: pairing.academyParent,
+        };
+      }
+    }
+
+    if (!transfer) {
+      const task = entry.tasks.find((item) => item.eggGameId === eggGameId);
+      if (task) {
+        transfer = {
+          kind: 'transfer',
+          account,
+          sourceAccount: task.sourceAccount,
+          mother: task.mother,
+          father: task.father,
+          recommendedNatures: task.recommendedNatures,
+          natureChance: task.natureChance,
+          genderChance: task.femaleChance,
+          chance: task.chance,
+          academyParent: task.academyParent,
+        };
+      }
+    }
+
+    const help = entry.helps.find((item) => item.eggGameId === eggGameId);
+    if (help) {
+      const chance = help.bestNatureChance * help.femaleChance;
+      helpChance = helpChance == null ? chance : Math.max(helpChance, chance);
+      // 低概率但确实有配法（少母蛋）：画成跨号传蛋路线，不再只说「无法配对」
+      if (
+        !transfer &&
+        help.bestMother &&
+        help.bestFather &&
+        help.bestSourceAccount &&
+        help.bestSourceAccount !== account
+      ) {
+        transfer = {
+          kind: 'transfer',
+          account,
+          sourceAccount: help.bestSourceAccount,
+          mother: help.bestMother,
+          father: help.bestFather,
+          recommendedNatures: help.recommendedNatures,
+          natureChance: help.bestNatureChance,
+          genderChance: help.femaleChance,
+          chance,
+          academyParent:
+            help.bestNatureChance >= 1 && help.bestMother && help.bestFather
+              ? help.recommendedNatures.includes(help.bestMother.nature)
+                ? 'mother'
+                : 'father'
+              : undefined,
+        };
+      }
+    }
+  }
+
+  if (!self && !transfer && helpChance == null) return EMPTY;
+  return { self, transfer, helpChance };
 }
 
 /** 种公缺口的一格：蛋组 + 目标性格 + 档位 */
@@ -82,6 +137,14 @@ export interface StudGapKey {
   natureName: string;
   grade: TargetGrade;
 }
+
+const matchesCell = (
+  item: { groupIds: number[]; natureName: string; grade: TargetGrade },
+  cell: StudGapKey,
+): boolean =>
+  item.grade === cell.grade &&
+  item.natureName === cell.natureName &&
+  item.groupIds.includes(cell.groupId);
 
 /**
  * 种公缺口：从配窝方案里找补这一格的线。
@@ -95,11 +158,43 @@ export function findStudGapFill(
   plans: readonly NestPlan[],
   accounts: readonly string[],
 ): GapFill {
-  const rust = invokeOrThrow('FindStudGapFill', [
-    { groupId: cell.groupId, natureName: cell.natureName, grade: cell.grade },
-    plans,
-    accounts,
-  ]);
-  if (isGapFill(rust)) return rust;
-  throw new RocoBridgeError('FindStudGapFill', 'invalid-result');
+  let self: GapRoute | null = null;
+  let transfer: GapRoute | null = null;
+
+  const toRoute = (
+    plan: NestPlan,
+    pairing: NestPlan['pairings'][number],
+    kind: 'self' | 'transfer',
+  ): GapRoute => ({
+    kind,
+    account: plan.account,
+    sourceAccount: kind === 'transfer' ? plan.account : undefined,
+    mother: pairing.mother,
+    father: pairing.father,
+    recommendedNatures: [cell.natureName],
+    natureChance: pairing.natureChance,
+    genderChance: 1,
+    chance: pairing.natureChance,
+  });
+
+  for (const account of accounts) {
+    const plan = plans.find((item) => item.account === account);
+    if (!plan) continue;
+    if (!self) {
+      const pairing = plan.pairings.find((item) => matchesCell(item, cell));
+      if (pairing) self = toRoute(plan, pairing, 'self');
+    }
+  }
+  // 跨号：别的号（不在当前选中里也算）的方案里有这一格，就算「传过来」
+  for (const plan of plans) {
+    if (transfer) break;
+    if (accounts.includes(plan.account)) continue;
+    const pairing = plan.pairings.find((item) => matchesCell(item, cell));
+    if (pairing) {
+      transfer = { ...toRoute(plan, pairing, 'transfer'), account: accounts[0] ?? plan.account };
+    }
+  }
+
+  if (!self && !transfer) return EMPTY;
+  return { self, transfer, helpChance: null };
 }

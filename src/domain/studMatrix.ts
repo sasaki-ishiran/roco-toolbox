@@ -1,7 +1,8 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import type { TargetGrade, TargetMode } from './petFilters';
+import { speciesDisplayName } from './speciesName';
 import type { NatureColumnGroup } from './coverageTargets';
 import type { CoverageSlot } from './studCoverage';
+import { describeStudTargets } from './studTargets';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /** 阵列里的一只种公（已经按展示优先级排好序） */
@@ -15,7 +16,6 @@ export interface StudMatrixPet {
   nature: string;
   grade: TargetGrade;
   weightPercent?: number;
-  /** 声音分贝；旧夹具/未接数据的个体可能为 null（档位比较按 -1 兜底） */
   voiceDb: number | null;
   medalBody: string;
   isShiny: boolean;
@@ -71,19 +71,29 @@ export function studMatrixPickKey(
   groupId: number,
   nature: Pick<StudMatrixCell, 'natureId' | 'natureName'>,
 ): string {
-  const result = invokeOrThrow('studMatrixPickKey', [grade, groupId, nature]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('studMatrixPickKey', 'invalid-result');
+  const id = nature.natureId;
+  const key = typeof id === 'number' && id > 0 ? String(id) : nature.natureName;
+  return `${grade}::${groupId}::${key}`;
 }
 
 /** 一只种公的稳定键：优先抓包 id，避免重新导入后序号变化 */
 export function studMatrixPetKey(pet: OwnedPet, petIndex: number): string {
-  const { account, gameId, captureId, voiceDb } = pet;
-  const result = invokeOrThrow('studMatrixPetKey', [
-    { account, gameId, captureId, voiceDb: voiceDb ?? 0 }, petIndex,
-  ]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('studMatrixPetKey', 'invalid-result');
+  return pet.captureId
+    ? `${pet.account}|${pet.captureId}`
+    : `${pet.account}|${pet.gameId}|${petIndex}`;
+}
+
+/** 全局出现的目标性格（出现次数多的在前，同次数保持首次出现顺序） */
+function unionNatures(slots: CoverageSlot[]): string[] {
+  const count = new Map<string, number>();
+  const order: string[] = [];
+  for (const slot of slots) {
+    if (!count.has(slot.natureName)) order.push(slot.natureName);
+    count.set(slot.natureName, (count.get(slot.natureName) ?? 0) + 1);
+  }
+  return order.sort(
+    (a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || order.indexOf(a) - order.indexOf(b),
+  );
 }
 
 /** 候选排序：体重更满 → 声音更极端 → 账号 → 名字（同档位下都能互换） */
@@ -105,49 +115,84 @@ function compareCandidates(a: StudMatrixPet, b: StudMatrixPet): number {
  */
 export function buildStudMatrix(input: BuildStudMatrixInput): StudMatrix {
   const { slots, owned, species, speciesByGameId, eggGroupNames, mode, grade, natureGroups } = input;
-  // Display names can come from a different lookup than the egg-group catalog.
-  const ids = new Set(owned.map((pet) => pet.gameId));
-  const names: Record<number, Pick<SpeciesEntry, 'name' | 'form' | 'officialName'>> = {};
-  for (const id of ids) {
-    const entry = speciesByGameId.get(id);
-    if (entry) names[id] = { name: entry.name, form: entry.form, officialName: entry.officialName };
-  }
-  const matrix = invokeOrThrow('buildStudMatrix', [{
-    slots: slots.map(({ groupId, natureId, natureName, grade }) => ({ groupId, natureId, natureName, grade })),
-    owned: owned.map(({
-      gameId, name, account, nature, gender, captureId, medalBody, heightPercent,
-      weightPercent, voiceDb, isShiny, isColorful,
-    }) => ({
-      gameId, name, account, nature, gender, captureId, medalBody, heightPercent,
-      weightPercent, voiceDb: voiceDb ?? 0, isShiny: Boolean(isShiny), isColorful: Boolean(isColorful),
-    })),
-    species: species.filter(({ gameId }) => ids.has(gameId))
-      .map(({ gameId, eggGroups }) => ({ gameId, eggGroups: eggGroups ?? [] })),
-    speciesByGameId: names,
-    eggGroupNames, mode, grade,
-    natureGroups: natureGroups?.map(({ label, natures }) => ({ label, natures })),
-  }]) as StudMatrix | null;
-  if (matrix && Array.isArray(matrix.rows) && Array.isArray(matrix.natures)) {
-    for (const row of matrix.rows) {
-      const byColumn = new Map<string, StudMatrixPet[]>();
-      for (const cell of row.cells) {
-        cell.natureId ??= undefined;
-        if (!cell.candidates.length) continue;
-        const existing = byColumn.get(cell.natureName);
-        if (existing) {
-          cell.candidates = existing;
-          continue;
-        }
-        for (const candidate of cell.candidates) {
-          candidate.weightPercent = owned[candidate.petIndex].weightPercent;
-        }
-        cell.candidates.sort(compareCandidates);
-        byColumn.set(cell.natureName, cell.candidates);
-      }
+  const gradeSlots = slots.filter((slot) => slot.grade === grade);
+  const rawNatures = unionNatures(gradeSlots);
+  // 聚合列只保留「当前档位下确有目标槽位落入该组」的分组，顺序跟分组定义一致。
+  const groups = natureGroups?.length
+    ? natureGroups.filter((group) => group.natures.some((name) => rawNatures.includes(name)))
+    : null;
+  const natures = groups ? groups.map((group) => group.label) : rawNatures;
+  const columnOfNature = new Map<string, string>();
+  for (const group of groups ?? []) {
+    for (const name of group.natures) {
+      if (!columnOfNature.has(name)) columnOfNature.set(name, group.label);
     }
-    return matrix;
   }
-  throw new RocoBridgeError('buildStudMatrix', 'invalid-result');
+  const columnOf = (natureName: string): string | null =>
+    groups ? (columnOfNature.get(natureName) ?? null) : natureName;
+
+  const rowOrder: number[] = [];
+  const targeted = new Set<string>();
+  const natureIds = new Map<string, number>();
+  for (const slot of gradeSlots) {
+    if (!rowOrder.includes(slot.groupId)) rowOrder.push(slot.groupId);
+    const column = columnOf(slot.natureName);
+    if (!column) continue;
+    targeted.add(`${slot.groupId}::${column}`);
+    if (slot.natureId > 0 && !natureIds.has(slot.natureName)) {
+      natureIds.set(slot.natureName, slot.natureId);
+    }
+  }
+
+  const hits = describeStudTargets({ owned, species, slots: gradeSlots, eggGroupNames, mode });
+  const byCell = new Map<string, StudMatrixPet[]>();
+  for (const hit of hits) {
+    if (hit.grade !== grade) continue;
+    const pet = owned[hit.petIndex];
+    if (!pet) continue;
+    for (const target of hit.targets) {
+      if (target.grade !== grade) continue;
+      const column = columnOf(target.natureName);
+      if (!column) continue;
+      const key = `${target.groupId}::${column}`;
+      const list = byCell.get(key) ?? [];
+      // 同一只种公只能属于一个性格，但同格内仍去重，防止自定义性格重复槽位重复计数。
+      if (list.some((item) => item.petIndex === hit.petIndex)) continue;
+      list.push({
+        key: studMatrixPetKey(pet, hit.petIndex),
+        petIndex: hit.petIndex,
+        gameId: pet.gameId,
+        name: speciesDisplayName(speciesByGameId.get(pet.gameId), pet.name),
+        account: pet.account,
+        nature: pet.nature,
+        grade,
+        weightPercent: pet.weightPercent,
+        voiceDb: pet.voiceDb,
+        medalBody: pet.medalBody,
+        isShiny: Boolean(pet.isShiny),
+        isColorful: Boolean(pet.isColorful),
+      });
+      byCell.set(key, list);
+    }
+  }
+  for (const list of byCell.values()) list.sort(compareCandidates);
+
+  const rows: StudMatrixRow[] = rowOrder.map((groupId) => ({
+    groupId,
+    groupLabel: eggGroupNames[groupId] ?? `蛋组${groupId}`,
+    cells: natures.map((natureName) => {
+      const key = `${groupId}::${natureName}`;
+      return {
+        groupId,
+        natureId: groups ? undefined : natureIds.get(natureName),
+        natureName,
+        targeted: targeted.has(key),
+        candidates: byCell.get(key) ?? [],
+      };
+    }),
+  }));
+
+  return { grade, natures, rows };
 }
 
 /**
@@ -159,10 +204,7 @@ export function representativeOf(
   picks: Record<string, string> | undefined,
   grade: TargetGrade,
 ): StudMatrixPet | null {
-  const index = invokeOrThrow('representativeOf', [cell, picks, grade]);
-  if (typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < cell.candidates.length) {
-    return cell.candidates[index];
-  }
-  if (index === null) return null;
-  throw new RocoBridgeError('representativeOf', 'invalid-result');
+  const pickedKey = picks?.[studMatrixPickKey(grade, cell.groupId, cell)];
+  const picked = pickedKey ? cell.candidates.find((pet) => pet.key === pickedKey) : undefined;
+  return picked ?? cell.candidates[0] ?? null;
 }

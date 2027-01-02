@@ -1,7 +1,14 @@
-import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
-import { chainTopNaturesByGameId } from '../data/catalog';
-import { type TargetGrade, type TargetMode } from './petFilters';
-import { type StudCoverageResult } from './studCoverage';
+import {
+  matchesTargetGrade,
+  targetBodyOfGrade,
+  targetVoiceOfGrade,
+  type TargetGrade,
+  type TargetMode,
+} from './petFilters';
+import { isBreedableGroup } from './eggs';
+import { swappableNaturesForSpecies } from './studRecommendations';
+import { speciesDisplayName } from './speciesName';
+import { cellStateFor, type CoverageSlot, type CoverageState, type StudCoverageResult } from './studCoverage';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /** 换蛋清单里的一只可选精灵 */
@@ -63,64 +70,237 @@ export interface RankSwapWishesInput {
   eggGroupNames: Record<number, string>;
 }
 
-export function rankSwapWishes(input: RankSwapWishesInput): SwapWish[] {
-  const result = rankWithRust(input);
-  if (result) return result;
-  throw new RocoBridgeError('rankSwapWishes', 'invalid-result');
+/**
+ * 「换得动」的缺口：只有 `empty` 与 `missingStud` 需要去换。
+ * `covered` 已完成；`breedable` 手里就有能放进学院小窝的那只，自己配窝即可。
+ */
+const needsSwap = (state: CoverageState): boolean => state === 'empty' || state === 'missingStud';
+
+/** 假设换到的这只精灵：档位按目标档位造（换蛋本来就是按目标档位去要的） */
+const candidatePet = (
+  item: SpeciesEntry,
+  gender: '公' | '母',
+  nature: string,
+  grade: TargetGrade,
+): OwnedPet => {
+  const targetVoice = targetVoiceOfGrade(grade);
+  const voiceDb =
+    targetVoice === '婉转声' || targetVoice === '+100'
+      ? 100
+      : targetVoice === '粗嗓门' || targetVoice === '-100'
+        ? -100
+        : 100;
+  return {
+    gameId: item.gameId,
+    name: item.name,
+    gender,
+    nature,
+    voiceDb,
+    // 单牌的声音目标不限定体型；留空才不会让它误命中体型单牌。
+    medalBody: targetBodyOfGrade(grade) ?? '',
+    isShiny: false,
+    account: '__candidate__',
+  };
+};
+
+interface Bucket {
+  fillGroups: number[];
+  natureName: string;
+  grade: TargetGrade;
+  /** 物种名 → 该物种的代表条目（同物种的多个形态只留一只） */
+  options: Map<string, SwapOption>;
+  /** 物种名 → 换上它之后**马上能配**的缺口 key 列表 */
+  unlockedBy: Map<string, string[]>;
 }
 
-const compareWishes = (a: SwapWish, b: SwapWish): number =>
+export function rankSwapWishes(input: RankSwapWishesInput): SwapWish[] {
+  const { species, coverage, ownedEggGameIds, maleCapableGameIds, eggGroupNames, owned, mode } = input;
+
+  // 槽位状态索引与「每个组选中的目标性格」都来自覆盖度结果，保证两处口径一致
+  const stateBySlot = new Map<string, CoverageState>();
+  const naturesByGroup = new Map<number, Set<string>>();
+  const grades = new Set<TargetGrade>();
+  for (const cell of coverage.cells) {
+    stateBySlot.set(`${cell.groupId}:${cell.natureName}:${cell.grade}`, cell.state);
+    const natures = naturesByGroup.get(cell.groupId) ?? new Set<string>();
+    natures.add(cell.natureName);
+    naturesByGroup.set(cell.groupId, natures);
+    grades.add(cell.grade);
+  }
+
+  const buckets = new Map<string, Bucket>();
+
+  // —— 「换了这一只，我能多配上几格」：和覆盖度共用 `cellStateFor`，两处口径不会走偏 ——
+  const gameToEggGroups = new Map<number, number[]>();
+  for (const item of species) {
+    gameToEggGroups.set(item.gameId, (item.eggGroups ?? []).filter(isBreedableGroup));
+  }
+  const matchedIndex = new Map<string, OwnedPet[]>();
+  /** 母方物种能不能出公（后代随母方，出不了公就永远孵不出种公） */
+  const canBreedMale = (pet: OwnedPet): boolean => maleCapableGameIds.has(pet.gameId);
+  const matchedFor = (groupId: number, grade: TargetGrade): OwnedPet[] => {
+    const key = `${groupId}|${grade}`;
+    const cached = matchedIndex.get(key);
+    if (cached) return cached;
+    const list = owned.filter(
+      (pet) =>
+        matchesTargetGrade(pet, grade, mode) &&
+        (gameToEggGroups.get(pet.gameId) ?? []).includes(groupId),
+    );
+    matchedIndex.set(key, list);
+    return list;
+  };
+  /**
+   * 把候选蛋当成「多拥有了一只」，看它能把哪些缺口推成**马上能配**：
+   * 换上后该格变成 covered（有合格种公）或 breedable（学院小窝那对凑得齐）才算数。
+   * 候选将来是公还是母不用区分，哪一侧成立都算——用户不需要关心这一步。
+   */
+  const unlockedByCandidate = (
+    item: SpeciesEntry,
+    natureName: string,
+    grade: TargetGrade,
+  ): string[] => {
+    const groups = (item.eggGroups ?? []).filter(isBreedableGroup);
+    const ready: string[] = [];
+    for (const cell of coverage.cells) {
+      if (!needsSwap(cell.state) || cell.grade !== grade) continue;
+      if (!groups.includes(cell.groupId)) continue;
+      const matched = matchedFor(cell.groupId, cell.grade);
+      const slot: CoverageSlot = {
+        groupId: cell.groupId,
+        natureId: cell.natureId,
+        natureName: cell.natureName,
+        grade: cell.grade,
+      };
+      const after = (['公', '母'] as const).map((gender) =>
+        cellStateFor([...matched, candidatePet(item, gender, natureName, cell.grade)], slot, canBreedMale),
+      );
+      if (after.some((state) => state === 'covered' || state === 'breedable')) {
+        ready.push(`${cell.groupId}|${cell.natureName}|${cell.grade}`);
+      }
+    }
+    return ready;
+  };
+
+  for (const item of species) {
+    if (!maleCapableGameIds.has(item.gameId)) continue;
+    // 换蛋目标只能是「本身就是一颗蛋」的物种（eggGameId === gameId）。
+    // 不能再用「stage === 1」代替：有些基础形态（如 海盔虫_磨损的样子、石肤蜥_球球尾巴的样子）
+    // 没有以自己命名的蛋，是靠孵化同物种另一形态的蛋再进化来的，压根换不到它们的蛋。
+    if (item.eggGameId !== item.gameId) continue;
+    const groups = (item.eggGroups ?? []).filter(isBreedableGroup);
+    if (groups.length === 0) continue;
+
+    const option: SwapOption = {
+      gameId: item.gameId,
+      name: item.name,
+      displayName: speciesDisplayName(item, item.name),
+      number: item.number,
+      owned: ownedEggGameIds.has(item.gameId),
+    };
+
+    // 建议物种必须「能孵出缺口要的那个性格」：用进化链最高形态的 PVP 推荐（top2）过滤。
+    // 这样清单里显示的性格 = 缺口需要的性格（槽位性格），两者永远一致
+    // （2026-10-05 用户拍板：修「有平和种公却被推荐平和」的错位——显示的性格根本不是缺口要的）。
+    const swappable = swappableNaturesForSpecies(item);
+    if (swappable.length === 0) continue;
+    const natures = new Set<string>();
+    for (const groupId of groups) {
+      for (const nature of naturesByGroup.get(groupId) ?? []) {
+        if (swappable.includes(nature)) natures.add(nature);
+      }
+    }
+    if (natures.size === 0) continue;
+
+    for (const natureName of natures) {
+      for (const grade of grades) {
+        const fillGroups = groups
+          .filter((groupId) => {
+            const state = stateBySlot.get(`${groupId}:${natureName}:${grade}`);
+            return state !== undefined && needsSwap(state);
+          })
+          .sort((a, b) => a - b);
+        if (fillGroups.length === 0) continue;
+
+        const key = `${fillGroups.join('+')}|${natureName}|${grade}`;
+        const bucket = buckets.get(key) ?? {
+          fillGroups,
+          natureName,
+          grade,
+          options: new Map<string, SwapOption>(),
+          unlockedBy: new Map<string, string[]>(),
+        };
+        // 形态在交易里要报官方名（`雪绒鸟_夏天的样子`），不同形态是不同目标，各自留一只代表
+        const existing = bucket.options.get(option.displayName);
+        if (!existing || item.number.localeCompare(existing.number) < 0) {
+          bucket.options.set(option.displayName, option);
+        }
+        bucket.unlockedBy.set(option.displayName, unlockedByCandidate(item, natureName, grade));
+        buckets.set(key, bucket);
+      }
+    }
+  }
+
+  const wishes: SwapWish[] = [];
+  for (const bucket of buckets.values()) {
+    const readyCount = (name: string): number => bucket.unlockedBy.get(name)?.length ?? 0;
+    // 建议物种优先挑「换上能多配几格」的，再按原来的未拥有 / 图鉴号
+    const options = [...bucket.options.values()].sort(
+      (a, b) =>
+        readyCount(b.displayName) - readyCount(a.displayName) ||
+        Number(a.owned) - Number(b.owned) ||
+        a.number.localeCompare(b.number) ||
+        a.gameId - b.gameId,
+    );
+    const suggested = options[0];
+    if (!suggested) continue;
+    const unlocked = bucket.unlockedBy.get(suggested.displayName) ?? [];
+
+    wishes.push({
+      fillGroups: bucket.fillGroups,
+      groupLabels: bucket.fillGroups.map(
+        (groupId) => eggGroupNames[groupId] ?? `蛋组${groupId}`,
+      ),
+      natureName: bucket.natureName,
+      grade: bucket.grade,
+      score: bucket.fillGroups.length,
+      suggested,
+      optionCount: options.length,
+      unownedOptionCount: options.filter((candidate) => !candidate.owned).length,
+      unlockedCells: unlocked.length,
+      unlockedCellKeys: unlocked,
+    });
+  }
+
+  // 换上能多配几格的在前；再按能补的组数、未拥有候选数；最后按组/性格/档位固定顺序
+  const sorted = wishes.sort(
+    (a, b) =>
       b.unlockedCells - a.unlockedCells ||
       b.score - a.score ||
       b.unownedOptionCount - a.unownedOptionCount ||
       a.fillGroups.join('+').localeCompare(b.fillGroups.join('+')) ||
       a.natureName.localeCompare(b.natureName) ||
-      a.grade.localeCompare(b.grade);
+      a.grade.localeCompare(b.grade),
+  );
 
   // 聚合（2026-10-05 用户拍板，留在数据层）：同性格 + 同档位下，组范围被别的建议**完全包住**的
   // 不再单独返回——换上"包住它的那条"就已经把这几组一起补了，列两遍反而让人以为要换两次。
-
-function rankWithRust(input: RankSwapWishesInput): SwapWish[] | null {
-  const { species, coverage, ownedEggGameIds, maleCapableGameIds, eggGroupNames, owned, mode } = input;
-  const byId = new Map(species.map((item) => [item.gameId, item]));
-  // Rust compares strings by code point, so pass the host's collation ranks.
-  const numbers = [...new Set(species.map((item) => item.number))].sort((a, b) => a.localeCompare(b));
-  const rank = new Map<string, string>();
-  let value = 0;
-  numbers.forEach((number, index) => {
-    if (index && number.localeCompare(numbers[index - 1])) value++;
-    rank.set(number, String(value).padStart(10, '0'));
-  });
-  const top: Record<number, string[]> = {};
-  const entries = species.map(({ gameId, name, number, form, officialName, eggGameId, eggGroups, recommendedNatures, stats }) => {
-    const natures = chainTopNaturesByGameId.get(gameId);
-    if (natures) top[gameId] = natures;
-    return { gameId, name, number: rank.get(number), form, officialName, eggGameId, eggGroups: eggGroups ?? [], recommendedNatures, stats };
-  });
-  // 只把完整覆盖格交给桥。旧 TS 对缺少 natureName/grade 的残缺格（部分旧测试夹具）
-  // 生成 `undefined` 键，永远不会命中任何建议；这里过滤掉等价于同样的空结果。
-  const cells = coverage.cells
-    .filter(({ natureName, grade, state }) =>
-      typeof natureName === 'string' && typeof grade === 'string' && typeof state === 'string')
-    .map(({ groupId, natureName, natureId, grade, state }) =>
-      ({ groupId, natureName, natureId: natureId ?? 0, grade, state, matched: [] }));
-  const wishes = invokeOrThrow('rankSwapWishes', [{
-    species: entries, mode, eggGroupNames, chainTopNatures: top,
-    ownedEggGameIds: [...ownedEggGameIds], maleCapableGameIds: [...maleCapableGameIds],
-    coverage: { cells, total: cells.length, covered: 0, groupSummary: [], passedGroups: 0, groupCount: 0 },
-    owned: owned.map(({ gameId, nature, gender, voiceDb, medalBody, heightPercent, weightPercent, account }) =>
-      ({ gameId, nature, gender, voiceDb, medalBody, heightPercent, weightPercent, account })),
-  }]) as SwapWish[] | null;
-  if (!Array.isArray(wishes)) return null;
-  const options = new Map<number, SwapOption>();
-  for (const wish of wishes) {
-    const id = wish.suggested.gameId;
-    const option = options.get(id);
-    if (option) wish.suggested = option;
-    else {
-      wish.suggested.number = byId.get(id)!.number;
-      options.set(id, wish.suggested);
+  const byNatureGrade = new Map<string, SwapWish[]>();
+  for (const wish of sorted) {
+    const key = `${wish.natureName}|${wish.grade}`;
+    byNatureGrade.set(key, [...(byNatureGrade.get(key) ?? []), wish]);
+  }
+  const covered = new Set<SwapWish>();
+  for (const list of byNatureGrade.values()) {
+    for (const wish of list) {
+      const host = list.some(
+        (other) =>
+          other !== wish &&
+          other.fillGroups.length > wish.fillGroups.length &&
+          wish.fillGroups.every((groupId) => other.fillGroups.includes(groupId)),
+      );
+      if (host) covered.add(wish);
     }
   }
-  return wishes.sort(compareWishes);
+  return sorted.filter((wish) => !covered.has(wish));
 }

@@ -100,11 +100,10 @@ export function useMotherSuggestions(
    * 单选莱茵时，洛丝/洛伞仍然是合法的出蛋来源（2026-11-24 用户口径）。
    * 所以用 allOwned 计算，再把结果过滤回选中号。
    */
-  // undefined = 未传（全选）；[] = 全不选，二者不能混为一谈
-  const selectedKey = selectedAccounts === undefined ? null : JSON.stringify(selectedAccounts);
+  const selectedKey = selectedAccounts?.join('\u0000') ?? '';
   const enabled = options?.enabled !== false;
   const suggestions = useMemo(() => {
-    if (!enabled || !selectedGrade || selectedKey === '[]') return new Map<string, MotherNestAccount>();
+    if (!enabled || !selectedGrade) return new Map<string, MotherNestAccount>();
     const built = buildMotherNestSuggestions({
       species,
       owned: allOwned ?? owned,
@@ -116,8 +115,8 @@ export function useMotherSuggestions(
       plans,
       academyNest: options?.academyNest === true,
     });
-    if (selectedKey === null) return built;
-    const wanted = new Set<string>(JSON.parse(selectedKey) as string[]);
+    if (!selectedKey) return built;
+    const wanted = new Set(selectedKey.split('\u0000'));
     return new Map([...built].filter(([account]) => wanted.has(account)));
   }, [
     owned,

@@ -9,8 +9,7 @@
  *
  * 设计见 `docs/superpowers/specs/2026-10-25-小组收集二期-母本组与种公组-design.md`。
  */
-import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
-import type { PublishedMotherResource } from './motherGroups';
+import { MOTHER_CRITERIA_ID, type PublishedMotherResource } from './motherGroups';
 
 export const COLLECTION_GROUP_SCHEMA_VERSION = 1 as const;
 
@@ -21,11 +20,7 @@ export type CollectionGroupType = (typeof COLLECTION_GROUP_TYPES)[number];
 export const TARGET_MODES = ['single', 'medal', 'perfect'] as const;
 export type CollectionTargetMode = (typeof TARGET_MODES)[number];
 
-/** 双牌 / 满分双牌的 4 个组合档位（与领域层 `PetGrade` 一致）。 */
-export const PET_TARGET_GRADES = ['大婉', '小婉', '大粗', '小粗'] as const;
-/** 单牌模式的 6 种单奖牌（与领域层 `SingleMedal` 一致，2026-12-28）。 */
-export const SINGLE_MEDAL_GRADES = ['大块头', '小不点', '婉转声', '+100', '粗嗓门', '-100'] as const;
-export const TARGET_GRADES = [...PET_TARGET_GRADES, ...SINGLE_MEDAL_GRADES] as const;
+export const TARGET_GRADES = ['大婉', '小婉', '大粗', '小粗'] as const;
 export type CollectionTargetGrade = (typeof TARGET_GRADES)[number];
 
 export const TARGET_MODES_LABELS: Record<CollectionTargetMode, string> = {
@@ -39,11 +34,8 @@ export const MOTHER_TARGET_VOICES = ['婉转声', '+100', '-100', '粗嗓门'] a
 export const MOTHER_TARGET_BODIES = ['大块头', '小不点'] as const;
 
 /** 每个模式允许的母本声音：满分双牌只看 ±100，双牌 / 单牌用婉转 / 粗嗓标签。 */
-export const motherVoicesForTargetMode = (mode: CollectionTargetMode): string[] => {
-  const result = invokeOrThrow('motherVoicesForTargetMode', [mode]);
-  if (Array.isArray(result) && result.every(v => typeof v === 'string')) return result;
-  throw new RocoBridgeError('motherVoicesForTargetMode', 'invalid-result');
-};
+export const motherVoicesForTargetMode = (mode: CollectionTargetMode): string[] =>
+  mode === 'perfect' ? ['+100', '-100'] : ['婉转声', '粗嗓门'];
 
 /** 种公组目标槽位上限；超过显式报错，不截断。 */
 export const STUD_TARGET_MAX_SLOTS = 256;
@@ -64,16 +56,26 @@ export function motherCriteriaIdOf(input: {
   /** 组长那一份推荐性格覆盖（蛋 gameId → 性格名）。 */
   natureOverrides?: Record<string, string[]>;
 }): string {
-  const result = invokeOrThrow('motherCriteriaIdOf', [input]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('motherCriteriaIdOf', 'invalid-result');
+  const bodies = [...new Set(input.bodies)].sort().join(',');
+  const voices = [...new Set(input.voices)].sort().join(',');
+  const requireNatures = input.requireRecommendedNatures === true;
+  const isDefault =
+    input.mode === 'perfect' && bodies === '大块头' && voices === '+100';
+  if (isDefault && !requireNatures) return MOTHER_CRITERIA_ID;
+  const natures = requireNatures
+    ? `|natures|${natureOverridesSignature(input.natureOverrides)}`
+    : '';
+  return `mother-v3-${fnv1a(`${input.mode}|${bodies}|${voices}${natures}`)}`;
 }
 
 /** 推荐性格覆盖表的稳定签名：键排序、值去重排序，空值忽略。 */
 export function natureOverridesSignature(overrides?: Record<string, string[]>): string {
-  const result = invokeOrThrow('natureOverridesSignature', [overrides]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('natureOverridesSignature', 'invalid-result');
+  if (!overrides) return '';
+  return Object.keys(overrides)
+    .filter((key) => Array.isArray(overrides[key]) && overrides[key].length > 0)
+    .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))
+    .map((key) => `${key}:${[...new Set(overrides[key])].sort().join('/')}`)
+    .join('|');
 }
 
 /**
@@ -83,9 +85,11 @@ export function natureOverridesSignature(overrides?: Record<string, string[]>): 
 export function motherTargetLabel(
   target: Pick<MotherTargetConfig, 'mode' | 'bodies' | 'voices' | 'requireRecommendedNatures'>,
 ): string {
-  const result = invokeOrThrow('motherTargetLabel', [target]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('motherTargetLabel', 'invalid-result');
+  const bodies = target.bodies.join('/') || '体型不限';
+  const voices = target.voices.join('/') || '声音不限';
+  return `母 · ${bodies} · ${voices} · ${TARGET_MODES_LABELS[target.mode]}${
+    target.requireRecommendedNatures ? ' · 推荐性格' : ''
+  }`;
 }
 
 /** 种公目标的可比性标识：模式 + 排序后的槽位集合。 */
@@ -93,29 +97,18 @@ export function studSlotSetIdOf(target: {
   mode: CollectionTargetMode;
   slots: readonly Pick<StudTargetSlot, 'groupId' | 'natureId' | 'grade'>[];
 }): string {
-  const result = invokeOrThrow('studSlotSetIdOf', [target]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('studSlotSetIdOf', 'invalid-result');
+  const keys = target.slots.map(slotKeyOf).sort().join(',');
+  return `stud-${fnv1a(`${target.mode}|${keys}`)}`;
 }
 
 /** 槽位键：蛋组 × 性格 × 档位。性格用 id，图鉴改名不影响。 */
-export const slotKeyOf = (slot: Pick<StudTargetSlot, 'groupId' | 'natureId' | 'grade'>): string => {
-  const result = invokeOrThrow('slotKeyOf', [slot]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('slotKeyOf', 'invalid-result');
-};
+export const slotKeyOf = (slot: Pick<StudTargetSlot, 'groupId' | 'natureId' | 'grade'>): string =>
+  `${slot.groupId}:${slot.natureId}:${slot.grade}`;
 
 /** 认领任务的目标键：母本按蛋血脉，种公按槽位。 */
-export const motherTargetKey = (eggGameId: number): string => {
-  const result = invokeOrThrow('motherTargetKey', [String(eggGameId)]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('motherTargetKey', 'invalid-result');
-};
-export const studTargetKey = (slot: Pick<StudTargetSlot, 'groupId' | 'natureId' | 'grade'>): string => {
-  const result = invokeOrThrow('studTargetKey', [slot]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('studTargetKey', 'invalid-result');
-};
+export const motherTargetKey = (eggGameId: number): string => `mother:${eggGameId}`;
+export const studTargetKey = (slot: Pick<StudTargetSlot, 'groupId' | 'natureId' | 'grade'>): string =>
+  `stud:${slotKeyOf(slot)}`;
 
 export interface MotherTargetConfig {
   kind: 'mother';
@@ -156,16 +149,19 @@ export type GroupTargetConfig = MotherTargetConfig | StudTargetConfig;
 
 /** 旧组的默认目标：母 · 大块头 · +100dB，与一期固定口径一致。 */
 export function defaultMotherTarget(catalogVersion: string): MotherTargetConfig {
-  const result = invokeOrThrow('defaultMotherTarget', [catalogVersion]) as MotherTargetConfig | null;
-  if (result?.kind === 'mother' && typeof result.criteriaId === 'string' && Array.isArray(result.voices) && Array.isArray(result.bodies)) return result;
-  throw new RocoBridgeError('defaultMotherTarget', 'invalid-result');
+  return {
+    kind: 'mother',
+    criteriaId: MOTHER_CRITERIA_ID,
+    mode: 'perfect',
+    bodies: ['大块头'],
+    voices: ['+100'],
+    catalogVersion,
+  };
 }
 
 /** 种公组尚未确认目标时的空目标（不计缺口，也不允许发布）。 */
 export function emptyStudTarget(catalogVersion: string): StudTargetConfig {
-  const result = invokeOrThrow('emptyStudTarget', [catalogVersion]) as StudTargetConfig | null;
-  if (result?.kind === 'stud' && Array.isArray(result.slots)) return result;
-  throw new RocoBridgeError('emptyStudTarget', 'invalid-result');
+  return { kind: 'stud', mode: 'perfect', catalogVersion, slots: [] };
 }
 
 export interface CollectionGroupConfig {
@@ -308,9 +304,9 @@ export const DEMAND_LIMIT_PER_GROUP = 400;
 
 /** 某成员在当前小组的需求上限；账号数未发布时按 1 算。 */
 export function demandLimitPerMember(accountCount: number): number {
-  const result = invokeOrThrow('demandLimitPerMember', [accountCount]);
-  if (typeof result === 'number' && Number.isSafeInteger(result)) return result;
-  throw new RocoBridgeError('demandLimitPerMember', 'invalid-result');
+  const accounts =
+    Number.isFinite(accountCount) && accountCount > 0 ? Math.floor(accountCount) : 1;
+  return Math.min(DEMAND_LIMIT_PER_ACCOUNT * accounts, DEMAND_LIMIT_PER_MEMBER_CAP);
 }
 
 /* ---------- 需求口径（2026-10-27 目标口径统一） ---------- */
@@ -335,21 +331,12 @@ export const DEFAULT_DEMAND_GENDER: DemandGender = '母';
 export const DEFAULT_DEMAND_BODY: DemandBody = '大块头';
 export const DEFAULT_DEMAND_VOICE: DemandVoice = '+100';
 
-export const isDemandGender = (value: unknown): value is DemandGender => {
-  const result = invokeOrThrow('isDemandGender', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isDemandGender', 'invalid-result');
-};
-export const isDemandBody = (value: unknown): value is DemandBody => {
-  const result = invokeOrThrow('isDemandBody', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isDemandBody', 'invalid-result');
-};
-export const isDemandVoice = (value: unknown): value is DemandVoice => {
-  const result = invokeOrThrow('isDemandVoice', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isDemandVoice', 'invalid-result');
-};
+export const isDemandGender = (value: unknown): value is DemandGender =>
+  typeof value === 'string' && (DEMAND_GENDERS as readonly string[]).includes(value);
+export const isDemandBody = (value: unknown): value is DemandBody =>
+  typeof value === 'string' && (DEMAND_BODIES as readonly string[]).includes(value);
+export const isDemandVoice = (value: unknown): value is DemandVoice =>
+  typeof value === 'string' && (DEMAND_VOICES as readonly string[]).includes(value);
 
 export interface DemandCriteria {
   eggGameId: number;
@@ -400,56 +387,55 @@ export interface CollectionDemandFeed {
 
 /** 需求行的唯一标识（前端选择 / 撤回 / 接单共用，不依赖行号）。 */
 export function demandKeyOf(demand: DemandCriteria): string {
-  const result = invokeOrThrow('demandKeyOf', [demand]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('demandKeyOf', 'invalid-result');
+  return [
+    demand.eggGameId,
+    demand.nature,
+    demand.gender,
+    demand.body,
+    demand.voice,
+  ].join(':');
 }
 
 /** 需求性格是否合法：0~6 个、非空、长度受限、去重后仍合法。 */
 export function isValidDemandNatures(value: unknown): value is string[] {
-  const result = invokeOrThrow('isValidDemandNatures', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isValidDemandNatures', 'invalid-result');
+  if (!Array.isArray(value) || value.length > DEMAND_NATURE_MAX) return false;
+  return value.every(
+    (nature) =>
+      typeof nature === 'string' &&
+      nature.trim().length > 0 &&
+      nature.length <= DEMAND_NATURE_LENGTH_MAX,
+  );
 }
 
 /* ---------- 校验辅助（前后端共用） ---------- */
 
-export const isCollectionGroupType = (value: unknown): value is CollectionGroupType => {
-  const result = invokeOrThrow('isCollectionGroupType', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isCollectionGroupType', 'invalid-result');
-};
+export const isCollectionGroupType = (value: unknown): value is CollectionGroupType =>
+  value === 'mother' || value === 'stud';
 
-export const isTargetMode = (value: unknown): value is CollectionTargetMode => {
-  const result = invokeOrThrow('isTargetMode', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isTargetMode', 'invalid-result');
-};
+export const isTargetMode = (value: unknown): value is CollectionTargetMode =>
+  value === 'single' || value === 'perfect' || value === 'medal';
 
-export const isTargetGrade = (value: unknown): value is CollectionTargetGrade => {
-  const result = invokeOrThrow('isTargetGrade', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isTargetGrade', 'invalid-result');
-};
+export const isTargetGrade = (value: unknown): value is CollectionTargetGrade =>
+  typeof value === 'string' && (TARGET_GRADES as readonly string[]).includes(value);
 
-/** 按目标模式分级校验档位：单牌只认 6 种单奖牌，双牌 / 满分双牌只认 4 组合档位。 */
-export const isTargetGradeForMode = (
-  value: unknown,
-  mode: CollectionTargetMode,
-): value is CollectionTargetGrade => {
-  const result = invokeOrThrow('isTargetGradeForMode', [value, mode]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isTargetGradeForMode', 'invalid-result');
-};
+/** 稳定短哈希（FNV-1a 32bit），只用于生成标识，不做安全用途。 */
+function fnv1a(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
 
 /** 组目标是否可以用于计算缺口 / 发布：种公组必须至少一个槽位。 */
 export function isTargetReady(
   groupType: CollectionGroupType,
   target: GroupTargetConfig | null,
 ): boolean {
-  const result = invokeOrThrow('isTargetReady', [groupType, target]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isTargetReady', 'invalid-result');
+  if (!target) return false;
+  if (groupType === 'mother') return target.kind === 'mother' && target.criteriaId.length > 0;
+  return target.kind === 'stud' && target.slots.length > 0;
 }
 
 /** 推荐性格覆盖：最多多少个蛋、每颗蛋最多几个性格（防止异常请求体）。 */
@@ -458,21 +444,44 @@ export const NATURE_OVERRIDE_MAX_NATURES = 6;
 
 /** 覆盖表是否合法：键是正整数、值是 1~6 个非空性格名。 */
 export function isValidNatureOverrides(value: unknown): value is Record<string, string[]> {
-  const result = invokeOrThrow('isValidNatureOverrides', [value]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isValidNatureOverrides', 'invalid-result');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > NATURE_OVERRIDE_MAX_EGGS) return false;
+  return entries.every(([key, natures]) => {
+    if (!/^[1-9]\d*$/.test(key)) return false;
+    if (!Array.isArray(natures) || natures.length === 0) return false;
+    if (natures.length > NATURE_OVERRIDE_MAX_NATURES) return false;
+    return natures.every((nature) => typeof nature === 'string' && nature.trim().length > 0 && nature.length <= 8);
+  });
 }
 
 /** 母本目标是否合法：模式与声音/体型必须匹配，覆盖表结构合法。 */
 export function isValidMotherTarget(target: MotherTargetConfig): boolean {
-  const result = invokeOrThrow('isValidMotherTarget', [target]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isValidMotherTarget', 'invalid-result');
+  const allowedVoices = motherVoicesForTargetMode(target.mode);
+  if (target.voices.length === 0 || target.bodies.length === 0) return false;
+  if (target.voices.some((voice) => !allowedVoices.includes(voice))) return false;
+  if (!target.bodies.every((body) => (MOTHER_TARGET_BODIES as readonly string[]).includes(body))) {
+    return false;
+  }
+  if (target.natureOverrides !== undefined && !isValidNatureOverrides(target.natureOverrides)) {
+    return false;
+  }
+  return true;
 }
 
 /** 种公目标是否合法：槽位不重复、数量与取值在范围内。 */
 export function isValidStudTarget(target: StudTargetConfig): boolean {
-  const result = invokeOrThrow('isValidStudTarget', [target]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('isValidStudTarget', 'invalid-result');
+  if (!isTargetMode(target.mode)) return false;
+  if (target.slots.length === 0 || target.slots.length > STUD_TARGET_MAX_SLOTS) return false;
+  const seen = new Set<string>();
+  for (const slot of target.slots) {
+    if (!Number.isSafeInteger(slot.groupId) || slot.groupId <= 0) return false;
+    if (!Number.isSafeInteger(slot.natureId) || slot.natureId <= 0) return false;
+    if (!isTargetGrade(slot.grade)) return false;
+    if (typeof slot.natureName !== 'string' || slot.natureName.trim().length === 0) return false;
+    const key = slotKeyOf(slot);
+    if (seen.has(key)) return false;
+    seen.add(key);
+  }
+  return true;
 }

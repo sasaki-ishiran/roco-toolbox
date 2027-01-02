@@ -980,14 +980,6 @@ public final class NearbyPanelController {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
             distanceParams.leftMargin = dp(4);
             head.addView(name, nameParams);
-            String bodyBadgeLabel = NearbyOverlayModel.petBodyBadgeLabel(pet);
-            if (!bodyBadgeLabel.isEmpty()) {
-                TextView bodyBadge = petBodyBadgeView(bodyBadgeLabel);
-                LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                badgeParams.leftMargin = dp(3);
-                head.addView(bodyBadge, badgeParams);
-            }
             head.addView(distance, distanceParams);
 
             TextView line2 = text(NearbyOverlayModel.metaTextLine2(pet), 7.5f * listTextScale(),
@@ -1290,20 +1282,6 @@ public final class NearbyPanelController {
         drawable.setColor(0x1AF59E0B);
         drawable.setStroke(dp(1), 0x55F59E0B);
         return drawable;
-    }
-
-    /** 跑图列表第一行紧凑橙色体型标签（大块头 / 小不点），白字橙底高对比。 */
-    private TextView petBodyBadgeView(String label) {
-        TextView chip = text(label, 7f * listTextScale(), 0xFFFFFFFF);
-        chip.setTypeface(Typeface.DEFAULT_BOLD);
-        chip.setSingleLine(true);
-        chip.setGravity(Gravity.CENTER);
-        chip.setPadding(dp(3), dp(1), dp(3), dp(1));
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(dpF(3));
-        background.setColor(0xF2EA580C);
-        chip.setBackground(background);
-        return chip;
     }
 
     private GradientDrawable mapBackground() {

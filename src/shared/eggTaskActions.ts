@@ -1,28 +1,19 @@
-import { invokeOrThrow, RocoBridgeError } from './rustBridge';
 import type { WorkflowTrade } from './eggWorkflow';
 
-const taskInput = (trade: WorkflowTrade) => ({
-  supplierAccountId: trade.supplierAccountId, demanderAccountId: trade.demanderAccountId,
-  initiatorAccountId: trade.initiatorAccountId, status: trade.status, placed: trade.placed,
-  legacy: trade.legacy, line: !!trade.line, returnLine: !!trade.returnLine,
-  returnPlaced: trade.returnPlaced, giveEggId: trade.giveEggId, returnEggId: trade.returnEggId,
-});
-
 export const eggTaskReady = (trade: WorkflowTrade): boolean =>
-  {
-  const result = invokeOrThrow('eggTaskReady', [taskInput(trade)]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('eggTaskReady', 'invalid-result');
-};
+  (!(trade.line || trade.legacy) || trade.placed) && (!trade.returnLine || !!trade.returnPlaced) &&
+  (!trade.line||!!trade.giveEggId)&&(!trade.returnLine||!!trade.returnEggId);
 
 export function eggTaskNeedsPlacement(trade: WorkflowTrade, accountId: string): boolean {
-  const result = invokeOrThrow('eggTaskNeedsPlacement', [taskInput(trade), accountId]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('eggTaskNeedsPlacement', 'invalid-result');
+  if (trade.status !== 'accepted') return false;
+  return trade.demanderAccountId === accountId
+    ? !!trade.returnLine && !trade.returnPlaced
+    : trade.supplierAccountId === accountId && !!(trade.line || trade.legacy) && !trade.placed;
 }
 
 export function eggTaskActionable(trade: WorkflowTrade, accountId: string): boolean {
-  const result = invokeOrThrow('eggTaskActionable', [taskInput(trade), accountId]);
-  if (typeof result === 'boolean') return result;
-  throw new RocoBridgeError('eggTaskActionable', 'invalid-result');
+  if (trade.status === 'proposed') return (trade.initiatorAccountId === trade.demanderAccountId ? trade.supplierAccountId : trade.demanderAccountId) === accountId;
+  return trade.status === 'accepted' && (eggTaskNeedsPlacement(trade, accountId) ||
+    (trade.supplierAccountId===accountId&&!!trade.line&&!trade.giveEggId)||(trade.demanderAccountId===accountId&&!!trade.returnLine&&!trade.returnEggId) ||
+    (trade.demanderAccountId === accountId && eggTaskReady(trade)));
 }

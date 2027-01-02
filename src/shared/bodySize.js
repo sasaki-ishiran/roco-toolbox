@@ -1,4 +1,3 @@
-import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 // 成体体重（kg），不是蛋重。供采集解析器和 JSON 导入共用。
 const positive = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -20,9 +19,11 @@ export function resolveBodySize(entry) {
 }
 
 export function bodyMedalOf(size, weightKg) {
-  const result = invokeOrThrow('bodyMedalOf', [size, weightKg]);
-  if (typeof result === 'string') return result;
-  throw new RocoBridgeError('bodyMedalOf', 'invalid-result');
+  if (!size || !positive(weightKg)) return '';
+  // 消除浮点运算在精确克数边界的误差；不使用已四舍五入的百分位。
+  if (weightKg <= size.small + 1e-9) return '小不点';
+  if (weightKg >= size.big - 1e-9) return '大块头';
+  return '';
 }
 
 /**
@@ -30,9 +31,11 @@ export function bodyMedalOf(size, weightKg) {
  * `heightCm` 是抓包里的身高（厘米）。缺失或区间非法时返回 null（判不了就不猜）。
  */
 export function heightPercentOf(size, heightCm) {
-  const result = invokeOrThrow('heightPercentOf', [size, heightCm]);
-  if (result === null || typeof result === 'number') return result;
-  throw new RocoBridgeError('heightPercentOf', 'invalid-result');
+  if (!size || !positive(heightCm) || !(size.max > size.min)) return null;
+  const percent = ((heightCm / 100 - size.min) / (size.max - size.min)) * 100;
+  // 保留两位小数与展示口径一致；一位小数会把 99.96% 舍入成 100%，
+  // 绕过「身高必须正好到顶」的判定（2026-10-29 代码审查 B1-L02）。
+  return Number(Math.min(100, Math.max(0, percent)).toFixed(2));
 }
 
 /**
@@ -42,9 +45,12 @@ export function heightPercentOf(size, heightCm) {
  * 这里用我们自己的图鉴补算，否则「差一点到 98%」的放宽判定无从判断。
  */
 export function weightPercentOf(size, weightKg) {
-  const result = invokeOrThrow('weightPercentOf', [size, weightKg]);
-  if (result === null || typeof result === 'number') return result ?? undefined;
-  throw new RocoBridgeError('weightPercentOf', 'invalid-result');
+  if (!size || typeof weightKg !== 'number' || !Number.isFinite(weightKg) || weightKg <= 0) return undefined;
+  const span = (size.big - size.small) / 0.96;
+  if (!(span > 0)) return undefined;
+  const percent = ((weightKg - (size.small - span * 0.02)) / span) * 100;
+  // 两位小数：95% 是「够不够格当亲本」的硬边界，一位小数会把 94.96% 舍成 95%。
+  return Math.round(Math.min(100, Math.max(0, percent)) * 100) / 100;
 }
 
 /**
