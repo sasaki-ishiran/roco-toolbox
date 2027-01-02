@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type TouchEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { track } from '../../api/analytics';
 import type { AccountSnapshot } from '../../domain/parseBackup';
 import {
@@ -12,10 +11,9 @@ import {
   type RareEvent,
 } from '../../domain/rareCalendar';
 import { rareShinyChainOf, searchRareShinySpecies } from '../../domain/rareSpeciesSearch';
-import { useBackStackEntry } from '../historyBackStack';
+import { ExtensionOverlay } from '../ExtensionOverlay';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { PetAvatar } from '../PetAvatar';
-import { SubpageHeader } from '../SubpageHeader';
 import { accountColor, tintOf } from './accountColors';
 import { addManualEntries, newRareEntryId, removeManualEntry, useManualEntries } from './rareManualStore';
 
@@ -103,15 +101,12 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
   const [mAccount, setMAccount] = useState(accounts[0] ?? '');
   const [mPet, setMPet] = useState('');
   const [mSpeciesId, setMSpeciesId] = useState<number | null>(null);
-  const [chromeBox, setChromeBox] = useState({ top: 0, left: 0 });
   const [mNote, setMNote] = useState('');
   const [formError, setFormError] = useState('');
   const userNavigated = useRef(false);
   const didJump = useRef(false);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
   const prevOpenRef = useRef(false);
   useEffect(() => {
     if (open && !prevOpenRef.current) {
@@ -119,73 +114,10 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
     }
     prevOpenRef.current = open;
   }, [open]);
-  // 统一接入全局返回栈：日历根层占 1 层，子弹层（快速浏览/当天详情/记录异色）由 ModalSurface 自动占第 2 层；
+  // 统一接入 ExtensionOverlay：日历根层占 1 层，子弹层（快速浏览/当天详情/记录异色）由 ModalSurface 自动占第 2 层；
   // 鼠标侧键 / 右键返回手势 / 手机侧滑每次只收最顶层（子弹层 → 日历 → 原页面），绝不退出应用。
   const nestedOpenRef = useRef(false);
   nestedOpenRef.current = addOpen || quickOpen || selectedDate !== null;
-  useBackStackEntry(open, () => onCloseRef.current(), 'rare-calendar');
-  // Esc 只收根日历（子弹层的 Esc 由 ModalSurface 自己处理）
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || nestedOpenRef.current) return;
-      e.preventDefault();
-      onCloseRef.current();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
-  // 打开日历时锁定底层页面滚动，避免底层「我的」页跟着滑动产生脱离感
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
-  // 日历层挂在 App 顶栏（小布助手 / 刷新 / 教程 + 页签）下方：
-  // - 竖屏：高度取顶栏容器的布局高度 offsetHeight（不受「下滑隐藏顶栏」的 translate 影响，
-  //   否则滚动到下方再点开日历时 rect.bottom 为负，日历会顶到 0 被顶栏盖住）；
-  // - 横屏：顶栏是左侧竖栏，日历从竖栏右侧开始、顶部不留空；
-  // - 打开期间给 html 加 rare-calendar-open：顶栏强制常显，不遮挡日历内容。
-  useEffect(() => {
-    if (!open) return;
-    const root = document.documentElement;
-    root.classList.add('rare-calendar-open');
-    const measure = () => {
-      const header = document.querySelector('header[data-mat="appbar"]');
-      const host = (header?.parentElement ?? header) as HTMLElement | null;
-      if (!host) return;
-      const rect = host.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const isSideRail = rect.height >= vh * 0.6 && rect.width <= vw * 0.5;
-      const next = isSideRail
-        ? { top: 0, left: Math.round(rect.width || host.offsetWidth) }
-        : { top: host.offsetHeight, left: 0 };
-      setChromeBox((cur) => (cur.top === next.top && cur.left === next.left ? cur : next));
-    };
-    measure();
-    const raf = window.requestAnimationFrame(measure);
-    const host = (document.querySelector('header[data-mat="appbar"]')?.parentElement ?? null) as HTMLElement | null;
-    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    if (host) observer?.observe(host);
-    let cancelled = false;
-    void document.fonts?.ready?.then(() => { if (!cancelled) measure(); }).catch(() => {});
-    window.addEventListener('resize', measure);
-    window.addEventListener('orientationchange', measure);
-    window.visualViewport?.addEventListener('resize', measure);
-    return () => {
-      cancelled = true;
-      root.classList.remove('rare-calendar-open');
-      window.cancelAnimationFrame(raf);
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-      window.removeEventListener('orientationchange', measure);
-      window.visualViewport?.removeEventListener('resize', measure);
-    };
-  }, [open]);
 
   const openQuickSheet = () => {
     setQuickOpen(true);
@@ -366,22 +298,20 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
   return (
     <>
       <style>{ANIM_CSS}</style>
-      {open ? createPortal(
-      <div
-        className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-page"
-        style={{ top: chromeBox.top, left: chromeBox.left }}
-        data-testid="rare-calendar-overlay"
-        role="region"
-        aria-label="珍稀刷新日历"
+      <ExtensionOverlay
+        open={open}
+        title="珍稀刷新日历"
+        onBack={onClose}
+        backTestId="rare-calendar-close"
+        headerTestId="rare-calendar-header"
+        overlayTestId="rare-calendar-overlay"
+        ariaLabel="珍稀刷新日历"
+        extraRootClassName="rare-calendar-open"
+        manageBackStack
+        backStackLabel="rare-calendar"
+        closeOnEscape
+        isNestedOpen={() => nestedOpenRef.current}
       >
-        <div className="min-h-full bg-page">
-        <SubpageHeader
-          title="珍稀刷新日历"
-          onBack={onClose}
-          backTestId="rare-calendar-close"
-          testId="rare-calendar-header"
-          stickyTopClass="top-0"
-        />
         <div className="mx-auto max-w-2xl bg-page pb-16 text-ink-strong" data-testid="rare-calendar">
           {/* 账号图例 + 记录异色 + 月份切换条 */}
           <div className="px-3 pb-2 pt-1">
@@ -491,10 +421,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
 
           </div>
         </div>
-        </div>
-      </div>,
-        document.body,
-      ) : null}
+      </ExtensionOverlay>
 
       {/* 快速浏览 */}
       <ModalSurface open={quickOpen} title="快速浏览 · 幸运日期" placement="sheet" size="lg" onClose={closeQuickSheet} testId="rare-quick-sheet">

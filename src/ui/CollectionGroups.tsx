@@ -28,6 +28,8 @@ export interface CollectionGroupsProps {
   onEggStockBack?: () => void;
   /** 方案 A：从首页直达「我的蛋仓 / 精灵赐福」时，以独立全屏二级页展示。 */
   standaloneView?: 'egg-stock' | 'blessing';
+  /** 外层已由 ExtensionOverlay 渲染统一顶栏时隐藏内部重复顶栏 */
+  hideStandaloneHeader?: boolean;
   onSubpageBack?: () => void;
 }
 
@@ -56,6 +58,7 @@ export function CollectionGroups({
   onEggStockOpened,
   onEggStockBack,
   standaloneView,
+  hideStandaloneHeader = false,
   onSubpageBack,
 }: CollectionGroupsProps) {
   const { snapshots } = useSnapshots();
@@ -85,7 +88,7 @@ export function CollectionGroups({
   if (standaloneView === 'blessing') {
     return (
       <div data-testid="blessing-subpage">
-        {backToHome ? (
+        {backToHome && !hideStandaloneHeader ? (
           <SubpageHeader
             title="精灵赐福"
             onBack={backToHome}

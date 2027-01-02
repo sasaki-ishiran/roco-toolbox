@@ -127,7 +127,7 @@ beforeEach(() => {
 });
 
 describe('附近页（推倒重制版）', () => {
-  test('顶部扁平导航：返回首页 + 居中双模式切换（无齿轮）+ 下方独立「精灵出现提醒」卡片', () => {
+  test('顶部纯标题「附近奇遇」+ 正文最上方双模式切换（无齿轮）+ 下方独立「精灵出现提醒」卡片', () => {
     feed();
     const onNavigate = vi.fn();
     render(<Nearby onNavigate={onNavigate} />);
@@ -136,15 +136,20 @@ describe('附近页（推倒重制版）', () => {
     expect(topbar.getAttribute('data-mat')).toBe('appbar');
     expect(topbar.className).not.toContain('rounded-2xl');
     expect(topbar.className).not.toContain('border-b');
+    expect(topbar.textContent).toContain('附近奇遇');
     const backBtn = screen.getByTestId('nearby-back-home');
     expect(backBtn.getAttribute('aria-label')).toBe('返回');
     expect(backBtn.className).toContain('rounded-xl');
+    // 分段滑块移至正文最上方（不在顶栏内）
+    const switcher = screen.getByTestId('nearby-mode-switcher');
+    expect(topbar.contains(switcher)).toBe(false);
     expect(screen.getByTestId('nearby-mode-nearby').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('nearby-mode-battle').getAttribute('aria-pressed')).toBe('false');
     // 已移除右上角齿轮触发器，改由独立「精灵出现提醒」卡片右上角「调整 ›」打开抽屉
     expect(screen.queryByTestId('nearby-settings-trigger')).toBeNull();
 
     const alertCard = screen.getByTestId('nearby-alert-summary-card');
+    expect(Boolean(switcher.compareDocumentPosition(alertCard) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(alertCard.textContent).toContain('精灵出现提醒');
     expect(alertCard.textContent).toContain('显示范围');
     expect(alertCard.textContent).toContain('目标精灵');

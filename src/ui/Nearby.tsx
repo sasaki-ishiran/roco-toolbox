@@ -79,6 +79,8 @@ export interface NearbyProps {
   onNavigate: (intent: NavigationIntent) => void;
   /** 嵌在「我的 · 游戏数据」里：不再自带最大宽度与外层边距 */
   embedded?: boolean;
+  /** 外层已由 ExtensionOverlay 渲染统一顶栏时隐藏内部重复顶栏 */
+  hideHeader?: boolean;
 }
 
 const OVERLAY_PUSH_INTERVAL_MS = 250;
@@ -418,7 +420,7 @@ const NearbyRowItem = memo(function NearbyRowItem({
  * - 底部单手悬浮胶囊：一键启停持续采集 + 悬浮球/小窗显隐；
  * - 全部使用语义化 CSS 变量与玻璃拟态，完美自适应 15 套画风。
  */
-export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
+export function Nearby({ onNavigate, embedded = false, hideHeader = false }: NearbyProps) {
   const { state, snapshot, error, refresh, progress, checked } = useNearbyFeed();
   const flow = useAutoImport();
   const rareAlertOn = useRareAlert();
@@ -833,52 +835,23 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
       className={
         embedded
           ? '-mx-4 -mt-3 -mb-5 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-page'
-          : 'flex min-h-dvh flex-col bg-page'
+          : hideHeader
+            ? 'flex min-h-full flex-col bg-page'
+            : 'flex min-h-dvh flex-col bg-page'
       }
       data-testid="nearby-page"
       data-mode={isBattleMode ? 'battle' : 'nearby'}
     >
-      {/* 1. 统一二级页悬浮磨砂顶栏：左圆形返回键 + 居中磨砂分段胶囊 + 右等宽对称占位 */}
-      <SubpageHeader
-        testId="nearby-topbar"
-        backTestId="nearby-back-home"
-        stickyTopClass={embedded ? 'top-[47px]' : 'top-0'}
-        onBack={() => onNavigate({ type: 'open-profile', section: 'data' })}
-        center={
-          <div
-            role="group"
-            aria-label="切换模式"
-            className="flex h-9 w-full max-w-[228px] items-center gap-0.5 rounded-full border border-[color-mix(in_srgb,var(--color-line-soft)_80%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_78%,transparent)] p-0.5 shadow-sm backdrop-blur-md"
-          >
-            <button
-              type="button"
-              aria-pressed={!isBattleMode}
-              data-testid="nearby-mode-nearby"
-              onClick={() => setCaptureFocus('nearby')}
-              className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
-                !isBattleMode
-                  ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
-                  : 'font-medium text-ink-muted'
-              }`}
-            >
-              跑图雷达
-            </button>
-            <button
-              type="button"
-              aria-pressed={isBattleMode}
-              data-testid="nearby-mode-battle"
-              onClick={() => setCaptureFocus('battle')}
-              className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
-                isBattleMode
-                  ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
-                  : 'font-medium text-ink-muted'
-              }`}
-            >
-              赛季奇遇
-            </button>
-          </div>
-        }
-      />
+      {/* 1. 统一二级页纯标题顶栏（由 ExtensionOverlay 承接时跳过重复渲染） */}
+      {hideHeader ? null : (
+        <SubpageHeader
+          title="附近奇遇"
+          testId="nearby-topbar"
+          backTestId="nearby-back-home"
+          stickyTopClass={embedded ? 'top-[47px]' : 'top-0'}
+          onBack={() => onNavigate({ type: 'open-profile', section: 'data' })}
+        />
+      )}
 
       <div
         className={
@@ -887,6 +860,42 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
             : 'mx-auto flex w-full max-w-xl flex-1 flex-col gap-3 px-3 pb-4 pt-3'
         }
       >
+
+      {/* 「跑图雷达 | 赛季奇遇」双模式分段滑块（置于正文最上方，随正文自然滚动，不塞进顶栏） */}
+      <div className="flex justify-center" data-testid="nearby-mode-switcher">
+        <div
+          role="group"
+          aria-label="切换模式"
+          className="flex h-9 w-full max-w-[240px] items-center gap-0.5 rounded-full border border-[color-mix(in_srgb,var(--color-line-soft)_80%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_88%,transparent)] p-0.5 shadow-xs"
+        >
+          <button
+            type="button"
+            aria-pressed={!isBattleMode}
+            data-testid="nearby-mode-nearby"
+            onClick={() => setCaptureFocus('nearby')}
+            className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
+              !isBattleMode
+                ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
+                : 'font-medium text-ink-muted'
+            }`}
+          >
+            跑图雷达
+          </button>
+          <button
+            type="button"
+            aria-pressed={isBattleMode}
+            data-testid="nearby-mode-battle"
+            onClick={() => setCaptureFocus('battle')}
+            className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
+              isBattleMode
+                ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
+                : 'font-medium text-ink-muted'
+            }`}
+          >
+            赛季奇遇
+          </button>
+        </div>
+      </div>
 
       {/* 「精灵出现提醒」独立摘要卡片 */}
       <NearbyAlertSummaryCard

@@ -281,17 +281,20 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     }
   });
 
-  test('进入附近雷达（nearby）：保留「小布助手」通栏，只隐藏 4 个主 Tab，点返回回首页', async () => {
+  test('进入附近雷达（nearby）：保留「小布助手」通栏，TabNav 保持挂载不卸载并由浮层覆盖，点返回回首页', async () => {
     presetFirstRunSeen();
     render(<App />);
     const nearbyEntry = await screen.findByTestId('profile-nearby-more', {}, { timeout: 10000 });
+    const tabNavEl = screen.getByTestId('tab-nav-segments');
     fireEvent.click(nearbyEntry);
 
     await waitFor(() => expect(screen.getByTestId('nearby-page')).toBeTruthy());
     expect(screen.queryByTestId('app-chrome')).toBeNull();
     expect(screen.getByTestId('app-topbar')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
-    expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
+    // TabNav 保持同一 DOM 实例不卸载（杜绝退出时 44px 高度跳动），仅标记 aria-hidden 并由 z-40 浮层覆盖
+    expect(screen.getByTestId('tab-nav-segments')).toBe(tabNavEl);
+    expect(tabNavEl.closest('nav[data-tour="tab-nav"]')).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('nearby-back-home')).toBeTruthy();
     // 附近页独立于 profile-page 之外；原首页留在下方保活层不设 display:none，避免返回重排闪烁
     expect(screen.getByTestId('profile-page').contains(screen.getByTestId('nearby-page'))).toBe(false);
@@ -301,7 +304,8 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('aria-hidden'));
     expect(screen.getByTestId('profile-home')).toBeTruthy();
     expect(screen.getByTestId('app-chrome')).toBeTruthy();
-    expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
+    expect(screen.getByTestId('tab-nav-segments')).toBe(tabNavEl);
+    expect(tabNavEl.closest('nav[data-tour="tab-nav"]')).not.toHaveAttribute('aria-hidden');
   });
 
   test('6+4：家园记录 / 精灵赐福仍是独立页（留通栏藏 Tab）；背包 / 图鉴 / 蛋仓回页内（通栏和 Tab 都在）', async () => {
@@ -309,13 +313,15 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     render(<App />);
     await screen.findByTestId('profile-home', {}, { timeout: 10000 });
 
-    // 1) 家园记录（扩展玩法：独立二级页，保留小布助手通栏）
+    // 1) 家园记录（扩展玩法：统一 ExtensionOverlay 浮层，保留小布助手通栏，TabNav 保持挂载由浮层覆盖）
     fireEvent.click(screen.getByTestId('home-extra-tile-homeland'));
     await waitFor(() => expect(screen.getByTestId('home-page')).toBeTruthy());
     expect(screen.queryByTestId('app-chrome')).toBeNull();
     expect(screen.getByTestId('app-topbar')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
-    expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
+    expect(
+      screen.getByTestId('tab-nav-segments').closest('nav[data-tour="tab-nav"]'),
+    ).toHaveAttribute('aria-hidden', 'true');
     fireEvent.click(screen.getByTestId('home-back-to-profile'));
     await waitFor(() => expect(screen.getByTestId('app-chrome')).toBeTruthy());
 
@@ -345,29 +351,33 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     fireEvent.click(screen.getByRole('button', { name: '首页' }));
     await screen.findByTestId('profile-home', {}, { timeout: 10000 });
 
-    // 5) 精灵赐福（扩展玩法：独立二级页，保留小布助手通栏）
+    // 5) 精灵赐福（扩展玩法：统一 ExtensionOverlay 浮层，保留小布助手通栏，TabNav 保持挂载由浮层覆盖）
     fireEvent.click(screen.getByTestId('home-extra-tile-blessing'));
     await waitFor(() => expect(screen.getByTestId('blessing-subpage')).toBeTruthy());
     expect(screen.queryByTestId('app-chrome')).toBeNull();
     expect(screen.getByTestId('app-topbar')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
-    expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
+    expect(
+      screen.getByTestId('tab-nav-segments').closest('nav[data-tour="tab-nav"]'),
+    ).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('blessing-back-to-profile')).toBeTruthy();
     fireEvent.click(screen.getByTestId('blessing-back-to-profile'));
     await waitFor(() => expect(screen.getByTestId('app-chrome')).toBeTruthy());
   });
 
-  test('进入珍稀日历：保留顶部小布助手通栏、隐藏 4 主 Tab 并使用统一返回顶栏，返回后恢复主 Tab', async () => {
+  test('进入珍稀日历：保留顶部小布助手通栏、TabNav 保持挂载由浮层覆盖并使用统一返回顶栏', async () => {
     presetFirstRunSeen();
     render(<App />);
     await screen.findByTestId('profile-home', {}, { timeout: 10000 });
+    const tabNavEl = screen.getByTestId('tab-nav-segments');
 
     fireEvent.click(screen.getByTestId('home-extra-tile-rare-calendar'));
     await waitFor(() => expect(screen.getByTestId('rare-calendar-overlay')).toBeTruthy());
     await waitFor(() => expect(screen.queryByTestId('app-chrome')).toBeNull());
     expect(screen.getByTestId('app-topbar')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
-    expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
+    expect(screen.getByTestId('tab-nav-segments')).toBe(tabNavEl);
+    expect(tabNavEl.closest('nav[data-tour="tab-nav"]')).toHaveAttribute('aria-hidden', 'true');
     const closeBtn = screen.getByTestId('rare-calendar-close');
     expect(closeBtn.getAttribute('aria-label')).toBe('返回');
     expect(closeBtn.textContent?.trim()).toBe('');
@@ -375,7 +385,8 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     fireEvent.click(closeBtn);
     await waitFor(() => expect(screen.queryByTestId('rare-calendar-overlay')).toBeNull());
     await waitFor(() => expect(screen.getByTestId('app-chrome')).toBeTruthy());
-    expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
+    expect(screen.getByTestId('tab-nav-segments')).toBe(tabNavEl);
+    expect(tabNavEl.closest('nav[data-tour="tab-nav"]')).not.toHaveAttribute('aria-hidden');
   });
 
   test('historyBackStack 侧滑 / 安卓返回键可从二级页逐层退回首页并恢复主 Tab', async () => {
@@ -457,6 +468,98 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
       await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('aria-hidden'));
       // 返回首页时底层 window 原本就在 460，不额外调用 scrollTo(0)
       expect(scrollToSpy).not.toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
+    } finally {
+      scrollToSpy.mockRestore();
+      if (scrollHeightDesc) Object.defineProperty(document.documentElement, 'scrollHeight', scrollHeightDesc);
+      if (scrollYDesc) Object.defineProperty(window, 'scrollY', scrollYDesc);
+    }
+  });
+
+  test('ExtensionOverlay 统一浮层：4 个拓展玩法进出全程 TabNav 与首页均不卸载、不调用 scrollTo(0)、顶栏与滚动区隔离', async () => {
+    presetFirstRunSeen();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const scrollHeightDesc = Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight');
+    const scrollYDesc = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(window, 'scrollY', { value: 320, configurable: true });
+    try {
+      render(<App />);
+      const initialHome = await screen.findByTestId('profile-home', {}, { timeout: 10000 });
+      const initialTabNav = screen.getByTestId('tab-nav-segments');
+      const tabNavWrapper = initialTabNav.closest('nav[data-tour="tab-nav"]');
+      scrollToSpy.mockClear();
+
+      const cases = [
+        {
+          name: '珍稀刷新日历',
+          triggerId: 'home-extra-tile-rare-calendar',
+          overlayId: 'rare-calendar-overlay',
+          contentId: 'rare-calendar',
+          backId: 'rare-calendar-close',
+          headerId: 'rare-calendar-header',
+        },
+        {
+          name: '附近奇遇',
+          triggerId: 'profile-nearby-more',
+          overlayId: 'nearby-overlay',
+          contentId: 'nearby-page',
+          backId: 'nearby-back-home',
+          headerId: 'nearby-topbar',
+        },
+        {
+          name: '精灵赐福',
+          triggerId: 'home-extra-tile-blessing',
+          overlayId: 'blessing-overlay',
+          contentId: 'blessing-subpage',
+          backId: 'blessing-back-to-profile',
+          headerId: 'subpage-header',
+        },
+        {
+          name: '家园记录',
+          triggerId: 'home-extra-tile-homeland',
+          overlayId: 'home-overlay',
+          contentId: 'home-page',
+          backId: 'home-back-to-profile',
+          headerId: 'subpage-header',
+        },
+      ] as const;
+
+      for (const item of cases) {
+        fireEvent.click(screen.getByTestId(item.triggerId));
+        await waitFor(() => expect(screen.getByTestId(item.contentId)).toBeTruthy());
+
+        // 1. 浮层通过 Portal 挂在 document.body 下，顶栏与正文滚动容器隔离
+        const overlay = screen.getByTestId(item.overlayId);
+        expect(overlay.parentElement).toBe(document.body);
+        const header = screen.getByTestId(item.headerId);
+        const scrollArea = screen.getByTestId(`${item.overlayId}-scroll`);
+        expect(header.textContent).toContain(item.name);
+        expect(scrollArea.contains(header)).toBe(false);
+        expect(scrollArea.contains(screen.getByTestId(item.contentId))).toBe(true);
+
+        // 2. 附近奇遇顶栏只显示纯标题，分段滑块位于正文最上方
+        if (item.triggerId === 'profile-nearby-more') {
+          const switcher = screen.getByTestId('nearby-mode-switcher');
+          expect(header.contains(switcher)).toBe(false);
+          expect(scrollArea.contains(switcher)).toBe(true);
+        }
+
+        // 3. TabNav 与 profile-home 均保持同一 DOM 实例不卸载、不触发 scrollTo(0)
+        expect(screen.getByTestId('tab-nav-segments')).toBe(initialTabNav);
+        expect(tabNavWrapper).toHaveAttribute('aria-hidden', 'true');
+        expect(screen.getByTestId('profile-home')).toBe(initialHome);
+        expect(document.documentElement.classList.contains('extension-overlay-open')).toBe(true);
+        expect(scrollToSpy).not.toHaveBeenCalled();
+
+        // 4. 退出浮层后恢复原状，依然不触发 scrollTo(0)
+        fireEvent.click(screen.getByTestId(item.backId));
+        await waitFor(() => expect(screen.queryByTestId(item.overlayId)).toBeNull());
+        expect(screen.getByTestId('tab-nav-segments')).toBe(initialTabNav);
+        expect(tabNavWrapper).not.toHaveAttribute('aria-hidden');
+        expect(screen.getByTestId('profile-home')).toBe(initialHome);
+        expect(document.documentElement.classList.contains('extension-overlay-open')).toBe(false);
+        expect(scrollToSpy).not.toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
+      }
     } finally {
       scrollToSpy.mockRestore();
       if (scrollHeightDesc) Object.defineProperty(document.documentElement, 'scrollHeight', scrollHeightDesc);

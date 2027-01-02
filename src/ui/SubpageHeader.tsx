@@ -12,14 +12,17 @@ export interface SubpageHeaderProps {
   backTestId?: string;
   testId?: string;
   maxWidthClass?: string;
-  /** 吸顶偏移类：默认吸附在 47px「小布助手」通栏正下方；独立滚动层内（如珍稀日历）传 top-0 */
+  /** 吸顶偏移类：默认吸附在 47px「小布助手」通栏正下方；独立滚动层内传 top-0 */
   stickyTopClass?: string;
+  /** 是否使用 sticky 定位；在 ExtensionOverlay 顶部固定区传 false（由外层 flex 隔离滚动，杜绝正文穿插） */
+  sticky?: boolean;
 }
 
 /**
  * 4 个拓展玩法二级页（附近奇遇 / 精灵赐福 / 家园记录 / 珍稀日历）的统一无缝顶栏（样式 B 精修版）：
  * - 用 `<header data-mat="appbar">` 而非 `div.sticky.top-0`，避免横屏主导航的左栏 CSS 规则误命中；
- * - 与顶部「小布助手」通栏无缝平接（无圆角缺口、无双横线），左侧圆角方形返回按钮 + 左对齐大字号标题（或附近分段滑块），右侧轻量标识或自定义操作。
+ * - 实色主题背景 bg-surface + 轻底阴影，与顶部「小布助手」通栏无缝平接（无圆角缺口、无双横线、不透字）；
+ * - 左侧圆角方形返回按钮 + 左对齐大字号标题，右侧轻量标识或自定义操作。
  */
 export function SubpageHeader({
   title,
@@ -31,12 +34,15 @@ export function SubpageHeader({
   testId = 'subpage-header',
   maxWidthClass = 'max-w-2xl',
   stickyTopClass = 'top-[47px]',
+  sticky = true,
 }: SubpageHeaderProps) {
   return (
     <header
       data-mat="appbar"
       data-testid={testId}
-      className={`sticky ${stickyTopClass} z-30 bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] shadow-xs backdrop-blur-md`}
+      className={`${
+        sticky ? `sticky ${stickyTopClass} z-30` : 'relative z-10 shrink-0'
+      } bg-surface shadow-xs`}
     >
       <div className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 px-3.5 py-2`}>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">

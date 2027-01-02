@@ -10,6 +10,8 @@ export type TabId = AppPage;
 export interface TabNavProps {
   active: TabId;
   onChange: (tab: TabId) => void;
+  /** 拓展玩法浮层覆盖时保持挂载不卸载（杜绝退出时高度跳动），仅对辅助技术隐藏并禁点 */
+  hiddenByOverlay?: boolean;
 }
 
 const TABS: Array<{ id: TabId; label: string }> = [
@@ -26,14 +28,18 @@ const TABS: Array<{ id: TabId; label: string }> = [
  * 进入后顶栏高亮仍归「首页」，同时保留独立页面埋点（tab_view）。
  * 「换蛋」上的红点数字 = **待发货 + 待确认收货**（服务端订单同一份快照）。
  */
-export function TabNav({ active, onChange }: TabNavProps) {
+export function TabNav({ active, onChange, hiddenByOverlay = false }: TabNavProps) {
   const [accountId, setAccountId] = useState<string | null>(() => readAccountId());
   useEffect(() => subscribeSession(() => setAccountId(readAccountId())), []);
   const orderBadge = useOrderBadge(accountId);
   // 横屏左侧整栏竖排（2026-12-14 回归修复）：页签改纵向，滑块随之走 Y 轴。
   const landscape = useLandscape();
   return (
-    <nav className="border-b border-line-soft bg-surface px-2" data-tour="tab-nav">
+    <nav
+      className={`border-b border-line-soft bg-surface px-2${hiddenByOverlay ? ' pointer-events-none' : ''}`}
+      data-tour="tab-nav"
+      aria-hidden={hiddenByOverlay ? true : undefined}
+    >
       <SegmentedTabs
         orientation={landscape ? 'vertical' : 'horizontal'}
         items={TABS.map((tab) => {
