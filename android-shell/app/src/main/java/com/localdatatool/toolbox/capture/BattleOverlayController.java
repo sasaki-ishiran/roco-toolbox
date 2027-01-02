@@ -492,10 +492,24 @@ public final class BattleOverlayController {
     }
 
     private void applyCardHitStyle(boolean hit) {
+        boolean light = nearbyPanel.isAppearanceLight();
+        float opacity = nearbyPanel.appearanceOpacity();
         if (cardBackground != null) {
+            cardBackground.setLightPalette(light);
+            cardBackground.setBackgroundOpacity(opacity);
             cardBackground.setStroke(
                 hit ? Math.max(1, Math.round(dpF(1.5f))) : dp(1),
-                hit ? COLOR_CARD_STROKE_HIT : COLOR_CARD_STROKE);
+                hit ? COLOR_CARD_STROKE_HIT : (light ? 0x331E293B : COLOR_CARD_STROKE));
+        }
+        if (cardHud != null) {
+            cardHud.applyAppearance(nearbyPanel.currentAppearance());
+        }
+        if (cardParams != null) {
+            int nextWidth = cardBoxWidth();
+            if (cardParams.width != nextWidth) {
+                cardParams.width = nextWidth;
+                placeCard();
+            }
         }
     }
 
@@ -530,11 +544,12 @@ public final class BattleOverlayController {
     }
 
     /**
-     * 卡片固定宽度：320dp；屏幕更窄时退回「屏宽 − 48dp」的上限保护
+     * 卡片宽度：基准 320dp 随外观大小缩放；屏幕更窄时退回「屏宽 − 48dp」的上限保护
      * （两侧各留 8dp 边距 + 悬浮球的可视余地）。
      */
     private int cardBoxWidth() {
-        return Math.min(dp(CARD_WIDTH_DP), Math.max(dp(180), screenSize().x - dp(48)));
+        int desiredDp = Math.round(CARD_WIDTH_DP * nearbyPanel.appearanceWidthFactor());
+        return Math.min(dp(desiredDp), Math.max(dp(180), screenSize().x - dp(48)));
     }
 
     /**

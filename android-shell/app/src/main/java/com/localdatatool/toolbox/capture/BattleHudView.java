@@ -58,6 +58,7 @@ final class BattleHudView extends LinearLayout {
     private final TextView heightText;
     private final TextView emptyView;
     private boolean lightTheme = false;
+    private float sizeScale = 1f;
     private String badgeSignature = "";
 
     BattleHudView(Context context) {
@@ -300,8 +301,9 @@ final class BattleHudView extends LinearLayout {
     }
 
     /**
-     * 外观：浅色 / 深色 / 跟随系统 + 透明度（60–100）。
-     * 传 null 用深色默认；每次 render 由控制器在 bind 前调用。
+     * 外观：浅色 / 深色 / 跟随系统 + 大小（紧凑 / 标准 / 宽松）。
+     * 透明度由外层 {@link HudBackdropDrawable} 控制背景，正文保持清晰不降 alpha。
+     * 传 null 用深色标准默认；每次 render 由控制器在 bind 前调用。
      */
     void applyAppearance(JSONObject appearance) {
         String theme = appearance == null ? "dark" : appearance.optString("theme", "dark");
@@ -311,9 +313,38 @@ final class BattleHudView extends LinearLayout {
             light = night != Configuration.UI_MODE_NIGHT_YES;
         }
         lightTheme = light;
-        float opacity = appearance == null ? 100f : (float) appearance.optDouble("opacity", 100.0);
-        setAlpha(Math.max(0.55f, Math.min(1f, opacity / 100f)));
+        String size = appearance == null ? "standard" : appearance.optString("size", "standard");
+        float nextScale = "compact".equals(size) ? 0.90f : "relaxed".equals(size) ? 1.12f : 1f;
+        if (Math.abs(sizeScale - nextScale) > 0.001f) {
+            sizeScale = nextScale;
+            applySizeScale();
+        }
+        setAlpha(1f);
         applyTextPalette();
+    }
+
+    private void applySizeScale() {
+        nameText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f * sizeScale);
+        genderText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f * sizeScale);
+        levelText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f * sizeScale);
+        hitBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f * sizeScale);
+        natureText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * sizeScale);
+        naturePlusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * sizeScale);
+        natureMinusText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * sizeScale);
+        voiceText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * sizeScale);
+        weightText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * sizeScale);
+        heightText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f * sizeScale);
+        emptyView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f * sizeScale);
+        LayoutParams natureParams = (LayoutParams) natureRow.getLayoutParams();
+        if (natureParams != null) {
+            natureParams.topMargin = dp(Math.max(3, Math.round(5 * sizeScale)));
+            natureRow.setLayoutParams(natureParams);
+        }
+        LayoutParams bodyParams = (LayoutParams) bodyRow.getLayoutParams();
+        if (bodyParams != null) {
+            bodyParams.topMargin = dp(Math.max(2, Math.round(3 * sizeScale)));
+            bodyRow.setLayoutParams(bodyParams);
+        }
     }
 
     private void applyTextPalette() {
@@ -328,6 +359,7 @@ final class BattleHudView extends LinearLayout {
         heightText.setTextColor(body);
         naturePlusText.setTextColor(body);
         natureMinusText.setTextColor(body);
+        emptyView.setTextColor(muted);
     }
 
     /** 增益 / 减益文字本身保持正文色，只给最后一位箭头（↑ / ↓）上色。 */

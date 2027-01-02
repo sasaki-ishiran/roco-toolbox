@@ -98,9 +98,11 @@ public final class NearbyPanelController {
     /** 战斗区 HUD v3：轻量顶栏 + 徽章带 + 3 列数据卡（与兜底卡共用 BattleHudView）。 */
     private BattleHudView hitHud;
     private HudBackdropDrawable hitBackdrop;
+    private JSONObject lastAppearance;
     private boolean appearanceLight = false;
     private float appearanceOpacity = 1f;
     private float appearanceWidthFactor = 1f;
+    private String appearanceSize = "standard";
     private View hitDivider;
     private LinearLayout nearbyBox;
     private LinearLayout titleRow;
@@ -245,7 +247,9 @@ public final class NearbyPanelController {
 
     /** 网页外观设置（主题 / 透明度 / 大小）：每次推送先应用到 HUD 和面板宽度。 */
     private void applyAppearance(JSONObject appearance) {
-        String theme = appearance == null ? "dark" : appearance.optString("theme", "dark");
+        if (appearance != null) lastAppearance = appearance;
+        JSONObject effective = appearance != null ? appearance : lastAppearance;
+        String theme = effective == null ? "dark" : effective.optString("theme", "dark");
         boolean light = "light".equals(theme);
         if ("system".equals(theme)) {
             int night = activity.getResources().getConfiguration().uiMode
@@ -253,15 +257,17 @@ public final class NearbyPanelController {
             light = night != android.content.res.Configuration.UI_MODE_NIGHT_YES;
         }
         appearanceLight = light;
-        float opacity = appearance == null ? 100f : (float) appearance.optDouble("opacity", 100.0);
+        float opacity = effective == null ? 100f : (float) effective.optDouble("opacity", 100.0);
         appearanceOpacity = Math.max(0.55f, Math.min(1f, opacity / 100f));
-        String size = appearance == null ? "standard" : appearance.optString("size", "standard");
-        appearanceWidthFactor = "compact".equals(size) ? 0.9f : "relaxed".equals(size) ? 1.12f : 1f;
+        String size = effective == null ? "standard" : effective.optString("size", "standard");
+        appearanceSize = ("compact".equals(size) || "relaxed".equals(size)) ? size : "standard";
+        appearanceWidthFactor = "compact".equals(appearanceSize) ? 0.9f
+            : "relaxed".equals(appearanceSize) ? 1.12f : 1f;
         if (hitBackdrop != null) {
             hitBackdrop.setLightPalette(light);
             hitBackdrop.setBackgroundOpacity(appearanceOpacity);
         }
-        if (hitHud != null) hitHud.applyAppearance(appearance);
+        if (hitHud != null) hitHud.applyAppearance(effective);
         if (expanded) {
             int width = resolvePanelWidthPx(true, nearbyBox != null && nearbyBox.getVisibility() == View.VISIBLE);
             if (panelParams != null && panelParams.width != width) {
@@ -270,6 +276,22 @@ public final class NearbyPanelController {
                 placePanel();
             }
         }
+    }
+
+    JSONObject currentAppearance() {
+        return lastAppearance;
+    }
+
+    boolean isAppearanceLight() {
+        return appearanceLight;
+    }
+
+    float appearanceOpacity() {
+        return appearanceOpacity;
+    }
+
+    float appearanceWidthFactor() {
+        return appearanceWidthFactor;
     }
 
     /** 当前战斗是否命中目标（供悬浮球外圈呼吸灯判断）。 */
@@ -795,11 +817,18 @@ public final class NearbyPanelController {
         // 附近块关掉时地图整块不画（AC-51：战斗模式不显示跑图小地图）
         boolean hasMap = NearbyOverlayModel.mapVisible(showNearby, hasMap(model));
 
-        panelBackground = cardBackground(theme, showBattle && isBattleHit);
+        boolean battleOnly = showBattle && !showNearby;
+        panelBackground = cardBackground(theme, showBattle && isBattleHit, battleOnly);
         panel.setBackground(panelBackground);
         if (hitBackdrop != null) {
             hitBackdrop.setRadii(dpF(CARD_RADIUS_DP), showNearby ? 0f : dpF(CARD_RADIUS_DP));
-            hitBackdrop.setStroke(dpF(1), appearanceLight ? 0x331E293B : theme.line);
+            float strokeWidth = (battleOnly && isBattleHit)
+                ? Math.max(1f, dpF(1.5f))
+                : dpF(1);
+            int strokeColor = (battleOnly && isBattleHit)
+                ? theme.lineHit
+                : (appearanceLight ? 0x331E293B : theme.line);
+            hitBackdrop.setStroke(strokeWidth, strokeColor);
             hitBackdrop.setLightPalette(appearanceLight);
             hitBackdrop.setBackgroundOpacity(appearanceOpacity);
         }
@@ -807,6 +836,7 @@ public final class NearbyPanelController {
         // ── 战斗区 HUD v3：轻量顶栏 + 徽章带 + 3 列数据卡（空态单行） ──
         hitBox.setVisibility(showBattle ? View.VISIBLE : View.GONE);
         hitDivider.setVisibility(showBattle && showNearby ? View.VISIBLE : View.GONE);
+        hitDivider.setBackgroundColor(appearanceLight ? 0x1F0F172A : 0x1FFFFFFF);
         if (showBattle) {
             // 优先用随附近一起推来的结构化 battle（含 kinds / mutation / hitTarget）；
             // 旧网页只推过 updateBattleOverlay 的 fields 时转成同一结构，不丢旧壳兼容。
@@ -816,7 +846,7 @@ public final class NearbyPanelController {
                     battlePayload.optJSONArray("fields"), battlePayload.optBoolean("hit", false));
             }
             if (hitHud != null) {
-                hitHud.applyAppearance(nearbyPayload == null ? null : nearbyPayload.optJSONObject("appearance"));
+                hitHud.applyAppearance(currentAppearance());
                 hitHud.bind(battle, isBattleHit);
             }
         }
@@ -824,8 +854,10 @@ public final class NearbyPanelController {
         // ── 附近区（标题行 + 地图 / 列表 + 脚注） ─────────
         nearbyBox.setVisibility(showNearby ? View.VISIBLE : View.GONE);
         if (showNearby) {
+            float textScale = listTextScale();
             titleText.setText(model.titleText());
             titleText.setTextColor(theme.text);
+            titleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f * textScale);
             estimatedBadge.setVisibility(model.selfEstimated ? View.VISIBLE : View.GONE);
 
             mapBox.setVisibility(hasMap ? View.VISIBLE : View.GONE);
@@ -837,7 +869,7 @@ public final class NearbyPanelController {
             }
 
             // 内容签名不变就不重建：每秒推送都 removeAllViews 会把正在滑动的列表打断
-            String signature = listSignature(model, rows);
+            String signature = listSignature(model, rows, appearanceLight, appearanceOpacity, appearanceSize);
             if (!signature.equals(listSignature)) {
                 fillList(theme, model, rows);
                 listSignature = signature;
@@ -851,6 +883,7 @@ public final class NearbyPanelController {
             if (showFoot) {
                 footView.setText(model.paused ? NearbyOverlayModel.STATUS_PAUSED : model.footText());
                 footView.setTextColor(theme.muted);
+                footView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f * textScale);
             }
             pushMapData(model, hasMap);
         }
@@ -867,9 +900,18 @@ public final class NearbyPanelController {
      * 每秒都会推送新 payload，但绝大多数字段没变；签名一致时保留现有行，
      * 用户正在滑动 / 点按就不会被 removeAllViews 打断。
      */
-    private static String listSignature(NearbyOverlayModel model, int rows) {
+    private static String listSignature(
+            NearbyOverlayModel model,
+            int rows,
+            boolean light,
+            float opacity,
+            String size) {
         StringBuilder builder = new StringBuilder();
-        builder.append(rows).append(model.waitingLogin() ? 'w' : '-');
+        builder.append(light ? 'L' : 'D')
+            .append(Math.round(opacity * 100))
+            .append(size)
+            .append(':')
+            .append(rows).append(model.waitingLogin() ? 'w' : '-');
         for (int index = 0; index < rows; index++) {
             NearbyOverlayModel.Pet pet = model.pets.get(index);
             builder.append('#').append(pet.name).append('|')
@@ -919,7 +961,7 @@ public final class NearbyPanelController {
             head.setOrientation(LinearLayout.HORIZONTAL);
             head.setGravity(Gravity.CENTER_VERTICAL);
 
-            TextView name = text("", 10, theme.rowText[tone]);
+            TextView name = text("", 10f * listTextScale(), theme.rowText[tone]);
             name.setText(rowHeadText(pet, theme.rowText[tone]));
             name.setTypeface(Typeface.DEFAULT_BOLD);
             name.setSingleLine(true);
@@ -927,7 +969,7 @@ public final class NearbyPanelController {
             name.setGravity(Gravity.CENTER_VERTICAL);
 
             // 右侧「↗ 72m」按内容测量，不给 ellipsize：名称太长时只省略名称
-            TextView distance = text(NearbyOverlayModel.distanceArrowText(pet), 8,
+            TextView distance = text(NearbyOverlayModel.distanceArrowText(pet), 8f * listTextScale(),
                 withAlpha(theme.rowText[tone], 0.82f));
             distance.setSingleLine(true);
             distance.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -940,7 +982,7 @@ public final class NearbyPanelController {
             head.addView(name, nameParams);
             head.addView(distance, distanceParams);
 
-            TextView line2 = text(NearbyOverlayModel.metaTextLine2(pet), 7.5f,
+            TextView line2 = text(NearbyOverlayModel.metaTextLine2(pet), 7.5f * listTextScale(),
                 withAlpha(theme.rowText[tone], 0.72f));
             line2.setSingleLine(true);
             line2.setEllipsize(TextUtils.TruncateAt.END);
@@ -1181,13 +1223,34 @@ public final class NearbyPanelController {
     }
 
     private GradientDrawable cardBackground(PanelTheme theme, boolean hit) {
+        return cardBackground(theme, hit, false);
+    }
+
+    private GradientDrawable cardBackground(PanelTheme theme, boolean hit, boolean battleOnly) {
         GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(theme.panelBg);
+        if (battleOnly) {
+            // 仅战斗区模式由 hitBackdrop 独立画背景与圆角，外层不再叠一层不透明底色，否则透明度失效
+            drawable.setColor(Color.TRANSPARENT);
+            drawable.setCornerRadius(dpF(CARD_RADIUS_DP));
+            return drawable;
+        }
+        drawable.setColor(scaleAlpha(theme.panelBg, appearanceOpacity));
         drawable.setCornerRadius(dpF(CARD_RADIUS_DP));
         drawable.setStroke(
             hit ? Math.max(1, Math.round(dpF(1.5f))) : dp(1),
             hit ? theme.lineHit : theme.line);
         return drawable;
+    }
+
+    private float listTextScale() {
+        return "compact".equals(appearanceSize) ? 0.92f
+            : "relaxed".equals(appearanceSize) ? 1.10f : 1f;
+    }
+
+    private static int scaleAlpha(int color, float factor) {
+        int baseAlpha = Color.alpha(color);
+        int nextAlpha = Math.max(0, Math.min(255, Math.round(baseAlpha * factor)));
+        return Color.argb(nextAlpha, Color.red(color), Color.green(color), Color.blue(color));
     }
 
     private HudBackdropDrawable hitBackground(PanelTheme theme, boolean hasNearbyBelow) {
@@ -1196,11 +1259,11 @@ public final class NearbyPanelController {
         return new HudBackdropDrawable(top, bottom, dpF(1), theme.line);
     }
 
-    /** 列表行背景：六种底色之一 + 1dp 淡描边（深浅各一套）。 */
+    /** 列表行背景：六种底色之一 + 1dp 淡描边（深浅各一套，跟随透明度调节）。 */
     private GradientDrawable rowBackground(PanelTheme theme, int tone) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setCornerRadius(dpF(ROW_RADIUS_DP));
-        drawable.setColor(theme.rowBg[tone]);
+        drawable.setColor(scaleAlpha(theme.rowBg[tone], Math.max(0.72f, appearanceOpacity)));
         drawable.setStroke(dp(1), theme.rowLine);
         return drawable;
     }
@@ -1260,8 +1323,7 @@ public final class NearbyPanelController {
     }
 
     private PanelTheme theme() {
-        // 统一采用柔和深色半透明 HUD 风格（2027-01-01 HUD v2），不再随系统浅色模式变刺眼白底
-        return PanelTheme.hud();
+        return appearanceLight ? PanelTheme.light() : PanelTheme.hud();
     }
 
     /** 柔和深色半透明 HUD 配色（与 BattleOverlayController 统一）。 */
@@ -1317,6 +1379,17 @@ public final class NearbyPanelController {
                 new int[] { 0xCC064E3B, 0xCC500724, 0xCC451A03, 0xCC3B0764, 0xCC422006, 0xCC1E293B },
                 new int[] { 0xFFA7F3D0, 0xFFFBCFE8, 0xFFFED7AA, 0xFFE9D5FF, 0xFFFEF08A, 0xFFE2E8F0 },
                 0x1FFFFFFF);
+        }
+
+        static PanelTheme light() {
+            return new PanelTheme(
+                0xF5F8FAFC, 0x2E1E293B, 0xFF10B981, 0xFF0F172A, 0xFF64748B, 0xF5FFFFFF,
+                0xFFE2E8F0, 0xFF1E293B, 0xFFDCE7F7, 0xFF0F172A,
+                0xCCF1F5F9, 0xFF64748B, 0xE6D97706, 0xFFFFFFFF,
+                // 命中 / 炫彩 / 异色 / 污染 / 稀有 / 普通
+                new int[] { 0xE6D1FAE5, 0xE6FCE7F3, 0xE6FFEDD5, 0xE6F3E8FF, 0xE6FEF9C3, 0xE6F1F5F9 },
+                new int[] { 0xFF065F46, 0xFF9D174D, 0xFF9A3412, 0xFF6B21A8, 0xFF854D0E, 0xFF1E293B },
+                0x1A0F172A);
         }
     }
 
