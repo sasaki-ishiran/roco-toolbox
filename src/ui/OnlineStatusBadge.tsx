@@ -108,13 +108,13 @@ export function OnlineStatusBadge({
   const freshStatus = isFreshStatus(effectiveStatus, now) ? effectiveStatus : null;
   const freshLastLogoutTime = resolveLastLogoutTime(freshStatus);
 
-  const handleQuery = async () => {
+  const handleQuery = async (force = false) => {
     if (loading) return;
     setLoading(true);
     setError('');
     setNotice('');
     try {
-      const result = await queryOnlineStatus(normalizedUid);
+      const result = await queryOnlineStatus(normalizedUid, { force });
       setQueriedStatus(result.status);
       if (result.cached) {
         setNotice('命中缓存，本次免费');
@@ -152,34 +152,45 @@ export function OnlineStatusBadge({
       data-uid={normalizedUid}
     >
       {freshStatus ? (
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border font-semibold ${sizeClass} ${
-            freshStatus.online
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-              : 'border-slate-200 bg-slate-100 text-slate-600'
-          }`}
-          data-testid={`${testId}-result`}
-        >
+        <>
           <span
-            aria-hidden="true"
-            className={`text-[13px] leading-none ${freshStatus.online ? 'text-emerald-500' : 'text-slate-400'}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border font-semibold ${sizeClass} ${
+              freshStatus.online
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-slate-200 bg-slate-100 text-slate-600'
+            }`}
+            data-testid={`${testId}-result`}
           >
-            ●
+            <span
+              aria-hidden="true"
+              className={`text-[13px] leading-none ${freshStatus.online ? 'text-emerald-500' : 'text-slate-400'}`}
+            >
+              ●
+            </span>
+            {' '}
+            <span>
+              {freshStatus.online
+                ? `${freshStatus.statusText || '在线'} · ${formatCheckedAgo(freshStatus.checkedAt, now)}`
+                : freshLastLogoutTime != null
+                  ? `离线 · ${formatLogoutAgo(freshLastLogoutTime, now)}`
+                  : `离线 · ${formatCheckedAgo(freshStatus.checkedAt, now)}`}
+            </span>
           </span>
-          {' '}
-          <span>
-            {freshStatus.online
-              ? `${freshStatus.statusText || '在线'} · ${formatCheckedAgo(freshStatus.checkedAt, now)}`
-              : freshLastLogoutTime != null
-                ? `离线 · ${formatLogoutAgo(freshLastLogoutTime, now)}`
-                : `离线 · ${formatCheckedAgo(freshStatus.checkedAt, now)}`}
-          </span>
-        </span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => void handleQuery(true)}
+            data-testid={`${testId}-refresh-btn`}
+            className={`inline-flex items-center justify-center rounded-full border border-line-soft bg-surface font-medium text-ink-soft transition hover:border-emerald-300 hover:text-emerald-700 active:scale-[0.98] disabled:opacity-60 ${sizeClass}`}
+          >
+            {loading ? '刷新中…' : `刷新 · ${ONLINE_STATUS_COST} 积分`}
+          </button>
+        </>
       ) : (
         <button
           type="button"
           disabled={loading}
-          onClick={() => void handleQuery()}
+          onClick={() => void handleQuery(false)}
           data-testid={`${testId}-btn`}
           className={`inline-flex items-center justify-center gap-1 rounded-full border border-emerald-600 bg-emerald-600 font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 ${sizeClass}`}
         >

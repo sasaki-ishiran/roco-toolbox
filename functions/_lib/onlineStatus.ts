@@ -538,14 +538,18 @@ export async function handleOnlineStatus(
       }
     }
 
-    // 1. 优先命中 10 分钟全站共享缓存：免费、不计限流、不调上游
-    const cachedStatus = await readFreshOnlineStatusCache(env.DB, uid, now);
-    if (cachedStatus) {
-      return noStoreJson(
-        { ok: true, cached: true, charged: 0, status: cachedStatus },
-        200,
-        origin,
-      );
+    const force = body.force === true;
+
+    // 1. 优先命中共享缓存：免费、不计限流、不调上游；用户主动点「刷新 · 5 积分」传 force=true 时跳过缓存实时查
+    if (!force) {
+      const cachedStatus = await readFreshOnlineStatusCache(env.DB, uid, now);
+      if (cachedStatus) {
+        return noStoreJson(
+          { ok: true, cached: true, charged: 0, status: cachedStatus },
+          200,
+          origin,
+        );
+      }
     }
 
     // 2. 未配置上游密钥时返回 503 且 0 扣分

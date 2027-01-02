@@ -533,4 +533,39 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
     });
     expect(miss?.lastOnlineStatus).toBeUndefined();
   });
+
+  test('force=true 时跳过未过期的离线缓存强制查上游、扣 5 积分并刷新缓存', async () => {
+    const { db, env } = await openDb();
+    db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(TARGET_UID, 0, '离线', '{}', NOW - 5 * 60 * 1000);
+
+    let called = 0;
+    const res = await callApi(env, 'POST', '/api/online-status/query', {
+      body: { uid: TARGET_UID, requestId: 'req-force-refresh-1', force: true },
+      now: NOW,
+      fetcher: (async () => {
+        called += 1;
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              player_info: { uid: TARGET_UID, nick: '已上线', online: true },
+              battle_brief_info: { battle_state_name: '空闲' },
+            },
+          }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch,
+    });
+    expect(called).toBe(1);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      cached: false,
+      charged: 5,
+      balance: 95,
+      status: { uid: TARGET_UID, online: true, statusText: '空闲' },
+    });
+  });
 });

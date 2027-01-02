@@ -370,4 +370,55 @@ describe('OnlineStatusBadge', () => {
     expect(screen.queryByTestId('online-status-badge-history')).toBeNull();
     expect(screen.getByTestId('online-status-badge-btn').textContent).toContain('查在线 · 5 积分');
   });
+
+  test('直显离线状态时旁边提供「刷新 · 5 积分」，点击传 force=true 强制刷新最新状态', async () => {
+    const now = Date.now();
+    const logout10mAgo = Math.floor((now - 10 * 60_000) / 1000);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          cached: false,
+          charged: 5,
+          balance: 95,
+          status: {
+            uid: '123456789',
+            online: true,
+            statusText: '在线',
+            detail: { uid: '123456789', nick: '已上线', battleStateName: '', lastLogoutTime: null },
+            checkedAt: now,
+            expiresAt: now + ONLINE_STATUS_CACHE_TTL_MS,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          lastLogoutTime: logout10mAgo,
+          checkedAt: now - 5 * 60_000,
+          expiresAt: now + 25 * 60_000,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 离线 · 10分钟前下线');
+    const refreshBtn = screen.getByTestId('online-status-badge-refresh-btn');
+    expect(refreshBtn.textContent).toBe('刷新 · 5 积分');
+
+    fireEvent.click(refreshBtn);
+    await waitFor(() => {
+      expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 在线 · 刚刚');
+    });
+    const reqInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(reqInit.body))).toMatchObject({ uid: '123456789', force: true });
+    expect(screen.getByTestId('online-status-badge-notice').textContent).toBe('已扣 5 积分');
+  });
 });
