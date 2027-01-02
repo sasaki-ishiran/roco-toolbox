@@ -6253,12 +6253,7 @@ main.dex {
   top: 92px;
 }
 
-/* 方案 A：独立全屏二级页隐藏外层 4 主 Tab 顶栏/横屏左侧栏后，取消左侧 7rem 避让边距与日历顶栏偏移 */
-html.rare-calendar-open [data-testid="rare-calendar-overlay"] {
-  top: 0 !important;
-  left: 0 !important;
-}
-
+/* 方案 A：独立全屏二级页隐藏外层 4 主 Tab 横屏左侧栏后，取消左侧 7rem 避让边距 */
 @media (orientation: landscape) {
   .roco-subpage-fullscreen main.mx-auto.max-w-md,
   .roco-subpage-fullscreen div.mx-auto.max-w-md,

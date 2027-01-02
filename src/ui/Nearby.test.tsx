@@ -133,9 +133,10 @@ describe('附近页（推倒重制版）', () => {
     render(<Nearby onNavigate={onNavigate} />);
 
     const topbar = screen.getByTestId('nearby-topbar');
-    expect(topbar.getAttribute('data-mat')).toBeNull();
+    expect(topbar.getAttribute('data-mat')).toBe('appbar');
     expect(topbar.className).not.toContain('rounded-2xl');
-    expect(topbar.className).not.toContain('border');
+    expect(topbar.className).toContain('border-b');
+    expect(screen.getByTestId('nearby-back-home').getAttribute('aria-label')).toBe('返回');
     expect(screen.getByTestId('nearby-mode-nearby').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByTestId('nearby-mode-battle').getAttribute('aria-pressed')).toBe('false');
     // 已移除右上角齿轮触发器，改由独立「精灵出现提醒」卡片右上角「调整 ›」打开抽屉

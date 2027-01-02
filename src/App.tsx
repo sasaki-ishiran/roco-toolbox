@@ -244,10 +244,6 @@ export default function App() {
   const headerRef = useRef<HTMLDivElement>(null);
   const landscape = useLandscape();
   const hideHeaderOn = useMotionComponentOn('hideHeader');
-  // 仅在一级 4 主页存在顶栏时启用下滑隐藏
-  useHideOnScrollHeader(headerRef, { enabled: !landscape && hideHeaderOn });
-  // 点击涟漪等全站级动效（按组件开关实时生效）。
-  useGlobalMotionEffects();
   // 「附近」与「家园」不再是独立页签：由首页进入，顶栏高亮算作「首页」。
   const activeTab =
     navigation.page === 'nearby' || navigation.page === 'home' ? 'profile' : navigation.page;
@@ -258,6 +254,9 @@ export default function App() {
   const [rareCalendarOpen, setRareCalendarOpen] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('rare-calendar-open'),
   );
+  const hideMainTabs = inSubpage || rareCalendarOpen;
+  // 仅在一级 4 主页存在顶栏时启用下滑隐藏；二级页与珍稀日历常显顶部通栏，避免二级页返回顶栏悬空。
+  useHideOnScrollHeader(headerRef, { enabled: !landscape && hideHeaderOn && !hideMainTabs });
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
     const root = document.documentElement;
@@ -267,6 +266,8 @@ export default function App() {
     observer.observe(root, { attributes: true, attributeFilter: ['class'] });
     return () => observer.disconnect();
   }, []);
+  // 点击涟漪等全站级动效（按组件开关实时生效）。
+  useGlobalMotionEffects();
   useBackStackEntry(
     inSubpage,
     () => navigate({ type: 'open-profile', section: 'data' }),
@@ -422,46 +423,44 @@ export default function App() {
   const standaloneGroupsView = navigation.blessingFromProfile ? 'blessing' : undefined;
   return (
     <>
-      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页只隐藏 4 主 Tab（6+4，2027-01-01）。 */}
-      {rareCalendarOpen ? null : (
-        <div
-          ref={headerRef}
-          className="sticky top-0 z-50 bg-white"
-          data-testid={inSubpage ? 'app-topbar' : 'app-chrome'}
-        >
-          <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
-            <h1 className="roco-text-shimmer text-base font-semibold text-slate-900">小布助手</h1>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (refreshing) return;
-                  setRefreshing(true);
-                  void refreshApp();
-                }}
-                data-testid="app-refresh"
-                title="刷新到最新版本（清掉旧缓存）"
-                className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500 disabled:opacity-50"
-                disabled={refreshing}
-              >
-                {refreshing ? '刷新中…' : '刷新'}
-              </button>
-              <button
-                type="button"
-                onClick={replayTour}
-                data-testid="guide-open"
-                data-tour="guide-open"
-                className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500"
-              >
-                教程
-              </button>
-            </div>
-          </header>
-          {inSubpage ? null : (
-            <TabNav active={activeTab} onChange={(page) => navigate({ type: 'tab', page })} />
-          )}
-        </div>
-      )}
+      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab（6+4，2027-01-01）。 */}
+      <div
+        ref={headerRef}
+        className="sticky top-0 z-50 bg-white"
+        data-testid={hideMainTabs ? 'app-topbar' : 'app-chrome'}
+      >
+        <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
+          <h1 className="roco-text-shimmer text-base font-semibold text-slate-900">小布助手</h1>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (refreshing) return;
+                setRefreshing(true);
+                void refreshApp();
+              }}
+              data-testid="app-refresh"
+              title="刷新到最新版本（清掉旧缓存）"
+              className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500 disabled:opacity-50"
+              disabled={refreshing}
+            >
+              {refreshing ? '刷新中…' : '刷新'}
+            </button>
+            <button
+              type="button"
+              onClick={replayTour}
+              data-testid="guide-open"
+              data-tour="guide-open"
+              className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500"
+            >
+              教程
+            </button>
+          </div>
+        </header>
+        {hideMainTabs ? null : (
+          <TabNav active={activeTab} onChange={(page) => navigate({ type: 'tab', page })} />
+        )}
+      </div>
       <SnapshotRefreshNotice error={refreshError} refreshedAt={refreshedAt} />
       {/* 2026-10-06 修复（M3）：不要在渲染体里用「每次渲染都是新引用」的内联箭头组件
           拼 Record<TabId, ComponentType>——App 任何 state 变化（比如开关更新弹窗）都会

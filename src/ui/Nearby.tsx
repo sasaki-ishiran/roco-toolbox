@@ -59,6 +59,7 @@ import { NearbyMap } from './NearbyMap';
 import { NearbyRadar } from './NearbyRadar';
 import { NearbySettingsSheet } from './NearbySettingsSheet';
 import { PetAvatar } from './PetAvatar';
+import { SubpageHeader } from './SubpageHeader';
 import { ModalSurface } from './primitives/ModalSurface';
 import {
   formatPct,
@@ -831,77 +832,62 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
     <div
       className={
         embedded
-          ? '-mx-4 -mt-3 -mb-5 flex min-h-[calc(100dvh-3.5rem)] flex-col gap-3 bg-page px-4 pb-6 pt-3'
-          : 'mx-auto flex min-h-dvh max-w-xl flex-col gap-3 bg-page px-3 pb-4 pt-3'
+          ? '-mx-4 -mt-3 -mb-5 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-page'
+          : 'flex min-h-dvh flex-col bg-page'
       }
       style={{ backgroundColor: 'color-mix(in srgb, var(--color-page) 96%, #0f172a 4%)' }}
       data-testid="nearby-page"
       data-mode={isBattleMode ? 'battle' : 'nearby'}
     >
-      {/* 1. 顶部极简扁平导航：左返回 + 居中双模式切换（对齐首页数据采集风格）+ 右等宽对称占位 */}
-      <header
-        data-testid="nearby-topbar"
-        className="flex items-center justify-between gap-2 px-0.5 py-0.5"
+      {/* 1. 统一二级页返回顶栏：左简洁箭头 + 居中双模式切换 + 右等宽对称占位 */}
+      <SubpageHeader
+        testId="nearby-topbar"
+        backTestId="nearby-back-home"
+        onBack={() => onNavigate({ type: 'open-profile', section: 'data' })}
+        center={
+          <div
+            role="group"
+            aria-label="切换模式"
+            className="flex w-full max-w-[224px] items-center gap-0.5 rounded-full bg-surface-sunken p-0.5"
+            style={{ backgroundColor: 'color-mix(in srgb, var(--color-surface-sunken) 94%, #0f172a 6%)' }}
+          >
+            <button
+              type="button"
+              aria-pressed={!isBattleMode}
+              data-testid="nearby-mode-nearby"
+              onClick={() => setCaptureFocus('nearby')}
+              className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
+                !isBattleMode
+                  ? 'bg-surface font-semibold text-accent-strong shadow-card'
+                  : 'font-medium text-ink-muted'
+              }`}
+            >
+              跑图雷达
+            </button>
+            <button
+              type="button"
+              aria-pressed={isBattleMode}
+              data-testid="nearby-mode-battle"
+              onClick={() => setCaptureFocus('battle')}
+              className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
+                isBattleMode
+                  ? 'bg-surface font-semibold text-accent-strong shadow-card'
+                  : 'font-medium text-ink-muted'
+              }`}
+            >
+              赛季奇遇
+            </button>
+          </div>
+        }
+      />
+
+      <div
+        className={
+          embedded
+            ? 'flex flex-1 flex-col gap-3 px-4 pb-6 pt-3'
+            : 'mx-auto flex w-full max-w-xl flex-1 flex-col gap-3 px-3 pb-4 pt-3'
+        }
       >
-        <button
-          type="button"
-          aria-label="返回"
-          data-testid="nearby-back-home"
-          onClick={() => onNavigate({ type: 'open-profile', section: 'data' })}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-soft transition-colors active:bg-surface-sunken"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
-
-        {/* 双模式分段切换：浅灰槽底 bg-surface-sunken + 纯白高光选中滑块 */}
-        <div
-          role="group"
-          aria-label="切换模式"
-          className="flex min-w-0 flex-1 max-w-[224px] items-center gap-0.5 rounded-full bg-surface-sunken p-0.5"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-surface-sunken) 94%, #0f172a 6%)' }}
-        >
-          <button
-            type="button"
-            aria-pressed={!isBattleMode}
-            data-testid="nearby-mode-nearby"
-            onClick={() => setCaptureFocus('nearby')}
-            className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
-              !isBattleMode
-                ? 'bg-surface font-semibold text-accent-strong shadow-card'
-                : 'font-medium text-ink-muted'
-            }`}
-          >
-            跑图雷达
-          </button>
-          <button
-            type="button"
-            aria-pressed={isBattleMode}
-            data-testid="nearby-mode-battle"
-            onClick={() => setCaptureFocus('battle')}
-            className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
-              isBattleMode
-                ? 'bg-surface font-semibold text-accent-strong shadow-card'
-                : 'font-medium text-ink-muted'
-            }`}
-          >
-            赛季奇遇
-          </button>
-        </div>
-
-        {/* 右侧等宽占位，保证模式切换视觉绝对居中 */}
-        <span className="h-9 w-9 shrink-0" aria-hidden="true" />
-      </header>
 
       {/* 「精灵出现提醒」独立摘要卡片 */}
       <NearbyAlertSummaryCard
@@ -1362,6 +1348,7 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
       </div>
 
       {/* 4. 全屏视图（主题自适应，不写死黑白底色） */}
+      </div>
       {fullscreen ? (
         <div
           className="fixed inset-0 z-[70] flex flex-col bg-page text-ink"

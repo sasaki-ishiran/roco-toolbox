@@ -356,7 +356,7 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     await waitFor(() => expect(screen.getByTestId('app-chrome')).toBeTruthy());
   });
 
-  test('进入珍稀日历：隐藏外层通栏与 TabNav，收起后恢复主 Tab', async () => {
+  test('进入珍稀日历：保留顶部小布助手通栏、隐藏 4 主 Tab 并使用统一返回顶栏，返回后恢复主 Tab', async () => {
     presetFirstRunSeen();
     render(<App />);
     await screen.findByTestId('profile-home', {}, { timeout: 10000 });
@@ -364,11 +364,17 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     fireEvent.click(screen.getByTestId('home-extra-tile-rare-calendar'));
     await waitFor(() => expect(screen.getByTestId('rare-calendar-overlay')).toBeTruthy());
     await waitFor(() => expect(screen.queryByTestId('app-chrome')).toBeNull());
+    expect(screen.getByTestId('app-topbar')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
     expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
+    const closeBtn = screen.getByTestId('rare-calendar-close');
+    expect(closeBtn.getAttribute('aria-label')).toBe('返回');
+    expect(closeBtn.textContent?.trim()).toBe('');
 
-    fireEvent.click(screen.getByTestId('rare-calendar-close'));
+    fireEvent.click(closeBtn);
     await waitFor(() => expect(screen.queryByTestId('rare-calendar-overlay')).toBeNull());
     await waitFor(() => expect(screen.getByTestId('app-chrome')).toBeTruthy());
+    expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
   });
 
   test('historyBackStack 侧滑 / 安卓返回键可从二级页逐层退回首页并恢复主 Tab', async () => {

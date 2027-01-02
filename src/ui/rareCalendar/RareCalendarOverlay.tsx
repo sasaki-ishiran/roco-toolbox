@@ -15,6 +15,7 @@ import { rareShinyChainOf, searchRareShinySpecies } from '../../domain/rareSpeci
 import { useBackStackEntry } from '../historyBackStack';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { PetAvatar } from '../PetAvatar';
+import { SubpageHeader } from '../SubpageHeader';
 import { accountColor, tintOf } from './accountColors';
 import { addManualEntries, newRareEntryId, removeManualEntry, useManualEntries } from './rareManualStore';
 
@@ -373,21 +374,16 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
         role="region"
         aria-label="珍稀刷新日历"
       >
+        <SubpageHeader
+          title="珍稀刷新日历"
+          onBack={onClose}
+          backTestId="rare-calendar-close"
+          testId="rare-calendar-header"
+          stickyTopClass="top-0"
+        />
         <div className="mx-auto min-h-full max-w-2xl bg-page pb-16 text-ink-strong" data-testid="rare-calendar">
-          {/* 顶部：标题/收起 + 账号图例 + 记录异色 */}
-          <div className="sticky top-0 z-10 border-b border-line bg-page/95 px-3 pb-2.5 pt-2 backdrop-blur">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-extrabold text-ink-strong">珍稀刷新日历</h2>
-              <button
-                type="button"
-                onClick={onClose}
-                data-testid="rare-calendar-close"
-                aria-label="关闭日历"
-                className="inline-flex min-h-8 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink-soft active:bg-surface-sunken"
-              >
-                收起 ×
-              </button>
-            </div>
+          {/* 账号图例 + 记录异色 + 月份切换条 */}
+          <div className="border-b border-line bg-page/95 px-3 pb-2.5 pt-2.5">
             <div className="flex items-center gap-2">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" data-testid="rare-legend">
                 {accounts.length === 0 ? <span className="text-xs text-ink-muted">导入数据后显示账号</span> : null}
