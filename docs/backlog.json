@@ -45,7 +45,7 @@
       "id": "FB-20270102-04",
       "category": "chore",
       "priority": "P1",
-      "title": "r11 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
+      "title": "r12 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
       "status": "open",
       "source": "发版排期（2027-01-02）"
     },
@@ -53,9 +53,11 @@
       "id": "FB-20270102-05",
       "category": "feedback",
       "priority": "P2",
-      "title": "（可选）集市与精灵赐福直接带出上次被查到的在线状态",
-      "status": "open",
-      "source": "团长功能建议（2027-01-02）"
+      "title": "集市与精灵赐福直接带出上次被查到的在线状态（10分钟内直显，超期轻字提示并可花5分续查）",
+      "status": "test_ready",
+      "source": "团长功能建议（2027-01-02）",
+      "commit": "9601d820",
+      "note": "r12 已接入全站 online_status_cache 批量主键读取，零上游调用、不改表"
     }
   ]
 }
