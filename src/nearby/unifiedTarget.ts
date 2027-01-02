@@ -19,6 +19,14 @@ import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
  * 不再各写一套近似规则；也不新建 store，老用户的本地配置原样继续生效。
  */
 
+/**
+ * 声音极端值判定（±100dB）：
+ * 无论用户如何设置筛选范围、蹲守名单或属性提醒目标，±100dB 精灵都必须无条件触发强提醒。
+ */
+export function isExtremeVoice(voiceDb: number | null | undefined): boolean {
+  return typeof voiceDb === 'number' && Number.isFinite(voiceDb) && Math.abs(voiceDb) >= 100;
+}
+
 export function hasUnifiedTarget(
   targets: readonly number[],
   target: BattleTarget,

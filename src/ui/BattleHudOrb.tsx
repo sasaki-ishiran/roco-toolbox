@@ -15,7 +15,7 @@ import { useCaptureProgress } from '../collector/useCaptureProgress';
 import type { SeasonEncounter } from '../collector/captureProgress';
 import { KIND_LABELS, kindsOf, type RareKind } from '../pcap/rareRules';
 import { useNearbyTargets } from '../nearby/nearbyTargetStore';
-import { encounterHitsUnifiedTarget } from '../nearby/unifiedTarget';
+import { encounterHitsUnifiedTarget, isExtremeVoice } from '../nearby/unifiedTarget';
 import { isRustBridgeReady } from '../shared/rustBridge';
 import { createModuleStore } from './createModuleStore';
 import { useRustBridgeReady } from './useRustBridgeReady';
@@ -208,8 +208,9 @@ export function BattleHudOrb() {
   const targets = useNearbyTargets();
   const bridgeReady = useRustBridgeReady();
   const encounter = snapshot?.encounter ?? null;
-  // 统一提醒目标：精灵名单 + 属性条件共同判定，跑图与奇遇战同一口径。
-  const hit = bridgeReady ? encounterHitsUnifiedTarget(encounter, targets, target) : false;
+  // 统一提醒目标：精灵名单 + 属性条件共同判定；±100dB 声音极端值无条件强提醒。
+  const hit = (bridgeReady ? encounterHitsUnifiedTarget(encounter, targets, target) : false)
+    || isExtremeVoice(encounter?.voiceDb);
   const capturing = state?.phase === 'capturing';
   const fields = useMemo(() => battleOverlayFields(encounter), [encounter, bridgeReady]);
   const fieldsKey = JSON.stringify(fields);

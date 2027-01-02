@@ -38,6 +38,7 @@ import {
 } from '../nearby/nearbyTargetStore';
 import {
   encounterHitsUnifiedTarget,
+  isExtremeVoice,
   nearbyPetsHitUnifiedTarget,
 } from '../nearby/unifiedTarget';
 import { buildRadar, DEFAULT_RADAR_RADIUS_M, type RadarData } from '../pcap/nearbyRadar';
@@ -158,13 +159,18 @@ function encounterKeyOf(encounter: SeasonEncounter): string {
   ].join('|');
 }
 
+/** 精灵是否具备强提醒标记（含 ±100dB 声音极端值兜底）。 */
+function hasPetAlert(pet: Pick<LiveNearbyPet, 'alertReason' | 'voiceDb'>): boolean {
+  return Boolean(pet.alertReason) || isExtremeVoice(pet.voiceDb);
+}
+
 /** 附近列表排序：仍在视野内 → 目标出现 → 稀有牌子多 → 距离近。 */
 function sortRows(rows: readonly RetainedEntry[], radar: RadarData): RetainedEntry[] {
   const distanceOf = new Map(radar.points.map((point) => [point.key, point.distanceM]));
   return [...rows].sort((left, right) => {
     const present = Number(right.present) - Number(left.present);
     if (present !== 0) return present;
-    const alert = Number(Boolean(right.pet.alertReason)) - Number(Boolean(left.pet.alertReason));
+    const alert = Number(hasPetAlert(right.pet)) - Number(hasPetAlert(left.pet));
     if (alert !== 0) return alert;
     if (left.pet.kinds.length !== right.pet.kinds.length) return right.pet.kinds.length - left.pet.kinds.length;
     const a = distanceOf.get(left.key) ?? Number.POSITIVE_INFINITY;
@@ -177,7 +183,7 @@ function sortRows(rows: readonly RetainedEntry[], radar: RadarData): RetainedEnt
 /** 全屏列表的价值分：目标出现 > 炫彩/异色/污染/奇异 > 其它牌子 > 仍在视野。 */
 export function valueScoreOf(row: RetainedEntry): number {
   let score = 0;
-  if (row.pet.alertReason) score += 50;
+  if (hasPetAlert(row.pet)) score += 50;
   for (const kind of row.pet.kinds) score += MUTATION_KINDS.has(kind) ? 20 : 5;
   if (row.present) score += 3;
   if (row.pet.rare) score += 2;
@@ -200,7 +206,7 @@ function sortRowsByValue(rows: readonly RetainedEntry[], radar: RadarData): Reta
 export function isFocusNearbyRow(row: RetainedEntry, isTarget = false): boolean {
   const pet = row.pet;
   return isTarget
-    || Boolean(pet.alertReason)
+    || hasPetAlert(pet)
     || pet.rare
     || pet.kinds.length > 0
     || row.highValue;
@@ -224,6 +230,7 @@ const NearbyRowItem = memo(function NearbyRowItem({
   onToggle?: (key: string) => void;
 }) {
   const pet = row.pet;
+  const petAlert = hasPetAlert(pet);
   const focus = isFocusNearbyRow(row, isTarget);
   const sortedKinds = sortKinds(pet.kinds);
   const hasMutation = pet.kinds.some((kind) => MUTATION_KINDS.has(kind));
@@ -240,7 +247,7 @@ const NearbyRowItem = memo(function NearbyRowItem({
     ['性别', pet.gender || '未知'],
     ['性格', pet.nature || '未知'],
     ['稀有', pet.rare ? '是' : '否'],
-    ['目标', pet.alertReason ? '出现' : isTarget ? '命中提醒目标' : '否'],
+    ['目标', petAlert ? '出现' : isTarget ? '命中提醒目标' : '否'],
     ['首次', timeText(row.firstSeenAt)],
     ['最近', timeText(row.lastSeenAt)],
     ['坐标', pet.pos ? `${Math.round(pet.pos.x)}, ${Math.round(pet.pos.y)}` : '—'],
@@ -293,7 +300,7 @@ const NearbyRowItem = memo(function NearbyRowItem({
     );
   }
 
-  const focusAccentBorder = pet.alertReason || isTarget
+  const focusAccentBorder = petAlert || isTarget
     ? 'border-danger-line ring-1 ring-danger/15'
     : hasMutation
       ? 'border-warn-line ring-1 ring-warn/15'
@@ -327,7 +334,7 @@ const NearbyRowItem = memo(function NearbyRowItem({
           {/* 第 1 行：精灵名 + 核心彩色徽章 + 右对齐距离/方向 */}
           <div className="flex min-w-0 items-center gap-1" data-testid="nearby-row-primary">
             <span className="max-w-[7.5rem] shrink truncate text-body font-bold text-ink-strong">{pet.name}</span>
-            {pet.alertReason ? (
+            {petAlert ? (
               <span
                 data-testid="nearby-row-alert"
                 className="shrink-0 whitespace-nowrap rounded-full border border-danger-line bg-danger-soft px-1.5 py-0.5 text-[10px] font-semibold leading-none text-danger"
@@ -532,7 +539,8 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
     // 原有「±100dB / 双牌稀有」提醒继续保留（alertReason），两者命中都走同一条强提醒。
     type AlertCandidate = { key: string; rare: string | null; hit: boolean; line: string };
     const candidates: AlertCandidate[] = snapshot.pets.map((pet) => {
-      const rare = pet.alertReason;
+      const extreme = isExtremeVoice(pet.voiceDb);
+      const rare = pet.alertReason ?? (extreme ? (pet.voiceDb! > 0 ? '+100dB' : '-100dB') : null);
       const targetHit = frameHits.get(pet) === true;
       return {
         key: pet.key,
@@ -544,11 +552,13 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
     const snapshotEncounter = snapshot.encounter ?? null;
     if (snapshotEncounter) {
       const encounterName = snapshotEncounter.rewardName || snapshotEncounter.guardName;
+      const extreme = isExtremeVoice(snapshotEncounter.voiceDb);
+      const rare = extreme ? (snapshotEncounter.voiceDb! > 0 ? '+100dB' : '-100dB') : null;
       candidates.push({
         key: `encounter:${encounterKeyOf(snapshotEncounter)}`,
-        rare: null,
-        hit: encounterHitsUnifiedTarget(snapshotEncounter, targets, battleTarget),
-        line: `${encounterName} Lv${snapshotEncounter.level} · 命中提醒目标`,
+        rare,
+        hit: extreme || encounterHitsUnifiedTarget(snapshotEncounter, targets, battleTarget),
+        line: `${encounterName} Lv${snapshotEncounter.level} · ${rare ?? '命中提醒目标'}`,
       });
     }
     // nearbyAlertGate 只按 key 去重；这里传入的是带 key/hit/line 的通知候选项，与附近精灵
@@ -705,13 +715,14 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
   const radarKeys = useMemo(() => {
     const keys = new Set<string>();
     for (const pet of pets) {
-      if (nearbyRangeAllows(filter, pet, targets)) keys.add(pet.key);
+      if (isExtremeVoice(pet.voiceDb) || nearbyRangeAllows(filter, pet, targets)) keys.add(pet.key);
     }
     return keys;
   }, [pets, filter, targets]);
 
   const filtered = useMemo(() => {
-    const allowed = (row: RetainedEntry) => nearbyRangeAllows(filter, row.pet, targets);
+    const allowed = (row: RetainedEntry) =>
+      isExtremeVoice(row.pet.voiceDb) || nearbyRangeAllows(filter, row.pet, targets);
     return sortRows(rows.filter(allowed), radar);
   }, [rows, radar, filter, targets]);
 
@@ -728,7 +739,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
 
   const fullscreenRows = useMemo(() => {
     const source = filter === 'target'
-      ? rows.filter((row) => nearbyTargetAllows(targets, row.pet))
+      ? rows.filter((row) => isExtremeVoice(row.pet.voiceDb) || nearbyTargetAllows(targets, row.pet))
       : rows;
     return sortRowsByValue(source, radar);
   }, [rows, radar, filter, targets]);
@@ -747,7 +758,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
   const mapPets = useMemo(() => {
     const list = pets.filter((pet) => pet.pos && radarKeys.has(pet.key));
     if (list.length <= 40) return list;
-    const score = (pet: (typeof list)[number]) => (pet.alertReason ? 2 : pet.rare ? 1 : 0);
+    const score = (pet: (typeof list)[number]) => (hasPetAlert(pet) ? 2 : pet.rare ? 1 : 0);
     return [...list].sort((a, b) => score(b) - score(a)).slice(0, 40);
   }, [pets, radarKeys]);
   const mapSelf = captureSelf ?? estimatedSelf ?? radar?.origin ?? null;

@@ -279,7 +279,9 @@ describe('附近页（推倒重制版）', () => {
     expect(alertCard.textContent).toContain('仅看指定精灵（喵喵）');
     expect(screen.getByTestId('nearby-target-status').textContent).toContain('指定精灵 1 只');
     expect(screen.getByTestId('nearby-tier-focus').textContent).toContain('喵喵');
-    expect(screen.getByTestId('nearby-tier-focus').textContent).not.toContain('护主犬');
+    // 护主犬是 +100dB 声音极端值：即使切到目标档仅蹲守喵喵，也必须无条件强提醒放行
+    expect(screen.getByTestId('nearby-tier-focus').textContent).toContain('护主犬');
+    expect(screen.queryByTestId('nearby-tier-normal')).toBeNull();
   });
 
   test('目标精灵搜索支持中文片段、拼音全拼/首字母与同音错字', () => {
@@ -302,8 +304,11 @@ describe('附近页（推倒重制版）', () => {
     expect(screen.getByText('没有匹配的精灵，换个关键词试试')).toBeTruthy();
   });
 
-  test('目标都不在视野时只给等待提示，不列别的精灵', () => {
-    feed();
+  test('目标都不在视野时只给等待提示，不列别的常规精灵（±100dB 除外）', () => {
+    feed({
+      ...snapshot,
+      pets: pets.map((item) => (item.key === 'rare' ? { ...item, voiceDb: 96, alertReason: '大块头 + 婉转声' } : item)),
+    });
     act(() => {
       setNearbyTargets([9999]);
       setNearbyFilter('target');
@@ -313,6 +318,22 @@ describe('附近页（推倒重制版）', () => {
     expect(screen.getByTestId('nearby-target-status').textContent).toContain('指定精灵的 1 只都不在视野内');
     expect(screen.getByTestId('nearby-target-status').textContent).toContain('已等待');
     expect(screen.queryAllByTestId('nearby-row')).toHaveLength(0);
+  });
+
+  test('赛季奇遇战遇到 -100dB 守卫：即使未设筛选目标也触发强提醒与系统通知', async () => {
+    const notify = vi.fn((_title: string, _body: string) => '');
+    window.RocoCapture = { getState: () => '{}', notifyRareAlert: notify };
+    vi.mocked(useRareAlert).mockReturnValue(true);
+    feed({
+      ...snapshot,
+      pets: [],
+      encounter: { ...encounter, voiceDb: -100 },
+    });
+    render(<Nearby onNavigate={vi.fn()} />);
+    await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+    expect(String(notify.mock.calls[0][1])).toContain('恶魔狼');
+    expect(String(notify.mock.calls[0][1])).toContain('-100dB');
+    expect(screen.getByTestId('nearby-alert')).toBeTruthy();
   });
 
   test('目标出现时弹强提示与系统通知', async () => {
