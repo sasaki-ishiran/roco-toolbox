@@ -368,12 +368,15 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
       <style>{ANIM_CSS}</style>
       {open ? createPortal(
       <div
-        className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-page"
+        className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]"
         style={{ top: chromeBox.top, left: chromeBox.left }}
         data-testid="rare-calendar-overlay"
         role="region"
         aria-label="珍稀刷新日历"
       >
+        <div
+          className="min-h-full rounded-t-[22px] bg-page shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+        >
         <SubpageHeader
           title="珍稀刷新日历"
           onBack={onClose}
@@ -381,7 +384,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
           testId="rare-calendar-header"
           stickyTopClass="top-0"
         />
-        <div className="mx-auto min-h-full max-w-2xl bg-page pb-16 text-ink-strong" data-testid="rare-calendar">
+        <div className="mx-auto max-w-2xl bg-page pb-16 text-ink-strong" data-testid="rare-calendar">
           {/* 账号图例 + 记录异色 + 月份切换条 */}
           <div className="px-3 pb-2 pt-1">
             <div className="flex items-center gap-2">
@@ -489,6 +492,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
             </div>
 
           </div>
+        </div>
         </div>
       </div>,
         document.body,

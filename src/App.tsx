@@ -438,13 +438,22 @@ export default function App() {
   const standaloneGroupsView = navigation.blessingFromProfile ? 'blessing' : undefined;
   return (
     <>
-      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab（6+4，2027-01-01）。 */}
+      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab，通栏切浅色托底以承接下方大圆角画布（样式 B）。 */}
       <div
         ref={headerRef}
-        className="sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface)_90%,transparent)] backdrop-blur-md"
+        className={
+          hideMainTabs
+            ? 'sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]'
+            : 'sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface)_90%,transparent)] backdrop-blur-md'
+        }
         data-testid={hideMainTabs ? 'app-topbar' : 'app-chrome'}
       >
-        <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-line-soft bg-transparent px-4 py-2">
+        <header
+          data-mat="appbar"
+          className={`flex items-center justify-between gap-2 bg-transparent px-4 py-2 ${
+            hideMainTabs ? '' : 'border-b border-line-soft'
+          }`}
+        >
           <h1 className="roco-text-shimmer text-base font-semibold text-ink-strong">小布助手</h1>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
@@ -503,9 +512,20 @@ export default function App() {
         <PageErrorBoundary key={`page-${navigation.page}`} pageName={PAGE_NAMES[navigation.page]}>
           <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
             <div
-              className={inSubpage ? 'roco-subpage-fullscreen' : undefined}
+              className={
+                inSubpage
+                  ? 'roco-subpage-fullscreen bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]'
+                  : undefined
+              }
               data-subpage-fullscreen={inSubpage ? 'true' : undefined}
             >
+              <div
+                className={
+                  inSubpage
+                    ? 'min-h-[calc(100dvh-47px)] rounded-t-[22px] bg-page shadow-[0_-4px_16px_rgba(15,23,42,0.06)]'
+                    : undefined
+                }
+              >
               <Suspense fallback={null}>
                 {navigation.page === 'dashboard' ? (
                   <Dashboard onNavigate={navigate} />
@@ -574,6 +594,7 @@ export default function App() {
                   </div>
                 )}
               </Suspense>
+              </div>
             </div>
           </PageTransitionStage>
         </PageErrorBoundary>

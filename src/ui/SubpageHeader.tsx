@@ -17,10 +17,9 @@ export interface SubpageHeaderProps {
 }
 
 /**
- * 4 个拓展玩法二级页（附近奇遇 / 精灵赐福 / 家园记录 / 珍稀日历）的统一悬浮磨砂返回顶栏：
+ * 4 个拓展玩法二级页（附近奇遇 / 精灵赐福 / 家园记录 / 珍稀日历）的统一原生窗口顶栏（样式 B · HarmonyOS NEXT 风格）：
  * - 用 `<header data-mat="appbar">` 而非 `div.sticky.top-0`，避免横屏主导航的左栏 CSS 规则误命中；
- * - 去掉笨重的全宽白底条与第二条硬 border-b，改为轻透渐隐底 + 悬浮磨砂圆形返回键 + 悬浮磨砂标题/分段胶囊；
- * - 右侧无操作时保留等宽 w-9 占位以严格居中。
+ * - 顶部 22px 大圆角画布自然托起，左侧圆角方形返回按钮 + 左对齐大字号标题（或附近分段滑块），右侧轻量标识或自定义操作。
  */
 export function SubpageHeader({
   title,
@@ -37,34 +36,36 @@ export function SubpageHeader({
     <header
       data-mat="appbar"
       data-testid={testId}
-      className={`sticky ${stickyTopClass} z-30 bg-[linear-gradient(to_bottom,var(--color-page)_0%,color-mix(in_srgb,var(--color-page)_86%,transparent)_68%,transparent_100%)]`}
+      className={`sticky ${stickyTopClass} z-30 rounded-t-[22px] bg-[color-mix(in_srgb,var(--color-page)_92%,transparent)] backdrop-blur-md`}
     >
-      <div className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 px-3 py-2`}>
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={backAriaLabel}
-          data-testid={backTestId}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--color-line-soft)_85%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_85%,transparent)] text-ink-strong shadow-sm backdrop-blur-md transition-all active:scale-95 active:bg-surface-sunken"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            className="size-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+      <div className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 px-3.5 py-2.5`}>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label={backAriaLabel}
+            data-testid={backTestId}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-line-soft bg-surface text-ink-strong shadow-xs transition-all active:scale-95 active:bg-surface-sunken"
           >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
+            <svg
+              viewBox="0 0 24 24"
+              className="size-[18px]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
 
-        <div className="flex min-w-0 flex-1 items-center justify-center">
-          {center ?? (
-            <h2 className="inline-flex h-9 max-w-full items-center rounded-full border border-[color-mix(in_srgb,var(--color-line-soft)_80%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_82%,transparent)] px-4 text-[13px] font-semibold tracking-wide text-ink-strong shadow-sm backdrop-blur-md">
-              <span className="truncate">{title}</span>
+          {center ? (
+            <div className="flex min-w-0 items-center">{center}</div>
+          ) : (
+            <h2 className="min-w-0 truncate text-[15px] font-bold tracking-tight text-ink-strong">
+              {title}
             </h2>
           )}
         </div>
@@ -72,7 +73,9 @@ export function SubpageHeader({
         {right != null ? (
           <div className="flex shrink-0 items-center">{right}</div>
         ) : (
-          <span className="h-9 w-9 shrink-0" aria-hidden="true" />
+          <span className="shrink-0 text-[11px] font-medium text-ink-muted" aria-hidden="true">
+            拓展玩法
+          </span>
         )}
       </div>
     </header>
