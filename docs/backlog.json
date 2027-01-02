@@ -63,7 +63,7 @@
     },
     {
       "id": "FB-20270102-10",
-      "category": "feature",
+      "category": "feedback",
       "priority": "P1",
       "title": "安卓悬浮窗加强大块头/小不点彩色标签提醒与极品声音/体型文字高亮（含 ServerConfigTest 顺手修复）",
       "status": "verified",
