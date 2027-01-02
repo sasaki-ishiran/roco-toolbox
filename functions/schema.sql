@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 -- /api/stats 的按天聚合、留存 CTE 都按 server_ts 过滤
 CREATE INDEX IF NOT EXISTS idx_events_server_ts ON events (server_ts);
+CREATE INDEX IF NOT EXISTS idx_events_account_server_ts ON events (account_id, server_ts);
 CREATE INDEX IF NOT EXISTS idx_events_device ON events (device_id);
 CREATE INDEX IF NOT EXISTS idx_events_name ON events (name);
 
@@ -648,6 +649,8 @@ CREATE TABLE IF NOT EXISTS egg_patrol_observations (
   status TEXT NOT NULL CHECK(status IN ('placed','produced','ambiguous')),
   observed_at INTEGER NOT NULL, PRIMARY KEY(uid,actor_id,task_key)
 );
+CREATE INDEX IF NOT EXISTS idx_egg_patrol_observations_task_observed
+  ON egg_patrol_observations (task_key, observed_at DESC, status);
 -- 提醒节流：同一颗蛋 2 小时内不重复、当天最多 4 次；蛋收走后不再匹配，提醒自然停止
 CREATE TABLE IF NOT EXISTS egg_patrol_reminders (
   uid TEXT NOT NULL, actor_id TEXT NOT NULL, task_key TEXT NOT NULL,
@@ -662,6 +665,13 @@ CREATE TABLE IF NOT EXISTS egg_patrol_notifications (
   next_at INTEGER NOT NULL, lease_token TEXT NOT NULL DEFAULT '', lease_until INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL, sent_at INTEGER, error_code TEXT
 );
+CREATE INDEX IF NOT EXISTS idx_egg_patrol_notifications_trade_side
+  ON egg_patrol_notifications (trade_id, side, group_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_egg_patrol_notifications_group_side_created
+  ON egg_patrol_notifications (group_id, side, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_egg_patrol_notifications_uid_pending
+  ON egg_patrol_notifications (uid, side, actor_id)
+  WHERE status = 'pending';
 CREATE INDEX IF NOT EXISTS egg_patrol_notification_due ON egg_patrol_notifications(status,next_at,lease_until);
 
 -- >>> market (2026-12-07；2026-12-23 market-upgrade)
