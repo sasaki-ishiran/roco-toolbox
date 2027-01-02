@@ -56,7 +56,7 @@
       "category": "bug",
       "priority": "P0",
       "title": "声音 ±100dB 精灵在战斗悬浮窗/跑图悬浮窗及悬浮球无条件强提醒（不受用户筛选设置影响）",
-      "status": "test_ready",
+      "status": "verified",
       "source": "团长 2027-01-02 线上实机反馈（-100dB 未触发悬浮窗与悬浮球强提醒）",
       "commit": "1c701237",
       "note": "修复 BattleHudOrb / NearbyBattleCard / overlayPayload / Nearby（战斗 hitTarget + 跑图列表与地图点位 + 站内通知无条件放行 ±100dB）"
@@ -66,7 +66,7 @@
       "category": "feature",
       "priority": "P1",
       "title": "安卓悬浮窗加强大块头/小不点彩色标签提醒与极品声音/体型文字高亮（含 ServerConfigTest 顺手修复）",
-      "status": "test_ready",
+      "status": "verified",
       "source": "团长 2027-01-02 悬浮窗优化拍板",
       "commit": "ddaacfe9",
       "note": "BattleHudView 放开大块头/小不点徽章并高亮达标体型与±96/±100dB声音，NearbyPanelController 列表行增加橙色体型标签，修复 ServerConfigTest release 通道断言"
