@@ -2727,3 +2727,181 @@ describe('T-20261227-05 图鉴确认稿', () => {
     }
   });
 });
+
+describe('用户反馈回归：回到顶部 / 新形态图标 / 返回保留滚动', () => {
+  test('长列表下滑出现回到顶部悬浮按钮，点击即时回顶并隐藏，滚回上方自动隐藏', () => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation((...args: unknown[]) => {
+      const first = args[0];
+      if (typeof first === 'object' && first !== null && 'top' in first) {
+        Object.defineProperty(window, 'scrollY', {
+          value: (first as ScrollToOptions).top ?? 0,
+          configurable: true,
+        });
+      }
+    });
+    try {
+      setup();
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+
+      // 阈值以下不打扰阅读
+      Object.defineProperty(window, 'scrollY', { value: 360, configurable: true });
+      fireEvent.scroll(window);
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+
+      Object.defineProperty(window, 'scrollY', { value: 800, configurable: true });
+      fireEvent.scroll(window);
+      const button = screen.getByTestId('pokedex-back-to-top');
+      expect(button).toHaveAttribute('aria-label', '回到顶部');
+      expect(button).toHaveAccessibleName('回到顶部');
+      // 390px 手机可点的 48px 悬浮圆钮；bottom-40(10rem) 高于底部悬浮球(bottom-24 + 48px)，不盖住它
+      expect(button.className).toContain('fixed');
+      expect(button.className).toContain('h-12');
+      expect(button.className).toContain('w-12');
+      expect(button.className).toContain('bottom-40');
+      expect(button.className).toContain('right-4');
+      // 悬浮按钮出现时列表尾部额外留白，滚到底最后一行也不会被按钮压住
+      expect(screen.getByTestId('pokedex-back-to-top-spacer').className).toContain('h-32');
+
+      fireEvent.click(button);
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 0, left: 0, behavior: 'auto' });
+      expect(window.scrollY).toBe(0);
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+      expect(screen.queryByTestId('pokedex-back-to-top-spacer')).toBeNull();
+
+      // 再次下滑重新出现；手动滚回顶部后自动隐藏
+      Object.defineProperty(window, 'scrollY', { value: 520, configurable: true });
+      fireEvent.scroll(window);
+      expect(screen.getByTestId('pokedex-back-to-top')).toBeInTheDocument();
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      fireEvent.scroll(window);
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+
+      // 详情页不渲染回到顶部按钮
+      Object.defineProperty(window, 'scrollY', { value: 700, configurable: true });
+      fireEvent.scroll(window);
+      fireEvent.click(cards()[0]);
+      expect(screen.getByTestId('pokedex-detail')).toBeInTheDocument();
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    }
+  });
+
+  test('风铃鲨（冲浪的样子）与同根缺图的新形态改用站内头像，不再依赖外站覆盖图', () => {
+    setup();
+    typeQuery('风铃鲨');
+    expect(cardKeys()).toEqual(expect.arrayContaining(['pet_000104', 'pet_000795']));
+    expect(within(card('pet_000795')).getByTestId('pokedex-local-avatar')).toHaveAttribute(
+      'src',
+      '/ui/pokedex/avatars/3909.png',
+    );
+    expect(within(card('pet_000104')).getByTestId('stub-avatar')).toBeTruthy();
+
+    // 详情主图与形态按钮也走同一份本地映射
+    fireEvent.click(card('pet_000795'));
+    const detail = screen.getByTestId('pokedex-detail');
+    expect(within(detail).getAllByTestId('pokedex-local-avatar')).toHaveLength(2);
+    expect(within(detail).getByTestId('form-3909').querySelector('img')).toHaveAttribute(
+      'src',
+      '/ui/pokedex/avatars/3909.png',
+    );
+  });
+
+  test('官方 CDN 404 且原先没有覆盖映射的风暴战犬（看守麦田的样子）也有本地头像', () => {
+    setup();
+    typeQuery('风暴战犬');
+    expect(card('pet_000631').querySelector('[data-testid="pokedex-local-avatar"]')).toHaveAttribute(
+      'src',
+      '/ui/pokedex/avatars/5075.png',
+    );
+  });
+
+  test('新形态没有蛋图时给出明确占位文案，不留下空白破图', () => {
+    setup();
+    typeQuery('叶冕魔力猫');
+    fireEvent.click(card('pet_000802'));
+    expect(screen.queryByTestId('pokedex-egg-size-icon')).toBeNull();
+    expect(screen.getByTestId('pokedex-egg-size-icon-fallback')).toHaveTextContent('暂无蛋图');
+    expect(screen.getByTestId('pokedex-egg-size-icon-fallback')).toHaveAttribute(
+      'aria-label',
+      '叶冕魔力猫的蛋图暂无收录',
+    );
+  });
+
+  test('返回列表后浏览器若把 scrollY 重置为 0，下一帧继续恢复并保留筛选 / 展开 / 折叠状态；新进入图鉴仍从顶部开始', () => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation((...args: unknown[]) => {
+      const first = args[0];
+      if (typeof first === 'object' && first !== null && 'top' in first) {
+        Object.defineProperty(window, 'scrollY', {
+          value: (first as ScrollToOptions).top ?? 0,
+          configurable: true,
+        });
+      }
+    });
+    const originalRaf = window.requestAnimationFrame;
+    const originalCancelRaf = window.cancelAnimationFrame;
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 0;
+    window.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      nextFrameId += 1;
+      frames.set(nextFrameId, callback);
+      return nextFrameId;
+    }) as typeof window.requestAnimationFrame;
+    window.cancelAnimationFrame = ((id: number) => {
+      frames.delete(id);
+    }) as typeof window.cancelAnimationFrame;
+    const flushFrame = () => {
+      const next = frames.entries().next();
+      if (next.done) throw new Error('没有待执行的 requestAnimationFrame');
+      const [id, callback] = next.value;
+      frames.delete(id);
+      act(() => callback(16));
+    };
+    try {
+      setup();
+      fireEvent.click(screen.getByTestId('expand'));
+      expect(screen.getByTestId('expand')).toHaveAttribute('aria-expanded', 'true');
+      typeQuery('喵');
+      fireEvent.click(screen.getByTestId('pokedex-forms-toggle'));
+      expect(screen.getByTestId('pokedex-forms-toggle')).toHaveAttribute('aria-pressed', 'true');
+
+      Object.defineProperty(window, 'scrollY', { value: 960, configurable: true });
+      fireEvent.click(cards()[0]);
+      expect(screen.getByTestId('pokedex-detail')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('pokedex-detail-back'));
+      expect(screen.getByTestId('pokedex-list')).toBeInTheDocument();
+      expect(window.scrollY).toBe(960);
+
+      // 模拟浏览器在 history 返回后执行默认滚动恢复，把页面拉回顶部
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      flushFrame();
+      expect(window.scrollY).toBe(960);
+      // 第二帧兜底仍能恢复
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+      flushFrame();
+      expect(window.scrollY).toBe(960);
+
+      expect(search()).toHaveValue('喵');
+      expect(screen.getByTestId('expand')).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByTestId('pokedex-forms-toggle')).toHaveAttribute('aria-pressed', 'true');
+
+      // 全新进入图鉴（卸载重挂）从顶部开始，不残留上次列表的 960
+      cleanup();
+      Object.defineProperty(window, 'scrollY', { value: 777, configurable: true });
+      setup();
+      expect(window.scrollY).toBe(0);
+      expect(search()).toHaveValue('');
+      expect(screen.queryByTestId('pokedex-back-to-top')).toBeNull();
+    } finally {
+      for (const id of [...frames.keys()]) {
+        window.cancelAnimationFrame(id);
+      }
+      window.requestAnimationFrame = originalRaf;
+      window.cancelAnimationFrame = originalCancelRaf;
+      scrollToSpy.mockRestore();
+      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+    }
+  });
+});

@@ -292,11 +292,22 @@ export async function notifyRareAlert(title: string, body: string): Promise<bool
  *
  * 返回 `'unsupported'` 表示当前是网页版（或旧壳），调用方应回退到应用内球。
  */
+export type BattleOverlayTone =
+  | 'shiny'
+  | 'pollution'
+  | 'colorful'
+  | 'body'
+  | 'voice'
+  | 'hit'
+  | 'muted';
+
 export interface BattleOverlayField {
   text: string;
   hot?: boolean;
   primary?: boolean;
-  /** 排数：1 = 名字/性别/等级/性格/声音，2 = 身高体重；缺省 1（2026-11-08 固定两行排版） */
+  /** 语义色调（2027-01-01 HUD v2）：稀有/变异彩色徽章与弱化占位；旧壳忽略此字段，按 primary/hot 兜底 */
+  tone?: BattleOverlayTone;
+  /** 排数：1 = 游戏内对照（精灵名/性别/等级），2 = 小助手高价值信息（稀有徽章/性格/声音/身高体重）；缺省 1 */
   row?: 1 | 2;
 }
 export interface BattleOverlayPayload { visible: boolean; hit?: boolean; fields?: BattleOverlayField[] }

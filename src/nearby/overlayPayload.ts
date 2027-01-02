@@ -1,12 +1,13 @@
 import type { DesktopOverlayBattle, DesktopOverlayPet, DesktopOverlayPayload } from '../collector/desktopOverlay';
 import type { LiveNearbyPet, SeasonEncounter } from '../collector/captureProgress';
 import type { NearbySnapshot } from '../collector/nearbyStore';
-import { battleTargetAllows, battleTargetHit, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
+import { battleTargetAllows, bodyKindsOf, getBattleTarget, type BattleTarget } from '../collector/battleTargetStore';
 import { buildRadar } from '../pcap/nearbyRadar';
 import { getNearbyFilter, nearbyFilterAllows, type NearbyFilter } from './nearbyFilterStore';
 import { getNearbyTargets, nearbyRangeAllows, nearbyTargetAllows } from './nearbyTargetStore';
 import type { NearbyOverlayPanels } from './overlayPanels';
 import { countPayloadBuild, capturePerfSummary } from '../collector/perfProbe';
+import { encounterHitsUnifiedTarget } from './unifiedTarget';
 
 /**
  * 手机端悬浮面板 payload 组装（2026-11-08，口径 2026-11-09 改为「用户感兴趣」）。
@@ -197,6 +198,7 @@ export function buildDesktopBattle(
   encounter: SeasonEncounter | null | undefined,
   target: BattleTarget,
   updatedAt: number,
+  targets: readonly number[] = [],
 ): DesktopOverlayBattle | null {
   if (!encounter) return null;
   return {
@@ -212,7 +214,8 @@ export function buildDesktopBattle(
     weightPct: encounter.weightPct ?? null,
     voiceDb: encounter.voiceDb ?? null,
     bodyKinds: encounter.bodyKinds ?? [],
-    hitTarget: battleTargetHit(target, encounter),
+    // 统一提醒目标：精灵名单 + 属性条件（两组都设时需同时命中），与跑图提醒同源。
+    hitTarget: encounterHitsUnifiedTarget(encounter, targets, target),
     updatedAt,
   };
 }
@@ -363,7 +366,7 @@ export function buildNearbyOverlayPayload(source: NearbyOverlaySource): NearbyOv
     selfAt: snapshot?.selfAt ?? null,
     selfHeading: snapshot?.selfHeading ?? null,
     perf: perfOf(),
-    battle: buildDesktopBattle(snapshot?.encounter ?? null, target, updatedAt),
+    battle: buildDesktopBattle(snapshot?.encounter ?? null, target, updatedAt, targets),
     showBattle: panels.battle,
     showNearby: panels.nearby,
     updatedAt,

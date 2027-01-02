@@ -5,8 +5,11 @@ export const BACK_STACK_STATE_KEY = 'rocoBackDepth';
 
 interface BackStackEntry {
   readonly id: string;
-  readonly depth: number;
-  readonly hasHistory: boolean;
+  /** 对应 window.history 里的 rocoBackDepth；排队等待写入历史的层在 flush 时补齐。 */
+  depth: number;
+  hasHistory: boolean;
+  /** 是否已经把对应层级写进 window.history。 */
+  materialized: boolean;
   onClose: () => void;
 }
 
@@ -20,26 +23,13 @@ const stack: BackStackEntry[] = [];
 let listenerInstalled = false;
 let autoSeq = 0;
 /**
- * 同一同步 tick 内连续移除多层（例如父子浮层同时卸载）时，
- * 真实浏览器的 history.back()/go() 是异步生效的，readHistoryBackDepth() 尚未下降。
- * 这里记住本 tick 已发出的目标深度并在 microtask 清零，防止多退步把应用退掉。
+ * 页面内主动关闭弹层时发出的 history.back()/go() 是异步生效的。
+ * 在这段回声到达之前：
+ * - 用户返回事件必须先当作这次主动回退的回声，不能误关新打开的弹层；
+ * - 新压入的层级先排队，等回退到目标深度后再写入 history，避免「关 A 同时开 B」
+ *   时 A 的回退把刚打开的 B 一起弹掉（2027-01-01 去绑定小阿布弹窗被立刻关闭）。
  */
-let pendingSyncedDepth: number | null = null;
-let clearPendingScheduled = false;
-
-function scheduleClearPendingSyncedDepth(): void {
-  if (clearPendingScheduled) return;
-  clearPendingScheduled = true;
-  const clear = () => {
-    clearPendingScheduled = false;
-    pendingSyncedDepth = null;
-  };
-  if (typeof queueMicrotask === 'function') {
-    queueMicrotask(clear);
-  } else {
-    void Promise.resolve().then(clear);
-  }
-}
+let pendingRemoval: { targetDepth: number } | null = null;
 
 /** 读取当前 window.history.state 中记录的返回栈深度；无记录或非浏览器环境返回 0。 */
 export function readHistoryBackDepth(): number {
@@ -52,12 +42,48 @@ export function readHistoryBackDepth(): number {
 
 function maxHistoryDepthInStack(): number {
   for (let i = stack.length - 1; i >= 0; i -= 1) {
-    if (stack[i].hasHistory) return stack[i].depth;
+    if (stack[i].hasHistory && stack[i].materialized) return stack[i].depth;
   }
   return 0;
 }
 
+function materializeEntry(entry: BackStackEntry): void {
+  if (entry.materialized) return;
+  if (typeof window === 'undefined') return;
+  const topDepth = maxHistoryDepthInStack();
+  const nextDepth = Math.max(readHistoryBackDepth(), topDepth) + 1;
+  const previous =
+    window.history.state && typeof window.history.state === 'object'
+      ? (window.history.state as Record<string, unknown>)
+      : {};
+  try {
+    window.history.pushState({ ...previous, [BACK_STACK_STATE_KEY]: nextDepth }, '');
+    entry.depth = nextDepth;
+    entry.materialized = true;
+  } catch {
+    // 受限沙盒 / 配额限制：静默降级为无历史条目，不影响弹层本身。
+    entry.depth = topDepth;
+    entry.hasHistory = false;
+    entry.materialized = true;
+  }
+}
+
+function flushQueuedEntries(): void {
+  if (typeof window === 'undefined') return;
+  // stack 顺序就是打开顺序；只补尚未写入历史的层。
+  for (const entry of [...stack]) {
+    if (!entry.materialized) materializeEntry(entry);
+  }
+}
+
 function handlePopState(): void {
+  if (pendingRemoval) {
+    // 主动关闭旧层触发的回退可能跨多步：到达目标深度之前都只是回声，不关闭任何层。
+    if (readHistoryBackDepth() > pendingRemoval.targetDepth) return;
+    pendingRemoval = null;
+    flushQueuedEntries();
+    return;
+  }
   if (stack.length === 0) return;
   const currentDepth = readHistoryBackDepth();
   // 只检查并关闭最顶层一条：绝不一次误关底层或退出应用
@@ -82,18 +108,24 @@ function removeEntry(entry: BackStackEntry): void {
   if (index < 0) return;
   stack.splice(index, 1);
 
+  // 还在等待上一轮回退回声的层从未写入 history，移除时只需要从内存栈拿掉。
+  if (!entry.materialized) return;
   if (!entry.hasHistory || typeof window === 'undefined') return;
 
   const targetDepth = maxHistoryDepthInStack();
   const currentDepth = readHistoryBackDepth();
   const effectiveDepth =
-    pendingSyncedDepth === null ? currentDepth : Math.min(currentDepth, pendingSyncedDepth);
+    pendingRemoval === null ? currentDepth : Math.min(currentDepth, pendingRemoval.targetDepth);
 
   if (effectiveDepth <= targetDepth) return;
 
   const delta = targetDepth - effectiveDepth;
-  pendingSyncedDepth = targetDepth;
-  scheduleClearPendingSyncedDepth();
+  if (pendingRemoval) {
+    // 上一轮回退还在路上：把目标深度下调，并继续发出下一步回退。
+    pendingRemoval.targetDepth = targetDepth;
+  } else {
+    pendingRemoval = { targetDepth };
+  }
 
   try {
     if (delta === -1) {
@@ -103,6 +135,8 @@ function removeEntry(entry: BackStackEntry): void {
     }
   } catch {
     // 浏览器拒绝 history 导航时静默降级，不影响组件本身关闭
+    pendingRemoval = null;
+    flushQueuedEntries();
   }
 }
 
@@ -113,6 +147,22 @@ function removeEntry(entry: BackStackEntry): void {
 export function pushBackStackEntry(onClose: () => void, id?: string): BackStackHandle {
   ensurePopStateListener();
   const resolvedId = id ?? `back-entry-${++autoSeq}`;
+  if (pendingRemoval) {
+    // 旧层的回退回声还没落地：先让新层在内存栈里占位，等回声结束后再写入 history。
+    const queued: BackStackEntry = {
+      id: resolvedId,
+      depth: maxHistoryDepthInStack() + 1,
+      hasHistory: true,
+      materialized: false,
+      onClose,
+    };
+    stack.push(queued);
+    return {
+      id: queued.id,
+      depth: queued.depth,
+      remove: () => removeEntry(queued),
+    };
+  }
   const topDepth = maxHistoryDepthInStack();
   const currentDepth = readHistoryBackDepth();
   const nextDepth = Math.max(currentDepth, topDepth) + 1;
@@ -126,8 +176,6 @@ export function pushBackStackEntry(onClose: () => void, id?: string): BackStackH
     try {
       window.history.pushState({ ...previous, [BACK_STACK_STATE_KEY]: nextDepth }, '');
       hasHistory = true;
-      // 新 push 了条目，清除本 tick 之前的回退目标缓存
-      pendingSyncedDepth = null;
     } catch {
       hasHistory = false;
     }
@@ -137,6 +185,7 @@ export function pushBackStackEntry(onClose: () => void, id?: string): BackStackH
     id: resolvedId,
     depth: hasHistory ? nextDepth : topDepth,
     hasHistory,
+    materialized: true,
     onClose,
   };
   stack.push(entry);
@@ -161,8 +210,7 @@ export function getBackStackIds(): readonly string[] {
 /** 重置全局返回栈（仅用于单元测试用例间清理）。 */
 export function resetBackStack(): void {
   stack.length = 0;
-  pendingSyncedDepth = null;
-  clearPendingScheduled = false;
+  pendingRemoval = null;
 }
 
 /**

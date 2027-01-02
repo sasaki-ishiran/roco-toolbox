@@ -8,6 +8,7 @@ import {
 } from '../pcap-decoder/tools/pcap-json-app/src/core';
 import { decorateWildPet, genderNameOf, natureNameOf, withDistance } from '../pcap/wildNearby';
 import { classifyBodySize, weightRangeFromThresholds } from '../pcap/bodySizeClass';
+import { kindsOf } from '../pcap/rareRules';
 import { species } from '../data/catalog';
 import type { CaptureAnalysis, SeasonEncounter } from './captureProgress';
 
@@ -120,6 +121,19 @@ export function seasonEncounterOf(raw: SeasonEncounterRaw | null | undefined): S
         heightMax: heightSize.max,
       })
     : [];
+  const mutation = raw.mutation || 0;
+  const bloodId = raw.bloodId || 0;
+  const voiceDb = raw.voiceDb || 0;
+  const kinds = kindsOf({
+    mutation,
+    glassType: 0,
+    small: bodyKinds.includes('small'),
+    big: bodyKinds.includes('big'),
+    voiceDb,
+  });
+  if (bloodId === 24 && !kinds.includes('exotic')) {
+    kinds.unshift('exotic');
+  }
   return {
     guardName: raw.guardName,
     rewardPetId: reward?.gameId ?? (raw.unitId in EXTRA_SPECIES_NAMES ? raw.unitId : null),
@@ -135,6 +149,8 @@ export function seasonEncounterOf(raw: SeasonEncounterRaw | null | undefined): S
     weightPct: weightRange ? percentile(raw.weight / 1000, weightRange.min, weightRange.max) : null,
     bodyKinds,
     voiceDb: raw.voiceDb || null,
+    mutation,
+    kinds,
   };
 }
 

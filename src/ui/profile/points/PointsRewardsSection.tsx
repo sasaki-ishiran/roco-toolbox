@@ -1,15 +1,14 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  claimPointsInviteCode,
   claimPointsRewards,
   fetchPointsRewards,
-  type PointsInviteSummary,
   type PointsRewardItem,
   type PointsRewardsSummary,
 } from '../../../api/pointsRewards';
 import { marketErrorText } from '../../market/marketServerModel';
 import { refreshServerMarket } from '../../market/serverMarketStore';
 import { ModalSurface } from '../../primitives/ModalSurface';
+import { PointsInviteSection } from './PointsInviteSection';
 
 const ENTRY_BTN =
   'flex min-h-8 w-full items-center justify-between gap-1 rounded-tile border border-line bg-surface px-2 py-1 text-left text-meta font-semibold text-ink transition-colors active:bg-surface-sunken';
@@ -36,8 +35,8 @@ const TASK_SHORTCUTS: Readonly<Record<string, readonly PointsTaskShortcut[]>> = 
     { action: 'blessing', label: '去赐福' },
     { action: 'shelf', label: '去上架' },
   ],
-  onboard_bind_bot: [{ action: 'bind_bot', label: '去绑定' }],
-  migration_qq: [{ action: 'bind_bot', label: '去绑定' }],
+  onboard_bind_bot: [{ action: 'bind_bot', label: '去绑定小阿布' }],
+  migration_qq: [{ action: 'bind_bot', label: '去绑定小阿布' }],
   onboard_sync: [{ action: 'sync', label: '去同步' }],
   daily_sync: [{ action: 'sync', label: '去同步' }],
   weekly_sync3: [{ action: 'sync', label: '去同步' }],
@@ -139,168 +138,6 @@ export function PointsRewardGroup({
             </div>
           );
         })}
-      </div>
-    </section>
-  );
-}
-
-function InviteSection({
-  invite,
-  accountId,
-  onUpdated,
-}: {
-  invite: PointsInviteSummary;
-  accountId: string;
-  onUpdated: (next: PointsRewardsSummary) => void;
-}) {
-  const [copied, setCopied] = useState(false);
-  const [codeInput, setCodeInput] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [inviteError, setInviteError] = useState('');
-
-  useEffect(() => {
-    setCopied(false);
-    setCodeInput('');
-    setInviteError('');
-  }, [accountId]);
-
-  if (!invite.myCode) return null;
-
-  const handleCopy = () => {
-    if (!invite.myCode) return;
-    const write = navigator.clipboard?.writeText;
-    if (typeof write === 'function') {
-      void write.call(navigator.clipboard, invite.myCode).then(() => {
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
-      }).catch(() => {
-        setCopied(false);
-      });
-    } else {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    }
-  };
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    if (submitting) return;
-    const trimmed = codeInput.trim();
-    if (!trimmed) {
-      setInviteError('请先输入好友邀请码');
-      return;
-    }
-    setSubmitting(true);
-    setInviteError('');
-    claimPointsInviteCode(trimmed)
-      .then((next) => {
-        setCodeInput('');
-        onUpdated(next);
-        if (next.newlyGrantedTotal > 0) {
-          void refreshServerMarket(accountId);
-        }
-      })
-      .catch((failure: unknown) => setInviteError(marketErrorText(failure)))
-      .finally(() => setSubmitting(false));
-  };
-
-  return (
-    <section data-testid="points-invite-section" className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-meta font-semibold text-ink-muted">邀请新人</h3>
-        <div className="flex items-center gap-1.5">
-          {invite.totalEarned > 0 ? (
-            <span
-              data-testid="points-invite-earned"
-              className="rounded-chip bg-accent-soft px-1.5 py-0.5 text-caption font-semibold text-accent-strong tabular-nums"
-            >
-              累计 +{invite.totalEarned} 分
-            </span>
-          ) : null}
-          <span
-            data-testid="points-invite-progress"
-            className="rounded-chip bg-surface-sunken px-1.5 py-0.5 text-caption font-semibold text-ink-muted tabular-nums"
-          >
-            已邀 {invite.invitedCount} 人
-          </span>
-        </div>
-      </div>
-
-      <div className="space-y-3 rounded-xl border border-line bg-surface p-3">
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-line-soft bg-surface-sunken px-3 py-2">
-          <div className="min-w-0">
-            <p className="text-caption text-ink-muted">我的邀请码</p>
-            <p
-              data-testid="points-invite-my-code"
-              className="mt-0.5 font-mono text-body font-bold tracking-wider text-ink-strong"
-            >
-              {invite.myCode}
-            </p>
-          </div>
-          <button
-            type="button"
-            data-testid="points-invite-copy"
-            onClick={handleCopy}
-            className="inline-flex min-h-8 shrink-0 items-center justify-center rounded-tile border border-line bg-surface px-2.5 text-meta font-semibold text-ink transition-colors active:bg-surface-sunken"
-          >
-            {copied ? '已复制' : '复制邀请码'}
-          </button>
-        </div>
-
-        <p data-testid="points-invite-desc" className="text-meta leading-relaxed text-ink-muted">
-          好友注册 7 天内填码，每完成 1 项新手任务你即得对应返利，4 项全完成额外加赠 +100 满贯奖（单人最高 +{invite.inviterDelta} 分，邀请人数不设上限！好友首同步另得 +{invite.inviteeDelta} 见面礼）
-        </p>
-
-        {invite.claimStatus === 'rewarded' ? (
-          <p
-            data-testid="points-invite-claimed-status"
-            className="rounded-lg bg-accent-soft px-2.5 py-1.5 text-meta font-medium text-accent-strong"
-          >
-            已绑定邀请码 {invite.claimedCode}，受邀奖励 +{invite.inviteeDelta} 已到账
-          </p>
-        ) : invite.claimStatus === 'pending' ? (
-          <p
-            data-testid="points-invite-claimed-status"
-            className="rounded-lg bg-surface-sunken px-2.5 py-1.5 text-meta text-ink-muted"
-          >
-            已绑定邀请码 {invite.claimedCode}，完成首次采集同步后自动到账 +{invite.inviteeDelta}
-          </p>
-        ) : invite.canClaim ? (
-          <form onSubmit={handleSubmit} className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                data-testid="points-invite-input"
-                value={codeInput}
-                onChange={(event) => {
-                  setCodeInput(event.target.value.toUpperCase());
-                  if (inviteError) setInviteError('');
-                }}
-                placeholder="输入好友邀请码"
-                maxLength={12}
-                aria-label="好友邀请码"
-                className="min-h-9 min-w-0 flex-1 rounded-tile border border-line bg-surface-sunken px-2.5 font-mono text-meta uppercase tracking-wider text-ink-strong placeholder:font-sans placeholder:tracking-normal placeholder:text-ink-faint focus:border-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                data-testid="points-invite-submit"
-                disabled={submitting}
-                className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-tile border border-accent bg-accent px-3 text-meta font-semibold text-on-accent transition-opacity active:opacity-80 disabled:opacity-60"
-              >
-                {submitting ? '提交中...' : '绑定'}
-              </button>
-            </div>
-            {inviteError ? (
-              <p
-                role="alert"
-                data-testid="points-invite-error"
-                className="text-caption text-danger"
-              >
-                {inviteError}
-              </p>
-            ) : null}
-          </form>
-        ) : null}
       </div>
     </section>
   );
@@ -466,7 +303,7 @@ function PointsRewardsSectionInner({
             canHandleAction={canHandleAction}
           />
           {summary.invite ? (
-            <InviteSection
+            <PointsInviteSection
               invite={summary.invite}
               accountId={accountId}
               onUpdated={(next) => setSummary(next)}

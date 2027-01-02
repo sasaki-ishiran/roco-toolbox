@@ -26,6 +26,9 @@ export interface AccordionDimension<V extends string> {
   columns?: 3 | 4 | 5;
   hideClear?: boolean;
   fullWidth?: boolean;
+  /** 可选：自定义头部瓦片 / 展开面板的 data-testid（默认 filter-tile-${id} / filter-panel-${id}） */
+  testId?: string;
+  panelTestId?: string;
 }
 
 /**
@@ -46,6 +49,7 @@ export function FilterAccordion({
   tileColumns = 2,
   compact = false,
   panelPortal = false,
+  dismissOnOutsidePointer = true,
 }: {
   dimensions: AccordionDimension<string>[];
   emptyHint?: string;
@@ -62,6 +66,11 @@ export function FilterAccordion({
   compact?: boolean;
   /** 展开面板用 portal 居中渲染，可突破父容器宽度（2026-12-09 集市性格/蛋组） */
   panelPortal?: boolean;
+  /**
+   * 面板打开时点外部是否自动收起（默认 true，保持背包/集市浮层旧行为）。
+   * 纯文档流内联面板传 false：避免 pointerdown 收起导致下方按钮位移、click 落空。
+   */
+  dismissOnOutsidePointer?: boolean;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const active = dimensions.find((d) => d.id === activeId) ?? null;
@@ -118,7 +127,7 @@ export function FilterAccordion({
   }, [panelPortal, active, activeId]);
   // 2026-12-09：浮层展开时点外部自动收起（不吞掉点击）
   useEffect(() => {
-    if (!activeId || window.location.search.includes('keepPanel')) return undefined;
+    if (!activeId || !dismissOnOutsidePointer || window.location.search.includes('keepPanel')) return undefined;
     const closeIfOutside = (event: Event): void => {
       const target = event.target as Element | null;
       if (!target) return;
@@ -128,7 +137,7 @@ export function FilterAccordion({
     };
     document.addEventListener('pointerdown', closeIfOutside, true);
     return () => document.removeEventListener('pointerdown', closeIfOutside, true);
-  }, [activeId]);
+  }, [activeId, dismissOnOutsidePointer]);
 
   const panel = active ? (
         <div
@@ -145,7 +154,7 @@ export function FilterAccordion({
                   ? 'mt-1.5 p-2'
                   : 'mt-2 p-3'
           }`}
-          data-testid={`filter-panel-${active.id}`}
+          data-testid={active.panelTestId ?? `filter-panel-${active.id}`}
           style={(panelPortal && portalPos
             ? { top: portalPos.top, left: portalPos.left, width: portalPos.width }
             : panelToRail && railPos
@@ -246,7 +255,7 @@ export function FilterAccordion({
               type="button"
               aria-expanded={open}
               onClick={() => setActiveId(open ? null : d.id)}
-              data-testid={`filter-tile-${d.id}`}
+              data-testid={d.testId ?? `filter-tile-${d.id}`}
               className={`relative flex items-center ${
                 centered ? 'justify-center' : 'justify-between'
               } rounded-lg border text-left transition ${

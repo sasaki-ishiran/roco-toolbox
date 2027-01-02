@@ -1402,9 +1402,12 @@ export function ShelfV4({
     </section>
   );
 
+  // 2027-01-01 用户口径：异步交易，不需要卖家上架时自报「2 小时内可交付」。
+  // 不让卖家再设置这个状态，也不在买家侧展示；服务端字段保留兼容旧数据。
+  void deliveryPanel;
+
   const onsalePanel = (
     <>
-      {deliveryPanel}
       {orderedNotice}
       {activeRows.length === 0 ? (
         <div className="sv4-empty-card" data-testid="shelf-empty">

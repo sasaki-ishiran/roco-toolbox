@@ -165,7 +165,7 @@ describe('派生筛选选项', () => {
     expect(POKEDEX_TYPES[0]).toBe('光系');
   });
 
-  test('蛋组列表带中文名并升序排列', () => {
+  test('蛋组列表带中文名并升序排列，未发现组固定排最后', () => {
     expect(POKEDEX_EGG_GROUPS).toEqual(
       expect.arrayContaining([
         { id: 2, name: '巨灵组' },
@@ -176,7 +176,10 @@ describe('派生筛选选项', () => {
     );
     expect(POKEDEX_EGG_GROUPS).toHaveLength(15);
     const ids = POKEDEX_EGG_GROUPS.map((item) => item.id);
-    expect([...ids].sort((a, b) => a - b)).toEqual(ids);
+    expect(POKEDEX_EGG_GROUPS[POKEDEX_EGG_GROUPS.length - 1]).toEqual({ id: 1, name: '未发现' });
+    const normal = ids.filter((id) => id !== 1);
+    expect([...normal].sort((a, b) => a - b)).toEqual(normal);
+    expect(ids[ids.length - 1]).toBe(1);
   });
 
   test('阶数列表 [1,2,3,4]', () => {

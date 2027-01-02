@@ -172,7 +172,7 @@ export function Profile({
     autoConflict,
     onAutoConflictHandled: () => setSyncConflict(null),
   };
-  /** 二级分区（附近 / 身份）左上角的返回行；回到首页工作台。 */
+  /** 身份等二级分区左上角的返回行；附近页自带顶栏返回键，这里不再重复画。 */
   const backRow = (
     <button
       type="button"
@@ -184,6 +184,15 @@ export function Profile({
     </button>
   );
 
+  // 方案 A：附近雷达是独立全屏二级页，自带顶栏返回按钮，不再包 profile-page 外壳与版本号页脚。
+  if (section === 'data' && dataView === 'nearby') {
+    return (
+      <NearbyErrorBoundary>
+        <Nearby embedded={false} onNavigate={onNavigate} />
+      </NearbyErrorBoundary>
+    );
+  }
+
   return (
     <main
       className="mx-auto min-h-dvh max-w-2xl space-y-2.5 bg-surface px-4 pb-5 pt-3"
@@ -192,15 +201,6 @@ export function Profile({
       {/* 切 section 的淡入（2026-11-28 FX1 ④）：120ms 只做透明度，不做位移——位移会和滚动打架。
           key 跟着 section 换，等于换一个容器让动画重播；容器本身沿用原来的 space-y-3，不改版式。 */}
       <div key={section} data-testid="profile-section-fade" className="profile-section-fade space-y-2.5">
-      {section === 'data' && dataView === 'nearby' ? (
-        <>
-          {backRow}
-          <NearbyErrorBoundary>
-            <Nearby embedded onNavigate={onNavigate} />
-          </NearbyErrorBoundary>
-        </>
-      ) : null}
-
       {section === 'data' && dataView === 'import' ? <ProfileHome ctx={pageCtx} /> : null}
 
       {section === 'points' ? <PointsDetail accountId={accountId} onBack={backToProfile} /> : null}

@@ -27,6 +27,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { reportChecklists } from '../tools/checklist-freshness.mjs';
 import { checkReleaseCommit, readExpectedCommit } from '../tools/release-commit.mjs';
+import { checkBacklog, formatBacklogSummary } from '../tools/check-backlog.mjs';
 
 const ROOT = process.cwd();
 const PROJECT = 'roco-toolbox';
@@ -180,6 +181,7 @@ const CHECKLISTS = [
 ];
 const freshness = reportChecklists(CHECKLISTS, { strict: flag('--strict'), root: ROOT });
 if (freshness.shouldExit) fail('清单有过期项（--strict）');
+const backlogResult = checkBacklog({ root: ROOT, strict: branch === 'main' });
 const manifestProblems = [];
 const manifestInfo = [];
 if (branch === 'main') {
@@ -299,6 +301,12 @@ if (branch === 'main') {
   }
   for (const problem of manifestProblems) console.log(`✗ ${problem}`);
 }
+console.log(`--- 待办总账${branch === 'main' ? '（--strict）' : ''} ---`);
+if (backlogResult.ok) {
+  console.log(formatBacklogSummary(backlogResult));
+} else {
+  for (const err of backlogResult.errors) console.log(`✗ ${err}`);
+}
 
 if (expectHash && expectHash !== hash) {
   fail(`bundle 哈希与 --expect-hash 不一致：\n  实际 ${hash}\n  期望 ${expectHash}`);
@@ -323,6 +331,9 @@ if (bad.length) {
 }
 if (manifestProblems.length) {
   fail(`正式清单断言未通过：\n - ${manifestProblems.join('\n - ')}`);
+}
+if (!backlogResult.ok) {
+  fail(`待办总账检查未通过：\n - ${backlogResult.errors.join('\n - ')}`);
 }
 
 if (dryRun) {

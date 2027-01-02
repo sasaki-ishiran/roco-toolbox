@@ -2047,6 +2047,7 @@ function collectOwnedPetDetails(fields, depth, out, allowZeroBlood = false) {
     out.push({
       petId, level, height, weight, natureId, genderId, bloodId,
       voiceDb: wildFieldNumber(fields, 93),
+      mutation: wildFieldNumber(fields, 45),
     });
   }
   for (const values of fields.values()) {
@@ -2073,6 +2074,8 @@ export function parseOwnedPetDetails(payload, options = {}) {
  */
 const SEASON_ENCOUNTER_FORMS = new Map([
   [1646, { guardName: "龙棋士" }],
+  [1659, { guardName: "酸涩的记忆", guaranteedMutation: 32 }],
+  [1660, { guardName: "奇妙的记忆", guaranteedBloodId: 24 }],
   [1662, { guardName: "美好的记忆" }],
 ]);
 /** 普通野生战斗单位尚未分配性格时的占位值。
@@ -2109,6 +2112,8 @@ export function mergeEncounterDetail(encounter, detail, options = {}) {
     ...encounter,
     unitId: detail.petId,
     voiceDb: detail.voiceDb || encounter.voiceDb,
+    bloodId: detail.bloodId || encounter.bloodId || 0,
+    mutation: detail.mutation || encounter.mutation || 0,
     natureId: encounter.natureConfirmed ? encounter.natureId : detail.natureId,
     natureConfirmed: encounter.natureConfirmed || natureConfirmed
   };
@@ -2127,7 +2132,9 @@ export function mergeSeasonEncounterUnit(previous, next) {
     ...next,
     natureId: next.natureConfirmed ? next.natureId : previous.natureId,
     natureConfirmed: next.natureConfirmed || previous.natureConfirmed,
-    voiceDb: next.voiceDb || previous.voiceDb
+    voiceDb: next.voiceDb || previous.voiceDb,
+    bloodId: next.bloodId || previous.bloodId || 0,
+    mutation: next.mutation || previous.mutation || 0
   };
 }
 
@@ -2162,8 +2169,9 @@ function collectSeasonEncounterUnits(fields, depth, out) {
         genderId,
         height,
         weight,
-        bloodId: wildFieldNumber(fields, 47),
-        voiceDb: wildFieldNumber(fields, 93)
+        bloodId: wildFieldNumber(fields, 47) || (mapping && mapping.guaranteedBloodId) || 0,
+        voiceDb: wildFieldNumber(fields, 93),
+        mutation: wildFieldNumber(fields, 45) || (mapping && mapping.guaranteedMutation) || 0
       });
     }
   }

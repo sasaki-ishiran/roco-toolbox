@@ -11,7 +11,8 @@ import type { PetTag } from '../../domain/petFilters';
 export interface NatureFilterPanelProps {
   /** 性格标签（id 形如 `nature:平和`） */
   tags: readonly PetTag[];
-  counts: Readonly<Record<string, number>>;
+  /** 每个性格标签的命中数；附近提醒等没有统计口径的调用方可不传 */
+  counts?: Readonly<Record<string, number>>;
   selected: ReadonlySet<string>;
   onToggle: (tagId: string) => void;
   onToggleMany: (tags: readonly PetTag[]) => void;
@@ -19,6 +20,8 @@ export interface NatureFilterPanelProps {
   showAll: boolean;
   onShowAllChange: (showAll: boolean) => void;
   testId?: string;
+  /** 同一页面挂多份面板（如精灵赐福主清单 + 发布弹层）时，给内部 testid 加前缀避免重名 */
+  testIdPrefix?: string;
 }
 
 const NATURE_STAT_ORDER = ['物攻', '物防', '魔攻', '魔防', '速度', '生命'];
@@ -56,7 +59,9 @@ export function NatureFilterPanel({
   showAll,
   onShowAllChange,
   testId = 'nature-filter-groups',
+  testIdPrefix,
 }: NatureFilterPanelProps): ReactElement {
+  const tid = (suffix: string): string => (testIdPrefix ? `${testIdPrefix}-${suffix}` : suffix);
   const groups = groupNatureTags(tags);
   const renderOption = (
     tag: PetTag,
@@ -64,16 +69,16 @@ export function NatureFilterPanel({
     sizeClass = 'px-1.5 text-xs',
   ): ReactElement => {
     const on = selected.has(tag.id);
-    const count = counts[tag.id] ?? 0;
+    const count = counts?.[tag.id];
     return (
       <button
         key={tag.id}
         type="button"
         aria-pressed={on}
-        aria-label={`${tag.label}，${count}只`}
-        title={`${count}只`}
+        aria-label={count == null ? tag.label : `${tag.label}，${count}只`}
+        title={count == null ? undefined : `${count}只`}
         onClick={() => onToggle(tag.id)}
-        data-testid={`filter-opt-nature-${tag.id}`}
+        data-testid={tid(`filter-opt-nature-${tag.id}`)}
         className={`flex min-h-[30px] ${widthClass} items-center justify-center rounded-md border ${sizeClass} py-1 transition ${
           on ? 'bg-emerald-500 font-semibold text-white shadow' : 'bg-slate-100 font-medium text-slate-500'
         }`}
@@ -86,10 +91,10 @@ export function NatureFilterPanel({
   return (
     <div className="w-full max-w-full space-y-1.5" data-testid={testId}>
       {groups.target.length > 0 ? (
-        <section data-testid="filter-nature-group-target">
+        <section data-testid={tid('filter-nature-group-target')}>
           <div
             className="relative mb-1 grid w-full grid-cols-4 items-center gap-1"
-            data-testid="nature-group-controls"
+            data-testid={tid('nature-group-controls')}
           >
             <button
               type="button"
@@ -100,7 +105,7 @@ export function NatureFilterPanel({
                   ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
                   : 'border-slate-200 bg-slate-50 font-medium text-slate-600'
               }`}
-              data-testid="filter-nature-target-toggle"
+              data-testid={tid('filter-nature-target-toggle')}
             >
               八大性格
             </button>
@@ -113,7 +118,7 @@ export function NatureFilterPanel({
                   ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
                   : 'border-slate-200 bg-white font-medium text-emerald-700'
               }`}
-              data-testid="nature-show-all-toggle"
+              data-testid={tid('nature-show-all-toggle')}
             >
               全部性格
             </button>
@@ -126,7 +131,7 @@ export function NatureFilterPanel({
                   ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
                   : 'border-slate-200 bg-slate-50 font-medium text-slate-600'
               }`}
-              data-testid="filter-nature-select-all"
+              data-testid={tid('filter-nature-select-all')}
             >
               全选
             </button>
@@ -134,7 +139,7 @@ export function NatureFilterPanel({
               type="button"
               onClick={onClear}
               className="flex min-h-[28px] w-full min-w-0 items-center justify-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-1 py-1 text-center text-[10px] font-medium text-emerald-700 transition"
-              data-testid="filter-clear-nature"
+              data-testid={tid('filter-clear-nature')}
             >
               清除
             </button>
@@ -151,7 +156,7 @@ export function NatureFilterPanel({
           {groups.stats.map(({ stat, tags: statTags }) => {
             const allSelected = statTags.every((tag) => selected.has(tag.id));
             return (
-              <section key={stat} className="max-w-full" data-testid={`filter-nature-group-${stat}`}>
+              <section key={stat} className="max-w-full" data-testid={tid(`filter-nature-group-${stat}`)}>
                 {/* 2026-12-09 标注：属性名在左，右边 5 个性格等宽五列、一行排完 */}
                 <div className="flex items-center gap-1">
                   <button
@@ -163,7 +168,7 @@ export function NatureFilterPanel({
                         ? 'border-emerald-500 bg-emerald-500 font-semibold text-white'
                         : 'border-slate-200 bg-slate-50 font-medium text-slate-600'
                     }`}
-                    data-testid={`filter-nature-stat-${stat}`}
+                    data-testid={tid(`filter-nature-stat-${stat}`)}
                   >
                     {stat}
                   </button>
@@ -175,14 +180,14 @@ export function NatureFilterPanel({
             );
           })}
           {groups.other.length > 0 ? (
-            <section className="max-w-full" data-testid="filter-nature-group-other">
+            <section className="max-w-full" data-testid={tid('filter-nature-group-other')}>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
                   aria-pressed={groups.other.every((tag) => selected.has(tag.id))}
                   onClick={() => onToggleMany(groups.other)}
                   className="w-[2.4rem] shrink-0 rounded-md border border-slate-200 bg-slate-50 py-0.5 text-[10px] font-medium text-slate-600 transition"
-                  data-testid="filter-nature-stat-other"
+                  data-testid={tid('filter-nature-stat-other')}
                 >
                   其他
                 </button>

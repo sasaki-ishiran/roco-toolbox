@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { hasSignedInToday, type PointsEntry } from '../../../domain/market';
-import { signInMarketPoints } from '../../../api/market';
+import { signInMarketPoints, type SignInResult } from '../../../api/market';
 import { serverLedgerToDomain, serverOrderToDomain, marketErrorText } from '../../market/marketServerModel';
 import { refreshServerMarket, useServerMarket } from '../../market/serverMarketStore';
 
@@ -33,7 +33,8 @@ export interface ProfilePoints {
   pending: boolean;
   /** 签到失败提示；空串 = 没有错误。 */
   error: string;
-  signIn: () => void;
+  /** 签到并刷新服务端积分快照；返回接口结果（未发起请求时为 null）。 */
+  signIn: () => Promise<SignInResult | null>;
 }
 
 const EMPTY_STATE = (): { listings: []; orders: []; ledger: [] } => ({
@@ -81,17 +82,23 @@ export function useProfilePoints(accountId: string | null): ProfilePoints {
       order.buyerAccountId === owner && (order.status === 'settling' || order.status === 'shipped')).length
     : 0;
 
-  const signIn = (): void => {
-    if (pending) return;
+  const signIn = (): Promise<SignInResult | null> => {
+    if (pending) return Promise.resolve(null);
     if (!accountId) {
       setError('登录后才能签到');
-      return;
+      return Promise.resolve(null);
     }
     setPending(true);
     setError('');
-    void signInMarketPoints()
-      .then(() => refreshServerMarket(accountId))
-      .catch((failure: unknown) => setError(marketErrorText(failure)))
+    return signInMarketPoints()
+      .then(async (result) => {
+        await refreshServerMarket(accountId);
+        return result;
+      })
+      .catch((failure: unknown) => {
+        setError(marketErrorText(failure));
+        return null;
+      })
       .finally(() => setPending(false));
   };
 

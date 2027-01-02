@@ -64,14 +64,16 @@ afterEach(() => {
   delete window.RocoCapture;
 });
 
-describe('战斗守卫字段占位（2026-11-29 R8）', () => {
-  test('性格 / 声音还没拿到时给占位，不静默少一段', () => {
+describe('战斗守卫字段两行层级与占位（HUD v2）', () => {
+  test('性格 / 声音还没拿到时给柔和占位，且排在第二行，第一行保持游戏内对照', () => {
     const fields = battleOverlayFields({ ...encounter, natureConfirmed: false, nature: '', voiceDb: null });
     expect(fields.map((field) => field.text)).toEqual([
       '恶魔狼', '♂', '41级', '性格 --', '声音 --', '1.80m（45%）', '82.00kg（30%）',
     ]);
-    // 占位也在第一排：面板固定两排，缺字段不能把排打乱
-    expect(fields.map((field) => field.row ?? 1)).toEqual([1, 1, 1, 1, 1, 2, 2]);
+    // 第一行：名字 / 性别 / 等级；第二行：性格 / 声音 / 身高 / 体重
+    expect(fields.map((field) => field.row ?? 1)).toEqual([1, 1, 1, 2, 2, 2, 2]);
+    expect(fields[3].tone).toBe('muted');
+    expect(fields[4].tone).toBe('muted');
   });
 
   test('只有性格没拿到时，声音照常显示真实值', () => {
@@ -85,6 +87,33 @@ describe('战斗守卫字段占位（2026-11-29 R8）', () => {
     expect(battleOverlayFields(encounter).map((field) => field.text)).toEqual([
       '恶魔狼', '♂', '41级', '勇敢', '14dB', '1.80m（45%）', '82.00kg（30%）',
     ]);
+  });
+
+  test('第二行优先亮出异色 / 污染 / 炫彩 / 体型 / 声音彩色徽章，并带分级 tone', () => {
+    const shinyFields = battleOverlayFields({
+      ...encounter,
+      mutation: 1,
+      kinds: ['shiny'],
+    });
+    expect(shinyFields.filter((f) => f.row === 1).map((f) => f.text)).toEqual(['恶魔狼', '♂', '41级']);
+    const row2 = shinyFields.filter((f) => f.row === 2);
+    expect(row2[0]).toMatchObject({ text: '异色', hot: true, tone: 'shiny', row: 2 });
+
+    const pollutedBig = battleOverlayFields({
+      ...encounter,
+      mutation: 32,
+      bodyKinds: ['big'],
+      voiceDb: 98,
+      kinds: ['pollution', 'big', 'high'],
+    });
+    const row2Polluted = pollutedBig.filter((f) => f.row === 2);
+    expect(row2Polluted.slice(0, 3)).toEqual([
+      { text: '污染', hot: true, tone: 'pollution', row: 2 },
+      { text: '大块头', hot: true, tone: 'body', row: 2 },
+      { text: '婉转声', hot: true, tone: 'voice', row: 2 },
+    ]);
+    expect(row2Polluted.find((f) => f.text === '98dB')).toMatchObject({ hot: true, tone: 'voice' });
+    expect(row2Polluted.find((f) => f.text.includes('kg'))).toMatchObject({ hot: true, tone: 'body' });
   });
 });
 
@@ -138,8 +167,8 @@ describe('系统悬浮窗模式（安卓壳）', () => {
     expect(payload.hit).toBe(false);
     expect(payload.fields?.map((field) => field.text))
       .toEqual(['恶魔狼', '♂', '41级', '勇敢', '14dB', '1.80m（45%）', '82.00kg（30%）']);
-    // 两排：名字/性别/等级/性格/声音 → row 1，身高体重 → row 2
-    expect(payload.fields?.map((field) => field.row ?? 1)).toEqual([1, 1, 1, 1, 1, 2, 2]);
+    // 两排：第一排名字/性别/等级，第二排性格/声音/身高/体重
+    expect(payload.fields?.map((field) => field.row ?? 1)).toEqual([1, 1, 1, 2, 2, 2, 2]);
   });
 
   test('性格还没解析出来时推的是占位（壳照常画满两排）', async () => {
@@ -225,7 +254,7 @@ describe('战斗采集悬浮球（BattleHudOrb）', () => {
 
     tapOrb(orb);
     const detail = screen.getByTestId('battle-hud-detail');
-    expect(detail.textContent).toContain('进入赛季奇遇战后，这里会显示守卫的个体数据');
+    expect(detail.textContent).toContain('等待进入赛季奇遇战…');
 
     fireEvent.click(screen.getByTestId('battle-hud-detail-close'));
     expect(screen.queryByTestId('battle-hud-detail')).toBeNull();
@@ -240,13 +269,13 @@ describe('战斗采集悬浮球（BattleHudOrb）', () => {
     tapOrb(orb);
     const detail = screen.getByTestId('battle-hud-detail');
     const fields = screen.getByTestId('battle-hud-fields');
-    // 每个字段一个小标签，固定两排：名字 / 性别 / 等级 / 性格 / 声音 与 身高 / 体重
+    // 每个字段一个小标签，固定两排：第一排名字/性别/等级，第二排性格/声音/身高/体重
     const chips = [...fields.querySelectorAll('span')].map((node) => node.textContent);
     expect(chips).toEqual(['恶魔狼', '♂', '41级', '勇敢', '14dB', '1.80m（45%）', '82.00kg（30%）']);
     const row1 = screen.getByTestId('battle-hud-fields-row1');
     const row2 = screen.getByTestId('battle-hud-fields-row2');
-    expect(row1.textContent).toBe('恶魔狼♂41级勇敢14dB');
-    expect(row2.textContent).toBe('1.80m（45%）82.00kg（30%）');
+    expect(row1.textContent).toBe('恶魔狼♂41级');
+    expect(row2.textContent).toBe('勇敢14dB1.80m（45%）82.00kg（30%）');
     // 不再用「A · B · C」纯文字拼接
     expect(fields.textContent).not.toContain('·');
     expect(detail.textContent).not.toContain('守卫');

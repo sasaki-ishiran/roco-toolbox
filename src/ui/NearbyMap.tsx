@@ -1,28 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveNearbyPet } from '../collector/captureProgress';
 import { metersPerPixel, projectToPixel, worldMapForScene, worldMapImageUrl, type WorldMap } from '../pcap/worldMap';
+import { kindDotColor, kindLabel } from './nearbyBadges';
 
-/** 牌子 → 标记颜色；与列表/雷达同一套语义 */
-const KIND_COLOR: Record<string, string> = {
-  pollution: '#7c3aed',
-  shiny: '#f59e0b',
-  colorful: '#ec4899',
-  big: '#0ea5e9',
-  small: '#0ea5e9',
-  high: 'var(--color-accent)',
-  low: 'var(--color-accent)',
-};
-const KIND_PRIORITY = ['pollution', 'shiny', 'colorful', 'big', 'small', 'high', 'low'];
-const KIND_LABEL: Record<string, string> = {
-  colorful: '炫彩', shiny: '异色', pollution: '污染',
-  big: '大块头', small: '小不点', high: '婉转声', low: '粗嗓门',
-};
-
-const colorOf = (kinds: readonly string[]): string => {
-  for (const kind of KIND_PRIORITY) if (kinds.includes(kind)) return KIND_COLOR[kind];
-  return 'var(--color-ink-soft)';
-};
-const kindText = (kinds: readonly string[]) => kinds.map((kind) => KIND_LABEL[kind] || kind).join('·');
+const kindText = (kinds: readonly string[]) => kinds.map(kindLabel).join('·');
 
 /** 默认视野半径 150m（= 横向 300m），刚好把 120m 圈完整包住 */
 const DEFAULT_VIEW_METERS = 300;
@@ -60,7 +41,7 @@ export interface ViewState {
 
 /**
  * 自身位置变化 → 新的视图偏移：按同一位移平移地图，保留用户的缩放与拖动偏移。
- * 抽成纯函数，便于单测「自身移动时地图确实跟着走」（2026-11-10）。
+ * 抽成纯函数，便于单测「自身移动时地图确实跟着走」。
  */
 export function panForSelfMove(
   map: WorldMap,
@@ -79,14 +60,9 @@ export function panForSelfMove(
 }
 
 /**
- * 以 (focusX, focusY) 为锚点缩放（2026-11-10）。
- *
- * 抽成纯函数并统一兜底：任何一步算出 NaN / Infinity 都原样返回旧视图。
- * 之前缩放直接在 setView 的 updater 里算，一旦上一帧的 scale 被污染成 NaN，
- * 后面每次 Math.min/max 都还是 NaN，地图会整块消失且再也回不来。
+ * 以 (focusX, focusY) 为锚点缩放；任何一步算出 NaN / Infinity 都原样返回旧视图。
  */
 export function zoomView(view: ViewState, factor: number, focusX: number, focusY: number): ViewState {
-  // 非法手势直接不动作：宁可这一下不缩放，也不要算出 NaN 把地图顶没。
   if (!Number.isFinite(factor) || factor <= 0) return view;
   if (!Number.isFinite(focusX) || !Number.isFinite(focusY)) return view;
   const current = Number.isFinite(view.scale) && view.scale > 0 ? view.scale : 1;
@@ -98,16 +74,15 @@ export function zoomView(view: ViewState, factor: number, focusX: number, focusY
   return { scale, tx, ty };
 }
 
-export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
+/** React.memo：父层无关状态变化不重绘整张地图；画布自身内部状态照常更新。 */
+export const NearbyMap = memo(function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
   const map = worldMapForScene(scene);
   const containerRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<ViewState>({ scale: 0.6, tx: 0, ty: 0 });
   const [selected, setSelected] = useState<string | null>(null);
-  /** 用户缩放倍率（1 = 默认 150m）；存在 localStorage，下次打开沿用 */
   const zoom = useRef(readSavedZoom());
 
-  /** 自身位置：有 307 用它，没有就取精灵里离地图中心最近的一只（保持画面在有人区域） */
   const self = useMemo(() => {
     if (origin) return origin;
     if (pets.length === 0) return null;
@@ -161,8 +136,6 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
     });
   }, [map, self, size.width, size.height, baseScale]);
 
-  // 首屏 / 换场景 / 面板尺寸变化时对到自身；之后自身移动按同一位移平移视图，
-  // 保留用户的缩放与拖动偏移，地图始终跟着人走（2026-11-10 修复「地图不动」）
   const lastFocus = useRef<{ x: number; y: number } | null>(null);
   const lastFit = useRef<{ map: WorldMap | null; width: number; height: number } | null>(null);
   useEffect(() => {
@@ -205,20 +178,16 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
     try {
       event.currentTarget.setPointerCapture(event.pointerId);
     } catch {
-      // 指针已被系统回收时 setPointerCapture 会抛 InvalidPointerId；不影响后续拖动
+      /* 指针已回收时忽略 */
     }
   };
 
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (pinch.current.has(event.pointerId)) pinch.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    // 先把起手值取出来：pointerup 会把 pinchStart.current 清空，而 setView 的 updater
-    // 可能延后执行，原来在 updater 里写 `pinchStart.current!.distance` 会在这个窗口期
-    // 抛 TypeError（2026-11-10 真机「缩放地图弹错误」）。取出来后 updater 就是纯函数。
     const start = pinchStart.current;
     if (start && pinch.current.size === 2) {
       const [a, b] = [...pinch.current.values()];
       const distance = Math.hypot(a.x - b.x, a.y - b.y);
-      // 两指落点重合时 ratio 会是 Infinity / NaN，直接跳过这一步
       if (distance > 0 && start.distance > 0) {
         const factor = distance / start.distance;
         setView((current) => {
@@ -246,7 +215,6 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
 
   if (!map) return null;
 
-  // 渲染前再兜一道：任何一项不是有限值都退回安全默认，避免 NaN 写进 style 让整块地图消失。
   const scale = Number.isFinite(view.scale) && view.scale > 0 ? view.scale : 1;
   const tx = Number.isFinite(view.tx) ? view.tx : 0;
   const ty = Number.isFinite(view.ty) ? view.ty : 0;
@@ -260,7 +228,7 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
   return (
     <div
       ref={containerRef}
-      className={`relative touch-none overflow-hidden rounded-xl bg-slate-800 ${className ?? 'aspect-square w-full'}`}
+      className={`relative touch-none overflow-hidden rounded-2xl bg-surface-sunken ${className ?? 'aspect-square w-full'}`}
       data-testid="nearby-map-view"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -272,7 +240,6 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
           const rect = event.currentTarget.getBoundingClientRect();
           zoomAt(event.deltaY < 0 ? 1.18 : 1 / 1.18, event.clientX - rect.left, event.clientY - rect.top);
         } catch (error) {
-          // 缩放本身不该把整页顶掉：事件处理器里的异常错误边界接不到，就地吞掉并留日志。
           console.error('地图缩放失败', error);
         }
       }}
@@ -294,16 +261,16 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
       {selfScreen ? [VIEW_RING_METERS].map((meters) => (
         <div
           key={meters}
-          className="pointer-events-none absolute rounded-full border border-white/70"
+          className="pointer-events-none absolute rounded-full border border-white/75"
           style={{
             left: selfScreen.x - (meters / metersPerPixel(map)) * scale,
             top: selfScreen.y - (meters / metersPerPixel(map)) * scale,
             width: (meters / metersPerPixel(map)) * scale * 2,
             height: (meters / metersPerPixel(map)) * scale * 2,
-            boxShadow: '0 0 0 1px rgba(15,23,42,0.35)',
+            boxShadow: '0 0 0 1px rgba(15,23,42,0.28)',
           }}
         >
-          <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-full rounded bg-slate-900/70 px-1 text-[9px] leading-3 text-white">
+          <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-full rounded-full bg-surface/90 px-1.5 py-0.5 text-[9px] font-medium leading-none text-ink shadow-sm">
             {meters}m
           </span>
         </div>
@@ -333,11 +300,13 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
               <span className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-rose-500" />
             ) : null}
             <span
-              className={`block rounded-full border-2 border-white shadow ${pet.rare ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} ${pet.key === selected ? 'ring-2 ring-emerald-400' : ''}`}
-              style={{ background: colorOf(pet.kinds) }}
+              className={`block rounded-full border-2 border-white shadow ${pet.rare ? 'h-3.5 w-3.5' : 'h-2.5 w-2.5'} ${
+                pet.key === selected ? 'ring-2 ring-accent' : ''
+              }`}
+              style={{ background: kindDotColor(pet.kinds) }}
             />
             {pet.rare ? (
-              <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded bg-slate-900/80 px-1 text-[9px] leading-3 text-white">
+              <span className="absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full bg-surface/90 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-ink-strong shadow-sm">
                 {pet.name}
               </span>
             ) : null}
@@ -351,37 +320,61 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
           style={{ left: selfScreen.x, top: selfScreen.y }}
         >
           <span className="block h-4 w-4 rounded-full border-2 border-white bg-sky-500 shadow-lg" />
-          <span className="block text-center text-[9px] font-medium text-white drop-shadow">我</span>
+          <span className="mt-0.5 block rounded-full bg-surface/85 px-1 text-center text-[9px] font-semibold leading-tight text-ink-strong shadow-sm">
+            我
+          </span>
         </div>
       ) : null}
 
-      {/* 缩放 / 回到自身 */}
-      <div className="absolute right-2 top-2 flex flex-col gap-1">
-        <button type="button" aria-label="放大" onClick={() => zoomAt(1.35, size.width / 2, size.height / 2)}
-          className="h-7 w-7 rounded-lg bg-white/90 text-sm font-semibold text-slate-700 shadow">+</button>
-        <button type="button" aria-label="缩小" onClick={() => zoomAt(1 / 1.35, size.width / 2, size.height / 2)}
-          className="h-7 w-7 rounded-lg bg-white/90 text-sm font-semibold text-slate-700 shadow">−</button>
-        <button type="button" aria-label="回到自身" title="回到自身" onClick={centerOnSelf}
-          className="h-7 w-7 rounded-lg bg-white/90 text-[10px] font-medium text-slate-700 shadow">我</button>
+      {/* 缩放 / 回到自身（避开右上角画布切换工具栏，放在右侧居中偏下） */}
+      <div className="absolute bottom-9 right-2.5 flex flex-col gap-1.5">
+        <button
+          type="button"
+          aria-label="放大"
+          data-mat="btn"
+          onClick={() => zoomAt(1.35, size.width / 2, size.height / 2)}
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-line/70 bg-surface/90 text-sm font-semibold text-ink shadow-card"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-label="缩小"
+          data-mat="btn"
+          onClick={() => zoomAt(1 / 1.35, size.width / 2, size.height / 2)}
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-line/70 bg-surface/90 text-sm font-semibold text-ink shadow-card"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          aria-label="回到自身"
+          title="回到自身"
+          data-mat="btn"
+          onClick={centerOnSelf}
+          className="flex h-8 w-8 items-center justify-center rounded-xl border border-line/70 bg-surface/90 text-caption font-semibold text-accent-strong shadow-card"
+        >
+          我
+        </button>
       </div>
 
-      {/* 图例 */}
-      <div className="pointer-events-none absolute bottom-1.5 left-2 flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-white/90">
-        <span className="flex items-center gap-0.5"><i className="inline-block h-2 w-2 rounded-full bg-sky-500" />我</span>
-        <span className="flex items-center gap-0.5"><i className="inline-block h-2 w-2 rounded-full bg-slate-400" />普通</span>
-        <span className="flex items-center gap-0.5"><i className="inline-block h-2 w-2 rounded-full bg-amber-500" />异色/炫彩</span>
-        <span className="flex items-center gap-0.5"><i className="inline-block h-2 w-2 rounded-full bg-rose-500" />需求命中</span>
+      {/* 底部轻巧图例胶囊 */}
+      <div className="pointer-events-none absolute bottom-2 left-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-full border border-line/60 bg-surface/85 px-2.5 py-1 text-[10px] font-medium text-ink-soft shadow-sm">
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-sky-500" />我</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-slate-400" />普通</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-amber-600" />异色/炫彩</span>
+        <span className="flex items-center gap-1"><i className="inline-block h-2 w-2 rounded-full bg-rose-600" />污染/命中</span>
       </div>
 
       {selectedPet ? (
-        <div className="absolute bottom-6 left-2 right-2 rounded-lg bg-slate-900/90 px-2 py-1.5 text-white shadow-lg">
+        <div className="absolute bottom-10 left-2.5 right-12 rounded-2xl border border-line bg-surface/95 px-3 py-2 text-ink shadow-card">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold">
-                {selectedPet.name} · {selectedPet.level}级
+              <p className="truncate text-body font-semibold text-ink-strong">
+                {selectedPet.name} · Lv{selectedPet.level}
                 {selectedPet.gender ? ` · ${selectedPet.gender}` : ''}
               </p>
-              <p className="text-[10px] text-slate-300">
+              <p className="text-caption text-ink-muted">
                 {[
                   selectedPet.nature ? `性格 ${selectedPet.nature}` : '',
                   kindText(selectedPet.kinds),
@@ -389,10 +382,16 @@ export function NearbyMap({ pets, origin, scene, className }: NearbyMapProps) {
                 ].filter(Boolean).join(' · ') || '普通精灵'}
               </p>
             </div>
-            <button type="button" className="shrink-0 text-[10px] text-slate-300" onClick={() => setSelected(null)}>关闭</button>
+            <button
+              type="button"
+              className="shrink-0 rounded-lg px-1.5 py-0.5 text-caption font-medium text-ink-muted"
+              onClick={() => setSelected(null)}
+            >
+              关闭
+            </button>
           </div>
         </div>
       ) : null}
     </div>
   );
-}
+});

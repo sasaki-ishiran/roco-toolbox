@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { observeCollectorState } from '../collector/captureOriginStore';
-import { battleTargetHit, useBattleTarget } from '../collector/battleTargetStore';
+import { useBattleTarget } from '../collector/battleTargetStore';
 import {
   hasNativeBattleOverlay,
   readCollectorState,
   requestOverlayPermission,
   updateBattleOverlay,
   type BattleOverlayField,
+  type BattleOverlayTone,
   type CollectorState,
 } from '../collector/nativeCollector';
 import { useNearbySnapshot } from '../collector/nearbyStore';
 import { useCaptureProgress } from '../collector/useCaptureProgress';
 import type { SeasonEncounter } from '../collector/captureProgress';
+import { KIND_LABELS, kindsOf, type RareKind } from '../pcap/rareRules';
+import { useNearbyTargets } from '../nearby/nearbyTargetStore';
+import { encounterHitsUnifiedTarget } from '../nearby/unifiedTarget';
 import { createModuleStore } from './createModuleStore';
 
 /**
@@ -37,10 +41,38 @@ const posStore = createModuleStore<OrbPos | null>(null, { persistKey: 'roco.batt
 const ORB_SIZE = 48;
 const EDGE = 8;
 
-/** 详情卡里的小标签：每个字段单独框起来，比「A · B · C」更好读 */
-const chip = 'rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] leading-4 text-slate-600';
-/** 达标的牌子（声音 ±96dB / 体型牌大块头·小不点）用琥珀色提示 */
-const chipHot = 'bg-amber-100 font-semibold text-amber-700';
+/** 详情卡里的小标签：深色半透明 HUD 卡片风格，分级高亮 */
+const chip = 'rounded-md px-1.5 py-0.5 text-[11px] leading-4';
+
+const TONE_CLASS: Record<BattleOverlayTone, string> = {
+  shiny: 'bg-amber-600/90 font-semibold text-white',
+  pollution: 'bg-purple-600/90 font-semibold text-white',
+  colorful: 'bg-cyan-600/90 font-semibold text-white',
+  body: 'bg-orange-600/90 font-semibold text-white',
+  voice: 'bg-blue-600/90 font-semibold text-white',
+  hit: 'bg-emerald-500 font-semibold text-white',
+  muted: 'bg-slate-800/60 text-slate-400',
+};
+
+function chipClassOf(field: BattleOverlayField): string {
+  if (field.primary) return `${chip} bg-slate-700/90 font-semibold text-white`;
+  if (field.tone) return `${chip} ${TONE_CLASS[field.tone]}`;
+  if (field.hot) return `${chip} bg-amber-600/90 font-semibold text-white`;
+  return `${chip} bg-slate-800/90 text-slate-200`;
+}
+
+function toneOfKind(kind: RareKind): BattleOverlayTone {
+  switch (kind) {
+    case 'shiny': return 'shiny';
+    case 'pollution': return 'pollution';
+    case 'exotic': return 'colorful';
+    case 'colorful': return 'colorful';
+    case 'big':
+    case 'small': return 'body';
+    case 'high':
+    case 'low': return 'voice';
+  }
+}
 
 const clampPos = (centerX: number, centerY: number): OrbPos => {
   const width = typeof window === 'undefined' ? 360 : window.innerWidth;
@@ -58,12 +90,13 @@ export function resetBattleOrbPosForTest(): void {
 
 /**
  * 详情字段（应用内球与系统浮窗共用同一份，保证两边看到的信息完全一致）。
- * 固定两排（2026-11-08）：第一排 名字 / 性别（♂♀）/ 等级（xx级）/ 性格 / 声音；
- * 第二排 身高 / 体重。
  *
- * 2026-11-29（R8）：性格 / 声音**永远占一个字段槽位**，没拿到就写 `性格 --` / `声音 --`。
- * 以前是「没有就不 push」，面板看起来完整、其实少了一段——用户以为性格丢了 / 面板坏了，
- * 也没法区分「游戏里还没生成」和「小布助手没解析到」。
+ * 两行信息层级（2027-01-01 HUD v2）：
+ * - 第一行（对标游戏内，一眼确认眼前这只）：精灵名（未现真身显示守卫名）+ 性别（♂/♀）+ 等级（xx级）；
+ * - 第二行（小助手额外价值重点，分级高亮）：稀有/变异彩色徽章（异色/污染/炫彩/大块头/小不点/婉转声/粗嗓门）
+ *   + 性格 + 声音分贝（±96dB 达标高亮）+ 身高/体重百分比（大块头/小不点高亮；普通项柔和中性）。
+ *
+ * 性格 / 声音永远保留占位（`性格 --` / `声音 --`），避免面板静默少一段。
  */
 export function battleOverlayFields(encounter: SeasonEncounter | null): BattleOverlayField[] {
   if (!encounter) return [];
@@ -72,27 +105,54 @@ export function battleOverlayFields(encounter: SeasonEncounter | null): BattleOv
   ];
   if (encounter.gender) fields.push({ text: encounter.gender === '公' ? '♂' : '♀', row: 1 });
   fields.push({ text: `${encounter.level}级`, row: 1 });
-  // 性格：30 占位 / 未解析时 encounter.nature 为空，也要占位让用户看得见「还没拿到」
-  fields.push({
-    text: encounter.natureConfirmed && encounter.nature ? encounter.nature : '性格 --',
-    row: 1,
+
+  const bodyKinds = encounter.bodyKinds ?? [];
+  const kinds = encounter.kinds ?? kindsOf({
+    mutation: encounter.mutation ?? 0,
+    glassType: 0,
+    small: bodyKinds.includes('small'),
+    big: bodyKinds.includes('big'),
+    voiceDb: encounter.voiceDb ?? 0,
   });
-  // 声音：战斗帧没有、捕获后才拿到；缺了就占位，不静默少一段
+
+  // 第二行先亮稀有/变异彩色徽章
+  for (const kind of kinds) {
+    fields.push({
+      text: KIND_LABELS[kind],
+      hot: true,
+      tone: toneOfKind(kind),
+      row: 2,
+    });
+  }
+
+  // 性格：30 占位 / 未解析时 encounter.nature 为空，柔和占位让用户看得见「还没拿到」
+  const hasNature = Boolean(encounter.natureConfirmed && encounter.nature);
   fields.push({
-    text: encounter.voiceDb == null ? '声音 --' : `${encounter.voiceDb}dB`,
-    hot: encounter.voiceDb != null && (encounter.voiceDb >= 96 || encounter.voiceDb <= -96),
-    row: 1,
-  });
-  fields.push({
-    text: `${(encounter.height / 100).toFixed(2)}m${encounter.heightPct != null ? `（${encounter.heightPct}%）` : ''}`,
+    text: hasNature ? encounter.nature : '性格 --',
+    ...(hasNature ? {} : { tone: 'muted' as const }),
     row: 2,
   });
-  // 体型牌按显式判定高亮（2026-11-29 AC-55）：百分位只用于显示，
-  // 25.33kg 的四舍五入百分位正好是 2%，用 `pct <= 2` 会把它误亮成「小不点」。
-  const bodyKinds = encounter.bodyKinds ?? [];
+
+  // 声音：战斗帧没有、捕获后才拿到；极端值 ±96dB 才高亮
+  const voiceHot = encounter.voiceDb != null && (encounter.voiceDb >= 96 || encounter.voiceDb <= -96);
+  fields.push({
+    text: encounter.voiceDb == null ? '声音 --' : `${encounter.voiceDb}dB`,
+    ...(encounter.voiceDb == null ? { tone: 'muted' as const } : {}),
+    ...(voiceHot ? { hot: true, tone: 'voice' as const } : {}),
+    row: 2,
+  });
+
+  // 体型牌按显式判定高亮（2026-11-29 AC-55）：百分位只用于显示
+  const bodyHot = bodyKinds.includes('big') || bodyKinds.includes('small')
+    || kinds.includes('big') || kinds.includes('small');
+  fields.push({
+    text: `${(encounter.height / 100).toFixed(2)}m${encounter.heightPct != null ? `（${encounter.heightPct}%）` : ''}`,
+    ...(bodyHot ? { hot: true, tone: 'body' as const } : {}),
+    row: 2,
+  });
   fields.push({
     text: `${(encounter.weight / 1000).toFixed(2)}kg${encounter.weightPct != null ? `（${encounter.weightPct}%）` : ''}`,
-    hot: bodyKinds.includes('big') || bodyKinds.includes('small'),
+    ...(bodyHot ? { hot: true, tone: 'body' as const } : {}),
     row: 2,
   });
   return fields;
@@ -141,8 +201,10 @@ export function BattleHudOrb() {
   });
   const snapshot = useNearbySnapshot();
   const target = useBattleTarget();
+  const targets = useNearbyTargets();
   const encounter = snapshot?.encounter ?? null;
-  const hit = encounter != null && battleTargetHit(target, encounter);
+  // 统一提醒目标：精灵名单 + 属性条件共同判定，跑图与奇遇战同一口径。
+  const hit = encounterHitsUnifiedTarget(encounter, targets, target);
   const capturing = state?.phase === 'capturing';
   const fields = useMemo(() => battleOverlayFields(encounter), [encounter]);
   const fieldsKey = JSON.stringify(fields);
@@ -221,35 +283,37 @@ export function BattleHudOrb() {
         style={pos ? { left: pos.x, top: pos.y } : undefined}
         className={`fixed z-[60] h-12 w-12 touch-none rounded-full shadow-lg outline-none transition-colors ${
           pos ? '' : 'bottom-24 right-4'
-        } ${hit ? 'animate-pulse bg-rose-500' : 'bg-slate-700/85'}`}
+        } ${hit ? 'animate-pulse bg-slate-800/90 ring-2 ring-emerald-400' : 'bg-slate-700/85'}`}
       />
       {open ? (
         <div
           data-testid="battle-hud-detail"
-          className={`fixed z-[61] w-56 rounded-2xl bg-white p-2.5 shadow-xl ${pos ? '' : 'bottom-40 right-4'}`}
+          className={`fixed z-[61] w-64 rounded-2xl border bg-[#161B26]/92 p-2.5 text-slate-100 shadow-2xl backdrop-blur-md ${
+            hit ? 'border-emerald-400/90' : 'border-white/15'
+          } ${pos ? '' : 'bottom-40 right-4'}`}
           style={
             pos
               ? {
-                  left: Math.max(EDGE, pos.x - 208 + ORB_SIZE),
+                  left: Math.max(EDGE, pos.x - 240 + ORB_SIZE),
                   top: Math.min(Math.max(EDGE, pos.y + ORB_SIZE + EDGE), window.innerHeight - 200),
                 }
               : undefined
           }
         >
           <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-semibold text-slate-800">战斗 · 赛季奇遇</p>
+            <p className="text-[11px] font-medium text-slate-400">战斗 · 赛季奇遇</p>
             <button
               type="button"
               aria-label="关闭悬浮球详情"
               data-testid="battle-hud-detail-close"
               onClick={() => setOpen(false)}
-              className="min-h-[28px] min-w-[28px] rounded-full text-base leading-none text-slate-400"
+              className="min-h-[28px] min-w-[28px] rounded-full text-base leading-none text-slate-400 hover:text-slate-200"
             >
               ×
             </button>
           </div>
           {encounter ? (
-            <div className="mt-1 space-y-1" data-testid="battle-hud-fields">
+            <div className="mt-1.5 space-y-1.5" data-testid="battle-hud-fields">
               {[1, 2].map((row) => {
                 const rowFields = fields.filter((field) => (field.row ?? 1) === row);
                 if (row === 2 && rowFields.length === 0 && !hit) return null;
@@ -257,19 +321,19 @@ export function BattleHudOrb() {
                   <div key={row} className="flex flex-wrap gap-1" data-testid={`battle-hud-fields-row${row}`}>
                     {rowFields.map((field) => (
                       <span
-                        key={field.text}
-                        className={`${chip} ${field.primary ? 'bg-slate-800 font-semibold text-surface' : ''} ${field.hot ? chipHot : ''}`}
+                        key={`${row}-${field.text}`}
+                        className={chipClassOf(field)}
                       >
                         {field.text}
                       </span>
                     ))}
-                    {row === 1 && hit ? <span className={`${chip} bg-rose-500 text-white`}>命中目标</span> : null}
+                    {row === 1 && hit ? <span className={`${chip} ${TONE_CLASS.hit}`}>命中目标</span> : null}
                   </div>
                 );
               })}
             </div>
           ) : (
-            <p className="mt-0.5 text-xs text-slate-400">进入赛季奇遇战后，这里会显示守卫的个体数据。</p>
+            <p className="mt-1 text-xs text-slate-400">等待进入赛季奇遇战…</p>
           )}
         </div>
       ) : null}

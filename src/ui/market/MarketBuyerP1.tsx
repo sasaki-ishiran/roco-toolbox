@@ -32,7 +32,9 @@ import type { MarketListing } from '../../api/market';
 import { marketErrorText } from './marketServerModel';
 import { takeMarketIntent } from './marketIntent';
 import { SellerProfileSheet } from './SellerProfileSheet';
-import { extractGameUid } from '../../api/onlineStatus';
+import { MarketSellerSummaryCard } from './MarketSellerSummaryCard';
+import { MarketSiblingEggList } from './MarketSiblingEggList';
+import { extractGameUid, type OnlineStatusPreview } from '../../api/onlineStatus';
 import {
   DELIVERY_LIMITS,
   listingKindOf,
@@ -60,6 +62,7 @@ import {
   groupPriceRangeText,
   matchesBuyerFilters,
   otherActiveOf,
+  sellerRateText,
   sellerActiveCount,
   siblingsOf,
   type BuyerFilters,
@@ -447,7 +450,6 @@ function EggInfoSection({
   const scheduleText = status?.scheduleText?.trim() ?? '';
   const note = listing?.note?.trim() ?? '';
   const priceRefText = `近期成交参考：${priceReferenceText(listing?.priceStats) ?? '暂无成交'}`;
-  const sellerInitial = row.seller.trim().slice(0, 1) || '卖';
   return (
     <section className="mp1-sec mp1-egg-info" data-ann="egg-info" data-section="egg-info" data-testid="egg-info">
       <div className="mp1-hero">
@@ -478,29 +480,16 @@ function EggInfoSection({
         <div><dt>获取时间</dt><dd>{obtained}</dd></div>
         <div><dt>标注来源</dt><dd>{source}</dd></div>
       </dl>
-      <p className="mp1-trust-line">
-        <span>卖家</span>
-        <button
-          type="button"
-          className="mp1-seller-link"
-          data-testid="seller-link"
-          aria-label={`查看卖家 ${row.seller} 的名片`}
-          onClick={onSeller}
-        >
-          <span className="mp1-seller-avatar" aria-hidden="true">{sellerInitial}</span>
-          <b>{row.seller}</b>
-        </button>
-        <span className="mp1-dot">·</span>
-        <span>在售 {sellerActive} 只</span>
-        {green ? (<><span className="mp1-dot">·</span><span>绿窝</span></>) : null}
-      </p>
-      <p className="mp1-trust-extra" data-testid="seller-trust">{sellerTrustText(stats)}</p>
-      {status?.available ? (
-        <p className="mp1-deliverable" data-testid="seller-deliverable">卖家自报现在可交付</p>
-      ) : null}
-      {scheduleText ? (
-        <p className="mp1-schedule" data-testid="seller-schedule">{`常在时段：${scheduleText}`}</p>
-      ) : null}
+      {/* 2027-01-01 蛋详情定稿：卖家只是当前蛋的属性，单独一张小卡。 */}
+      <MarketSellerSummaryCard
+        sellerName={row.seller}
+        sellerUid={extractGameUid(row.egg.gameAccountKey)}
+        lastOnlineStatus={listing?.lastOnlineStatus}
+        stats={stats}
+        activeListingCount={sellerActive}
+        scheduleText={scheduleText}
+        onOpenProfile={() => onSeller?.()}
+      />
       {note ? (
         <div className="mp1-listing-note" data-testid="egg-info-note">
           <span className="mp1-note-label">卖家说明</span>
@@ -596,6 +585,7 @@ export function MarketBuyerP1({
     id: string;
     name: string;
     gameUid?: string | null;
+    lastOnlineStatus?: OnlineStatusPreview | null;
   } | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
@@ -895,6 +885,7 @@ export function MarketBuyerP1({
       id: listing?.accountId ?? row.egg.accountId,
       name: listing?.sellerName?.trim() || row.seller,
       gameUid: extractGameUid(row.egg.gameAccountKey),
+      lastOnlineStatus: listing?.lastOnlineStatus ?? null,
     });
   };
 
@@ -1179,39 +1170,26 @@ export function MarketBuyerP1({
   } else if (sheetOpen && sheet && sheetMode === 'detail' && sheetRow) {
     sheetBody = (
       <>
-        <div
-          className="mp1-sibling-strip"
-          role="tablist"
-          aria-label={`${sheetRow.species}在售记录`}
-          data-ann="sibling-strip"
-          data-testid="sibling-strip"
-        >
-          {siblings.map((sib) => {
-            const sibPriceText = kindOfRow(sib.id) === 'free' ? '免费送' : `${sib.price} 分`;
-            return (
-              <button
-                key={sib.id}
-                type="button"
-                role="tab"
-                aria-selected={sib.id === sheetRow.id}
-                aria-label={`${sibPriceText} · ${sib.nature}${sib.status === 'own' ? ' · 我的上架' : sib.status === 'ordered' ? ' · 已被下单' : ''}`}
-                data-testid={`sib-${sib.id}`}
-                className="mp1-sib"
-                onClick={() => selectSibling(sib.id)}
-              >
-                {sibPriceText}
-                {sib.status === 'own' ? <span className="mp1-sib-flag">我的上架</span> : null}
-                {sib.status === 'ordered' ? <span className="mp1-sib-flag mp1-ordered">已被下单</span> : null}
-              </button>
-            );
-          })}
-        </div>
         <EggInfoSection
           row={sheetRow}
           rows={rows}
           kindOf={sheetKind}
           listing={sheetListing}
           onSeller={openSellerProfile}
+        />
+        {/* 2027-01-01：蛋是主体；同类型的其他蛋从价格小标签条改为简略蛋列表（不含当前这只）。 */}
+        <MarketSiblingEggList
+          key={sheetRow.species}
+          currentId={sheetRow.id}
+          onSelect={selectSibling}
+          items={siblings
+            .filter((sib) => sib.id !== sheetRow.id)
+            .map((sib) => ({
+              row: sib,
+              price: sib.price,
+              free: kindOfRow(sib.id) === 'free',
+              trustLabel: sellerRateText(sellerStatsOf(listingOf(data, sib.id))),
+            }))}
         />
         <ParentsSection row={sheetRow} />
       </>
@@ -1641,6 +1619,7 @@ export function MarketBuyerP1({
             sellerId={profileSeller.id}
             sellerName={profileSeller.name}
             sellerGameUid={profileSeller.gameUid}
+            lastOnlineStatus={profileSeller.lastOnlineStatus}
             onClose={() => setProfileSeller(null)}
           />
         )

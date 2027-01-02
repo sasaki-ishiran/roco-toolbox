@@ -3,10 +3,10 @@ import { allNatureNames } from '../../data/catalog';
 import { publishBlessings } from '../../api/blessings';
 import type { AccountSnapshot } from '../../domain/parseBackup';
 import {
-  BLESSING_SPECIALITY_ORDER,
-  NO_SPECIALITY,
   blessablePetsOf,
   blessingCostOf,
+  blessingSpecialityMatches,
+  blessingSpecialityOptions,
   formatBlessingBonuses,
   speciesHasShiny,
   toBlessingPublishInput,
@@ -15,6 +15,7 @@ import {
 } from '../../domain/blessing';
 import { ModalSurface } from '../primitives/ModalSurface';
 import { PetAvatar } from '../PetAvatar';
+import { BlessingFacetFilters } from './BlessingFacetFilters';
 import { buildPosterGroups, posterDateStamp } from './poster';
 import { renderBlessingPosterPng } from './posterCanvas';
 
@@ -35,7 +36,6 @@ interface NatureOverride {
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : '操作失败，请稍后再试';
 
-const HAS_SPECIALITY = '__has__';
 const MAX_SHOWN = 100;
 /** 单次请求上限（与后端 MAX_ITEMS_PER_PUBLISH 一致），全选时按此分批提交 */
 const PUBLISH_CHUNK = 100;
@@ -58,8 +58,8 @@ export function BlessingPublishSheet({
   const [query, setQuery] = useState('');
   const [confirmQuery, setConfirmQuery] = useState('');
   const [appearance, setAppearance] = useState<'all' | 'shiny' | 'normal'>('all');
-  const [specialityFilter, setSpecialityFilter] = useState('');
-  const [natureFilter, setNatureFilter] = useState('');
+  const [specialityFilter, setSpecialityFilter] = useState<Set<string>>(() => new Set());
+  const [natureFilter, setNatureFilter] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [overrides, setOverrides] = useState<Map<string, NatureOverride>>(() => new Map());
   const [editKey, setEditKey] = useState<string | null>(null);
@@ -77,8 +77,8 @@ export function BlessingPublishSheet({
     setQuery('');
     setConfirmQuery('');
     setAppearance('all');
-    setSpecialityFilter('');
-    setNatureFilter('');
+    setSpecialityFilter(new Set());
+    setNatureFilter(new Set());
     setSelected(new Set());
     setOverrides(new Map());
     setEditKey(null);
@@ -102,14 +102,7 @@ export function BlessingPublishSheet({
   );
 
   const shinyCount = useMemo(() => eligible.filter((pet) => pet.isShiny).length, [eligible]);
-  const hasWithSpeciality = useMemo(() => eligible.some((pet) => Boolean(pet.speciality)), [eligible]);
-  const hasWithoutSpeciality = useMemo(() => eligible.some((pet) => !pet.speciality), [eligible]);
-  const specialityOptions = useMemo(() => {
-    const present = new Set(eligible.map((pet) => pet.speciality).filter(Boolean));
-    const ordered = BLESSING_SPECIALITY_ORDER.filter((name) => present.has(name));
-    const extra = [...present].filter((name) => !BLESSING_SPECIALITY_ORDER.includes(name)).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
-    return [...ordered, ...extra];
-  }, [eligible]);
+  const specialityOptions = useMemo(() => blessingSpecialityOptions(eligible), [eligible]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -117,14 +110,10 @@ export function BlessingPublishSheet({
       .filter((pet) => {
         if (appearance === 'shiny' && !pet.isShiny) return false;
         if (appearance === 'normal' && pet.isShiny) return false;
-        if (specialityFilter === HAS_SPECIALITY) {
-          if (!pet.speciality) return false;
-        } else if (specialityFilter === NO_SPECIALITY) {
-          if (pet.speciality) return false;
-        } else if (specialityFilter && pet.speciality !== specialityFilter) {
+        if (specialityFilter.size > 0 && !blessingSpecialityMatches(pet.speciality, specialityFilter)) {
           return false;
         }
-        if (natureFilter && pet.nature !== natureFilter) return false;
+        if (natureFilter.size > 0 && !natureFilter.has(pet.nature)) return false;
         if (!q) return true;
         return `${pet.name} ${pet.account} ${pet.nature} ${pet.speciality}`.toLowerCase().includes(q);
       })
@@ -556,29 +545,15 @@ export function BlessingPublishSheet({
           ))}
         </div>
 
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-          <select
-            value={specialityFilter}
-            onChange={(e) => setSpecialityFilter(e.target.value)}
-            aria-label="筛选特长"
-            data-testid="blessing-publish-filter-speciality"
-            className={`min-h-10 w-full rounded-xl border px-2 text-xs font-semibold ${specialityFilter ? 'border-accent-line bg-accent-soft text-accent-strong' : 'border-line bg-surface text-ink-strong'}`}
-          >
-            <option value="">全部特长</option>
-            {hasWithSpeciality ? <option value={HAS_SPECIALITY}>仅看带特长</option> : null}
-            {specialityOptions.map((speciality) => <option key={speciality} value={speciality}>{speciality}</option>)}
-            {hasWithoutSpeciality ? <option value={NO_SPECIALITY}>无特长</option> : null}
-          </select>
-          <select
-            value={natureFilter}
-            onChange={(e) => setNatureFilter(e.target.value)}
-            aria-label="筛选性格"
-            data-testid="blessing-publish-filter-nature"
-            className={`min-h-10 w-full rounded-xl border px-2 text-xs font-semibold ${natureFilter ? 'border-accent-line bg-accent-soft text-accent-strong' : 'border-line bg-surface text-ink-strong'}`}
-          >
-            <option value="">全部性格</option>
-            {allNatureNames.map((nature) => <option key={nature} value={nature}>{nature}</option>)}
-          </select>
+        <div className="mt-1.5">
+          <BlessingFacetFilters
+            variant="publish"
+            natures={natureFilter}
+            onNaturesChange={setNatureFilter}
+            specialities={specialityFilter}
+            onSpecialitiesChange={setSpecialityFilter}
+            specialityOptions={specialityOptions}
+          />
         </div>
 
         {eligible.length > 0 ? (

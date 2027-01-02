@@ -438,11 +438,20 @@ function getFamilySearchTextByKey(): Map<string, string> {
 /** 系别单选选项：去重并保持数据首次出现顺序。 */
 export const POKEDEX_TYPES: string[] = [...new Set(POKEDEX_ENTRIES.flatMap((entry) => entry.types))];
 
-/** 蛋组单选选项：只列出图鉴条目里实际出现过的蛋组，按 id 升序并带中文名。 */
+/**
+ * 蛋组选项：只列出图鉴条目里实际出现过的蛋组，按 id 升序并带中文名。
+ * 「未发现」组永远排最后：它不能与其他蛋组配对，且切到双蛋组时会被隐藏；
+ * 若它本来排在最前，选项一少一整行，面板会突然跳动（2027-01-01 用户验收）。
+ */
 export const POKEDEX_EGG_GROUPS: Array<{ id: number; name: string }> = [
   ...new Set(POKEDEX_ENTRIES.flatMap((entry) => entry.eggGroups)),
 ]
-  .sort((a, b) => a - b)
+  .sort((a, b) => {
+    const aUnknown = (eggGroupNames[a] ?? '') === '未发现';
+    const bUnknown = (eggGroupNames[b] ?? '') === '未发现';
+    if (aUnknown !== bUnknown) return aUnknown ? 1 : -1;
+    return a - b;
+  })
   .map((id) => ({ id, name: eggGroupNames[id] ?? `蛋组${id}` }));
 
 /** 阶数选项（1–4 阶），只列出现过的。 */

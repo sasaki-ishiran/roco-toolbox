@@ -27,7 +27,8 @@ import {
 /**
  * 顶部身份卡区块（2026-12-29 首页工作台改版）：
  * - 上半部：头像 / 账号名 / 角色 chips / 右侧紧凑胶囊按钮（同步·切换账号 或 注册·登录）
- * - 下半部：一行 3 等分快捷栏（我的积分 / 任务与礼包 / 绑定小阿布），带浅分隔线
+ * - 下半部：一行 2 等分快捷栏（我的积分 / 绑定小阿布），带浅分隔线；
+ *   任务/签到/邀请已并入「我的积分」内页，首页不再保留第二套「任务与礼包」入口。
  * - 卡下：登录 / 注册 / 同步 / 切换账号 / 我的角色 展开区（与采集面板互斥）
  */
 export function IdentitySection({ ctx }: SectionProps) {
@@ -98,7 +99,6 @@ export function IdentitySection({ ctx }: SectionProps) {
     ? [...rewards.migration, ...rewards.onboarding, ...rewards.periodic]
     : [];
   const claimedCount = allRewards.filter((item) => item.status === 'claimed').length;
-  const availableCount = allRewards.filter((item) => item.status === 'available').length;
   const totalRewards = allRewards.length;
 
   const handleClaimRewards = () => {
@@ -113,23 +113,6 @@ export function IdentitySection({ ctx }: SectionProps) {
       })
       .catch((failure: unknown) => setRewardsError(marketErrorText(failure)))
       .finally(() => setRewardsPending(false));
-  };
-
-  const handleOpenRewards = () => {
-    if (!ctx.accountId) {
-      openIdentity('login');
-      return;
-    }
-    setRewardsOpen(true);
-    if (!rewards) {
-      const accId = ctx.accountId;
-      fetchPointsRewards()
-        .then((next) => {
-          setRewards(next);
-          if (next.newlyGrantedTotal > 0) void refreshServerMarket(accId);
-        })
-        .catch((failure: unknown) => setRewardsError(marketErrorText(failure)));
-    }
   };
 
   const handleOpenBot = () => {
@@ -195,7 +178,7 @@ export function IdentitySection({ ctx }: SectionProps) {
   const shortcutBar = (
     <div
       data-testid="identity-shortcuts"
-      className="mt-2.5 grid grid-cols-3 divide-x divide-line-soft border-t border-line-soft pt-2.5"
+      className="mt-2.5 grid grid-cols-2 divide-x divide-line-soft border-t border-line-soft pt-2.5"
     >
       <button
         type="button"
@@ -234,28 +217,6 @@ export function IdentitySection({ ctx }: SectionProps) {
             <span className="inline-block size-1.5 rounded-full bg-accent" aria-label="可签到" />
           ) : null}
         </span>
-      </button>
-
-      <button
-        type="button"
-        data-testid="points-rewards-toggle"
-        aria-haspopup="dialog"
-        aria-expanded={rewardsOpen}
-        onClick={handleOpenRewards}
-        className="flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-tile px-1 py-1 text-center transition-colors active:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-      >
-        <span className="max-w-full truncate text-meta font-semibold text-ink-strong tabular-nums">
-          {!ctx.accountId ? (
-            <span className="text-ink-muted">登录后领</span>
-          ) : availableCount > 0 ? (
-            <span className="text-accent-strong">待领 {availableCount}</span>
-          ) : totalRewards > 0 ? (
-            `${claimedCount}/${totalRewards}`
-          ) : (
-            '查看进度'
-          )}
-        </span>
-        <span className="mt-0.5 text-caption text-ink-muted">任务与礼包</span>
       </button>
 
       <button

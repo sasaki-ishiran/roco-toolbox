@@ -522,16 +522,26 @@ describe('集市买方体验 P1 · 看一只（AC-MP1-02 / R2）', () => {
     expect(dlg).not.toHaveTextContent('购物车');
     expect(dlg).not.toHaveTextContent('加入购物车');
 
-    // 同种在售切换条：可买（价升）→ 我的上架 → 已被下单
-    const strip = within(dlg).getByTestId('sibling-strip');
-    const tabs = within(strip).getAllByRole('tab');
-    expect(tabs.map((node) => node.getAttribute('data-testid'))).toEqual(['sib-b1', 'sib-b4', 'sib-b3', 'sib-b2']);
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
-    expect(tabs[1]).toHaveTextContent('55 分');
-    expect(tabs[2]).toHaveTextContent('62 分');
-    expect(tabs[2]).toHaveTextContent('我的上架');
-    expect(tabs[3]).toHaveTextContent('48 分');
-    expect(tabs[3]).toHaveTextContent('已被下单');
+    // 同类型的其他蛋：2027-01-01 定稿改为简略蛋列表（不含当前这只）；
+    // 顺序沿用 siblingsOf：可买（价升）→ 我的上架 → 已被下单
+    const list = within(dlg).getByTestId('sibling-list');
+    expect(list).toHaveAttribute('data-current-id', 'b1');
+    const rows = [...list.querySelectorAll('.mp1-sib-row')];
+    expect(rows.map((node) => node.getAttribute('data-testid'))).toEqual(['sib-b4', 'sib-b3', 'sib-b2']);
+    expect(within(list).queryByTestId('sib-b1')).toBeNull();
+    expect(rows[0]).toHaveTextContent('55 分');
+    expect(rows[0]).toHaveTextContent('性格 大胆');
+    expect(rows[0]).toHaveTextContent('体型 大块头');
+    expect(rows[0]).toHaveTextContent('声音 婉转声');
+    expect(rows[0]).toHaveTextContent('放心买');
+    expect(rows[0]).toHaveTextContent('卖家 阿布的蛋铺 · 新卖家 · 暂无评价');
+    expect(rows[0]).toHaveTextContent('身高 0.41 m');
+    expect(rows[0]).toHaveTextContent('体重 17.10 kg');
+    expect(rows[1]).toHaveTextContent('62 分');
+    expect(rows[1]).toHaveTextContent('绿窝');
+    expect(rows[1]).toHaveTextContent('我的上架');
+    expect(rows[2]).toHaveTextContent('48 分');
+    expect(rows[2]).toHaveTextContent('已被下单');
   });
 
   test('同种其他在售可切；自己的上架 / 已被下单原因可见、无购买按钮、可看同种其他在售；父本占位', async () => {
@@ -615,7 +625,9 @@ describe('集市买方体验 P1 · 看一只（AC-MP1-02 / R2）', () => {
     // 手动标注的蛋：来源写「手动标注」，不显示放心买蓝底说明
     fireEvent.click(screen.getByTestId('sheet-close'));
     openCard('火豆丁');
-    fireEvent.click(screen.getByTestId('sib-f3'));
+    // 默认选中的 f3（66 分，手动标注）就是当前这只；列表只列其他蛋
+    expect(screen.queryByTestId('sib-f3')).toBeNull();
+    expect(screen.getByTestId('sibling-list')).toHaveAttribute('data-current-id', 'f3');
     expect(screen.getByTestId('egg-info')).toHaveTextContent('手动标注');
     expect(within(screen.getByTestId('detail-dialog')).queryByText('放心买：系统全程追踪记录，性格资质不会出错。')).toBeNull();
   });
@@ -688,7 +700,8 @@ describe('集市买方体验 P1 · 确认购买与下单成功（AC-MP1-03 / R1 
     fireEvent.click(screen.getByTestId('confirm-back'));
     expect(sheet()).toHaveAttribute('data-mode', 'detail');
     expect(screen.getByTestId('detail-buy')).toHaveTextContent('购买 · 45 分');
-    expect(screen.getByTestId('sib-b1')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('sibling-list')).toHaveAttribute('data-current-id', 'b1');
+    expect(screen.queryByTestId('sib-b1')).toBeNull();
     expect(sheet()).toBe(dialogNode);
 
     // 再进确认，确认购买 → 同弹层成功
@@ -722,8 +735,8 @@ describe('集市买方体验 P1 · 确认购买与下单成功（AC-MP1-03 / R1 
     expect(screen.getByTestId('detail-buy')).toHaveTextContent('购买 · 55 分');
     expect(screen.getByTestId('sheet-foot')).toHaveTextContent('可用 55 分 · 买后 0 分');
     expect(screen.getByTestId('sib-b1')).toHaveTextContent('已被下单');
-    expect(screen.getByTestId('sib-b1')).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByTestId('sib-b4')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('sibling-list')).toHaveAttribute('data-current-id', 'b4');
+    expect(screen.queryByTestId('sib-b4')).toBeNull();
   });
 
   test('积分不足：还差 18 分可见 + 去签到；签到 +50 后变可买，可进确认（118 分 / 买后 32 分）', async () => {

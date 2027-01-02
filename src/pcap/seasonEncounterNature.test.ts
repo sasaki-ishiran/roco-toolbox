@@ -93,4 +93,12 @@ describe('奇遇卡的性格回填', () => {
     const next = encounter({ unitId: 3011, level: 52, height: 200, weight: 645561, natureId: 14, natureConfirmed: true });
     expect(mergeSeasonEncounterUnit(previous, next)).toMatchObject({ unitId: 3011, natureId: 14, level: 52 });
   });
+
+  test('合并时保留非 0 的 mutation（异色=1 / 污染=32），不被后续 0 帧覆盖', () => {
+    const shinyEncounter = encounter({ mutation: 1 });
+    expect(mergeEncounterDetail(shinyEncounter, detail({ mutation: 0 }))).toMatchObject({ mutation: 1 });
+    expect(mergeEncounterDetail(encounter({ mutation: 0 }), detail({ mutation: 32 }))).toMatchObject({ mutation: 32 });
+    expect(mergeSeasonEncounterUnit(shinyEncounter, encounter({ mutation: 0 }))).toMatchObject({ mutation: 1 });
+    expect(mergeSeasonEncounterUnit(encounter({ mutation: 0 }), encounter({ mutation: 32 }))).toMatchObject({ mutation: 32 });
+  });
 });

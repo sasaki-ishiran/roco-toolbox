@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchSellerProfile, type SellerProfile } from '../../api/market';
+import { extractGameUid, type OnlineStatusPreview } from '../../api/onlineStatus';
 import { useBackStackEntry } from '../historyBackStack';
 import { OnlineStatusBadge } from '../OnlineStatusBadge';
 import { marketErrorText } from './marketServerModel';
@@ -17,7 +18,8 @@ import './MarketBuyerP1.css';
  * 卖家公开名片（T-20261223-01 · 方案 §4.2⑤ / AC-02 / AC-11）。
  *
  * 复用买方 P1 的底部弹层样式；打开即读 `fetchSellerProfile`，处理 loading / error / retry。
- * 只展示公开信息：展示名、加入日期、聚合统计、自报可交付状态、匿名评价摘要；
+ * 只展示公开信息：展示名、加入日期、聚合统计、常在时段、匿名评价摘要；
+ * 2027-01-01：买家端只展示公开资料、常在时段与匿名评价；「查在线」移到名片抬头右侧。
  * 不展示任何买家身份（接口的 recentRatings 本身不含买家字段，这里也不补）。
  */
 
@@ -26,6 +28,8 @@ export interface SellerProfileSheetProps {
   sellerName: string;
   /** 可选：来自当前挂单蛋快照的卖家游戏 UID（仅用于用户主动点击查在线）。 */
   sellerGameUid?: string | null;
+  /** 可选：列表接口带回的上次在线状态缓存。 */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   onClose: () => void;
 }
 
@@ -51,6 +55,7 @@ export function SellerProfileSheet({
   sellerId,
   sellerName,
   sellerGameUid,
+  lastOnlineStatus,
   onClose,
 }: SellerProfileSheetProps) {
   const titleId = useId();
@@ -111,6 +116,7 @@ export function SellerProfileSheet({
   const ratings = profile?.recentRatings ?? [];
   const status = profile?.status ?? null;
   const scheduleText = status?.scheduleText?.trim() ?? '';
+  const profileOnlineUid = extractGameUid(sellerGameUid);
 
   return createPortal(
     <div className="mp1-root mp1-overlay mp1-profile-overlay" data-testid="seller-profile-overlay">
@@ -178,12 +184,16 @@ export function SellerProfileSheet({
                       {`加入于 ${joinedText}`}
                     </p>
                   ) : null}
-                  {sellerGameUid ? (
-                    <div className="mt-1.5">
-                      <OnlineStatusBadge uid={sellerGameUid} testId="seller-profile-online-status" />
-                    </div>
-                  ) : null}
                 </div>
+                {profileOnlineUid ? (
+                  <div className="mp1-profile-online" data-testid="seller-profile-online">
+                    <OnlineStatusBadge
+                      uid={profileOnlineUid}
+                      initialStatus={lastOnlineStatus}
+                      testId="seller-profile-online-status"
+                    />
+                  </div>
+                ) : null}
               </div>
               <div className="mp1-profile-stats" data-testid="seller-profile-stats">
                 <span className="mp1-profile-stat" data-testid="seller-profile-completed">
@@ -203,18 +213,11 @@ export function SellerProfileSheet({
                   </span>
                 ) : null}
               </div>
-              {status?.available || scheduleText ? (
+              {scheduleText ? (
                 <section className="mp1-profile-status" data-testid="seller-profile-status">
-                  {status?.available ? (
-                    <p className="mp1-profile-available" data-testid="seller-profile-available">
-                      卖家自报现在可交付
-                    </p>
-                  ) : null}
-                  {scheduleText ? (
-                    <p className="mp1-profile-schedule" data-testid="seller-profile-schedule">
-                      {`常在时段：${scheduleText}`}
-                    </p>
-                  ) : null}
+                  <p className="mp1-profile-schedule" data-testid="seller-profile-schedule">
+                    {`常在时段：${scheduleText}`}
+                  </p>
                 </section>
               ) : null}
               <section className="mp1-profile-ratings" data-testid="seller-profile-ratings">

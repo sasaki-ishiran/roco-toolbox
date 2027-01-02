@@ -2,6 +2,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
   handleOnlineStatus,
+  loadCachedOnlineStatuses,
   mergeOnlineStatusLedger,
   ONLINE_STATUS_CACHE_TTL_MS,
   ONLINE_STATUS_COST,
@@ -9,7 +10,7 @@ import {
   parseUpstreamOnlineStatus,
 } from './onlineStatus';
 import { handlePoints } from './market/http';
-import { ensurePointsAccount, peekPoints } from './market/store';
+import { createListing, ensurePointsAccount, listListings, peekPoints } from './market/store';
 import { asD1, openFullDb, type SqliteDatabase } from './market/testing/sqliteD1';
 import { sha256Hex, type Env } from './util';
 
@@ -388,5 +389,183 @@ describe('在线状态付费查询接口', () => {
     });
     expect(queryRes.status).toBe(200);
     expect(queryRes.body).toMatchObject({ ok: true, cached: false, charged: 5, balance: 95 });
+  });
+});
+
+describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () => {
+  test('批量读取去重、兼容 uid: 前缀、超过 50 个分批，在线 10 分钟/离线 30 分钟内有效、过期直接过滤，缺表优雅降级', async () => {
+    const { db, env } = await openDb();
+    const stmt = db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    const uids: string[] = [];
+    for (let i = 0; i < 65; i += 1) {
+      const uid = String(200000000 + i);
+      uids.push(i % 2 === 0 ? `uid:${uid}` : uid);
+      // i===0 为 3 天前过期记录（应被过滤）；i===3 为 20 分钟前离线（30 分钟内仍有效）
+      const checkedAt =
+        i === 0 ? NOW - 3 * 24 * 60 * 60 * 1000 : i === 3 ? NOW - 20 * 60 * 1000 : NOW - 60_000;
+      stmt.run(uid, i % 3 === 0 ? 0 : 1, i % 3 === 0 ? '离线' : '在线', '{}', checkedAt);
+    }
+
+    const map = await loadCachedOnlineStatuses(
+      env.DB,
+      [
+        ...uids,
+        ...uids.slice(0, 10),
+        'invalid-uid',
+        'market:acc-1',
+        null,
+        undefined,
+      ],
+      NOW,
+    );
+    expect(map.size).toBe(64);
+    expect(map.has('200000000')).toBe(false);
+    expect(map.get('200000003')).toEqual({
+      uid: '200000003',
+      online: false,
+      statusText: '离线',
+      lastLogoutTime: null,
+      checkedAt: NOW - 20 * 60 * 1000,
+      expiresAt: NOW - 20 * 60 * 1000 + 30 * 60 * 1000,
+    });
+    expect(map.get('200000064')).toMatchObject({
+      uid: '200000064',
+      online: true,
+      statusText: '在线',
+      lastLogoutTime: null,
+      checkedAt: NOW - 60_000,
+    });
+
+    // 缺表时优雅降级返回空 Map
+    db.exec('DROP TABLE online_status_cache;');
+    const fallback = await loadCachedOnlineStatuses(env.DB, ['200000003'], NOW);
+    expect(fallback.size).toBe(0);
+  });
+
+  test('loadCachedOnlineStatuses 从 detail_json 解析 lastLogoutTime（兼容秒/毫秒与坏 JSON 容错）', async () => {
+    const { db, env } = await openDb();
+    const stmt = db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    stmt.run(
+      '300000001',
+      0,
+      '离线',
+      JSON.stringify({ uid: '300000001', nick: '甲', battleStateName: '', lastLogoutTime: 1767225600 }),
+      NOW - 60_000,
+    );
+    stmt.run(
+      '300000002',
+      0,
+      '离线',
+      JSON.stringify({ last_logout_time: 1767225600000 }),
+      NOW - 60_000,
+    );
+    stmt.run('300000003', 0, '离线', '{bad-json', NOW - 60_000);
+
+    const map = await loadCachedOnlineStatuses(env.DB, ['300000001', '300000002', '300000003'], NOW);
+    expect(map.get('300000001')?.lastLogoutTime).toBe(1767225600);
+    expect(map.get('300000002')?.lastLogoutTime).toBe(1767225600);
+    expect(map.get('300000003')?.lastLogoutTime).toBeNull();
+  });
+
+  test('集市 listListings 自动带出卖家上次被查到的在线状态且零额外上游调用', async () => {
+    const { db, env } = await openDb();
+    const cachedAt = NOW - 2 * 60 * 1000;
+    const logoutSec = Math.floor((NOW - 26 * 60 * 1000) / 1000);
+    db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(
+      TARGET_UID,
+      0,
+      '离线',
+      JSON.stringify({ uid: TARGET_UID, nick: '', battleStateName: '', lastLogoutTime: logoutSec }),
+      cachedAt,
+    );
+
+    await createListing(env.DB, {
+      accountId: 'acc-seller',
+      eggKey: 'egg-cached-1',
+      price: 20,
+      now: NOW,
+      eggSnapshot: {
+        eggGameId: 3001,
+        nature: '固执',
+        body: '大块头',
+        voice: '婉转声',
+        labelSource: 'system',
+        chuanwo: false,
+        status: 'available',
+        location: 'bag',
+        gameAccountKey: `uid:${TARGET_UID}`,
+      },
+    });
+    await createListing(env.DB, {
+      accountId: 'acc-buyer',
+      eggKey: 'egg-uncached-2',
+      price: 15,
+      now: NOW + 1,
+      eggSnapshot: {
+        eggGameId: 3001,
+        nature: '大胆',
+        body: '小不点',
+        voice: '粗嗓门',
+        labelSource: 'system',
+        chuanwo: false,
+        status: 'available',
+        location: 'bag',
+        gameAccountKey: 'uid:888888888',
+      },
+    });
+
+    const listings = await listListings(env.DB, NOW + 10);
+    const hit = listings.find((item) => item.eggKey === 'egg-cached-1');
+    const miss = listings.find((item) => item.eggKey === 'egg-uncached-2');
+    expect(hit?.lastOnlineStatus).toEqual({
+      uid: TARGET_UID,
+      online: false,
+      statusText: '离线',
+      lastLogoutTime: logoutSec,
+      checkedAt: cachedAt,
+      expiresAt: cachedAt + 30 * 60 * 1000,
+    });
+    expect(miss?.lastOnlineStatus).toBeUndefined();
+  });
+
+  test('force=true 时跳过未过期的离线缓存强制查上游、扣 5 积分并刷新缓存', async () => {
+    const { db, env } = await openDb();
+    db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(TARGET_UID, 0, '离线', '{}', NOW - 5 * 60 * 1000);
+
+    let called = 0;
+    const res = await callApi(env, 'POST', '/api/online-status/query', {
+      body: { uid: TARGET_UID, requestId: 'req-force-refresh-1', force: true },
+      now: NOW,
+      fetcher: (async () => {
+        called += 1;
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              player_info: { uid: TARGET_UID, nick: '已上线', online: true },
+              battle_brief_info: { battle_state_name: '空闲' },
+            },
+          }),
+          { status: 200 },
+        );
+      }) as unknown as typeof fetch,
+    });
+    expect(called).toBe(1);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      cached: false,
+      charged: 5,
+      balance: 95,
+      status: { uid: TARGET_UID, online: true, statusText: '空闲' },
+    });
   });
 });

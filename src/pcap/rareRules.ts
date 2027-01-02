@@ -14,6 +14,7 @@ export type RareKind =
   | 'colorful' // 炫彩
   | 'shiny' // 异色
   | 'pollution' // 污染
+  | 'exotic' // 奇异（奇异血脉 bloodId = 24）
   | 'big' // 大块头
   | 'small' // 小不点
   | 'high' // 婉转声
@@ -23,6 +24,7 @@ export const KIND_LABELS: Record<RareKind, string> = {
   colorful: '炫彩',
   shiny: '异色',
   pollution: '污染',
+  exotic: '奇异',
   big: '大块头',
   small: '小不点',
   high: '婉转声',

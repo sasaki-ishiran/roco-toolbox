@@ -2,19 +2,21 @@ import type { CaptureFocus } from '../collector/captureFocusStore';
 import type { NearbyOverlayPanels } from './overlayPanels';
 
 /**
- * 悬浮面板跟随采集模式（2026-11-29 AC-51，用户实机反馈）。
+ * 悬浮面板跟随主界面模式（2026-11-29 AC-51；2027-01-01 二期：尊重双开）。
  *
- * 用户原话：「我选择战斗，悬浮窗还是把跑图的小地图展示出来了」。
- * 已确认口径：**跟随当前采集模式**；悬浮窗设置里的两个开关仍然可以手动强制打开。
- *
- * - 没手动改过开关（`manual === null`）→ 只显示当前模式那一块：
- *   战斗模式只有顶部命中区，跑图模式才有标题行 / 列表 / 小地图；
- * - 手动改过（`manual` 有值，含显式双开）→ 原样用用户的值。
+ * 用户明确口径（二期）：
+ * - 在悬浮窗设置里主动勾成「双开」（战斗 + 跑图两项都开）→ 切 Tab 保持双开不动；
+ * - 没双开（未手动设置，或只开单项）→ 跟随主界面：切到「跑图雷达」只显示跑图块、
+ *   切到「赛季奇遇」只显示战斗块，主界面切 Tab 时自动把悬浮窗带过去。
  *
  * 这里只做纯计算，不读 store、不碰 localStorage：调用方给什么就算什么。
  */
 const BATTLE_ONLY: NearbyOverlayPanels = { battle: true, nearby: false };
 const NEARBY_ONLY: NearbyOverlayPanels = { battle: false, nearby: true };
+
+export function isManualDualPanels(manual: NearbyOverlayPanels | null): boolean {
+  return manual != null && manual.battle && manual.nearby;
+}
 
 /**
  * PC 悬浮小窗默认显示两块（2026-11-29 R12）。
@@ -34,8 +36,8 @@ export function resolveOverlayPanels(
   focus: CaptureFocus,
   manual: NearbyOverlayPanels | null,
 ): NearbyOverlayPanels {
-  // 手动值优先：用户显式开过 / 关过就按用户的来（含「手动两块都开」）
-  if (manual !== null) return { battle: manual.battle, nearby: manual.nearby };
+  // 只有用户显式双开才锁成两块都显示；其它情况（含旧版留下的单项设置）都跟随主界面模式。
+  if (isManualDualPanels(manual)) return { battle: true, nearby: true };
   const followed = focus === 'battle' ? BATTLE_ONLY : NEARBY_ONLY;
   return { battle: followed.battle, nearby: followed.nearby };
 }

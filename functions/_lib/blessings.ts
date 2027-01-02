@@ -14,6 +14,11 @@
  *   PATCH  /api/blessings/:id    手动改性格并标注「使用道具修改」（仅发布者）
  *   DELETE /api/blessings/:id    下架（仅发布者）
  */
+import {
+  extractGameUid,
+  loadCachedOnlineStatuses,
+  type CachedOnlineStatusSummary,
+} from './onlineStatus';
 import { evaluateAndGrantRewards } from './pointsRewards';
 import { authenticate, clientIp, fail, json, newId, rateLimit, readJson, type Env } from './util';
 
@@ -30,6 +35,8 @@ export interface BlessingItem {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需付费查在线；未关联时为 null）。 */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（零上游调用、仅读缓存）。 */
+  lastOnlineStatus?: CachedOnlineStatusSummary | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;
@@ -126,7 +133,11 @@ interface BlessingRow {
   updated_at: number;
 }
 
-const toItem = (row: BlessingRow, viewerId: string | null): BlessingItem => {
+const toItem = (
+  row: BlessingRow,
+  viewerId: string | null,
+  onlineStatusByUid?: ReadonlyMap<string, CachedOnlineStatusSummary>,
+): BlessingItem => {
   let bonuses: BlessingBonus[] = [];
   try {
     const parsed = JSON.parse(row.bonuses_json || '[]');
@@ -141,6 +152,8 @@ const toItem = (row: BlessingRow, viewerId: string | null): BlessingItem => {
   } catch {
     bonuses = [];
   }
+  const uid = extractGameUid(row.game_uid) ?? extractGameUid(row.game_account);
+  const lastOnlineStatus = uid && onlineStatusByUid ? onlineStatusByUid.get(uid) : undefined;
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -148,6 +161,7 @@ const toItem = (row: BlessingRow, viewerId: string | null): BlessingItem => {
     petKey: row.pet_key,
     gameAccount: row.game_account,
     ...(row.game_uid ? { gameUid: row.game_uid } : {}),
+    ...(lastOnlineStatus ? { lastOnlineStatus } : {}),
     speciesId: row.species_id,
     speciesName: row.species_name,
     isShiny: row.is_shiny === 1,
@@ -195,6 +209,8 @@ interface PublishInput {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需付费查在线；未关联时为 null）。 */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（零上游调用、仅读缓存）。 */
+  lastOnlineStatus?: CachedOnlineStatusSummary | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;
@@ -404,11 +420,16 @@ export async function handleBlessings(
         offset,
       });
       const hasMore = pageRows.length > limit;
-      const items = pageRows.slice(0, limit).map((row) => toItem(row, viewerId));
+      const visibleRows = pageRows.slice(0, limit);
       const mineRows = viewerId != null
         ? await selectRows(env, 'b.owner_id = ?', [viewerId])
         : [];
-      const mineItems = mineRows.map((row) => toItem(row, viewerId));
+      const onlineStatusByUid = await loadCachedOnlineStatuses(
+        env.DB,
+        [...visibleRows, ...mineRows].map((row) => row.game_uid ?? row.game_account),
+      );
+      const items = visibleRows.map((row) => toItem(row, viewerId, onlineStatusByUid));
+      const mineItems = mineRows.map((row) => toItem(row, viewerId, onlineStatusByUid));
 
       return ok(origin, {
         items,

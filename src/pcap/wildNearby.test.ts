@@ -283,8 +283,35 @@ describe('赛季奇遇战（龙棋士）', () => {
     ];
     const battleFrame = new Uint8Array(message(1, message(2, message(4, rewardRecord))));
     expect(parseOwnedPetDetails(battleFrame)).toEqual([
-      { petId: 3381, level: 42, height: 218, weight: 660812, natureId: 23, genderId: 1, bloodId: 24, voiceDb: 0 },
+      { petId: 3381, level: 42, height: 218, weight: 660812, natureId: 23, genderId: 1, bloodId: 24, voiceDb: 0, mutation: 0 },
     ]);
+  });
+
+  test('战斗帧 field 45 变异位掩码解析（1=异色，32=污染，8=炫彩）', () => {
+    const shinyGuard = new Uint8Array(message(1, [
+      ...scalar(2, 1662),
+      ...message(3, [...new TextEncoder().encode('美好的记忆')]),
+      ...scalar(7, 2), ...scalar(8, 1), ...scalar(10, 43),
+      ...scalar(15, 9010), ...scalar(26, 79), ...scalar(27, 15745),
+      ...scalar(45, 1),
+    ]));
+    expect(parseSeasonEncounterUnits(shinyGuard)[0]).toMatchObject({ formId: 1662, mutation: 1 });
+
+    const pollutedGuard = new Uint8Array(message(1, [
+      ...scalar(2, 1660),
+      ...message(3, [...new TextEncoder().encode('美好的记忆')]),
+      ...scalar(7, 4), ...scalar(8, 2), ...scalar(10, 44),
+      ...scalar(15, 9011), ...scalar(26, 82), ...scalar(27, 16200),
+      ...scalar(45, 32),
+    ]));
+    expect(parseSeasonEncounterUnits(pollutedGuard)[0]).toMatchObject({ formId: 1660, mutation: 32 });
+
+    const pollutedOwned = new Uint8Array(message(1, [
+      ...scalar(7, 4), ...scalar(8, 2), ...scalar(10, 44),
+      ...scalar(15, 3070), ...scalar(26, 82), ...scalar(27, 16200),
+      ...scalar(45, 32), ...scalar(47, 24),
+    ]));
+    expect(parseOwnedPetDetails(pollutedOwned)[0]).toMatchObject({ petId: 3070, mutation: 32 });
   });
 });
 

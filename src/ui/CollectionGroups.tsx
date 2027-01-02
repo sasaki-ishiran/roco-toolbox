@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { CATALOG_VERSION, species } from '../data/catalog';
 import { BlessingPane } from './blessing/BlessingPane';
-import type { MarketView } from './navigation';
-import type { NavigationIntent } from './navigation';
+import type { MarketView, NavigationIntent } from './navigation';
 import { GroupPlanHub } from './plan/GroupPlanHub';
+import { SubpageHeader } from './SubpageHeader';
 import { useCollectionGroups } from './useCollectionGroups';
 import { useSnapshots } from './useSnapshots';
+import { useLandscape } from './useWideLandscape';
 
 export interface CollectionGroupsProps {
   onNavigate?: (intent: NavigationIntent) => void;
@@ -25,6 +26,11 @@ export interface CollectionGroupsProps {
    * 不传 = 回换蛋页（`EggMatchingHub` 的默认行为）。
    */
   onEggStockBack?: () => void;
+  /** 方案 A：从首页直达「我的蛋仓 / 精灵赐福」时，以独立全屏二级页展示。 */
+  standaloneView?: 'egg-stock' | 'blessing';
+  /** 外层已由 ExtensionOverlay 渲染统一顶栏时隐藏内部重复顶栏 */
+  hideStandaloneHeader?: boolean;
+  onSubpageBack?: () => void;
 }
 
 /**
@@ -51,9 +57,13 @@ export function CollectionGroups({
   openEggStock = false,
   onEggStockOpened,
   onEggStockBack,
+  standaloneView,
+  hideStandaloneHeader = false,
+  onSubpageBack,
 }: CollectionGroupsProps) {
   const { snapshots } = useSnapshots();
   const hook = useCollectionGroups({ snapshots, species, catalogVersion: CATALOG_VERSION });
+  const landscape = useLandscape();
   /** 没有蛋仓作用域（未入组 / 未同步）时也能在换蛋页内切到「精灵赐福」页签（2026-12-28，不跳新页面）。 */
   const [blessingFallbackOpen, setBlessingFallbackOpen] = useState(false);
   const inGroup = hook.pageMode === 'group' && hook.currentGroup != null;
@@ -63,16 +73,59 @@ export function CollectionGroups({
   const blessingOpenedRef = useRef(onBlessingOpened);
   blessingOpenedRef.current = onBlessingOpened;
   useEffect(() => {
-    if (!openBlessing || groupLoading || inGroup) return;
+    if (!openBlessing) return;
+    if (standaloneView === 'blessing') {
+      blessingOpenedRef.current?.();
+      return;
+    }
+    if (groupLoading || inGroup) return;
     setBlessingFallbackOpen(true);
     blessingOpenedRef.current?.();
-  }, [openBlessing, groupLoading, inGroup]);
+  }, [openBlessing, standaloneView, groupLoading, inGroup]);
+
+  const backToHome = onSubpageBack ?? onEggStockBack;
+
+  if (standaloneView === 'blessing') {
+    return (
+      <div data-testid="blessing-subpage">
+        {backToHome && !hideStandaloneHeader ? (
+          <SubpageHeader
+            title="精灵赐福"
+            onBack={backToHome}
+            backTestId="blessing-back-to-profile"
+            stickyTopClass="top-0"
+          />
+        ) : null}
+        <section
+          className="mx-auto max-w-md space-y-2 p-4"
+          data-testid="collection-groups"
+        >
+          <BlessingPane me={hook.accountId ?? ''} snapshots={snapshots} />
+        </section>
+      </div>
+    );
+  }
+
+  // 横屏且已入组时，EggStorePage 自身会在右侧标题栏渲染 egg-stock-rail-back，不再叠第二个返回顶栏
+  const showEggStockHeader =
+    standaloneView === 'egg-stock' &&
+    Boolean(backToHome) &&
+    !(inGroup && landscape && Boolean(onEggStockBack));
 
   return (
-    <section
-      className="mx-auto max-w-md space-y-2 p-4"
-      data-testid="collection-groups"
-    >
+    <div data-testid={standaloneView === 'egg-stock' ? 'egg-stock-subpage' : undefined}>
+      {showEggStockHeader && backToHome ? (
+        <SubpageHeader
+          title="我的蛋仓"
+          onBack={backToHome}
+          backTestId="egg-stock-back-to-profile"
+          maxWidthClass="max-w-md"
+        />
+      ) : null}
+      <section
+        className="mx-auto max-w-md space-y-2 p-4"
+        data-testid="collection-groups"
+      >
       {hook.error ? (
         <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-800" data-testid="group-error">
           {hook.error}
@@ -158,7 +211,8 @@ export function CollectionGroups({
           )}
         </div>
       )}
-    </section>
+      </section>
+    </div>
   );
 }
 

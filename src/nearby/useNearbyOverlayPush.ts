@@ -8,6 +8,10 @@ import { registerLiveTick } from '../collector/useCaptureProgress';
 import { useNearbyFilter } from './nearbyFilterStore';
 import { useNearbyTargets } from './nearbyTargetStore';
 import { hasNearbyOverlayShell, pushNearbyOverlayToShell } from './overlayBridge';
+import {
+  readOverlayAppearance,
+  subscribeOverlayAppearance,
+} from './overlayAppearance';
 import { resolveOverlayPanels } from './overlayMode';
 import { buildNearbyOverlayPayload, mergeOverlayFields, type NearbyOverlayPayload } from './overlayPayload';
 import { useNearbyOverlayPanelsManual } from './overlayPanels';
@@ -73,6 +77,10 @@ export function useNearbyOverlayPush(): void {
   const filter = useNearbyFilter();
   const target = useBattleTarget();
   const targets = useNearbyTargets();
+  // 外观（主题/透明度/大小）变了也要立即重推并绕过内容判重；否则只改设置时
+  // 旧壳还停在上一帧外观（2027-01-01 验收：悬浮窗外观实际没有生效）。
+  const [appearance, setAppearance] = useState(readOverlayAppearance);
+  useEffect(() => subscribeOverlayAppearance(() => setAppearance(readOverlayAppearance())), []);
   /** 读一次采集状态（安卓壳保底心跳 / 强制补推用）。 */
   const readState = useRef<(() => void) | null>(null);
   /** 安卓壳的保底心跳：读一次 + 推一次（`window.__rocoOverlayTick` 的实现）。 */
@@ -177,14 +185,43 @@ export function useNearbyOverlayPush(): void {
       // 免得面板上这几个字段闪没（2026-11-29 R8 / AC-54）。
       const merged = visible ? mergeOverlayFields(lastPayload.current, payload) : payload;
       lastPayload.current = visible ? merged : null;
+      // 补齐原生 HUD 战斗区扩展字段（kinds 含异色/奇异/污染/炫彩/体型/声音、mutation、悬浮球强提醒色 alertTone）
+      const encounter = latest.current.snapshot?.encounter ?? null;
+      const enrichedBattle = merged.battle
+        ? {
+            ...merged.battle,
+            kinds: encounter?.kinds ?? [],
+            mutation: encounter?.mutation ?? 0,
+          }
+        : null;
+      const alertTone: 'green' | 'red' | null = enrichedBattle?.hitTarget
+        ? 'green'
+        : merged.alertTotal > 0
+          ? 'red'
+          : null;
+      const shellPayload = {
+        ...merged,
+        battle: enrichedBattle,
+        alertTone,
+      };
+      const battleSig = enrichedBattle
+        ? [
+            enrichedBattle.guardName, enrichedBattle.name, enrichedBattle.level,
+            enrichedBattle.gender, enrichedBattle.nature, enrichedBattle.heightPct,
+            enrichedBattle.weightPct, enrichedBattle.voiceDb, enrichedBattle.bodyKinds,
+            enrichedBattle.kinds, enrichedBattle.mutation, enrichedBattle.hitTarget,
+          ]
+        : null;
       // 数据没变化就不推：以前 250ms 无条件推，实体堆积时每次都让壳重建地图（2026-11-12）
       const fields = JSON.stringify([
         visible, configNonce.current, merged.paused, merged.pets, merged.mapPets, merged.self,
         merged.scene, merged.total, merged.matched, merged.alertTotal, merged.rareTotal,
+        battleSig, alertTone,
+        appearance,
       ]);
       if (fields === lastPayloadSignature.current) return;
       lastPayloadSignature.current = fields;
-      void pushNearbyOverlayToShell(merged);
+      void pushNearbyOverlayToShell(shellPayload);
     };
 
     // 壳的保底心跳：先读一次采集状态（采集是不是已经停了），再立刻走一次推送。
@@ -224,7 +261,7 @@ export function useNearbyOverlayPush(): void {
       }
     }
     push(true);
-  }, [supported, capturing, paused, snapshot, focus, manualPanels, filter, target, targets]);
+  }, [supported, capturing, paused, snapshot, focus, manualPanels, filter, target, targets, appearance]);
 
   // 页面卸载 / 重载兜底收起，避免壳停在最后一帧
   useEffect(() => {

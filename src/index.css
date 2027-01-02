@@ -264,10 +264,12 @@ li[data-testid="mother-chain-row"] { container-type: inline-size; }
   .autohide.is-away:not(:focus-within) {
     translate: 0 calc(-100% - 2px);
   }
-  /* 2026-12-27 珍稀刷新日历打开时：小布助手顶栏强制常显（不随滚动藏起来），
-     日历层固定在顶栏下方，任何情况下都不与顶栏重叠、不遮挡「记录异色」等按钮。 */
+  /* 2026-12-27 / 2027-01-02 拓展玩法浮层（含珍稀刷新日历）打开时：小布助手顶栏强制常显（不随滚动藏起来），
+     浮层固定在顶栏下方，任何情况下都不与顶栏重叠。 */
   html.rare-calendar-open .autohide,
-  html.rare-calendar-open .autohide.is-away:not(:focus-within) {
+  html.rare-calendar-open .autohide.is-away:not(:focus-within),
+  html.extension-overlay-open .autohide,
+  html.extension-overlay-open .autohide.is-away:not(:focus-within) {
     translate: none !important;
   }
 }
@@ -6251,4 +6253,18 @@ main.dex {
 }
 .mother-card-slot > article > h3 {
   top: 92px;
+}
+
+/* 方案 A：独立全屏二级页隐藏外层 4 主 Tab 横屏左侧栏后，取消左侧 7rem 避让边距 */
+@media (orientation: landscape) {
+  .roco-subpage-fullscreen main.mx-auto.max-w-md,
+  .roco-subpage-fullscreen div.mx-auto.max-w-md,
+  .roco-subpage-fullscreen section.mx-auto.max-w-md {
+    padding-left: 0.9rem;
+  }
+  .roco-subpage-fullscreen main.mx-auto.max-w-md[data-testid="collection-studs"],
+  .roco-subpage-fullscreen main.mx-auto.max-w-md.collection-sim-page,
+  .roco-subpage-fullscreen main.pokedex-page[data-testid="pokedex"] {
+    padding-left: 0;
+  }
 }

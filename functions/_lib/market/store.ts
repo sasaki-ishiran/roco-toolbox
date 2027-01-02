@@ -19,6 +19,11 @@
 import { shanghaiDayKey } from '../../../src/domain/market';
 import { listBlockedReason, type ListBlockedReason } from '../../../src/shared/eggStore';
 import type { WorkflowEgg } from '../../../src/shared/eggWorkflow';
+import {
+  extractGameUid,
+  loadCachedOnlineStatuses,
+  type CachedOnlineStatusSummary,
+} from '../onlineStatus';
 import { newId } from '../util';
 import { enqueueMarketEvent, marketEggName } from './events';
 import { notifyDemandWatchesForListing } from './demandWatch';
@@ -159,6 +164,8 @@ export interface MarketListingView {
   sellerStats: SellerStatsView;
   sellerStatus: SellerStatusView | null;
   priceStats: PriceStatsView | null;
+  /** 可选：该卖家游戏 UID 上次被查到的在线状态缓存（零上游调用、仅读缓存）。 */
+  lastOnlineStatus?: CachedOnlineStatusSummary | null;
 }
 
 export interface DisputeView {
@@ -881,15 +888,33 @@ async function orderView(db: D1Database, row: OrderRow, viewerAccountId: string)
   return { ...order, side: row.buyer_account_id === viewerAccountId ? 'buy' : 'sell' };
 }
 
+const listingGameUidOf = (snapshot: unknown): string | null => {
+  if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return null;
+  const record = snapshot as Record<string, unknown>;
+  return extractGameUid(record.gameAccountKey) ?? extractGameUid(record.gameUid);
+};
+
 export async function listListings(db: D1Database, now = Date.now()): Promise<MarketListingView[]> {
   const { results } = await db
     .prepare(`${LISTING_SELECT} WHERE l.status = 'active' ORDER BY l.created_at DESC, l.id DESC`)
     .all<ListingRow>();
-  const stats = await listPriceStats(db, now);
+  const parsedSnapshots = results.map((row) => parseSnapshot(row.egg_snapshot));
+  const rowUids = parsedSnapshots.map((snapshot) => listingGameUidOf(snapshot));
+  const [stats, onlineStatusByUid] = await Promise.all([
+    listPriceStats(db, now),
+    loadCachedOnlineStatuses(db, rowUids, now),
+  ]);
   const bySpecies = new Map(stats.map((entry) => [entry.eggGameId, entry]));
-  return results.map((row) =>
-    toListing(row, now, bySpecies.get(eggGameIdOf(parseSnapshot(row.egg_snapshot)) ?? -1) ?? null),
-  );
+  return results.map((row, index) => {
+    const listing = toListing(
+      row,
+      now,
+      bySpecies.get(eggGameIdOf(parsedSnapshots[index]) ?? -1) ?? null,
+    );
+    const uid = rowUids[index];
+    const lastOnlineStatus = uid ? onlineStatusByUid.get(uid) : undefined;
+    return lastOnlineStatus ? { ...listing, lastOnlineStatus } : listing;
+  });
 }
 
 export interface CreateListingInput {

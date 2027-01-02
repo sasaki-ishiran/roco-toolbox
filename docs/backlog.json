@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "updatedAt": "2027-01-02",
+  "items": [
+    {
+      "id": "FB-20270102-01",
+      "category": "feedback",
+      "priority": "P1",
+      "title": "重构 4 个拓展玩法为统一 ExtensionOverlay 浮层架构（对齐珍稀日历，保留 TabNav 不卸载消除 44px 移位与加载空等）",
+      "status": "verified",
+      "source": "团长 r14 实机验收与架构重构拍板（2027-01-02）",
+      "commit": "0d346130",
+      "note": "2027-01-02 团长 r17 实机验收通过"
+    },
+    {
+      "id": "FB-20270102-02",
+      "category": "feedback",
+      "priority": "P1",
+      "title": "4 个拓展玩法顶栏彻底统一（附近奇遇改回纯标题、分段滑块归正文顶部、实色顶栏不穿插透字）",
+      "status": "verified",
+      "source": "团长 r14 实机截图反馈（2027-01-02）",
+      "commit": "0d346130",
+      "note": "2027-01-02 团长 r17 实机验收通过"
+    },
+    {
+      "id": "FB-20270102-03",
+      "category": "feedback",
+      "priority": "P1",
+      "title": "手机悬浮窗外观自定义覆盖整块面板、附近列表与兜底卡",
+      "status": "verified",
+      "source": "团长实机反馈（2027-01-02）",
+      "commit": "426f4682",
+      "note": "2027-01-02 团长实机确认通过"
+    },
+    {
+      "id": "CH-20270102-01",
+      "category": "chore",
+      "priority": "P0",
+      "title": "D1 免费档索引迁移 SQL 入仓并远程核验 5 条索引生效",
+      "status": "verified",
+      "source": "D1 免费档性能治理（2027-01-02）",
+      "commit": "f39c35e5"
+    },
+    {
+      "id": "FB-20270102-04",
+      "category": "chore",
+      "priority": "P1",
+      "title": "正式站发版 + 正式签名 APK 1.6.5(50) + 知识库同步 + 小阿布群内更新公告",
+      "status": "in_progress",
+      "source": "团长 2027-01-02 正式发版授权"
+    },
+    {
+      "id": "FB-20270102-05",
+      "category": "feedback",
+      "priority": "P2",
+      "title": "集市与精灵赐福直接带出有效在线状态（在线10分钟直显、离线30分钟直显下线时间，过期直接隐藏不展示过时提示）",
+      "status": "verified",
+      "source": "团长功能建议与 r16 口径定稿（2027-01-02）",
+      "commit": "fa960c84",
+      "note": "2027-01-02 团长 r17 实机验收通过"
+    },
+    {
+      "id": "FB-20270102-06",
+      "category": "bug",
+      "priority": "P1",
+      "title": "补配 CF Pages preview（测试站）环境的 ROCOM_PATROL_API_KEY 解决点查报「在线查询服务暂未启用」",
+      "status": "verified",
+      "source": "团长 r12 实机验收反馈（2027-01-02）",
+      "commit": "f7d7e498",
+      "note": "团长已补配 RC_wegame_key 并重推 CF 测试站，实测查在线已成功入库"
+    },
+    {
+      "id": "FB-20270102-07",
+      "category": "feedback",
+      "priority": "P1",
+      "title": "查在线展示上次下线时间（离线30分钟/在线10分钟直显，过期隐藏，直显旁随时可「刷新 · 5 积分」强刷最新）",
+      "status": "verified",
+      "source": "团长实机验收反馈（2027-01-02）",
+      "commit": "fd728a24",
+      "note": "2027-01-02 团长 r17 实机验收通过"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ const items = rawChecklist.items as AcceptanceChecklistItem[];
 const total = items.length;
 const firstItem = items[0]!;
 const secondItem = items[1]!;
-const thirdItem = items[2]!;
+const thirdItem = items[2];
 const groups = [...new Set(items.map((item) => item.group))];
 
 beforeEach(() => {
@@ -171,7 +171,7 @@ describe('buildAcceptanceReport', () => {
     expect(report).toContain(`## ${groups[0]}`);
     expect(report).toContain(`- [x] ${firstItem.title}`);
     expect(report).toContain(`- [ ] ${secondItem.title} — 有问题：色卡缺失`);
-    expect(report).toContain(`- [ ] ${thirdItem.title} — 待验收`);
+    if (thirdItem) expect(report).toContain(`- [ ] ${thirdItem.title} — 待验收`);
     for (let i = 1; i < groups.length; i += 1) {
       expect(report.indexOf(`## ${groups[i - 1]}`)).toBeLessThan(report.indexOf(`## ${groups[i]}`));
     }

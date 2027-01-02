@@ -67,6 +67,10 @@ export interface AppNavigation {
    * 消费只清「要不要自动打开」，来源要留到用户离开换蛋页为止。
    */
   eggStockFromProfile: boolean;
+  /** 从首页直达「精灵赐福」独立全屏二级页。 */
+  blessingFromProfile: boolean;
+  /** 从首页直达「收集」子功能页（图鉴 / 背包 / 母本种公）时呈现独立全屏二级页。 */
+  collectionFromProfile: boolean;
 }
 
 export type NavigationIntent =
@@ -103,6 +107,8 @@ const BASE: AppNavigation = {
   blessingOpenRevision: 0,
   consumedBlessingOpenRevision: 0,
   eggStockFromProfile: false,
+  blessingFromProfile: false,
+  collectionFromProfile: false,
 };
 
 /**
@@ -150,6 +156,8 @@ export function resolveNavigation(
         ...current,
         page: intent.page,
         eggStockFromProfile: false,
+        blessingFromProfile: false,
+        collectionFromProfile: false,
         marketView: null,
       };
       if (intent.page === 'profile') next.profileSection = 'data';
@@ -161,6 +169,10 @@ export function resolveNavigation(
         page: 'collection',
         collection: intent.location,
         eggStockFromProfile: false,
+        blessingFromProfile: false,
+        // 2027-01-01：只有 4 个扩展玩法是独立二级页；精灵背包 / 图鉴 / 母本种公
+        // 都是收集页内部的子视图，切过去仍保留「小布助手」通栏与 4 主 Tab。
+        collectionFromProfile: false,
         marketView: null,
         focusRevision: current.focusRevision + 1,
       };
@@ -170,6 +182,8 @@ export function resolveNavigation(
         page: 'profile',
         profileSection: intent.section,
         eggStockFromProfile: false,
+        blessingFromProfile: false,
+        collectionFromProfile: false,
         marketView: null,
       };
     case 'open-egg-stock':
@@ -179,6 +193,8 @@ export function resolveNavigation(
         ...current,
         page: 'groups',
         eggStockFromProfile: true,
+        blessingFromProfile: false,
+        collectionFromProfile: false,
         marketView: null,
         eggStockRevision: current.eggStockRevision + 1,
       };
@@ -188,6 +204,8 @@ export function resolveNavigation(
         ...current,
         page: 'groups',
         eggStockFromProfile: false,
+        blessingFromProfile: false,
+        collectionFromProfile: false,
         marketView: intent.view,
       };
     case 'open-plan-draft':
@@ -195,6 +213,8 @@ export function resolveNavigation(
         ...current,
         page: 'groups',
         eggStockFromProfile: false,
+        blessingFromProfile: false,
+        collectionFromProfile: false,
         marketView: null,
         planOpenRevision: current.planOpenRevision + 1,
       };
@@ -203,6 +223,8 @@ export function resolveNavigation(
         ...current,
         page: 'groups',
         eggStockFromProfile: false,
+        blessingFromProfile: true,
+        collectionFromProfile: false,
         marketView: null,
         blessingOpenRevision: current.blessingOpenRevision + 1,
       };
@@ -245,6 +267,19 @@ export function planOpenPending(state: AppNavigation): boolean {
 /** 有没有一次「打开精灵赐福」还没被换蛋页消费。 */
 export function blessingOpenPending(state: AppNavigation): boolean {
   return state.blessingOpenRevision > state.consumedBlessingOpenRevision;
+}
+
+/**
+ * 方案 A：判断当前是否处于「独立全屏二级页」（隐藏外层小布助手通栏与 4 主 Tab）。
+ * 一级 4 主页（首页工作台 / 看板 / 收集主视图 / 换蛋主视图）返回 false。
+ */
+export function isSubpageNavigation(state: AppNavigation): boolean {
+  // 2027-01-01 6+4 分法：只有「珍稀日历 / 精灵赐福 / 附近奇遇 / 家园记录」
+  // 脱离主 Tab 呈现；6 个核心常用（背包 / 蛋仓 / 集市 / 配窝看板 / 图鉴 / 母本种公）
+  // 和「我的」内部分区都在原页内切换。珍稀日历由 Overlay 自己控制，不经过这里。
+  if (state.page === 'nearby' || state.page === 'home') return true;
+  if (state.page === 'groups' && state.blessingFromProfile) return true;
+  return false;
 }
 
 export interface LegacyLocation {

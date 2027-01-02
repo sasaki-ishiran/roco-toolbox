@@ -2,6 +2,7 @@ import { readCaptureFocus } from '../collector/captureFocusStore';
 import { resolveOverlayPanels } from './overlayMode';
 import type { NearbyOverlayPayload } from './overlayPayload';
 import { readNearbyOverlayPanelsManual, type NearbyOverlayPanels } from './overlayPanels';
+import { readOverlayAppearance } from './overlayAppearance';
 
 /**
  * 手机端悬浮面板的网页侧桥（2026-11-08）。
@@ -114,7 +115,11 @@ export async function pushNearbyOverlayToShell(payload: NearbyOverlayPayload): P
   const update = shellBridge()?.updateNearbyOverlay;
   if (typeof update !== 'function') return false;
   try {
-    const json = JSON.stringify({ ...payload, panels: currentOverlayPanels() });
+    const json = JSON.stringify({
+      ...payload,
+      panels: currentOverlayPanels(),
+      appearance: readOverlayAppearance(),
+    });
     const result = await update(json);
     return result !== 'unsupported';
   } catch {

@@ -96,6 +96,7 @@ describe('网页侧读取接口 window.RocoNearbyOverlay', () => {
   });
 
   test('推送后读取接口能拿到带面板配置的 payload', async () => {
+    setCaptureFocus('battle');
     setNearbyOverlayPanels({ battle: true, nearby: false });
     const sent = await pushNearbyOverlayToShell(payload());
     expect(sent).toBe(false);

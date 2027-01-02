@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IdentitySection } from './IdentitySection';
 import { makeCtx } from '../testContext';
@@ -184,83 +184,11 @@ describe('身份区块', () => {
     expect(screen.getByTestId('profile-avatar-notice')).toHaveTextContent('已恢复原样');
   });
 
-  test('任务与礼包弹窗支持直达「去赐福」「去绑定」「去签到」并自动关闭任务弹窗', async () => {
-    document.documentElement.setAttribute('data-motion', 'off');
-    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/points/rewards')) {
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              ok: true,
-              balance: 100,
-              newlyGranted: [],
-              newlyGrantedTotal: 0,
-              migration: [],
-              onboarding: [
-                {
-                  id: 'onboard_bind_bot',
-                  title: '首次绑定小阿布',
-                  delta: 50,
-                  status: 'locked',
-                  hint: '在 QQ 群发送绑定码完成绑定',
-                },
-              ],
-              periodic: [
-                {
-                  id: 'daily_community',
-                  title: '每日赐福 / 上架蛋',
-                  delta: 10,
-                  status: 'locked',
-                  progress: { current: 0, target: 1 },
-                  hint: '今天发布 1 条精灵赐福，或在集市上架 1 颗蛋即可自动到账',
-                },
-                {
-                  id: 'weekly_signin5',
-                  title: '本周累计签到满 5 天',
-                  delta: 80,
-                  status: 'locked',
-                  progress: { current: 1, target: 5 },
-                  hint: '本周累计签到 5 天自动发放',
-                },
-              ],
-              invite: null,
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          ),
-        );
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify({ ok: true, bound: false }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      );
-    });
-
-    const onGoBlessing = vi.fn();
-    const onGoPoints = vi.fn();
-    render(<IdentitySection ctx={makeCtx({ onGoBlessing, onGoPoints })} />);
-
-    // 1) 去赐福
-    fireEvent.click(screen.getByTestId('points-rewards-toggle'));
-    fireEvent.click(await screen.findByTestId('points-task-action-daily_community-blessing'));
-    expect(onGoBlessing).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByTestId('points-rewards-modal')).toBeNull());
-
-    // 2) 去绑定 → 打开绑定小阿布弹窗
-    fireEvent.click(screen.getByTestId('points-rewards-toggle'));
-    fireEvent.click(await screen.findByTestId('points-task-action-onboard_bind_bot-bind_bot'));
-    await waitFor(() => expect(screen.queryByTestId('points-rewards-modal')).toBeNull());
-    expect(await screen.findByTestId('bot-bind-modal')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('bot-bind-close'));
-
-    // 3) 去签到 → 打开我的积分弹窗
-    fireEvent.click(screen.getByTestId('points-rewards-toggle'));
-    fireEvent.click(await screen.findByTestId('points-task-action-weekly_signin5-signin'));
-    expect(onGoPoints).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(screen.queryByTestId('points-rewards-modal')).toBeNull());
-
-    document.documentElement.removeAttribute('data-motion');
+  test('任务与礼包入口已并入「我的积分」：首页不再重复，积分与绑定入口仍可用', () => {
+    render(<IdentitySection ctx={makeCtx({ onGoPoints: vi.fn() })} />);
+    expect(screen.queryByTestId('points-rewards-toggle')).toBeNull();
+    expect(screen.queryByText('任务与礼包')).toBeNull();
+    expect(screen.getByTestId('profile-entry-points')).toBeTruthy();
+    expect(screen.getByTestId('home-quick-bot-bind')).toBeTruthy();
   });
 });

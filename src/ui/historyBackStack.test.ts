@@ -297,6 +297,53 @@ describe('historyBackStack 全局返回栈管理器', () => {
     expect(getBackStackDepth()).toBe(0);
   });
 
+  test('主动关闭旧层后异步回退回声未到：新层先排队，不被回声误关且下一次返回只关新层', async () => {
+    const entries: unknown[] = [window.history.state];
+    vi.spyOn(window.history, 'pushState').mockImplementation((state: unknown) => {
+      entries.push(state);
+      window.history.replaceState(state, '');
+    });
+    vi.spyOn(window.history, 'back').mockImplementation(() => {
+      window.setTimeout(() => {
+        if (entries.length > 1) entries.pop();
+        const previous = entries[entries.length - 1] ?? null;
+        window.history.replaceState(previous, '');
+        window.dispatchEvent(new PopStateEvent('popstate', { state: previous }));
+      }, 0);
+    });
+    const onOldClose = vi.fn();
+    const onNextClose = vi.fn();
+
+    const oldHandle = pushBackStackEntry(onOldClose, 'old-layer');
+    expect(readHistoryBackDepth()).toBe(1);
+    oldHandle.remove();
+
+    // 旧层的回退还没落地时打开新层（真实浏览器里关任务弹窗、同时开绑定弹窗）。
+    const nextHandle = pushBackStackEntry(onNextClose, 'next-layer');
+    expect(getBackStackIds()).toEqual(['next-layer']);
+    expect(onNextClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(onNextClose).not.toHaveBeenCalled();
+    expect(getBackStackIds()).toEqual(['next-layer']);
+    expect(readHistoryBackDepth()).toBe(1);
+
+    // 用户下一次返回：只关闭新层，且不会留下幽灵历史条目。
+    act(() => {
+      if (entries.length > 1) entries.pop();
+      const previous = entries[entries.length - 1] ?? null;
+      window.history.replaceState(previous, '');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: previous }));
+    });
+    expect(onNextClose).toHaveBeenCalledTimes(1);
+    expect(onOldClose).not.toHaveBeenCalled();
+    expect(getBackStackDepth()).toBe(0);
+    expect(readHistoryBackDepth()).toBe(0);
+    nextHandle.remove();
+  });
+
   test('history.pushState 抛异常时静默降级，不崩溃且关闭时不误退历史', () => {
     vi.spyOn(window.history, 'pushState').mockImplementation(() => {
       throw new DOMException('Blocked by sandbox', 'SecurityError');

@@ -1,3 +1,5 @@
+import type { RareKind } from '../pcap/rareRules';
+
 export interface CaptureAnalysis {
   fingerprint: string; hasGameTraffic: boolean; hasKey: boolean; hasProfile: boolean;
   accountCount: number; boxes: number; records: number; missingRecords: number;
@@ -48,6 +50,10 @@ export interface SeasonEncounter {
   bodyKinds?: Array<'small' | 'big'>;
   /** 声音（-100 ~ 100 dB）；战斗帧没有、捕获后才拿到时为 null */
   voiceDb: number | null;
+  /** 变异位掩码（field 45：bit0=异色，bit3=炫彩，166=污染）；旧快照缺省为 0 */
+  mutation?: number;
+  /** 全部稀有/变异牌子（异色/污染/炫彩/大块头/小不点/婉转声/粗嗓门），与 `rareRules.kindsOf` 同源 */
+  kinds?: RareKind[];
 }
 
 /** 附近精灵的精简视图；只用于实时展示与提醒，不进入正式导入。 */

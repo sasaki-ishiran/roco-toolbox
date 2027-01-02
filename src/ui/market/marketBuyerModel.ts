@@ -1,5 +1,6 @@
 import { voiceMedalLabel } from '../../domain/petIcons';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
+import type { SellerStatsView } from '../../api/market';
 import {
   activeOrderForEgg,
   isSold,
@@ -339,6 +340,15 @@ export function defaultPickOf(rows: readonly BuyerRow[], species: string): Buyer
 /** 卖家「在售 X 只」= 该卖家未被下单的挂单数（含自己的上架）。 */
 export function sellerActiveCount(rows: readonly BuyerRow[], seller: string): number {
   return rows.filter((row) => row.seller === seller && !row.hasOrder).length;
+}
+
+/**
+ * 2027-01-01 蛋详情定稿：卖家好评率摘要。
+ * 无评价显示「新卖家 · 暂无评价」，不显示 0% 假数据；成交/在售摘要分开显示。
+ */
+export function sellerRateText(stats?: SellerStatsView | null): string {
+  if (!stats || stats.ratedCount === 0) return '新卖家 · 暂无评价';
+  return `好评率 ${stats.goodRate ?? 0}%`;
 }
 
 /** 72 小时截止时间：MM-DD HH:mm（本地时区，与原型样例格式一致）。 */

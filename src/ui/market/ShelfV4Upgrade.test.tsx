@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MarketListing } from '../../api/market';
 import type { WorkflowEgg } from '../../shared/eggWorkflow';
@@ -236,73 +236,15 @@ describe('卖家货架 v4 升级 · 挂单类型 / 说明 / 成交参考 / 可�
     expect(screen.getByTestId('price-reference')).not.toHaveTextContent('暂无成交');
   });
 
-  test('现在可交付：开关调用 setDeliverable，常在时段保存，并明确是卖家自报', async () => {
-    const actions = makeActions();
-    renderShelf(fixture(), actions);
-
-    expect(screen.getByTestId('seller-delivery-self-report')).toHaveTextContent('卖家自报');
-    expect(screen.getByTestId('seller-delivery-self-report')).toHaveTextContent('不是系统在线检测');
-    expect(screen.getByTestId('seller-available-toggle')).toHaveAttribute('aria-checked', 'false');
-
-    fireEvent.click(screen.getByTestId('seller-available-toggle'));
-    await waitFor(() => expect(actions.setDeliverable).toHaveBeenCalledWith({ available: true }));
-    await waitFor(() =>
-      expect(screen.getByTestId('seller-available-toggle')).toHaveAttribute('aria-checked', 'true'),
-    );
-    expect(screen.getByTestId('seller-delivery-status')).toHaveTextContent('剩余约 2 小时');
-
-    fireEvent.click(screen.getByTestId('seller-available-toggle'));
-    await waitFor(() => expect(actions.setDeliverable).toHaveBeenLastCalledWith({ available: false }));
-    await waitFor(() =>
-      expect(screen.getByTestId('seller-available-toggle')).toHaveAttribute('aria-checked', 'false'),
-    );
-
-    fireEvent.change(screen.getByTestId('seller-schedule-input'), {
-      target: { value: '工作日 20:00–22:00' },
-    });
-    fireEvent.click(screen.getByTestId('seller-schedule-save'));
-    await waitFor(() =>
-      expect(actions.setDeliverable).toHaveBeenCalledWith({ scheduleText: '工作日 20:00–22:00' }),
-    );
-    expect(screen.getByTestId('seller-delivery-status')).toHaveTextContent('常在 工作日 20:00–22:00');
-
-    fireEvent.change(screen.getByTestId('seller-schedule-input'), {
-      target: { value: '长'.repeat(41) },
-    });
-    fireEvent.click(screen.getByTestId('seller-schedule-save'));
-    expect(screen.getByTestId('seller-delivery-error')).toHaveTextContent('常在时段最多 40 字');
-    expect(actions.setDeliverable).toHaveBeenCalledTimes(3);
-  });
-
-  test('可交付状态从 data.listings 读取；本地演示无 actions 时禁用并说明需登录', () => {
-    const data = fixture();
-    data.listings = (data.listings ?? []).map((item) =>
-      item.eggKey === 's1'
-        ? {
-            ...item,
-            sellerStatus: {
-              available: true,
-              expiresAt: T + 60 * 60 * 1000,
-              scheduleText: '周末晚上',
-              updatedAt: T - 1000,
-            },
-          }
-        : item,
-    );
-    renderShelf(data, makeActions());
-    expect(screen.getByTestId('seller-available-toggle')).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByTestId('seller-delivery-status')).toHaveTextContent('剩余约 1 小时');
-    expect(screen.getByTestId('seller-delivery-status')).toHaveTextContent('常在 周末晚上');
-    expect(screen.getByTestId('seller-schedule-input')).toHaveValue('周末晚上');
-
+  test('卖家侧不再展示或要求「现在可交付」「常在时段」这类自报状态', () => {
+    renderShelf(fixture(), makeActions());
+    for (const id of ['seller-delivery-panel', 'seller-available-toggle', 'seller-schedule-input', 'seller-delivery-self-report']) {
+      expect(screen.queryByTestId(id)).toBeNull();
+    }
     cleanup();
     renderShelf(fixture(), undefined);
-    expect(screen.getByTestId('seller-available-toggle')).toBeDisabled();
-    expect(screen.getByTestId('seller-schedule-input')).toBeDisabled();
-    expect(screen.getByTestId('seller-schedule-save')).toBeDisabled();
-    expect(screen.getByTestId('seller-delivery-login-hint')).toHaveTextContent('登录后');
+    expect(screen.queryByTestId('seller-delivery-panel')).toBeNull();
   });
-
   test('在售卡展示挂单说明，免费挂单显示「免费送」；备货卡也能看到旧的挂单说明', () => {
     renderShelf();
     expect(screen.getByTestId('onsale-note-s1')).toHaveTextContent('晚上八点后交付');

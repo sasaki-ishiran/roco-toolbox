@@ -1,3 +1,4 @@
+import type { OnlineStatusPreview } from '../api/onlineStatus';
 import { allNatureNames, species } from '../data/catalog';
 import { SPECIES_CHAR_PINYIN } from '../data/rareShinySpecies';
 import { POKEDEX_ENTRIES } from './pokedex';
@@ -30,6 +31,8 @@ export interface BlessingItem {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需查在线） */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（仅读缓存，不自动查上游） */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;
@@ -51,6 +54,8 @@ export interface BlessingPublishInput {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需查在线） */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（仅读缓存，不自动查上游） */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;
@@ -128,13 +133,15 @@ export function speciesHasShiny(speciesId: number): boolean {
   return !NO_SHINY_SPECIES.has(speciesId);
 }
 
-/** 特长筛选的展示顺序（前 9 个是游戏里已有的；其它/未收录的排在后面）。 */
+/** 特长筛选的固定展示顺序（10 个已登记名字；目录外旧值在列表末尾追加）。 */
 export const BLESSING_SPECIALITY_ORDER = [
   '同乘', '疾行', '奇袭', '灵巧', '无畏', '亲密', '家里蹲', '爱分享', '热心教', '慈悲为怀',
 ];
 
 /** 筛选值：特长「无」 */
 export const NO_SPECIALITY = '__none__';
+/** 筛选值：任意带特长的精灵（发布弹层的快捷筛选） */
+export const HAS_SPECIALITY = '__has__';
 
 export function isBlessExcluded(speciesId: number): boolean {
   return BLESSING_EXCLUDED_SPECIES.has(speciesId);
@@ -234,24 +241,49 @@ export function toBlessingPublishInput(pet: BlessablePet): BlessingPublishInput 
   };
 }
 
+/** 单个值（旧单选兼容）或一组值（多选，组内 OR）；Set 来自 UI 状态。 */
+export type BlessingFilterValue = string | readonly string[] | ReadonlySet<string>;
+
 export interface BlessingFilter {
-  nature?: string;
-  speciality?: string;
+  nature?: BlessingFilterValue;
+  speciality?: BlessingFilterValue;
   /** `${speciesId}:s|n`；空 = 全部 */
   species?: string;
 }
 
+/** 把单选/多选值统一展开成非空值列表；空 = 该维度不限。 */
+export function blessingFilterValues(value?: BlessingFilterValue): string[] {
+  if (!value) return [];
+  if (typeof value === 'string') return value ? [value] : [];
+  return [...value].filter(Boolean);
+}
+
+/** 条目是否命中特长筛选：具名特长、无特长、任意带特长都按并集处理。 */
+export function blessingSpecialityMatches(
+  speciality: string,
+  selected: readonly string[] | ReadonlySet<string>,
+): boolean {
+  const values = [...selected];
+  if (values.length === 0) return true;
+  for (const value of values) {
+    if (value === NO_SPECIALITY) {
+      if (!speciality) return true;
+    } else if (value === HAS_SPECIALITY) {
+      if (speciality) return true;
+    } else if (speciality === value) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function filterBlessings(items: readonly BlessingItem[], filter: BlessingFilter): BlessingItem[] {
-  const nature = filter.nature ?? '';
-  const speciality = filter.speciality ?? '';
+  const natures = blessingFilterValues(filter.nature);
+  const specialities = blessingFilterValues(filter.speciality);
   const species = filter.species ?? '';
   return items.filter((item) => {
-    if (nature && item.nature !== nature) return false;
-    if (speciality === NO_SPECIALITY) {
-      if (item.speciality) return false;
-    } else if (speciality && item.speciality !== speciality) {
-      return false;
-    }
+    if (natures.length > 0 && !natures.includes(item.nature)) return false;
+    if (!blessingSpecialityMatches(item.speciality, specialities)) return false;
     if (species && blessingSpeciesKey(item.speciesId, item.isShiny) !== species) return false;
     return true;
   });
@@ -289,20 +321,24 @@ export function blessingSpeciesOptions(items: readonly BlessingItem[]): Blessing
   ));
 }
 
-export function blessingNatureOptions(items: readonly BlessingItem[]): string[] {
-  const present = new Set(items.map((item) => item.nature).filter(Boolean));
-  const ordered = allNatureNames.filter((name) => present.has(name));
-  const extra = [...present].filter((name) => !allNatureNames.includes(name)).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
-  return [...ordered, ...extra];
+/**
+ * 性格筛选项（2027-01-01 筛选面板改版）：始终给完整目录，不随接口返回数据缺项。
+ * 旧调用无需传 items；保留可选参数兼容旧签名。
+ */
+export function blessingNatureOptions(_items?: readonly BlessingItem[]): string[] {
+  return [...allNatureNames];
 }
 
-export function blessingSpecialityOptions(items: readonly BlessingItem[]): string[] {
+/**
+ * 特长筛选项：固定 10 个完整目录；数据里出现过的目录外旧值排在末尾。
+ * 以前只返回 present 造成「只有全部特长/无特长」，现改为目录优先。
+ */
+export function blessingSpecialityOptions(items: ReadonlyArray<{ speciality: string }> = []): string[] {
   const present = new Set(items.map((item) => item.speciality).filter(Boolean));
-  const ordered = BLESSING_SPECIALITY_ORDER.filter((name) => present.has(name));
   const extra = [...present]
     .filter((name) => !BLESSING_SPECIALITY_ORDER.includes(name))
     .sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
-  return [...ordered, ...extra];
+  return [...BLESSING_SPECIALITY_ORDER, ...extra];
 }
 
 export function blessingHasNoSpeciality(items: readonly BlessingItem[]): boolean {

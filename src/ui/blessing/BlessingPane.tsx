@@ -8,18 +8,14 @@ import {
 } from '../../api/blessings';
 import {
   blessingCostOf,
-  blessingHasNoSpeciality,
-  blessingNatureOptions,
   blessingSpecialityOptions,
   blessingSpeciesOptionLabel,
   blessingSpeciesOptions,
   canonicalBlessingSpeciesName,
   filterBlessings,
   formatBlessingBonuses,
-  NO_SPECIALITY,
   searchBlessingSpecies,
   speciesHasShiny,
-  type BlessingFilter,
   type BlessingItem,
 } from '../../domain/blessing';
 import type { AccountSnapshot } from '../../domain/parseBackup';
@@ -27,6 +23,7 @@ import { ModalSurface } from '../primitives/ModalSurface';
 import { OnlineStatusBadge } from '../OnlineStatusBadge';
 import { PetAvatar } from '../PetAvatar';
 import { BlessingPublishSheet } from './BlessingPublishSheet';
+import { BlessingFacetFilters } from './BlessingFacetFilters';
 import { buildPosterGroups, posterDateStamp } from './poster';
 import { renderBlessingPosterPng } from './posterCanvas';
 import { popUndoBatch, pushUndoBatch, readUndoBatches, undoStorageKey } from './undoStore';
@@ -70,8 +67,8 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [filterNature, setFilterNature] = useState('');
-  const [filterSpeciality, setFilterSpeciality] = useState('');
+  const [filterNature, setFilterNature] = useState<Set<string>>(() => new Set());
+  const [filterSpeciality, setFilterSpeciality] = useState<Set<string>>(() => new Set());
   const [filterSpecies, setFilterSpecies] = useState('');
   const [speciesQuery, setSpeciesQuery] = useState('');
   const [speciesSuggestOpen, setSpeciesSuggestOpen] = useState(false);
@@ -114,10 +111,8 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
     if (!me) setPublishOpen(false);
   }, [me]);
 
-  const natureOptions = useMemo(() => blessingNatureOptions(items), [items]);
   const specialityOptions = useMemo(() => blessingSpecialityOptions(items), [items]);
   const speciesOptions = useMemo(() => blessingSpeciesOptions(items), [items]);
-  const hasNoSpeciality = useMemo(() => blessingHasNoSpeciality(items), [items]);
   const mineItems = useMemo(() => items.filter((item) => item.mine), [items]);
   const uidByAccount = useMemo(() => {
     const map = new Map<string, string>();
@@ -136,17 +131,21 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
   const lastBatch = undoStack.length > 0 ? undoStack[undoStack.length - 1] : null;
   const undoIds = lastBatch ? lastBatch.filter((id) => mineIds.has(id)) : [];
   const existingKeys = useMemo(() => new Set(mineItems.map((item) => item.petKey)), [mineItems]);
-  const filter: BlessingFilter = {
-    nature: filterNature,
-    speciality: filterSpeciality,
-    species: filterSpecies,
-  };
-  const visibleItems = useMemo(() => filterBlessings(items, filter), [items, filterNature, filterSpeciality, filterSpecies]);
+  const visibleItems = useMemo(
+    () => filterBlessings(items, {
+      nature: filterNature,
+      speciality: filterSpeciality,
+      species: filterSpecies,
+    }),
+    [items, filterNature, filterSpeciality, filterSpecies],
+  );
   const speciesSuggestions = useMemo(() => searchBlessingSpecies(speciesOptions, speciesQuery).slice(0, 8), [speciesOptions, speciesQuery]);
-  const hasFilter = Boolean(filterNature || filterSpeciality || filterSpecies || speciesQuery.trim());
+  const hasFilter = filterNature.size > 0
+    || filterSpeciality.size > 0
+    || Boolean(filterSpecies || speciesQuery.trim());
   const clearFilters = () => {
-    setFilterNature('');
-    setFilterSpeciality('');
+    setFilterNature(new Set());
+    setFilterSpeciality(new Set());
     setFilterSpecies('');
     setSpeciesQuery('');
     setSpeciesSuggestOpen(false);
@@ -307,7 +306,7 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
     <section className="space-y-2.5" data-testid="blessing-pane">
       <div className="flex items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface px-3 py-2.5 shadow-card" data-testid="blessing-rules">
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-extrabold text-ink-strong">精灵赐福</h3>
+          <h3 className="text-sm font-extrabold text-ink-strong">玩法说明</h3>
           <p className="mt-0.5 truncate text-[11px] text-ink-soft">
             复制性格 / 三维 / 特长 · 异色 3 项坠 / 普通 1 项坠
           </p>
@@ -318,7 +317,7 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
           data-testid="blessing-rules-open"
           className="min-h-8 shrink-0 rounded-full border border-line bg-surface-sunken px-3 text-[11px] font-bold text-ink-strong active:opacity-80"
         >
-          玩法说明
+          查看规则
         </button>
       </div>
 
@@ -501,28 +500,15 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
             </div>
           ) : null}
         </div>
-        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-          <select
-            value={filterNature}
-            onChange={(e) => setFilterNature(e.target.value)}
-            aria-label="筛选性格"
-            data-testid="blessing-filter-nature"
-            className={`min-h-10 w-full rounded-xl border px-2 text-xs font-semibold ${filterNature ? 'border-accent-line bg-accent-soft text-accent-strong' : 'border-line bg-surface text-ink-strong'}`}
-          >
-            <option value="">全部性格</option>
-            {natureOptions.map((nature) => <option key={nature} value={nature}>{nature}</option>)}
-          </select>
-          <select
-            value={filterSpeciality}
-            onChange={(e) => setFilterSpeciality(e.target.value)}
-            aria-label="筛选特长"
-            data-testid="blessing-filter-speciality"
-            className={`min-h-10 w-full rounded-xl border px-2 text-xs font-semibold ${filterSpeciality ? 'border-accent-line bg-accent-soft text-accent-strong' : 'border-line bg-surface text-ink-strong'}`}
-          >
-            <option value="">全部特长</option>
-            {specialityOptions.map((speciality) => <option key={speciality} value={speciality}>{speciality}</option>)}
-            {hasNoSpeciality ? <option value={NO_SPECIALITY}>无特长</option> : null}
-          </select>
+        <div className="mt-1.5">
+          <BlessingFacetFilters
+            variant="browse"
+            natures={filterNature}
+            onNaturesChange={setFilterNature}
+            specialities={filterSpeciality}
+            onSpecialitiesChange={setFilterSpeciality}
+            specialityOptions={specialityOptions}
+          />
         </div>
         {hasFilter ? (
           <button
@@ -613,6 +599,7 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
                     </span>
                     <OnlineStatusBadge
                       uid={item.gameUid || (item.mine ? uidByAccount.get(item.gameAccount) : null) || item.gameAccount}
+                      initialStatus={item.lastOnlineStatus}
                       compact
                       testId={`blessing-online-status-${item.id}`}
                     />

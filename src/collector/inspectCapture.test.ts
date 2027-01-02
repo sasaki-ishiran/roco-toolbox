@@ -64,4 +64,32 @@ describe('AC-55 战斗卡：体重百分位用真实区间、体型牌按真实�
   test('体重到底但身高正常 → 不算小不点（必须两维同时）', () => {
     expect(encounterOf(25320, 70).bodyKinds).toEqual([]);
   });
+
+  test('field 45 变异位掩码与 bloodId=24 奇异血脉映射到 mutation 与 kinds', () => {
+    const shiny = seasonEncounterOf({
+      formId: 1662, guardName: '美好的记忆', unitId: 3070, level: 43, natureId: 2,
+      natureConfirmed: true, genderId: 1, height: 79, weight: 15745, bloodId: 0, voiceDb: 0, mutation: 1,
+    })!;
+    expect(shiny.mutation).toBe(1);
+    expect(shiny.kinds).toEqual(['shiny']);
+
+    const polluted = seasonEncounterOf({
+      formId: 1659, guardName: '酸涩的记忆', unitId: 3209, level: 42, natureId: 23,
+      natureConfirmed: true, genderId: 2, height: 87, weight: 36280, bloodId: 0, voiceDb: 98, mutation: 32,
+    })!;
+    expect(polluted.mutation).toBe(32);
+    expect(polluted.kinds).toEqual(['pollution', 'big', 'high']);
+
+    const exotic = seasonEncounterOf({
+      formId: 1660, guardName: '奇妙的记忆', unitId: 3070, level: 41, natureId: 10,
+      natureConfirmed: true, genderId: 1, height: 81, weight: 15865, bloodId: 24, voiceDb: 59, mutation: 0,
+    })!;
+    expect(exotic.kinds).toEqual(['exotic']);
+
+    const colorful = seasonEncounterOf({
+      formId: 1662, guardName: '美好的记忆', unitId: 3209, level: 42, natureId: 23,
+      natureConfirmed: true, genderId: 1, height: 70, weight: 30000, bloodId: 0, voiceDb: -97, mutation: 8,
+    })!;
+    expect(colorful.kinds).toEqual(['colorful', 'low']);
+  });
 });

@@ -108,7 +108,7 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
     window.localStorage.clear();
   });
 
-  test('修复 1：App 进入附近页时上报 tab_view { tab: "nearby" } 而非 "profile"，同时顶栏仍高亮「首页」', async () => {
+  test('修复 1：App 进入附近页时上报 tab_view { tab: "nearby" } 而非 "profile"，并隐藏外层顶栏与 TabNav', async () => {
     presetFirstRunSeen();
     render(<App />);
     const nearbyMore = await screen.findByTestId('profile-nearby-more', {}, { timeout: 10000 });
@@ -119,7 +119,18 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
       expect(trackSpy).toHaveBeenCalledWith('tab_view', { tab: 'nearby' });
     });
     expect(trackSpy).not.toHaveBeenCalledWith('tab_view', { tab: 'profile' });
-    // 顶栏 UI 高亮保持在「首页」
+    // 进入附近雷达拓展玩法浮层后，TabNav 保持挂载不卸载但对辅助技术隐藏（由 z-40 浮层覆盖）
+    expect(
+      screen.getByTestId('tab-nav-segments').closest('nav[data-tour="tab-nav"]'),
+    ).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('nearby-back-home')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('nearby-back-home'));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('tab-nav-segments').closest('nav[data-tour="tab-nav"]'),
+      ).not.toHaveAttribute('aria-hidden'),
+    );
     expect(screen.getByRole('button', { name: '首页' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -471,9 +482,11 @@ describe('功能级使用埋点（12 事件 + 2 漏报修复）', () => {
     const onManageBattle = vi.fn();
     render(<NearbyAlertCard onManageTargets={onManageTargets} onManageBattle={onManageBattle} />);
 
+    fireEvent.click(screen.getByTestId('nearby-alert-toggle'));
     fireEvent.click(screen.getByTestId('nearby-alert-targets'));
     expect(trackSpy).toHaveBeenCalledWith('nearby_alert_action', { action: 'manage_targets' });
 
+    fireEvent.click(screen.getByTestId('nearby-alert-toggle'));
     fireEvent.click(screen.getByTestId('nearby-alert-battle'));
     expect(trackSpy).toHaveBeenCalledWith('nearby_alert_action', { action: 'battle_settings' });
   });

@@ -204,17 +204,53 @@
   display: flex; flex-direction: column; gap: 6px;
 }
 
-/* sibling strip */
-.mp1-sibling-strip { display: flex; gap: 5px; overflow-x: auto; padding: 1px 0 2px; scrollbar-width: none; flex: 0 0 auto; }
-.mp1-sibling-strip::-webkit-scrollbar { display: none; }
-.mp1-sib {
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; border: 1px solid #dbe3ec;
-  background: #f8fafc; border-radius: 999px; padding: 5px 9px; font-size: 11px; color: #475569;
-  white-space: nowrap; min-height: 30px; line-height: 1.2;
+/* 同类型的其他蛋（2027-01-01 蛋详情定稿：从价格小标签条改为简略蛋列表，每行一只蛋） */
+.mp1-sib-sec { background: #fff; }
+.mp1-sib-list { display: flex; flex-direction: column; gap: 6px; }
+.mp1-sib-row {
+  display: flex; align-items: flex-start; gap: 7px; width: 100%; min-width: 0;
+  padding: 8px 8px 7px; border: 1px solid #e2e8f0; border-radius: 12px;
+  background: #fff; text-align: left; color: var(--mp1-ink);
+  transition: border-color .12s, background-color .12s;
 }
-.mp1-sib[aria-selected="true"] { background: #ecfdf5; border-color: #34d399; color: #065f46; font-weight: 700; }
-.mp1-sib .mp1-sib-flag { font-size: 9px; padding: 1px 4px; border-radius: 4px; background: #fef3c7; color: #92400e; font-weight: 600; }
-.mp1-sib .mp1-sib-flag.mp1-ordered { background: #e2e8f0; color: #475569; }
+.mp1-sib-row:hover { border-color: #a7f3d0; background: #f6fef9; }
+.mp1-sib-row:active { background: #ecfdf5; }
+.mp1-sib-egg { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 34px; }
+.mp1-sib-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mp1-sib-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 5px; min-width: 0; }
+.mp1-sib-name {
+  font-size: 12.5px; font-weight: 800; line-height: 1.35; color: var(--mp1-ink);
+  white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+}
+.mp1-sib-seller { font-size: 10px; line-height: 1.45; color: #64748b; min-width: 0; overflow-wrap: anywhere; }
+.mp1-sib-price {
+  margin-left: auto; flex: 0 0 auto; font-size: 10px; line-height: 1.35; color: #059669;
+  font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.mp1-sib-price b { font-size: 14px; font-weight: 800; color: var(--mp1-em-d); letter-spacing: -.2px; }
+.mp1-sib-price.mp1-free { color: var(--mp1-em-d); font-weight: 800; font-size: 12px; }
+.mp1-sib-switch { flex: 0 0 auto; align-self: center; font-size: 10px; font-weight: 700; color: var(--mp1-em-d); white-space: nowrap; }
+.mp1-sib-attrs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; min-width: 0; }
+.mp1-sib-chip { display: inline-flex; align-items: center; gap: 2px; border-radius: 6px; padding: 1px 5px; font-size: 9.5px; line-height: 1.5; white-space: nowrap; }
+.mp1-sib-c-nature { background: #fef3c7; color: #92400e; }
+.mp1-sib-c-body { background: #e0f2fe; color: #075985; }
+.mp1-sib-c-voice { background: #ede9fe; color: #5b21b6; }
+.mp1-sib-chip.mp1-missing { background: #f1f5f9; color: #94a3b8; }
+.mp1-sib-c-green { background: #dcfce7; color: #166534; font-weight: 600; }
+.mp1-sib-c-green img { width: 10px; height: 10px; object-fit: contain; }
+.mp1-sib-c-sys { background: #dbeafe; color: #1d4ed8; font-weight: 600; }
+.mp1-sib-c-own { background: #fef3c7; color: #92400e; font-weight: 700; }
+.mp1-sib-c-ordered { background: #e2e8f0; color: #475569; font-weight: 600; }
+.mp1-sib-size {
+  display: flex; flex-wrap: wrap; gap: 1px 10px; font-size: 10px; line-height: 1.5;
+  color: #64748b; font-variant-numeric: tabular-nums;
+}
+.mp1-sib-more {
+  display: block; width: 100%; margin-top: 6px; min-height: 34px; padding: 6px 8px;
+  border: 1px dashed #a7f3d0; border-radius: 10px; background: #f0fdf4; color: var(--mp1-em-d);
+  font-size: 11px; font-weight: 700; text-align: center;
+}
+.mp1-sib-more:active { background: #dcfce7; }
 
 /* sections */
 .mp1-sec { background: #f8fafc; border: 1px solid #e8eef5; border-radius: 12px; padding: 8px 10px; flex: 0 0 auto; }
@@ -237,10 +273,36 @@
 .mp1-specs dt { font-size: 10px; color: #94a3b8; white-space: nowrap; flex: 0 0 auto; }
 .mp1-specs dd { margin: 0; font-size: 11px; font-weight: 600; color: #334155; white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .mp1-sys-tag { color: #1d4ed8; background: #eff6ff; border-radius: 4px; padding: 1px 4px; font-size: 10px; font-weight: 700; margin-left: 1px; }
-.mp1-trust-line { display: flex; align-items: center; gap: 5px; margin: 6px 0 0; font-size: 11px; color: #64748b; flex-wrap: wrap; line-height: 1.35; }
-.mp1-trust-line b { color: #334155; font-weight: 700; }
-.mp1-trust-line .mp1-dot { color: #cbd5e1; }
 .mp1-sys-note { margin: 5px 0 0; font-size: 10px; line-height: 1.45; color: #2563eb; background: #eff6ff; border-radius: 0.5rem; padding: 3px 7px; }
+
+/* 当前蛋的卖家小卡（2027-01-01 定稿）：卖家只是这只蛋的属性，不再是详情里的小链接 */
+.mp1-seller-card {
+  margin-top: 8px; padding: 9px 10px 10px; border: 1px solid #d1fae5;
+  border-radius: 12px; background: #f0fdf4; display: flex; flex-direction: column; gap: 8px; min-width: 0;
+}
+.mp1-sc-head { display: flex; align-items: flex-start; gap: 9px; min-width: 0; }
+.mp1-sc-avatar {
+  flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; background: #d1fae5; color: #047857;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 800; line-height: 1;
+}
+.mp1-sc-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.mp1-sc-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; min-width: 0; }
+.mp1-sc-role { font-size: 9.5px; color: #64748b; font-weight: 600; line-height: 1.4; }
+.mp1-sc-name { font-size: 13.5px; font-weight: 800; line-height: 1.3; color: var(--mp1-ink); overflow-wrap: anywhere; }
+.mp1-sc-stat {
+  font-size: 9.5px; line-height: 1.4; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0;
+  border-radius: 999px; padding: 1px 6px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.mp1-sc-trust { margin: 0; font-size: 11px; line-height: 1.4; font-weight: 600; color: #047857; }
+.mp1-sc-schedule { margin: 0; font-size: 10px; line-height: 1.45; color: #64748b; }
+.mp1-sc-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; min-width: 0; }
+.mp1-sc-profile-btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 0 13px;
+  border-radius: 999px; border: 1px solid #a7f3d0; background: #fff; color: var(--mp1-em-d);
+  font-size: 11.5px; font-weight: 700; white-space: nowrap;
+}
+.mp1-sc-profile-btn:hover { background: #ecfdf5; }
+.mp1-sc-profile-btn:active { background: #d1fae5; }
 
 /* parents: isomorphic to PairingPetCard */
 .mp1-parents-sec { background: #fff; }
@@ -370,9 +432,6 @@
   width: 18px; height: 18px; border-radius: 50%; background: #d1fae5; color: #047857;
   display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; line-height: 1;
 }
-.mp1-trust-extra { margin: 4px 0 0; font-size: 10.5px; line-height: 1.4; color: #475569; }
-.mp1-deliverable, .mp1-schedule { margin: 4px 0 0; font-size: 10.5px; line-height: 1.4; color: #047857; }
-.mp1-schedule { color: #475569; }
 .mp1-listing-note {
   margin: 6px 0 0; border: 1px solid #e2e8f0; border-radius: 9px; background: #f8fafc;
   padding: 6px 8px; display: flex; flex-direction: column; gap: 2px;
@@ -405,20 +464,20 @@
 .mp1-profile-overlay { z-index: 90; }
 .mp1-profile-state { padding: 18px 6px; text-align: center; font-size: 12px; color: #64748b; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .mp1-profile-error p { margin: 0; color: #b91c1c; font-size: 12px; line-height: 1.5; }
-.mp1-profile-hero { display: flex; gap: 9px; align-items: center; }
+.mp1-profile-hero { display: flex; gap: 9px; align-items: flex-start; min-width: 0; }
 .mp1-profile-avatar {
-  width: 42px; height: 42px; border-radius: 50%; background: #d1fae5; color: #047857;
+  width: 42px; height: 42px; border-radius: 12px; background: #d1fae5; color: #047857;
   display: inline-flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 800; flex: 0 0 auto;
 }
-.mp1-profile-hero-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.mp1-profile-hero-main { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; }
+.mp1-profile-online { flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: flex-end; max-width: 100%; }
 .mp1-profile-name { margin: 0; font-size: 15px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mp1-profile-trust { margin: 0; font-size: 11px; color: #047857; font-weight: 600; line-height: 1.4; }
 .mp1-profile-joined { margin: 0; font-size: 10px; color: #64748b; line-height: 1.4; }
 .mp1-profile-stats { display: flex; flex-wrap: wrap; gap: 5px; }
 .mp1-profile-stat { background: #f8fafc; border: 1px solid #e8eef5; border-radius: 8px; padding: 4px 7px; font-size: 10.5px; color: #334155; line-height: 1.35; }
 .mp1-profile-stat.mp1-profile-free { background: #ecfdf5; border-color: #a7f3d0; color: #047857; font-weight: 600; }
-.mp1-profile-status { border: 1px solid #d1fae5; background: #ecfdf5; border-radius: 10px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
-.mp1-profile-available { margin: 0; font-size: 11.5px; font-weight: 700; color: #047857; line-height: 1.4; }
+.mp1-profile-status { border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 10px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
 .mp1-profile-schedule { margin: 0; font-size: 11px; color: #475569; line-height: 1.4; }
 .mp1-profile-ratings { display: flex; flex-direction: column; gap: 5px; }
 .mp1-profile-ratings h3 { margin: 0; font-size: 12.5px; font-weight: 800; }

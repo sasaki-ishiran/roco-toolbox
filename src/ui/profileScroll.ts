@@ -7,14 +7,18 @@ import type { AppNavigation } from './navigation';
  * 不做全局路由的滚动恢复（那是 C 类改版，不在这一轮）：别的页面切换仍然回顶部。
  */
 
-/** 离开「我的」首页去二级分区时，记下当前位置；其他跳转一律返回 null。 */
+/** 离开「我的」首页去二级分区或拓展玩法二级页时，记下当前位置；其他跳转一律返回 null。 */
 export function rememberProfileScroll(
   from: Pick<AppNavigation, 'page' | 'profileSection'>,
-  to: Pick<AppNavigation, 'page' | 'profileSection'>,
+  to: Pick<AppNavigation, 'page' | 'profileSection'> & { blessingFromProfile?: boolean },
   scrollY: number,
 ): number | null {
   const leavingHome = from.page === 'profile' && from.profileSection === 'data';
-  const enteringSubPage = to.page === 'profile' && to.profileSection !== 'data';
+  const enteringSubPage =
+    (to.page === 'profile' && to.profileSection !== 'data') ||
+    to.page === 'nearby' ||
+    to.page === 'home' ||
+    (to.page === 'groups' && Boolean(to.blessingFromProfile));
   if (!leavingHome || !enteringSubPage) return null;
   // 停在全页最上面（没滚过）就不必记：返回时本来就该在顶部
   if (!Number.isFinite(scrollY) || scrollY <= 0) return null;

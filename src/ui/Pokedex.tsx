@@ -37,8 +37,8 @@ import {
 } from '../domain/pokedex';
 import { EggGroupTile } from './primitives/EggGroupTile';
 import { FilterAccordion } from './FilterAccordion';
-import { PetAvatar } from './PetAvatar';
 import { PokedexTypeIcon } from './PokedexTypeIcon';
+import { PokedexAvatar } from './pokedex/PokedexAvatar';
 import { useOwnedPets } from './useOwnedPets';
 import { useAccountFilter } from './accountFilterStore';
 import { useLandscape } from './useWideLandscape';
@@ -53,6 +53,8 @@ export interface PokedexProps {
 
 /** 首屏卡片数；滚到底部哨兵进入预加载区后每次再露出 48 张。 */
 const PAGE_SIZE = 48;
+/** 列表下滑超过这个距离才显示「回到顶部」悬浮按钮。 */
+const SCROLL_TOP_BUTTON_THRESHOLD = 360;
 
 const OWNED_OPTIONS: ReadonlyArray<{ value: PokedexOwnedFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -126,7 +128,19 @@ function eggSizeIconSources(eggFile: string | undefined, gameId: number): string
 function EggSizeIcon({ eggFile, gameId, name }: { eggFile: string | undefined; gameId: number; name: string }) {
   const [failed, setFailed] = useState<string[]>([]);
   const url = eggSizeIconSources(eggFile, gameId).find((source) => !failed.includes(source));
-  if (!url) return null;
+  if (!url) {
+    return (
+      <span
+        data-testid="pokedex-egg-size-icon-fallback"
+        role="img"
+        aria-label={`${name}的蛋图暂无收录`}
+        title="暂无蛋图"
+        className="inline-flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-meta text-slate-500"
+      >
+        暂无蛋图
+      </span>
+    );
+  }
   return (
     <img
       data-testid="pokedex-egg-size-icon"
@@ -259,7 +273,7 @@ function PokedexCard({
         </span>
       </span>
       <span className="pokedex-card-avatar-wrap art flex items-center justify-center">
-        <PetAvatar gameId={entry.gameId} name={entry.name} size={72} className="pokedex-card-avatar" />
+        <PokedexAvatar gameId={entry.gameId} name={entry.name} size={72} className="pokedex-card-avatar" />
       </span>
       <strong className="pokedex-card-name block w-full truncate text-center text-sm font-semibold leading-tight text-slate-800">
         {entry.name}
@@ -644,7 +658,7 @@ function PokedexDetail({
         <div className="profile">
           <section className="pokedex-detail-identity identity">
             <div className="hero">
-              <div className="art"><PetAvatar gameId={entry.gameId} name={entry.name} size={72} /></div>
+              <div className="art"><PokedexAvatar gameId={entry.gameId} name={entry.name} size={72} /></div>
               <div>
                 <small className="dex-hero-meta">
                   No.{entry.number} {stageLabel(entry.stage)}{' '}
@@ -667,7 +681,7 @@ function PokedexDetail({
                 <button type="button" key={form.key} data-testid={`form-${form.gameId}`}
                   aria-pressed={form.key === entry.key} title={[form.name,form.form].join(' ')}
                   onClick={() => onSelect(form.key)}>
-                  <PetAvatar gameId={form.gameId} name={form.name} size={40} />
+                  <PokedexAvatar gameId={form.gameId} name={form.name} size={40} />
                   <span>
                     {form.stage === 4 && form.form && forms.some(other => other.stage !== 4 && other.form === form.form) ? '首领·' : ''}
                     {forms.some(other => other !== form && other.name === form.name) ? form.form || form.name : form.name}
@@ -877,6 +891,38 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
   const [sortKey, setSortKey] = useState<PokedexSortKey>('number');
   const [sortDirection, setSortDirection] = useState<PokedexSortDirection>('asc');
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  const restoreFrame = useRef<number | null>(null);
+  const restoreTimer = useRef<number | null>(null);
+
+  const cancelPendingScrollRestore = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    if (restoreFrame.current !== null) {
+      if (typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(restoreFrame.current);
+      }
+      restoreFrame.current = null;
+    }
+    if (restoreTimer.current !== null) {
+      window.clearTimeout(restoreTimer.current);
+      restoreTimer.current = null;
+    }
+  }, []);
+
+  const scheduleScrollRestoreFrame = useCallback((callback: () => void) => {
+    if (typeof window === 'undefined') return;
+    if (typeof window.requestAnimationFrame === 'function') {
+      restoreFrame.current = window.requestAnimationFrame(() => {
+        restoreFrame.current = null;
+        callback();
+      });
+      return;
+    }
+    restoreTimer.current = window.setTimeout(() => {
+      restoreTimer.current = null;
+      callback();
+    }, 0);
+  }, []);
 
   // 拥有统计只算未被账号筛选排除的精灵：与看板 / 收集进度口径一致。
   const effectiveOwned = useMemo(
@@ -921,22 +967,51 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
     const prev = prevSelectedKey.current;
     prevSelectedKey.current = selectedKey;
     if (prev === selectedKey) return;
+    cancelPendingScrollRestore();
     const ancestor = getAncestorCollectionMain(scrollRef.current);
     if (selectedKey) {
       setContainerScrollTop(scrollRef.current, 0);
       setContainerScrollTop(ancestor, 0);
       setWindowScrollY(0);
-    } else {
-      setContainerScrollTop(scrollRef.current, listScroll.current.top);
-      setContainerScrollTop(ancestor, listScroll.current.ancestorTop);
-      setWindowScrollY(listScroll.current.y);
+      return;
     }
-  }, [selectedKey]);
+    if (!prev) return;
+    const restore = () => {
+      setContainerScrollTop(scrollRef.current, listScroll.current.top);
+      setContainerScrollTop(
+        getAncestorCollectionMain(scrollRef.current),
+        listScroll.current.ancestorTop,
+      );
+      setWindowScrollY(listScroll.current.y);
+    };
+    restore();
+    // 浏览器对 history 返回还有一次自己的滚动恢复，可能在 layout effect 之后
+    // 把位置改回顶部；再补一帧（连同下一帧兜底），确保保留用户离开列表前的 scrollY。
+    scheduleScrollRestoreFrame(() => {
+      restore();
+      scheduleScrollRestoreFrame(restore);
+    });
+  }, [selectedKey, cancelPendingScrollRestore, scheduleScrollRestoreFrame]);
 
   useLayoutEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    cancelPendingScrollRestore();
+    setContainerScrollTop(scrollRef.current, 0);
+    setContainerScrollTop(getAncestorCollectionMain(scrollRef.current), 0);
+    setWindowScrollY(0);
     listScroll.current = { y: 0, top: 0, ancestorTop: 0 };
-  }, [filters, collapseForms, sortKey, sortDirection]);
+    setShowScrollTop(false);
+  }, [filters, collapseForms, sortKey, sortDirection, cancelPendingScrollRestore]);
+
+  useEffect(() => () => cancelPendingScrollRestore(), [cancelPendingScrollRestore]);
+
+  const scrollListToTop = () => {
+    cancelPendingScrollRestore();
+    setContainerScrollTop(scrollRef.current, 0);
+    setContainerScrollTop(getAncestorCollectionMain(scrollRef.current), 0);
+    setWindowScrollY(0);
+    listScroll.current = { y: 0, top: 0, ancestorTop: 0 };
+    setShowScrollTop(false);
+  };
 
   const updateFilters = (patch: Partial<PokedexFilters>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -1039,6 +1114,30 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
   useCollapsibleRailPanel(railPanelRef);
   const showRail = landscape && isList;
   const railOpen = railSlide?.open ?? true;
+
+  /** 「回到顶部」悬浮按钮：竖屏看 window 滚动，横屏看 .pokedex-main 内部滚动。 */
+  useEffect(() => {
+    if (!isList) {
+      setShowScrollTop(false);
+      return;
+    }
+    const node = scrollRef.current;
+    const update = () => {
+      const innerTop = node?.scrollTop ?? 0;
+      const windowTop =
+        typeof window === 'undefined'
+          ? 0
+          : window.scrollY || document.scrollingElement?.scrollTop || 0;
+      setShowScrollTop(Math.max(innerTop, windowTop) > SCROLL_TOP_BUTTON_THRESHOLD);
+    };
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    node?.addEventListener('scroll', update, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', update);
+      node?.removeEventListener('scroll', update);
+    };
+  }, [isList, landscape]);
 
   const tags = [
     { key: 'types', text: filters.types.map(pokedexTypeLabel).join('、') },
@@ -1321,6 +1420,13 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
       )}
 
       <PokedexAttribution />
+      {showScrollTop ? (
+        <div
+          data-testid="pokedex-back-to-top-spacer"
+          aria-hidden="true"
+          className="h-32 shrink-0 landscape:h-52"
+        />
+      ) : null}
     </>
   );
 
@@ -1360,6 +1466,18 @@ export function Pokedex({ onDetailChange }: PokedexProps) {
           </div>
         </div>
       )}
+      {!selectedEntry && showScrollTop ? (
+        <button
+          type="button"
+          data-testid="pokedex-back-to-top"
+          aria-label="回到顶部"
+          title="回到顶部"
+          onClick={scrollListToTop}
+          className="fixed bottom-40 right-4 z-40 inline-flex h-12 w-12 touch-manipulation items-center justify-center rounded-full border border-emerald-200 bg-white/95 text-xl font-semibold text-emerald-800 shadow-lg backdrop-blur active:scale-95"
+        >
+          <span aria-hidden="true">↑</span>
+        </button>
+      ) : null}
     </main>
   );
 }

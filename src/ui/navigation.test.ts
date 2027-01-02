@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import {
+  blessingOpenPending,
   eggStockPending,
   focusPending,
   initialNavigation,
+  isSubpageNavigation,
   legacyLocation,
   resolveNavigation,
   type AppNavigation,
@@ -318,5 +320,66 @@ describe('legacyLocation：新页面写回旧键', () => {
       expect(['dashboard', 'myPets', 'coverage', 'swap', 'import']).toContain(legacy.lastTab);
       expect(legacy.lastTab).not.toBe('market');
     }
+  });
+});
+
+describe('2027-01-01 6+4：只有 4 个扩展玩法是独立二级页，6 个核心常用回页内', () => {
+  test('一级 4 主页（首页工作台 / 看板 / 收集主视图 / 换蛋主视图）均返回 false', () => {
+    const profileHome = initialNavigation('import', null);
+    expect(isSubpageNavigation(profileHome)).toBe(false);
+    expect(isSubpageNavigation(resolveNavigation(profileHome, { type: 'tab', page: 'dashboard' }))).toBe(false);
+    expect(isSubpageNavigation(resolveNavigation(profileHome, { type: 'tab', page: 'collection' }))).toBe(false);
+    expect(isSubpageNavigation(resolveNavigation(profileHome, { type: 'tab', page: 'groups' }))).toBe(false);
+    expect(isSubpageNavigation(resolveNavigation(profileHome, { type: 'open-market', view: 'browse' }))).toBe(false);
+  });
+
+  test('从首页点图鉴 / 背包 / 母本仍是收集页子视图，不隐藏主 Tab、不套全屏壳', () => {
+    const fromDashboard = resolveNavigation(initialNavigation('dashboard', null), {
+      type: 'open-collection',
+      location: { kind: 'studs', view: 'coverage' },
+    });
+    expect(fromDashboard.collectionFromProfile).toBe(false);
+    expect(isSubpageNavigation(fromDashboard)).toBe(false);
+
+    const fromHome = resolveNavigation(initialNavigation('import', null), {
+      type: 'open-collection',
+      location: { kind: 'pokedex' },
+    });
+    expect(fromHome.collectionFromProfile).toBe(false);
+    expect(isSubpageNavigation(fromHome)).toBe(false);
+
+    // 在收集页内切换视图仍是一级收集页
+    const switchedInSubpage = resolveNavigation(fromHome, {
+      type: 'open-collection',
+      location: { kind: 'inventory' },
+    });
+    expect(switchedInSubpage.collectionFromProfile).toBe(false);
+    expect(isSubpageNavigation(switchedInSubpage)).toBe(false);
+
+    const backHome = resolveNavigation(switchedInSubpage, { type: 'open-profile', section: 'data' });
+    expect(backHome.collectionFromProfile).toBe(false);
+    expect(isSubpageNavigation(backHome)).toBe(false);
+  });
+
+  test('附近 / 家园 / 精灵赐福是独立二级页；蛋仓、我的身份、积分都回页内', () => {
+    const home = initialNavigation('import', null);
+    expect(isSubpageNavigation(resolveNavigation(home, { type: 'tab', page: 'nearby' }))).toBe(true);
+    expect(isSubpageNavigation(resolveNavigation(home, { type: 'tab', page: 'home' }))).toBe(true);
+    expect(isSubpageNavigation(resolveNavigation(home, { type: 'open-profile', section: 'identity' }))).toBe(false);
+    expect(isSubpageNavigation(resolveNavigation(home, { type: 'open-profile', section: 'points' }))).toBe(false);
+
+    const eggStock = resolveNavigation(home, { type: 'open-egg-stock' });
+    expect(eggStock.eggStockFromProfile).toBe(true);
+    expect(isSubpageNavigation(eggStock)).toBe(false);
+
+    const blessing = resolveNavigation(home, { type: 'open-blessing' });
+    expect(blessing.blessingFromProfile).toBe(true);
+    expect(blessingOpenPending(blessing)).toBe(true);
+    expect(isSubpageNavigation(blessing)).toBe(true);
+
+    // 切回换蛋主 Tab 后复位为一级主页
+    const groupsMain = resolveNavigation(blessing, { type: 'tab', page: 'groups' });
+    expect(groupsMain.blessingFromProfile).toBe(false);
+    expect(isSubpageNavigation(groupsMain)).toBe(false);
   });
 });

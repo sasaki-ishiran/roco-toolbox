@@ -9,6 +9,11 @@ import { authFetch, readToken } from './session';
 
 export const ONLINE_STATUS_COST = 5;
 export const ONLINE_STATUS_CACHE_TTL_MS = 10 * 60 * 1000;
+export const OFFLINE_STATUS_CACHE_TTL_MS = 30 * 60 * 1000;
+
+export function onlineStatusTtlMs(online: boolean): number {
+  return online ? ONLINE_STATUS_CACHE_TTL_MS : OFFLINE_STATUS_CACHE_TTL_MS;
+}
 
 export interface OnlineStatusDetail {
   uid: string;
@@ -24,6 +29,17 @@ export interface OnlineStatusView {
   detail: OnlineStatusDetail;
   checkedAt: number;
   expiresAt: number;
+}
+
+/** 列表接口附带的轻量在线状态缓存（兼容 OnlineStatusView）。 */
+export interface OnlineStatusPreview {
+  uid: string;
+  online: boolean;
+  statusText: string;
+  lastLogoutTime?: number | null;
+  checkedAt: number;
+  expiresAt: number;
+  detail?: OnlineStatusDetail;
 }
 
 export interface OnlineStatusQueryResult {
@@ -70,7 +86,7 @@ const memoryCache = new Map<string, OnlineStatusView>();
 export function readLocalOnlineStatus(uid: string, now = Date.now()): OnlineStatusView | null {
   const entry = memoryCache.get(uid);
   if (!entry) return null;
-  if (now >= entry.expiresAt || now - entry.checkedAt >= ONLINE_STATUS_CACHE_TTL_MS) {
+  if (now >= entry.expiresAt || now - entry.checkedAt >= onlineStatusTtlMs(entry.online)) {
     memoryCache.delete(uid);
     return null;
   }
@@ -93,9 +109,12 @@ function newRequestId(): string {
 }
 
 /**
- * 主动查询目标游戏 UID 的在线状态（命中 10 分钟全站共享缓存免费；否则扣 5 积分，上游失败 0 扣分）。
+ * 主动查询目标游戏 UID 的在线状态（默认优先命中全站共享缓存免费；传 `force: true` 时跳过缓存强制实时刷新并扣 5 积分，上游失败 0 扣分）。
  */
-export async function queryOnlineStatus(uid: string): Promise<OnlineStatusQueryResult> {
+export async function queryOnlineStatus(
+  uid: string,
+  options: { force?: boolean } = {},
+): Promise<OnlineStatusQueryResult> {
   const normalized = extractGameUid(uid);
   if (!normalized) {
     throw new OnlineStatusApiError(400, 'INVALID_UID', '请输入合法的数字游戏 UID');
@@ -108,7 +127,11 @@ export async function queryOnlineStatus(uid: string): Promise<OnlineStatusQueryR
   try {
     response = await authFetch('/api/online-status/query', {
       method: 'POST',
-      body: JSON.stringify({ uid: normalized, requestId: newRequestId() }),
+      body: JSON.stringify({
+        uid: normalized,
+        requestId: newRequestId(),
+        ...(options.force ? { force: true } : {}),
+      }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : '';

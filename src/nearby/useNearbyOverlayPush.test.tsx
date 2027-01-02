@@ -1,5 +1,6 @@
 import { act, cleanup, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { resetBattleTargetForTest, setBattleTarget } from '../collector/battleTargetStore';
 import { resetCaptureFocusForTest, setCaptureFocus } from '../collector/captureFocusStore';
 import type { NearbySnapshot } from '../collector/nearbyStore';
 import {
@@ -8,7 +9,11 @@ import {
   writeNearbySnapshot,
 } from '../collector/nearbyStore';
 import { resetNearbyOverlayBridgeForTest } from './overlayBridge';
-import { resetNearbyOverlayPanelsForTest, setNearbyOverlayPanel } from './overlayPanels';
+import {
+  resetNearbyOverlayPanelsForTest,
+  setNearbyOverlayPanel,
+  setNearbyOverlayPanels,
+} from './overlayPanels';
 import { useNearbyOverlayPush } from './useNearbyOverlayPush';
 
 function Harness() {
@@ -54,6 +59,7 @@ describe('useNearbyOverlayPush（应用级悬浮面板推送）', () => {
     resetNearbyOverlayBridgeForTest();
     resetNearbyOverlayPanelsForTest();
     resetCaptureFocusForTest();
+    resetBattleTargetForTest();
     delete (window as unknown as { RocoCapture?: unknown }).RocoCapture;
   });
   afterEach(() => {
@@ -162,12 +168,45 @@ describe('useNearbyOverlayPush（应用级悬浮面板推送）', () => {
     writeNearbySnapshot(snapshot);
     render(<Harness />);
     await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(lastPayload(update).panels).toEqual({ battle: false, nearby: true });
 
     act(() => {
-      setNearbyOverlayPanel('nearby', false);
+      // 主界面当前是跑图雷达：在抽屉里把另一项（战斗）也打开 → 显式双开
+      setNearbyOverlayPanel('battle', true);
     });
 
+    await waitFor(() => expect(lastPayload(update).panels).toEqual({ battle: true, nearby: true }));
+  });
+
+  test('主界面切 Tab 自动联动悬浮窗：单项跟随模式切换，显式双开保持不变', async () => {
+    const update = installShell(() => 'capturing');
+    writeNearbySnapshot(snapshot);
+    render(<Harness />);
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(lastPayload(update).panels).toEqual({ battle: false, nearby: true });
+
+    // 旧版留下的「只开战斗」单项设置不再锁死：主界面是跑图雷达，悬浮窗就是跑图
+    act(() => {
+      setNearbyOverlayPanels({ battle: true, nearby: false });
+    });
+    await waitFor(() => expect(lastPayload(update).panels).toEqual({ battle: false, nearby: true }));
+
+    act(() => {
+      setCaptureFocus('battle');
+    });
     await waitFor(() => expect(lastPayload(update).panels).toEqual({ battle: true, nearby: false }));
+
+    // 用户主动勾成双开后，主界面再切回跑图也保持双开不动
+    act(() => {
+      setNearbyOverlayPanels({ battle: true, nearby: true });
+    });
+    await waitFor(() => expect(lastPayload(update).panels).toEqual({ battle: true, nearby: true }));
+
+    act(() => {
+      setCaptureFocus('nearby');
+    });
+    await waitFor(() => expect(lastPayload(update).panels).toEqual({ battle: true, nearby: true }));
+    expect(lastPayload(update).panels).toEqual({ battle: true, nearby: true });
   });
 
   test('节流窗口内到达的新坐标不丢：窗口结束时尾随补推最新一帧', async () => {
@@ -237,5 +276,81 @@ describe('useNearbyOverlayPush（应用级悬浮面板推送）', () => {
     expect(sent.pets.some((item: { reason: string | null }) => item.reason === 'demand')).toBe(false);
     expect(sent.matched).toBe(2);
     expect(sent.total).toBe(2);
+  });
+
+  test('推给原生悬浮窗的 battle 补齐 kinds/mutation/负分贝/强提醒色，且仅遇敌变化也会重推', async () => {
+    vi.useFakeTimers();
+    const update = installShell(() => 'capturing');
+    // 附近无强提醒宠物，先推一次空遇敌
+    const quietSnapshot: NearbySnapshot = {
+      ...snapshot,
+      pets: [{
+        key: 'plain', cfgId: 10003, petId: 99999, name: '普通精灵', level: 6, voiceDb: 0,
+        weightPct: 50, kinds: [], rare: false, alertReason: null,
+        distanceM: null, pos: { x: 200, y: 0, z: 0 },
+      }],
+      encounter: null,
+    };
+    writeNearbySnapshot(quietSnapshot);
+    render(<Harness />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(lastPayload(update).battle).toBeNull();
+    expect(lastPayload(update).alertTone).toBeNull();
+
+    // 仅遇敌变化（S6 守卫 1660 奇妙的记忆 = 奇异，负分贝 -13，命中战斗目标）→ 必须立即重推
+    act(() => {
+      setBattleTarget({
+        natures: ['大胆'], gender: '', voices: [], bodies: [], mode: 'any',
+      });
+      writeNearbySnapshot({
+        ...quietSnapshot,
+        encounter: {
+          guardName: '奇妙的记忆',
+          rewardPetId: 3002,
+          rewardName: '护主犬',
+          level: 42,
+          natureId: 5,
+          natureConfirmed: true,
+          nature: '大胆',
+          gender: '母',
+          height: 150,
+          weight: 50000,
+          heightPct: 88.5,
+          weightPct: 92.3,
+          bodyKinds: ['big'],
+          voiceDb: -13,
+          mutation: 0,
+          kinds: ['exotic', 'big'],
+        },
+      });
+    });
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(update.mock.calls.length).toBeGreaterThanOrEqual(2);
+    const sent = lastPayload(update);
+    expect(sent.battle).toMatchObject({
+      guardName: '奇妙的记忆',
+      name: '护主犬',
+      level: 42,
+      gender: '母',
+      nature: '大胆',
+      heightPct: 88.5,
+      weightPct: 92.3,
+      voiceDb: -13,
+      bodyKinds: ['big'],
+      kinds: ['exotic', 'big'],
+      mutation: 0,
+      hitTarget: true,
+    });
+    expect(sent.alertTone).toBe('green');
+  });
+
+  test('未命中战斗目标但附近有强提醒精灵时 alertTone 为 red', async () => {
+    const update = installShell(() => 'capturing');
+    // snapshot 默认有一只 alertReason='+100dB 婉转声' 的精灵
+    writeNearbySnapshot(snapshot);
+    render(<Harness />);
+    await waitFor(() => expect(update).toHaveBeenCalled());
+    expect(lastPayload(update).alertTone).toBe('red');
   });
 });

@@ -36,6 +36,12 @@ function makeRepo() {
   git(['config', 'user.email', 'deploy@example.com'], root);
   git(['config', 'user.name', 'deploy'], root);
   writeFileSync(path.join(root, 'README.md'), 'base\n', 'utf8');
+  mkdirSync(path.join(root, 'docs'), { recursive: true });
+  writeFileSync(
+    path.join(root, 'docs', 'backlog.json'),
+    JSON.stringify({ version: 1, updatedAt: '2027-01-02', items: [] }, null, 2) + '\n',
+    'utf8',
+  );
   git(['add', '-A'], root);
   git(['commit', '-qm', 'base'], root);
   return { base, root, sha: git(['rev-parse', 'HEAD'], root) };
@@ -182,6 +188,43 @@ test('部署演练在无法读取 HEAD 时关闭', () => {
     const run = runDeploy(base, '0'.repeat(40));
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stderr, /HEAD/);
+  } finally {
+    cleanup(base);
+  }
+});
+
+test('正式发版演练开启 backlog --strict：存在 P0 open 时必须拦住', () => {
+  const { base, root } = makeRepo();
+  try {
+    writeFileSync(
+      path.join(root, 'docs', 'backlog.json'),
+      JSON.stringify({
+        version: 1,
+        updatedAt: '2027-01-02',
+        items: [
+          {
+            id: 'BUG-20270102-01',
+            category: 'bug',
+            priority: 'P0',
+            title: '阻塞正式站的 P0 问题',
+            status: 'open',
+            source: '回归测试',
+          },
+        ],
+      }, null, 2) + '\n',
+      'utf8',
+    );
+    git(['add', '-A'], root);
+    git(['commit', '-qm', 'add p0 open'], root);
+    const sha = git(['rev-parse', 'HEAD'], root);
+    git(['update-ref', 'refs/remotes/origin/release', sha], root);
+    git(['update-ref', 'refs/remotes/origin/test', sha], root);
+    writeDist(root);
+
+    const run = runDeploy(root, sha);
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stderr, /待办总账检查未通过/);
+    assert.match(run.stderr, /BUG-20270102-01/);
   } finally {
     cleanup(base);
   }

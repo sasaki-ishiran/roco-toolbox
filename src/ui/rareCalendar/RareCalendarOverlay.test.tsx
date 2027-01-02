@@ -112,11 +112,14 @@ describe('珍稀刷新日历（我的页入口卡 + 整屏日历）', () => {
     expect(screen.getByTestId('rare-calendar-card')).toHaveTextContent('2 条幸运');
   });
 
-  test('关闭日历：点「收起」退出日历（不退出应用）', () => {
+  test('关闭日历：点顶部统一左箭头返回按钮退出日历（不退出应用）', () => {
     render(<RareCalendarSection ctx={makeCtx({ snapshots: SNAPSHOTS })} />);
     fireEvent.click(screen.getByTestId('rare-calendar-card'));
     expect(screen.getByTestId('rare-calendar-overlay')).toBeTruthy();
-    fireEvent.click(screen.getByTestId('rare-calendar-close'));
+    const backBtn = screen.getByTestId('rare-calendar-close');
+    expect(backBtn.getAttribute('aria-label')).toBe('返回');
+    expect(screen.queryByText('收起 ×')).toBeNull();
+    fireEvent.click(backBtn);
     expect(screen.queryByTestId('rare-calendar-overlay')).toBeNull();
   });
 

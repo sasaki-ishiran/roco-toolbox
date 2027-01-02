@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'vitest';
 import type { AccountSnapshot } from './parseBackup';
 import type { OwnedPet } from './types';
+import { allNatureNames } from '../data/catalog';
 import {
   BLESSING_EXCLUDED_SPECIES,
+  BLESSING_SPECIALITY_ORDER,
+  HAS_SPECIALITY,
   NO_SPECIALITY,
   blessablePetsOf,
   blessingCostOf,
   blessingNatureOptions,
+  blessingSpecialityMatches,
+  blessingSpecialityOptions,
   blessingSpeciesOptionLabel,
   blessingSpeciesOptions,
   filterBlessings,
@@ -208,6 +213,25 @@ describe('筛选：性格 / 特长 / 精灵（按外观区分）', () => {
     expect(filterBlessings(items, { speciality: '疾行' }).map((x) => x.id)).toEqual(['b']);
   });
 
+  test('多选筛选：同组并集、组间交集；兼容 Set；无特长/仅看带特长与具名特长并集', () => {
+    const ids = (filter: Parameters<typeof filterBlessings>[1]) =>
+      filterBlessings(items, filter).map((x) => x.id);
+    expect(ids({ nature: ['勇敢', '固执'] })).toEqual(['a', 'b', 'c']);
+    expect(ids({ speciality: ['同乘', '疾行'] })).toEqual(['a', 'b']);
+    expect(ids({ speciality: new Set(['同乘', '疾行']) })).toEqual(['a', 'b']);
+    // 跨组 AND：性格选勇敢，特长选同乘 → 只剩 a；勇敢 + 无特长 → c
+    expect(ids({ nature: ['勇敢'], speciality: ['同乘'] })).toEqual(['a']);
+    expect(ids({ nature: ['勇敢'], speciality: [NO_SPECIALITY] })).toEqual(['c']);
+    // 同一特长组内：具名 + 无特长 = 并集；仅看带特长 = 有特长的 a/b
+    expect(ids({ speciality: ['同乘', NO_SPECIALITY] })).toEqual(['a', 'c']);
+    expect(ids({ speciality: [HAS_SPECIALITY] })).toEqual(['a', 'b']);
+    expect(ids({ speciality: [HAS_SPECIALITY, NO_SPECIALITY] })).toEqual(['a', 'b', 'c']);
+    expect(blessingSpecialityMatches('同乘', [])).toBe(true);
+    expect(blessingSpecialityMatches('同乘', [HAS_SPECIALITY])).toBe(true);
+    expect(blessingSpecialityMatches('', [HAS_SPECIALITY])).toBe(false);
+    expect(blessingSpecialityMatches('', [NO_SPECIALITY])).toBe(true);
+  });
+
   test('按精灵筛选：同种精灵的异色 / 原色分开，可以只筛异色', () => {
     expect(filterBlessings(items, { species: '3457:s' }).map((x) => x.id)).toEqual(['a']);
     expect(filterBlessings(items, { species: '3457:n' }).map((x) => x.id)).toEqual(['b']);
@@ -227,8 +251,21 @@ describe('筛选：性格 / 特长 / 精灵（按外观区分）', () => {
     expect(options).toHaveLength(3);
   });
 
-  test('性格筛选项按 30 种性格的标准顺序排，不出现未发布的性格', () => {
-    expect(blessingNatureOptions(items)).toEqual(['固执', '勇敢']);
+  test('性格筛选项始终给完整 30 种目录，不再随当前数据缺项', () => {
+    expect(blessingNatureOptions(items)).toEqual(allNatureNames);
+    expect(blessingNatureOptions([])).toEqual(allNatureNames);
+  });
+
+  test('特长筛选项始终完整 10 个目录；观测到的目录外旧值排末尾', () => {
+    expect(blessingSpecialityOptions()).toEqual(BLESSING_SPECIALITY_ORDER);
+    expect(blessingSpecialityOptions()).toHaveLength(10);
+    const withExtra = blessingSpecialityOptions([
+      item({ speciality: '旧特长' }),
+      item({ speciality: '同乘' }),
+      item({ speciality: '' }),
+    ]);
+    expect(withExtra.slice(0, 10)).toEqual(BLESSING_SPECIALITY_ORDER);
+    expect(withExtra[10]).toBe('旧特长');
   });
 
   test('三维格式化：物攻+8 · 速度+10；空为 —', () => {

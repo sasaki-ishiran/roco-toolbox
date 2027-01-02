@@ -183,10 +183,10 @@ describe.each(STATES)('首页工作台 AC · $name', ({ name, build }) => {
     expectNoText(/UID\s*[:：]?\s*\d{6,}/);
   });
 
-  test(`AC-06 [${name}] 身份卡底部 3 等分快捷栏齐全（我的积分 / 任务与礼包 / 绑定小阿布）`, () => {
+  test(`AC-06 [${name}] 身份卡底部 2 等分快捷栏（我的积分 / 绑定小阿布），不再重复「任务与礼包」`, () => {
     render(<ProfileHome ctx={build()} />);
     expectText(/我的积分/);
-    expectText(/任务与礼包/);
+    expectNoText(/任务与礼包/);
     expectText(/绑定小阿布/);
     if (name === 'S1') {
       expectText(/1,240/);

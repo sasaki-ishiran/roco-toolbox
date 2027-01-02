@@ -278,8 +278,9 @@ describe('Profile（我的）', () => {
     );
     expect(screen.getByTestId('nearby-page')).toBeTruthy();
     expect(screen.queryByTestId('profile-sync-block')).toBeNull();
-    // 附近是数据视图的子视图：左上角仍能回到「我的」首页
-    fireEvent.click(screen.getByTestId('profile-section-data'));
+    // 附近页自带顶栏返回键；外层不再重复画「← 返回首页」，按返回仍回到「我的」数据首页
+    expect(screen.queryByTestId('profile-section-data')).toBeNull();
+    fireEvent.click(screen.getByTestId('nearby-back-home'));
     expect(onNavigate).toHaveBeenCalledWith({ type: 'open-profile', section: 'data' });
   });
 

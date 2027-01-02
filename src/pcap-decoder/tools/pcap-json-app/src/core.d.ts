@@ -84,6 +84,8 @@ export interface SeasonEncounterRaw {
   bloodId: number;
   /** 声音（-100 ~ 100 dB）；战斗帧或捕获记录缺失时为 0 */
   voiceDb: number;
+  /** 变异位掩码（field 45：bit0=异色、bit3=炫彩、166=污染）；缺失为 0 */
+  mutation?: number;
 }
 export interface CaptureDiagnostics {
   hasGameTraffic: boolean; hasKey: boolean; profile: unknown; accountCount: number;
@@ -151,6 +153,7 @@ export function parseUpstreamSelfPosition(plaintext: Uint8Array): { x: number; y
 export interface OwnedPetDetailRaw {
   petId: number; level: number; height: number; weight: number;
   natureId: number; genderId: number; bloodId: number; voiceDb: number;
+  mutation?: number;
 }
 export function parseOwnedPetDetails(payload: Uint8Array): OwnedPetDetailRaw[];
 

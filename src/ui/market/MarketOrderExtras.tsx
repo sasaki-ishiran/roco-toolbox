@@ -143,7 +143,6 @@ export function MarketOrderExtras({ order, side, actions, counterpartyUid }: Mar
           <strong className="text-slate-800">买家收蛋信息</strong>
           <OnlineStatusBadge
             uid={counterpartyUid}
-            compact
             testId="market-order-online-status"
           />
         </div>
