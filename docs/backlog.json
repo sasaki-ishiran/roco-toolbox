@@ -6,21 +6,20 @@
       "id": "FB-20270102-01",
       "category": "feedback",
       "priority": "P1",
-      "title": "4 个拓展玩法返回首页全都不再刷新闪烁（改用与珍稀日历同款 fixed 浮层，彻底移除首页 display:none）",
+      "title": "重构 4 个拓展玩法为统一 ExtensionOverlay 浮层架构（对齐珍稀日历，保留 TabNav 不卸载消除 44px 移位与加载空等）",
       "status": "test_ready",
-      "source": "团长 r12/r13 实机验收反馈（2027-01-02）",
-      "commit": "92caaf2f",
-      "note": "r14 将附近/赐福/家园改为 fixed 浮层盖在 47px 通栏下方，首页不再 display:none 或 scrollTo(0)"
+      "source": "团长 r14 实机验收与架构重构拍板（2027-01-02）",
+      "commit": "0d346130",
+      "note": "r15 已抽离 ExtensionOverlay + 不卸载 TabNav + 首页空闲预加载 + 顶栏/滚动区 flex-col 隔离"
     },
     {
       "id": "FB-20270102-02",
       "category": "feedback",
       "priority": "P1",
-      "title": "4 个拓展玩法二级页顶栏与「小布助手」通栏无缝平接（消除左上/右上圆角缺口）",
+      "title": "4 个拓展玩法顶栏彻底统一（附近奇遇改回纯标题、分段滑块归正文顶部、实色顶栏不穿插透字）",
       "status": "test_ready",
-      "source": "团长 r12 实机验收反馈（2027-01-02）",
-      "commit": "0e6c87bf",
-      "note": "r13 保留样式 B 左对齐圆角返回键/大标题与全主题适配，去掉 22px 圆角缺口实现无缝平接"
+      "source": "团长 r14 实机截图反馈（2027-01-02）",
+      "commit": "0d346130"
     },
     {
       "id": "FB-20270102-03",
@@ -45,7 +44,7 @@
       "id": "FB-20270102-04",
       "category": "chore",
       "priority": "P1",
-      "title": "r13 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
+      "title": "r15 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
       "status": "open",
       "source": "发版排期（2027-01-02）"
     },
@@ -56,17 +55,27 @@
       "title": "集市与精灵赐福直接带出上次被查到的在线状态（10分钟内直显，超期轻字提示并可花5分续查）",
       "status": "test_ready",
       "source": "团长功能建议（2027-01-02）",
-      "commit": "9601d820",
-      "note": "代码已在 r12/r13 上线；需同步补配 CF Pages preview 环境 ROCOM_PATROL_API_KEY 后方可实测点查"
+      "commit": "9601d820"
     },
     {
       "id": "FB-20270102-06",
       "category": "bug",
       "priority": "P1",
       "title": "补配 CF Pages preview（测试站）环境的 ROCOM_PATROL_API_KEY 解决点查报「在线查询服务暂未启用」",
-      "status": "open",
+      "status": "verified",
       "source": "团长 r12 实机验收反馈（2027-01-02）",
-      "note": "production 密钥正常（今日配额已跑 100 次），preview 密钥为空或未生效，需团长补配"
+      "commit": "f7d7e498",
+      "note": "团长已补配 RC_wegame_key 并重推 CF 测试站，实测查在线已成功入库"
+    },
+    {
+      "id": "FB-20270102-07",
+      "category": "feedback",
+      "priority": "P1",
+      "title": "查在线与列表缓存回显展示上次下线时间（lastLogoutTime）",
+      "status": "test_ready",
+      "source": "团长实机验收反馈（2027-01-02）",
+      "commit": "0bdf0f6e",
+      "note": "r15 离线态展示「离线 · X分钟前下线」，超期历史提示展示「上次：离线（X分钟前下线）」"
     }
   ]
 }
