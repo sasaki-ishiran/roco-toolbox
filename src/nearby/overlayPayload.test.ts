@@ -252,14 +252,14 @@ describe('列表口径：总范围 × 战斗目标维度筛选', () => {
     expect(small.pets.map((item) => item.key)).toEqual(['kindsSmall']);
   });
 
-  test('性别 / 声音 / 性格单维度勾选同样只放行命中项', () => {
+  test('性别 / 声音 / 性格单维度勾选同样只放行命中项（非 ±100dB 常规声音）', () => {
     const pets = [
-      pet({ key: 'female', gender: '母', voiceDb: 100, nature: '胆小' }),
-      pet({ key: 'male', gender: '公', voiceDb: -100, nature: '勇敢' }),
+      pet({ key: 'female', gender: '母', voiceDb: 98, nature: '胆小' }),
+      pet({ key: 'male', gender: '公', voiceDb: -98, nature: '勇敢' }),
     ];
     expect(build(pets, {}, { target: target({ gender: '母' }) }).pets.map((item) => item.key))
       .toEqual(['female']);
-    expect(build(pets, {}, { target: target({ voices: ['-100'] }) }).pets.map((item) => item.key))
+    expect(build(pets, {}, { target: target({ voices: ['粗嗓门'] }) }).pets.map((item) => item.key))
       .toEqual(['male']);
     expect(build(pets, {}, { target: target({ natures: ['胆小'] }) }).pets.map((item) => item.key))
       .toEqual(['female']);
@@ -286,21 +286,21 @@ describe('列表口径：总范围 × 战斗目标维度筛选', () => {
     expect(payload.pets.map((item) => item.key).sort()).toEqual(['body', 'voice']);
   });
 
-  test('多维度 all：必须全部维度都命中', () => {
+  test('多维度 all：必须全部维度都命中（非 ±100dB 常规个体）', () => {
     const pets = [
-      pet({ key: 'both', voiceDb: 100, kinds: ['big'] }),
-      pet({ key: 'voice', voiceDb: 100, weightPct: 50 }),
+      pet({ key: 'both', voiceDb: 98, kinds: ['big'] }),
+      pet({ key: 'voice', voiceDb: 98, weightPct: 50 }),
       pet({ key: 'body', voiceDb: 0, kinds: ['big'] }),
     ];
     const payload = build(pets, {}, {
-      target: target({ voices: ['+100'], bodies: ['big'], mode: 'all' }),
+      target: target({ voices: ['婉转声'], bodies: ['big'], mode: 'all' }),
     });
     expect(payload.pets.map((item) => item.key)).toEqual(['both']);
   });
 
-  test('可提醒不能绕过筛选：未命中维度就不进列表，但仍在 mapPets', () => {
+  test('非 ±100dB 的可提醒不能绕过筛选：未命中维度就不进列表，但仍在 mapPets', () => {
     const payload = build([
-      pet({ key: 'alert', alertReason: '±100dB', weightPct: 50, pos: { x: 100, y: 0, z: 0 } }),
+      pet({ key: 'alert', alertReason: '体重牌 + 声音牌', voiceDb: 96, weightPct: 50, pos: { x: 100, y: 0, z: 0 } }),
     ], { self: { x: 0, y: 0 } }, { filter: 'all', target: target({ bodies: ['big'] }) });
     expect(payload.pets).toEqual([]);
     expect(payload.mapPets.map((item) => item.key)).toEqual(['alert']);
@@ -612,5 +612,76 @@ describe('PC 小窗战斗卡（2026-11-29 R12）', () => {
       now: 777,
     });
     expect(payload.battle).toMatchObject({ guardName: '龙棋士', hitTarget: false, updatedAt: 777 });
+  });
+});
+
+describe('±100dB 声音极端值无条件强提醒（FB-20270102-09）', () => {
+  const baseEncounter: SeasonEncounter = {
+    guardName: '龙棋士', rewardPetId: 3011, rewardName: '恶魔狼',
+    level: 41, natureId: 4, natureConfirmed: true, nature: '开朗',
+    gender: '母', height: 65, weight: 27000,
+    heightPct: 50, weightPct: 50, bodyKinds: [], voiceDb: 0,
+  };
+
+  for (const voiceDb of [100, -100] as const) {
+    test(`战斗 buildDesktopBattle：${voiceDb}dB 在无目标 / 蹲守其他精灵 / 属性不匹配时 hitTarget 必为 true`, () => {
+      const extreme = { ...baseEncounter, voiceDb };
+      // 1. 无目标设置
+      expect(buildDesktopBattle(extreme, target(), 1, [])?.hitTarget).toBe(true);
+      // 2. 仅蹲守其它精灵
+      expect(buildDesktopBattle(extreme, target(), 1, [9999])?.hitTarget).toBe(true);
+      // 3. 属性筛选不匹配
+      expect(
+        buildDesktopBattle(extreme, target({ natures: ['勇敢'], gender: '公', bodies: ['big'], mode: 'all' }), 1, [9999])?.hitTarget,
+      ).toBe(true);
+    });
+
+    test(`跑图 buildNearbyOverlayPayload：${voiceDb}dB 无视范围与属性筛选，必进 pets / mapPets 且 alert=true（含 alertReason 缺失兜底）`, () => {
+      const extremePet = pet({
+        key: `extreme-${voiceDb}`,
+        petId: 3011,
+        voiceDb,
+        rare: false,
+        alertReason: null,
+        nature: '开朗',
+        gender: '母',
+        pos: { x: 200, y: 0, z: 0 },
+      });
+      const otherPet = pet({
+        key: 'other',
+        petId: 9999,
+        voiceDb: 12,
+        pos: { x: 100, y: 0, z: 0 },
+      });
+
+      // 1. 无目标设置（全部档）
+      const p1 = build([extremePet, otherPet], { self: { x: 0, y: 0 } }, { filter: 'all', target: target(), targets: [] });
+      expect(p1.pets.find((item) => item.key === extremePet.key)).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p1.mapPets.find((item) => item.key === extremePet.key)).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p1.alertTotal).toBe(1);
+      expect(p1.pets[0].key).toBe(extremePet.key);
+
+      // 2. 目标档仅蹲守其它精灵
+      const p2 = build([extremePet, otherPet], { self: { x: 0, y: 0 } }, { filter: 'target', targets: [9999] });
+      expect(p2.pets.map((item) => item.key)).toEqual([extremePet.key, 'other']);
+      expect(p2.pets[0]).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p2.mapPets.find((item) => item.key === extremePet.key)).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p2.alertTotal).toBe(1);
+      expect(isOverlayTarget(extremePet, 'target', target(), [9999])).toBe(true);
+
+      // 3. 稀有档 + 属性筛选完全不匹配
+      const mismatchTarget = target({ natures: ['勇敢'], gender: '公', bodies: ['big'], mode: 'all' });
+      const p3 = build([extremePet, otherPet], { self: { x: 0, y: 0 } }, { filter: 'rare', target: mismatchTarget });
+      expect(p3.pets.map((item) => item.key)).toEqual([extremePet.key]);
+      expect(p3.pets[0]).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p3.mapPets.find((item) => item.key === extremePet.key)).toMatchObject({ alert: true, reason: 'alert' });
+      expect(p3.alertTotal).toBe(1);
+      expect(isOverlayTarget(extremePet, 'rare', mismatchTarget, [])).toBe(true);
+    });
+  }
+
+  test('±99dB 不触发 ±100dB 极端值豁免', () => {
+    expect(buildDesktopBattle({ ...baseEncounter, voiceDb: 99 }, target(), 1, [])?.hitTarget).toBe(false);
+    expect(buildDesktopBattle({ ...baseEncounter, voiceDb: -99 }, target(), 1, [])?.hitTarget).toBe(false);
   });
 });

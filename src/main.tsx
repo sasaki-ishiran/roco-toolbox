@@ -1,4 +1,4 @@
-import { StrictMode } from 'react';
+import { StrictMode, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 // 设计 tokens（DESIGN1，2026-11-28）：只定义 :root 变量，不加任何选择器规则，
@@ -22,6 +22,7 @@ import {
 import { reloadWhenUpdated } from './pwa/autoUpdate';
 import { NativeDecoderPage } from './nativeDecoder/NativeDecoderPage';
 import { isNativeDecoderMode } from './nativeDecoder/nativeDecoderMode';
+import { getRustBridgeError, initRustBridge, isRustBridgeReady } from './shared/rustBridge';
 
 // 首屏渲染前先把 <html data-theme> 写上，避免先闪原生色再跳成用户选的档。
 applyTheme(readTheme());
@@ -66,11 +67,114 @@ if ('serviceWorker' in navigator) {
 }
 
 /**
+ * 浏览器端 WASM 就绪门控（Batch 2）：
+ * - Node / Vitest / 已预热完成时首帧直接渲染 children，零额外开销；
+ * - 浏览器首屏等待独立 `roco.wasm` 流式实例化完成再挂载业务树，防止任何页面/弹窗首屏调用
+ *   `src/domain/*` 时触发 `RocoBridgeError(bridge-unavailable)` 白屏；
+ * - 150ms 后才显示轻量加载提示（避免本地缓存秒开时闪烁）；加载失败时提供重试与刷新兜底。
+ */
+function RustBridgeGate({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<'ready' | 'loading' | 'error'>(() =>
+    isRustBridgeReady() ? 'ready' : 'loading',
+  );
+  const [showSpinner, setShowSpinner] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    if (isRustBridgeReady()) {
+      setStatus('ready');
+      setErrorMessage(null);
+      return;
+    }
+    setStatus('loading');
+    setErrorMessage(null);
+    let alive = true;
+    void initRustBridge().then((ok) => {
+      if (!alive) return;
+      if (ok && isRustBridgeReady()) {
+        setStatus('ready');
+      } else {
+        setStatus('error');
+        setErrorMessage(getRustBridgeError()?.message ?? '核心计算模块未能完成初始化');
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => load(), [load]);
+
+  useEffect(() => {
+    if (status !== 'loading') {
+      setShowSpinner(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowSpinner(true), 150);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
+  if (status === 'ready') return <>{children}</>;
+
+  if (status === 'error') {
+    return (
+      <div
+        role="alert"
+        className="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center"
+        style={{ background: 'var(--bg-canvas, #f8fafc)', color: 'var(--text-primary, #0f172a)' }}
+      >
+        <div className="text-base font-semibold">核心计算引擎加载失败</div>
+        <p className="max-w-sm text-xs leading-relaxed" style={{ color: 'var(--text-muted, #64748b)' }}>
+          请检查网络连接后重试；若反复失败，可尝试刷新页面重新获取最新资源。
+        </p>
+        {errorMessage && (
+          <code className="max-w-md break-all rounded bg-black/5 px-2.5 py-1 text-[11px] opacity-75">
+            {errorMessage}
+          </code>
+        )}
+        <div className="mt-1 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => load()}
+            className="rounded-lg bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white shadow-sm hover:bg-emerald-700"
+          >
+            重试加载
+          </button>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            刷新页面
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!showSpinner) return null;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex min-h-screen flex-col items-center justify-center gap-2 px-6 text-center"
+      style={{ background: 'var(--bg-canvas, #f8fafc)', color: 'var(--text-muted, #64748b)' }}
+    >
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+      <div className="text-xs">正在准备核心计算引擎…</div>
+    </div>
+  );
+}
+
+/**
  * 小组页纯本地预览（2026-11-19）：`npm run dev` 打开 `?mock=group` 即可。
  * 假后端必须在首屏渲染前装好，否则第一轮请求会打到真实服务端（开发环境会连正式站）。
  * 生产构建里 DEV 恒为 false，这个分支连同 `src/dev/**` 都不会进包。
  */
 async function bootstrap(): Promise<void> {
+  // 尽早发起独立 .wasm 资产的异步流式加载，与 dev mock / annotator 并行预热
+  const wasmWarmup = initRustBridge();
   /**
    * 页面内标注工具（S22，2026-12-06）：只有测试站构建才注入。
    *
@@ -100,6 +204,11 @@ async function bootstrap(): Promise<void> {
   if (mockEnabled) {
     await import('./dev/mockGroup').then((module) => module.installGroupMock());
   }
+  // 给浏览器端一次短暂的并行窗口（通常本地缓存 <20ms 即就绪），未就绪时交由 RustBridgeGate 承接加载态与失败重试
+  await Promise.race([
+    wasmWarmup,
+    new Promise<void>((resolve) => window.setTimeout(resolve, 60)),
+  ]);
   const root = createRoot(document.getElementById('root')!);
   /**
    * 安卓前台服务自持解码页（2026-12-02）：壳在采集退到后台时加载 `?nativeDecoder=1`，
@@ -107,12 +216,18 @@ async function bootstrap(): Promise<void> {
    * 不带该参数时仍是原来的完整 App，行为不变。
    */
   if (isNativeDecoderMode(window.location.search)) {
-    root.render(<NativeDecoderPage />);
+    root.render(
+      <RustBridgeGate>
+        <NativeDecoderPage />
+      </RustBridgeGate>,
+    );
     return;
   }
   root.render(
     <StrictMode>
-      <App />
+      <RustBridgeGate>
+        <App />
+      </RustBridgeGate>
     </StrictMode>,
   );
 }

@@ -1,8 +1,10 @@
 import { canCirculateEgg, type EggRecord } from '../shared/eggMatching';
 import { obtainedAtOf } from '../shared/eggObtainedAt';
-import { isKnownShinyActivityEggItem } from '../shared/eggShinyCompat';
 import { accountKeyOf, type AccountSnapshot, type BackupEgg } from './parseBackup';
 import { eggWeightOf } from './eggWeight';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
+
+const EGG_KINDS: readonly string[] = ['ordinary', 'shiny', 'special'];
 
 export interface CapturedStockEgg extends EggRecord {
   gameAccountKey: string;
@@ -16,11 +18,11 @@ export interface CapturedStockEgg extends EggRecord {
 }
 
 export function capturedEggKind(egg: BackupEgg): NonNullable<EggRecord['kind']> {
-  if (egg.isShiny || egg.preciousEggType === 2 || egg.sourceType === '异色' || isKnownShinyActivityEggItem(egg.itemConfId)) return 'shiny';
-  if (egg.isOrdinary === false || (egg.preciousEggType != null && egg.preciousEggType !== 0) ||
-      (egg.specialEggConfId ?? 0) > 0 || (egg.appearanceType ?? 0) > 0 || (egg.extensionType ?? 0) > 0 ||
-      ['特殊', '活动', '首领'].includes(egg.sourceType ?? '')) return 'special';
-  return 'ordinary';
+  const rust = invokeOrThrow('capturedEggKind', [egg]);
+  if (typeof rust === 'string' && EGG_KINDS.includes(rust)) {
+    return rust as NonNullable<EggRecord['kind']>;
+  }
+  throw new RocoBridgeError('capturedEggKind', 'invalid-result');
 }
 
 export function capturedEggSpecialCategory(egg: BackupEgg): EggRecord['specialCategory'] {

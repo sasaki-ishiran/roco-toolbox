@@ -1,12 +1,5 @@
-import type { DemandBody, DemandCriteria } from '../shared/collectionGroups';
-import { matchesParentGrade } from './demandCriteria';
-import { isBreedableGroup } from './eggs';
-import {
-  isSingleMedal,
-  targetBodyOfGrade,
-  targetVoiceOfGrade,
-  type TargetGrade,
-} from './petFilters';
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
+import { type TargetGrade } from './petFilters';
 import type { OwnedPet, SpeciesEntry } from './types';
 
 /**
@@ -39,126 +32,10 @@ export interface StudTransferPair {
   groupIds: number[];
 }
 
-interface AccountIndex {
-  /** key = 蛋物种 id（母本蛋血脉）。 */
-  femalesByEgg: Map<number, OwnedPet[]>;
-  /** key = 蛋组 id。 */
-  malesByGroup: Map<number, OwnedPet[]>;
-}
-
-/** 当前档位对应的亲本口径：体型 + 声音。 */
-const parentCriteriaOf = (grade: TargetGrade): DemandCriteria => {
-  const voice = targetVoiceOfGrade(grade);
-  const voiceTarget: DemandCriteria['voice'] =
-    voice === '婉转声'
-      ? isSingleMedal(grade)
-        ? '婉转声'
-        : '+100'
-      : voice === '粗嗓门'
-        ? isSingleMedal(grade)
-          ? '粗嗓门'
-          : '-100'
-        : voice === '+100' || voice === '-100'
-          ? voice
-          : '';
-  return {
-    eggGameId: 0,
-    nature: '',
-    gender: '',
-    body: (targetBodyOfGrade(grade) ?? '') as DemandBody,
-    voice: voiceTarget,
-  };
-};
-
-const addTo = <T>(map: Map<number, T[]>, key: number, value: T): void => {
-  const list = map.get(key);
-  if (list) list.push(value);
-  else map.set(key, [value]);
-};
-
-const buildIndex = (
-  pets: readonly OwnedPet[],
-  grade: TargetGrade,
-  speciesByGameId: ReadonlyMap<number, SpeciesEntry>,
-): AccountIndex => {
-  const criterion = parentCriteriaOf(grade);
-  const index: AccountIndex = { femalesByEgg: new Map(), malesByGroup: new Map() };
-  for (const pet of pets) {
-    if (!matchesParentGrade(pet, criterion)) continue;
-    const entry = speciesByGameId.get(pet.gameId);
-    if (!entry) continue;
-    if (pet.gender === '母') {
-      const eggGameId = entry.eggGameId != null && entry.eggGameId > 0 ? entry.eggGameId : entry.gameId;
-      addTo(index.femalesByEgg, eggGameId, pet);
-      continue;
-    }
-    if (pet.gender !== '公') continue;
-    for (const group of entry.eggGroups ?? []) {
-      if (isBreedableGroup(group)) addTo(index.malesByGroup, group, pet);
-    }
-  }
-  return index;
-};
-
-const betterPair = (candidate: StudTransferPair | null, next: StudTransferPair): boolean => {
-  if (!candidate) return true;
-  if (next.chance !== candidate.chance) return next.chance > candidate.chance;
-  // 同概率时优先双蛋组（一颗蛋能同时补两个组）
-  return next.groupIds.length > candidate.groupIds.length;
-};
-
-const pairsForAccount = (
-  account: string,
-  index: AccountIndex,
-  cell: { groupId: number; natureName: string },
-  eggSpecies: readonly SpeciesEntry[],
-): StudTransferPair[] => {
-  /** 同一个号的同一种蛋只留一条（哪只母本上场没区别，用户按蛋选）。 */
-  const byEgg = new Map<number, StudTransferPair>();
-
-  for (const egg of eggSpecies) {
-    const groups = (egg.eggGroups ?? []).filter(isBreedableGroup);
-    if (!groups.includes(cell.groupId)) continue;
-    const mothers = index.femalesByEgg.get(egg.gameId);
-    if (!mothers || mothers.length === 0) continue;
-
-    const fathers: OwnedPet[] = [];
-    const seen = new Set<OwnedPet>();
-    for (const group of groups) {
-      for (const father of index.malesByGroup.get(group) ?? []) {
-        if (seen.has(father)) continue;
-        seen.add(father);
-        fathers.push(father);
-      }
-    }
-    if (fathers.length === 0) continue;
-
-    for (const mother of mothers) {
-      for (const father of fathers) {
-        const motherHit = mother.nature === cell.natureName;
-        const fatherHit = father.nature === cell.natureName;
-        if (!motherHit && !fatherHit) continue;
-        const next: StudTransferPair = {
-          account,
-          eggGameId: egg.gameId,
-          motherGameId: mother.gameId,
-          motherName: mother.name,
-          motherNature: mother.nature,
-          motherCaptureId: mother.captureId,
-          fatherGameId: father.gameId,
-          fatherName: father.name,
-          fatherNature: father.nature,
-          fatherCaptureId: father.captureId,
-          chance: motherHit && fatherHit ? 0.6 : 0.3,
-          groupIds: groups,
-        };
-        const current = byEgg.get(egg.gameId);
-        if (betterPair(current ?? null, next)) byEgg.set(egg.gameId, next);
-      }
-    }
-  }
-  return [...byEgg.values()];
-};
+const comparePairs = (a: StudTransferPair, b: StudTransferPair): number =>
+  b.chance - a.chance ||
+  a.account.localeCompare(b.account) ||
+  a.eggGameId - b.eggGameId;
 
 /**
  * 对每个缺口格，列出每个源号能出的**所有蛋**（同一号同一种蛋去重，保留最高概率的一对）。
@@ -170,38 +47,24 @@ export function transferPairsForCells(
   grade: TargetGrade,
   species: readonly SpeciesEntry[],
 ): Map<string, StudTransferPair[]> {
-  const speciesByGameId = new Map(species.map((entry) => [entry.gameId, entry]));
-  const byAccount = new Map<string, OwnedPet[]>();
-  for (const pet of pets) {
-    const list = byAccount.get(pet.account);
-    if (list) list.push(pet);
-    else byAccount.set(pet.account, [pet]);
-  }
-
-  const indexes = new Map<string, AccountIndex>();
-  for (const [account, accountPets] of byAccount) {
-    indexes.set(account, buildIndex(accountPets, grade, speciesByGameId));
-  }
-
-  const result = new Map<string, StudTransferPair[]>();
-  const eggSpecies = species.filter(
-    (entry) =>
-      (entry.eggGameId != null && entry.eggGameId > 0 ? entry.eggGameId : entry.gameId) ===
-        entry.gameId && entry.maleCapable === true,
-  );
-  for (const cell of cells) {
-    const pairs: StudTransferPair[] = [];
-    for (const [account] of byAccount) {
-      pairs.push(...pairsForAccount(account, indexes.get(account)!, cell, eggSpecies));
+  const rows = invokeOrThrow('transferPairsForCells', [
+    pets.map(({ account, gameId, name, nature, gender, captureId, medalBody, heightPercent, weightPercent, voiceDb }) =>
+      ({ account, gameId, name, nature, gender, captureId, medalBody, heightPercent, weightPercent, voiceDb })),
+    cells.map(({ groupId, natureName }) => ({ groupId, natureName })),
+    grade,
+    species.map(({ gameId, eggGameId, maleCapable, eggGroups }) =>
+      ({ gameId, eggGameId, maleCapable, eggGroups: eggGroups ?? [] })),
+  ]) as [string, StudTransferPair[]][] | null;
+  if (Array.isArray(rows)) {
+    for (const [, pairs] of rows) {
+      // JSON omits undefined fields. The TS result always owns both keys.
+      for (const pair of pairs) {
+        pair.motherCaptureId ??= undefined;
+        pair.fatherCaptureId ??= undefined;
+      }
+      pairs.sort(comparePairs);
     }
-    if (pairs.length === 0) continue;
-    pairs.sort(
-      (a, b) =>
-        b.chance - a.chance ||
-        a.account.localeCompare(b.account) ||
-        a.eggGameId - b.eggGameId,
-    );
-    result.set(`${cell.groupId}::${cell.natureName}`, pairs);
+    return new Map(rows);
   }
-  return result;
+  throw new RocoBridgeError('transferPairsForCells', 'invalid-result');
 }

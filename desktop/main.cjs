@@ -490,6 +490,30 @@ function saveWindowState(win) {
   }
 }
 
+/** 解析 URL 后严格比较 origin；非法 URL 与非 http(s) 一律视为不同源 */
+function isSameOriginHttpUrl(url, origin) {
+  try {
+    const parsed = new URL(url);
+    const base = new URL(origin);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return parsed.origin === base.origin;
+  } catch {
+    return false;
+  }
+}
+
+/** 仅合法 http(s) 站外链接交给系统浏览器，非法 URL 一律拒绝 */
+function isExternalHttpUrl(url, origin) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.origin !== new URL(origin).origin;
+  } catch {
+    return false;
+  }
+}
+
 function createWindow(origin) {
   const saved = readWindowState();
   // 界面按手机宽度设计（max-w-md），默认开一个竖屏窗口；小屏幕笔记本上要收进可用区域
@@ -519,12 +543,13 @@ function createWindow(origin) {
   win.on('close', () => saveWindowState(win));
 
   // 站外链接一律交给系统浏览器；页面自身禁止跳到别的源
+  // 必须解析 URL 后比较 origin：startsWith 会把 http://127.0.0.1:5178@evil.com/ 当成同源
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/i.test(url) && !url.startsWith(origin)) shell.openExternal(url);
+    if (isExternalHttpUrl(url, origin)) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(origin)) event.preventDefault();
+    if (!isSameOriginHttpUrl(url, origin)) event.preventDefault();
   });
 
   win.loadURL(origin);
@@ -628,3 +653,5 @@ if (!app.requestSingleInstanceLock()) {
   // 退出前让工作线程把正在写的 PCAP 收尾（文件头/最后几个包不丢）
   app.on('before-quit', () => captureManager?.shutdown());
 }
+
+module.exports = { createWindow, isSameOriginHttpUrl, isExternalHttpUrl };

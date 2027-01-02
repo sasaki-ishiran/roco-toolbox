@@ -8,7 +8,8 @@ import {
   type BattleTarget,
 } from '../collector/battleTargetStore';
 import { useNearbyTargets } from '../nearby/nearbyTargetStore';
-import { encounterHitsUnifiedTarget } from '../nearby/unifiedTarget';
+import { encounterHitsUnifiedTarget, isExtremeVoice } from '../nearby/unifiedTarget';
+import { useRustBridgeReady } from './useRustBridgeReady';
 import { PetAvatar } from './PetAvatar';
 import { InlineMultiSelect } from './primitives/InlineMultiSelect';
 import { InlineSelect } from './primitives/InlineSelect';
@@ -80,7 +81,8 @@ export function NearbyBattleCard({
 
   const target = useBattleTarget();
   const targets = useNearbyTargets();
-  const targetSet = !isBattleTargetEmpty(target);
+  const bridgeReady = useRustBridgeReady();
+  const targetSet = bridgeReady ? !isBattleTargetEmpty(target) : false;
   const desktop = isDesktopShell();
 
   const selectedHistory = selectedHistoryId
@@ -89,8 +91,9 @@ export function NearbyBattleCard({
   const activeEncounter = selectedHistory?.encounter ?? encounter;
   const viewingHistory = selectedHistory != null;
 
-  // 统一提醒目标：精灵名单 + 属性条件都作用于奇遇守卫（与跑图提醒同一套）。
-  const hit = encounterHitsUnifiedTarget(activeEncounter, targets, target);
+  // 统一提醒目标：精灵名单 + 属性条件都作用于奇遇守卫；±100dB 声音极端值无条件强提醒。
+  const hit = (bridgeReady ? encounterHitsUnifiedTarget(activeEncounter, targets, target) : false)
+    || isExtremeVoice(activeEncounter?.voiceDb);
   const badges = activeEncounter ? encounterBadgesOf(activeEncounter) : [];
   const guardMeta = activeEncounter ? s6GuardMeta(activeEncounter.guardName) : {};
   const hasBodyBadge = hasBodyKind(badges);

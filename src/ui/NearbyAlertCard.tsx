@@ -9,6 +9,7 @@ import { resolveDesktopOverlayPanels, resolveOverlayPanels } from '../nearby/ove
 import { useNearbyTargets } from '../nearby/nearbyTargetStore';
 import { hasNearbyOverlayShell } from '../nearby/overlayBridge';
 import { isDesktopOverlaySupported } from '../collector/desktopOverlay';
+import { useRustBridgeReady } from './useRustBridgeReady';
 
 function scrollToTestId(testId: string) {
   document.querySelector(`[data-testid="${testId}"]`)?.scrollIntoView({ block: 'center' });
@@ -54,7 +55,8 @@ export function NearbyAlertCard({
     : resolveOverlayPanels(captureFocus, manualPanels);
   const shellSupported = hasNearbyOverlayShell() || (desktop && isDesktopOverlaySupported());
 
-  const battleSet = !isBattleTargetEmpty(battleTarget);
+  const bridgeReady = useRustBridgeReady();
+  const battleSet = bridgeReady ? !isBattleTargetEmpty(battleTarget) : false;
   const anyActive = rareAlert || targets.length > 0 || battleSet;
 
   const summaryParts = [

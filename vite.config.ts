@@ -1,9 +1,52 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { build as esbuild } from 'esbuild';
 import { VitePWA } from 'vite-plugin-pwa';
 import { annotatorBuildPlugin, annotatorPlugin } from './tools/annotator/vite-plugin.mjs';
+
+const RUST_WASM_FILE = fileURLToPath(
+  new URL('./rust/bridge/dist/roco.wasm', import.meta.url),
+);
+
+/**
+ * Rust WASM 独立静态资产插件（Batch 0）：
+ * - 不将 .wasm base64 内联进 JS，也不塞进 Workbox precache；
+ * - 构建期校验 `rust/bridge/dist/roco.wasm` 存在且为合法 WASM 二进制；
+ * - 若业务尚未直接 import `rustBridge.js`（Batch 0 阶段），主动 emit 独立 `.wasm` 到 `dist/assets/`；
+ *   后续 Batch 1/2 引入 `rocoRuntimeBrowser.js`（`?url`）后自动复用 Vite 产出的资产，不重复输出。
+ */
+function rustWasmAssetPlugin(): Plugin {
+  let wasmBytes: Uint8Array | null = null;
+  return {
+    name: 'roco:rust-wasm-asset',
+    apply: 'build',
+    buildStart() {
+      if (!existsSync(RUST_WASM_FILE)) {
+        throw new Error('Rust bridge wasm missing: rust/bridge/dist/roco.wasm（先跑 npm run rust:bridge:wasm）');
+      }
+      const bytes = readFileSync(RUST_WASM_FILE);
+      if (bytes.length < 8 || bytes[0] !== 0x00 || bytes[1] !== 0x61 || bytes[2] !== 0x73 || bytes[3] !== 0x6d) {
+        throw new Error('Rust bridge wasm is empty or not a wasm module: rust/bridge/dist/roco.wasm');
+      }
+      wasmBytes = bytes;
+    },
+    generateBundle(_, bundle) {
+      if (!wasmBytes) return;
+      const alreadyEmitted = Object.keys(bundle).some(
+        (fileName) => fileName.endsWith('.wasm') && /(?:^|\/)roco[^/]*\.wasm$/.test(fileName),
+      );
+      if (!alreadyEmitted) {
+        this.emitFile({
+          type: 'asset',
+          name: 'roco.wasm',
+          source: wasmBytes,
+        });
+      }
+    },
+  };
+}
 
 const DECODER_CORE = fileURLToPath(
   new URL('./src/pcap-decoder/tools/pcap-json-app/src/core.js', import.meta.url),
@@ -60,17 +103,27 @@ function devDecoderBundle(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   // 顶部显示的构建时间（本地时间，形如 2026-09-26 17:40）：
   // 手机上打开的到底是哪一版，一眼可查。不用 toISOString，那是 UTC，会对不上你的表。
   define: {
     __APP_BUILD__: JSON.stringify(new Date().toLocaleString('sv-SE').slice(0, 16)),
   },
+  // Vitest（jsdom）运行在 Node 环境，显式走默认同步运行时（native .node / 本地 roco.wasm），
+  // 避免命中 package.json imports 的 browser 条件去 fetch 静态 URL。
+  resolve: mode === 'test'
+    ? {
+        alias: {
+          '#roco-runtime': fileURLToPath(new URL('./src/shared/rocoRuntimeDefault.js', import.meta.url)),
+        },
+      }
+    : undefined,
   // 部署到子路径（例如 GitHub Pages 的 /repo/）时用 VITE_BASE=/repo/ 构建；
   // 部署在域名根目录（Netlify / Cloudflare Pages 默认）时不用设。
   base: process.env.VITE_BASE ?? '/',
   plugins: [
     devDecoderBundle(),
+    rustWasmAssetPlugin(),
     // 开发态注入页面内标注工具（仅 serve，生产构建不含）
     annotatorPlugin(),
     // 构建期开关：VITE_ANNOTATOR=1 才把标注工具交给 main.tsx 动态加载（S22，2026-12-06）
@@ -159,4 +212,4 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     exclude: ['**/node_modules/**', '**/tools/**', '**/dist/**', 'e2e/**'],
   },
-});
+}));

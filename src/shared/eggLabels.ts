@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 import { bodyMedalOf, type BodySize } from './bodySize.js';
 
 /**
@@ -7,17 +8,16 @@ import { bodyMedalOf, type BodySize } from './bodySize.js';
  * 避免两条入口对同一颗蛋标出不同的声音。
  */
 export function voiceLabelOf(db: number | null | undefined): string {
-  if (typeof db !== 'number' || !Number.isFinite(db)) return '';
-  if (db === 100) return '+100';
-  if (db === -100) return '-100';
-  if (db >= 96) return '婉转声';
-  if (db <= -96) return '粗嗓门';
-  return '';
+  const result = invokeOrThrow('voiceLabelOf', [db]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('voiceLabelOf', 'invalid-result');
 }
 
 /** 蛋的声音 = (父 + 母) / 2 向零取整（设计口径 §8.7）。 */
 export function averageVoice(fatherDb: number, motherDb: number): number {
-  return Math.trunc((fatherDb + motherDb) / 2);
+  const result = invokeOrThrow('averageVoice', [fatherDb, motherDb]);
+  if (typeof result === 'number') return result;
+  throw new RocoBridgeError('averageVoice', 'invalid-result');
 }
 
 /** 亲本体型：按体重与物种阈值判定；缺体重或物种未收录时判不了。 */

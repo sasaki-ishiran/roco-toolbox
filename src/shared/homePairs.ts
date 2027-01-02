@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 import type { HomeEgg } from '../domain/types';
 import type { PatrolPair, PatrolScene, PatrolSceneSource } from './eggPatrol';
 
@@ -23,16 +24,17 @@ export function remoteHomeFromScene(
   scene: PatrolScene,
   source: PatrolSceneSource,
 ): RemoteHomePairs {
-  return {
-    uid,
-    accountName,
-    capturedAt: new Date(scene.capturedAt).toISOString(),
-    source,
-    pairs: scene.pairs,
-    sceneEggs: scene.eggs.map((egg) => ({
-      actorId: egg.actorId,
-      furnitureGuid: egg.nestId,
-      npcConfigId: egg.nestConfigId ?? null,
-    })),
+  const input = {
+    capturedAt: scene.capturedAt,
+    eggs: scene.eggs.map(({ actorId, nestId, nestConfigId }) => ({ actorId, nestId, nestConfigId })),
   };
+  const result = invokeOrThrow('remoteHomeFromScene', [uid, accountName, input, source]) as
+    | RemoteHomePairs | { error: string } | null;
+  if (result && typeof result === 'object') {
+    if ('error' in result) throw new RangeError(result.error);
+    if (typeof result.capturedAt === 'string' && Array.isArray(result.sceneEggs)) {
+      return { ...result, pairs: scene.pairs };
+    }
+  }
+  throw new RocoBridgeError('remoteHomeFromScene', 'invalid-result');
 }

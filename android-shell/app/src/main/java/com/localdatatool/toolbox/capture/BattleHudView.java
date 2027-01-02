@@ -23,10 +23,10 @@ import org.json.JSONObject;
  *
  * <p>三行排版（无左侧图标资源，不硬画守卫图标）：</p>
  * <ol>
- *   <li>特性徽章（异色 / 奇异 / 污染 / 炫彩）在精灵名前同一行，名字后跟性别（公蓝 / 母粉），
+ *   <li>特性与体型徽章（异色 / 奇异 / 污染 / 炫彩 / 大块头 / 小不点）在精灵名前同一行，名字后跟性别（公蓝 / 母粉），
  *       右上角 Lv.xx 与原有绿色「命中」小标。</li>
- *   <li>性格名 + 增益↑ + 减益↓ + 声音（例：大胆　物攻↑　物防↓　声音 +58 dB）。</li>
- *   <li>体重值 + 括号百分比、身高值 + 括号百分比（例：体重 81.007kg (99.1%)　身高 1.43m (98.7%)）。</li>
+ *   <li>性格名 + 增益↑ + 减益↓ + 声音（例：大胆　物攻↑　物防↓　声音 +58 dB；±96/±100dB 加粗高亮）。</li>
+ *   <li>体重值 + 括号百分比、身高值 + 括号百分比（例：体重 81.007kg (99.1%)　身高 1.43m (98.7%)；命中大块头/小不点时橙色加粗）。</li>
  * </ol>
  * <p>不显示盾血 / 未破盾。背景渐变/云团由 {@link HudBackdropDrawable} 画在外层容器上。</p>
  */
@@ -41,6 +41,12 @@ final class BattleHudView extends LinearLayout {
     private static final int COLOR_GENDER_FEMALE = 0xFFEC4899;
     private static final int COLOR_HIT_BG = 0xFF10B981;
     private static final int COLOR_EMPTY = 0xFF94A3B8;
+    private static final int COLOR_BODY_HIGHLIGHT_DARK = 0xFFFB923C;
+    private static final int COLOR_BODY_HIGHLIGHT_LIGHT = 0xFFC2410C;
+    private static final int COLOR_VOICE_100_DARK = 0xFFFB7185;
+    private static final int COLOR_VOICE_100_LIGHT = 0xFFE11D48;
+    private static final int COLOR_VOICE_96_DARK = 0xFF60A5FA;
+    private static final int COLOR_VOICE_96_LIGHT = 0xFF2563EB;
 
     private final LinearLayout headerRow;
     private final LinearLayout badgesRow;
@@ -264,10 +270,10 @@ final class BattleHudView extends LinearLayout {
         }
         hitBadge.setVisibility(hit ? VISIBLE : GONE);
 
-        // 名字前只放四个特性徽章；体型 / 声音不在这里重复。
+        // 名字前放特性徽章（异色/奇异/污染/炫彩）与体型徽章（大块头/小不点）；声音不在这里重复。
         List<NearbyOverlayModel.BattleBadge> badges = new ArrayList<>();
         for (NearbyOverlayModel.BattleBadge badge : NearbyOverlayModel.battleBadges(battle)) {
-            if (isFeatureTone(badge.tone)) badges.add(badge);
+            if (NearbyOverlayModel.isBattleHeaderBadgeTone(badge.tone)) badges.add(badge);
         }
         StringBuilder signature = new StringBuilder();
         for (NearbyOverlayModel.BattleBadge badge : badges) {
@@ -295,9 +301,11 @@ final class BattleHudView extends LinearLayout {
         natureMinusText.setText(coloredArrow(minus, lightTheme ? 0xFFDC2626 : COLOR_MINUS));
         natureMinusText.setVisibility(minus.isEmpty() ? GONE : VISIBLE);
         voiceText.setText("声音 " + NearbyOverlayModel.battleVoiceValueText(battle.voiceDb));
+        applyVoiceHighlight(NearbyOverlayModel.battleVoiceHighlightLevel(battle.voiceDb));
 
         weightText.setText("体重 " + NearbyOverlayModel.battleWeightValue(battle));
         heightText.setText("身高 " + NearbyOverlayModel.battleHeightValue(battle));
+        applyBodyHighlight(NearbyOverlayModel.battleHasBodyHighlight(battle));
     }
 
     /**
@@ -349,17 +357,53 @@ final class BattleHudView extends LinearLayout {
 
     private void applyTextPalette() {
         int primary = lightTheme ? 0xFF0F172A : 0xFFF8FAFC;
-        int body = lightTheme ? 0xFF475569 : COLOR_BODY;
+        int body = bodyColor();
         int muted = lightTheme ? 0xFF64748B : COLOR_MUTED;
         nameText.setTextColor(primary);
         natureText.setTextColor(primary);
         levelText.setTextColor(muted);
         voiceText.setTextColor(body);
+        voiceText.setTypeface(Typeface.DEFAULT);
         weightText.setTextColor(body);
+        weightText.setTypeface(Typeface.DEFAULT);
         heightText.setTextColor(body);
+        heightText.setTypeface(Typeface.DEFAULT);
         naturePlusText.setTextColor(body);
         natureMinusText.setTextColor(body);
         emptyView.setTextColor(muted);
+    }
+
+    private int bodyColor() {
+        return lightTheme ? 0xFF475569 : COLOR_BODY;
+    }
+
+    private void applyBodyHighlight(boolean highlighted) {
+        if (highlighted) {
+            int color = lightTheme ? COLOR_BODY_HIGHLIGHT_LIGHT : COLOR_BODY_HIGHLIGHT_DARK;
+            weightText.setTextColor(color);
+            weightText.setTypeface(Typeface.DEFAULT_BOLD);
+            heightText.setTextColor(color);
+            heightText.setTypeface(Typeface.DEFAULT_BOLD);
+        } else {
+            int color = bodyColor();
+            weightText.setTextColor(color);
+            weightText.setTypeface(Typeface.DEFAULT);
+            heightText.setTextColor(color);
+            heightText.setTypeface(Typeface.DEFAULT);
+        }
+    }
+
+    private void applyVoiceHighlight(int level) {
+        if (level >= 2) {
+            voiceText.setTextColor(lightTheme ? COLOR_VOICE_100_LIGHT : COLOR_VOICE_100_DARK);
+            voiceText.setTypeface(Typeface.DEFAULT_BOLD);
+        } else if (level == 1) {
+            voiceText.setTextColor(lightTheme ? COLOR_VOICE_96_LIGHT : COLOR_VOICE_96_DARK);
+            voiceText.setTypeface(Typeface.DEFAULT_BOLD);
+        } else {
+            voiceText.setTextColor(bodyColor());
+            voiceText.setTypeface(Typeface.DEFAULT);
+        }
     }
 
     /** 增益 / 减益文字本身保持正文色，只给最后一位箭头（↑ / ↓）上色。 */
@@ -407,19 +451,12 @@ final class BattleHudView extends LinearLayout {
         return chip;
     }
 
-    private static boolean isFeatureTone(String tone) {
-        return "shiny".equals(tone)
-            || "exotic".equals(tone)
-            || "pollution".equals(tone)
-            || "colorful".equals(tone);
-    }
-
     private static int badgeColor(String tone) {
         if ("shiny".equals(tone)) return 0xE6D97706;
         if ("exotic".equals(tone)) return 0xE6DB2777;
         if ("pollution".equals(tone)) return 0xE69333EA;
         if ("colorful".equals(tone)) return 0xE60891B2;
-        if ("body".equals(tone)) return 0xE6EA580C;
+        if ("body".equals(tone)) return 0xF2EA580C;
         if ("voice".equals(tone)) return 0xE62563EB;
         return 0xFF28344A;
     }

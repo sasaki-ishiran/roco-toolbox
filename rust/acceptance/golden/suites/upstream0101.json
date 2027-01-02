@@ -1,0 +1,4585 @@
+{
+  "schema": 1,
+  "source": "T-20270101-02 continuation: eggPages / speciesFamily / eggShinyCompat former TS outputs, frozen before migration (upstream test 87e4c3b10)",
+  "entries": [
+    {
+      "id": "up01.isKnownShinyActivityEggItem.0",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        420009
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.1",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        420056
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.2",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        420010
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.3",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.4",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        {
+          "$undef": true
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.5",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        "420009"
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.6",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        420009.5
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.7",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        0
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggItem.8",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggItem",
+      "offline": "0",
+      "args": [
+        -1
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.0",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        3121009
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.1",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        3234007
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.2",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        3121004
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.3",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.4",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        {
+          "$undef": true
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.5",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        "3234007"
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.6",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        3234007.5
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isKnownShinyActivityEggPetConf.7",
+      "module": "eggShinyCompat",
+      "op": "isKnownShinyActivityEggPetConf",
+      "offline": "0",
+      "args": [
+        0
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.0",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        420009
+      ],
+      "expect": 150703
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.1",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        420056
+      ],
+      "expect": 150728
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.2",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        107048
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.3",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.4",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        {
+          "$undef": true
+        }
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.5",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        "420009"
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.6",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        420009.5
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggIconFallbackItemId.7",
+      "module": "eggShinyCompat",
+      "op": "eggIconFallbackItemId",
+      "offline": "0",
+      "args": [
+        0
+      ],
+      "expect": {
+        "$undef": true
+      }
+    },
+    {
+      "id": "up01.eggArtCandidates.0",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        420009,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png",
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_150703.png",
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.1",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        420056,
+        {
+          "$undef": true
+        }
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420056.png",
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_150728.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.2",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "ordinary",
+        420009,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.3",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "ordinary",
+        107048,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.4",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "activity",
+        420009,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png",
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.5",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "special",
+        420056,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420056.png",
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.6",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        0,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.7",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        -1,
+        ""
+      ],
+      "expect": []
+    },
+    {
+      "id": "up01.eggArtCandidates.8",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        null,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.9",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        {
+          "$undef": true
+        },
+        420009,
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png",
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.10",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        {
+          "$undef": true
+        },
+        {
+          "$undef": true
+        },
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.11",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        420009,
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png"
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png",
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_150703.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.12",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        420009,
+        {
+          "$undef": true
+        }
+      ],
+      "expect": [
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_420009.png",
+        "https://wiki.biligame.com/nrc/Special:Redirect/file/Item_150703.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.13",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "shiny",
+        "420009",
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ],
+      "expect": [
+        "https://patchwiki.biligame.com/images/nrc/normal-3121.png"
+      ]
+    },
+    {
+      "id": "up01.eggArtCandidates.14",
+      "module": "eggShinyCompat",
+      "op": "eggArtCandidates",
+      "offline": "0",
+      "args": [
+        "ordinary",
+        null,
+        {
+          "$undef": true
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.0",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        []
+      ],
+      "expect": []
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.1",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGroups": [],
+            "gameId": 1,
+            "key": "solo",
+            "name": "solo"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGroups": [],
+            "gameId": 1,
+            "key": "solo",
+            "name": "solo"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.2",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "e1",
+            "gameId": 1,
+            "key": "a",
+            "name": "a"
+          },
+          {
+            "eggGroups": [],
+            "evolutionId": "e1",
+            "gameId": 2,
+            "key": "b",
+            "name": "b"
+          },
+          {
+            "eggGroups": [],
+            "gameId": 3,
+            "key": "c",
+            "name": "c"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "e1",
+            "gameId": 1,
+            "key": "a",
+            "name": "a"
+          },
+          {
+            "eggGroups": [],
+            "evolutionId": "e1",
+            "gameId": 2,
+            "key": "b",
+            "name": "b"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "gameId": 3,
+            "key": "c",
+            "name": "c"
+          }
+        ]
+      ]
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.3",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E1",
+            "gameId": 10,
+            "key": "a",
+            "name": "a"
+          },
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E2",
+            "gameId": 11,
+            "key": "b",
+            "name": "b"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 100,
+            "key": "c",
+            "name": "c"
+          },
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E3",
+            "gameId": 20,
+            "key": "d",
+            "name": "d"
+          },
+          {
+            "eggGroups": [],
+            "evolutionId": "E2",
+            "gameId": 30,
+            "key": "e",
+            "name": "e"
+          },
+          {
+            "eggGameId": 999,
+            "eggGroups": [],
+            "gameId": 40,
+            "key": "f",
+            "name": "f"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E1",
+            "gameId": 10,
+            "key": "a",
+            "name": "a"
+          },
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E2",
+            "gameId": 11,
+            "key": "b",
+            "name": "b"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 100,
+            "key": "c",
+            "name": "c"
+          },
+          {
+            "eggGameId": 100,
+            "eggGroups": [],
+            "evolutionId": "E3",
+            "gameId": 20,
+            "key": "d",
+            "name": "d"
+          },
+          {
+            "eggGroups": [],
+            "evolutionId": "E2",
+            "gameId": 30,
+            "key": "e",
+            "name": "e"
+          }
+        ],
+        [
+          {
+            "eggGameId": 999,
+            "eggGroups": [],
+            "gameId": 40,
+            "key": "f",
+            "name": "f"
+          }
+        ]
+      ],
+      "note": "eggGameId + evolutionId + target gameId union, unrelated family"
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.4",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGameId": 2,
+            "eggGroups": [],
+            "gameId": 1,
+            "key": "x",
+            "name": "x"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 2,
+            "key": "y",
+            "name": "y"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGameId": 2,
+            "eggGroups": [],
+            "gameId": 1,
+            "key": "x",
+            "name": "x"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 2,
+            "key": "y",
+            "name": "y"
+          }
+        ]
+      ],
+      "note": "eggGameId points to a later species"
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.5",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "chain",
+            "gameId": 1,
+            "key": "root1",
+            "name": "root1"
+          },
+          {
+            "eggGroups": [],
+            "gameId": 2,
+            "key": "other",
+            "name": "other"
+          },
+          {
+            "eggGameId": 4,
+            "eggGroups": [],
+            "evolutionId": "chain",
+            "gameId": 3,
+            "key": "tail",
+            "name": "tail"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 4,
+            "key": "eggTarget",
+            "name": "eggTarget"
+          },
+          {
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "separate",
+            "name": "separate"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "chain",
+            "gameId": 1,
+            "key": "root1",
+            "name": "root1"
+          },
+          {
+            "eggGameId": 4,
+            "eggGroups": [],
+            "evolutionId": "chain",
+            "gameId": 3,
+            "key": "tail",
+            "name": "tail"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 4,
+            "key": "eggTarget",
+            "name": "eggTarget"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "gameId": 2,
+            "key": "other",
+            "name": "other"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "separate",
+            "name": "separate"
+          }
+        ]
+      ],
+      "note": "interleaved family members keep first-occurrence order"
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.6",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGameId": 50,
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "dup1",
+            "name": "dup1"
+          },
+          {
+            "eggGameId": 50,
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "dup2",
+            "name": "dup2"
+          },
+          {
+            "eggGroups": [],
+            "gameId": 60,
+            "key": "nonEgg",
+            "name": "nonEgg"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGameId": 50,
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "dup1",
+            "name": "dup1"
+          },
+          {
+            "eggGameId": 50,
+            "eggGroups": [],
+            "gameId": 5,
+            "key": "dup2",
+            "name": "dup2"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "gameId": 60,
+            "key": "nonEgg",
+            "name": "nonEgg"
+          }
+        ]
+      ],
+      "note": "duplicate gameId and shared eggGameId"
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.7",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "",
+            "gameId": 7,
+            "key": "emptyEvo1",
+            "name": "emptyEvo1"
+          },
+          {
+            "eggGroups": [],
+            "evolutionId": "",
+            "gameId": 8,
+            "key": "emptyEvo2",
+            "name": "emptyEvo2"
+          },
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 9,
+            "key": "nullEgg",
+            "name": "nullEgg"
+          },
+          {
+            "eggGroups": [],
+            "gameId": 10,
+            "key": "missingEgg",
+            "name": "missingEgg"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "",
+            "gameId": 7,
+            "key": "emptyEvo1",
+            "name": "emptyEvo1"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "evolutionId": "",
+            "gameId": 8,
+            "key": "emptyEvo2",
+            "name": "emptyEvo2"
+          }
+        ],
+        [
+          {
+            "eggGameId": null,
+            "eggGroups": [],
+            "gameId": 9,
+            "key": "nullEgg",
+            "name": "nullEgg"
+          }
+        ],
+        [
+          {
+            "eggGroups": [],
+            "gameId": 10,
+            "key": "missingEgg",
+            "name": "missingEgg"
+          }
+        ]
+      ],
+      "note": "falsy evolutionId / null eggGameId do not unite"
+    },
+    {
+      "id": "up01.groupSpeciesFamilies.8",
+      "module": "speciesFamily",
+      "op": "groupSpeciesFamilies",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "eggGameId": 22,
+            "eggGroups": [],
+            "gameId": 21,
+            "key": "g1",
+            "name": "g1"
+          },
+          {
+            "eggGameId": 21,
+            "eggGroups": [],
+            "gameId": 22,
+            "key": "g2",
+            "name": "g2"
+          }
+        ]
+      ],
+      "expect": [
+        [
+          {
+            "eggGameId": 22,
+            "eggGroups": [],
+            "gameId": 21,
+            "key": "g1",
+            "name": "g1"
+          },
+          {
+            "eggGameId": 21,
+            "eggGroups": [],
+            "gameId": 22,
+            "key": "g2",
+            "name": "g2"
+          }
+        ]
+      ],
+      "note": "mutual eggGameId union"
+    },
+    {
+      "id": "up01.eggIdentityKey.0",
+      "module": "eggPages",
+      "op": "eggIdentityKey",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "id": "egg-1"
+        }
+      ],
+      "expect": "[\"acc-a\",\"egg-1\"]"
+    },
+    {
+      "id": "up01.eggIdentityKey.1",
+      "module": "eggPages",
+      "op": "eggIdentityKey",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "账\"号\\甲\n\t",
+          "id": "蛋-😀"
+        }
+      ],
+      "expect": "[\"账\\\"号\\\\甲\\n\\t\",\"蛋-😀\"]",
+      "note": "escaping and unicode"
+    },
+    {
+      "id": "up01.eggIdentityKey.2",
+      "module": "eggPages",
+      "op": "eggIdentityKey",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "",
+          "id": ""
+        }
+      ],
+      "expect": "[\"\",\"\"]"
+    },
+    {
+      "id": "up01.emptyEggChanges.0",
+      "module": "eggPages",
+      "op": "emptyEggChanges",
+      "offline": "0",
+      "args": [],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": []
+      }
+    },
+    {
+      "id": "up01.isEmptyEggChanges.0",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isEmptyEggChanges.1",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.isEmptyEggChanges.2",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "a",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isEmptyEggChanges.3",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [
+            {
+              "accountId": "acc-a",
+              "id": "a",
+              "set": {
+                "listed": true
+              }
+            }
+          ],
+          "upserted": []
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isEmptyEggChanges.4",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [
+            {
+              "accountId": "acc-a",
+              "eggId": "b"
+            }
+          ],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isEmptyEggChanges.5",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [
+            "[\"acc-a\",\"a\"]"
+          ],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "up01.isEmptyEggChanges.6",
+      "module": "eggPages",
+      "op": "isEmptyEggChanges",
+      "offline": "0",
+      "args": [
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "up01.diffEggFields.0",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.diffEggFields.1",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 5,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": {
+        "set": {
+          "lastConfirmedAt": 5
+        }
+      }
+    },
+    {
+      "id": "up01.diffEggFields.2",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "listingOptOut": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": {
+        "set": {
+          "listingOptOut": true
+        }
+      }
+    },
+    {
+      "id": "up01.diffEggFields.3",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "listingOptOut": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": {
+        "set": {},
+        "unset": [
+          "listingOptOut"
+        ]
+      }
+    },
+    {
+      "id": "up01.diffEggFields.4",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "capturedEggId": {
+            "$undef": true
+          },
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.diffEggFields.5",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "claimBackup": null,
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": {
+        "set": {
+          "claimBackup": null
+        }
+      }
+    },
+    {
+      "id": "up01.diffEggFields.6",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "a": 1,
+          "b": 2,
+          "c": 3,
+          "keep": true
+        },
+        {
+          "a": 1,
+          "d": 4,
+          "keep": true
+        }
+      ],
+      "expect": {
+        "set": {
+          "d": 4
+        },
+        "unset": [
+          "b",
+          "c"
+        ]
+      },
+      "note": "multiple keys removed keeps key order"
+    },
+    {
+      "id": "up01.diffEggFields.7",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "nested": {
+            "a": 1,
+            "b": [
+              1,
+              2
+            ]
+          },
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "nested": {
+            "a": 1,
+            "b": [
+              1,
+              2
+            ]
+          },
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.diffEggFields.8",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "nested": {
+            "a": 1,
+            "b": [
+              1,
+              2
+            ]
+          },
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "nested": {
+            "a": 1,
+            "b": [
+              2,
+              1
+            ]
+          },
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "expect": {
+        "set": {
+          "nested": {
+            "a": 1,
+            "b": [
+              2,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "up01.diffEggFields.9",
+      "module": "eggPages",
+      "op": "diffEggFields",
+      "offline": "0",
+      "args": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "flag": false,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "text": "",
+          "voice": "婉转声",
+          "zero": 0
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "flag": true,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 1,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "text": "x",
+          "voice": "婉转声",
+          "zero": 1
+        }
+      ],
+      "expect": {
+        "set": {
+          "flag": true,
+          "text": "x",
+          "zero": 1
+        }
+      }
+    },
+    {
+      "id": "up01.buildEggChanges.0",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [],
+        []
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": []
+      }
+    },
+    {
+      "id": "up01.buildEggChanges.1",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": []
+      }
+    },
+    {
+      "id": "up01.buildEggChanges.2",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"a\"]"
+        ],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      }
+    },
+    {
+      "id": "up01.buildEggChanges.3",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [
+          {
+            "accountId": "acc-a",
+            "eggId": "b"
+          }
+        ],
+        "patched": [],
+        "upserted": []
+      }
+    },
+    {
+      "id": "up01.buildEggChanges.4",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "d",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"d\"]"
+        ],
+        "deleted": [
+          {
+            "accountId": "acc-a",
+            "eggId": "c"
+          }
+        ],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "d",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "in-place update + append + delete"
+    },
+    {
+      "id": "up01.buildEggChanges.5",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "transferred",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"b\"]"
+        ],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "transferred",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "existing egg moved to end"
+    },
+    {
+      "id": "up01.buildEggChanges.6",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"b\"]",
+          "[\"acc-a\",\"a\"]"
+        ],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "full reorder"
+    },
+    {
+      "id": "up01.buildEggChanges.7",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "x",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"x\"]",
+          "[\"acc-a\",\"b\"]"
+        ],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "x",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "new egg inserted in middle"
+    },
+    {
+      "id": "up01.buildEggChanges.8",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "reserved",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "d",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [
+          "[\"acc-a\",\"d\"]"
+        ],
+        "deleted": [
+          {
+            "accountId": "acc-a",
+            "eggId": "b"
+          },
+          {
+            "accountId": "acc-a",
+            "eggId": "c"
+          }
+        ],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "reserved",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "d",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "delete + upsert"
+    },
+    {
+      "id": "up01.buildEggChanges.9",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "same",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-b",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "same",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "same",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-b",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "same",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-b",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "same",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "same id across accounts"
+    },
+    {
+      "id": "up01.buildEggChanges.10",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "listingOptOut": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "listingOptOut": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "existing egg updated but not moved"
+    },
+    {
+      "id": "up01.buildEggChanges.11",
+      "module": "eggPages",
+      "op": "buildEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "transferred",
+            "voice": "婉转声"
+          }
+        ]
+      ],
+      "expect": {
+        "appended": [],
+        "deleted": [],
+        "patched": [],
+        "upserted": [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "transferred",
+            "voice": "婉转声"
+          }
+        ]
+      },
+      "note": "status-only change is still upserted"
+    },
+    {
+      "id": "up01.applyEggChanges.0",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [],
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "up01.applyEggChanges.1",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [],
+          "upserted": []
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ]
+    },
+    {
+      "id": "up01.applyEggChanges.2",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "lastConfirmedAt": 1,
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "keep",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"c\"]"
+          ],
+          "deleted": [
+            {
+              "accountId": "acc-a",
+              "eggId": "b"
+            }
+          ],
+          "patched": [
+            {
+              "accountId": "acc-a",
+              "id": "a",
+              "set": {
+                "lastConfirmedAt": 5
+              }
+            }
+          ],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "c",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 5,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "keep",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "c",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "patch + upsert + delete + append"
+    },
+    {
+      "id": "up01.applyEggChanges.3",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "lastConfirmedAt": 5,
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "keep",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [
+            {
+              "accountId": "acc-a",
+              "id": "a",
+              "set": {
+                "lastConfirmedAt": 5
+              }
+            }
+          ],
+          "upserted": []
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "lastConfirmedAt": 5,
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "keep",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "c",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ]
+    },
+    {
+      "id": "up01.applyEggChanges.4",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"d\"]"
+          ],
+          "deleted": [
+            {
+              "accountId": "acc-a",
+              "eggId": "c"
+            }
+          ],
+          "patched": [],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "b",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            },
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "d",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "d",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "apply build result"
+    },
+    {
+      "id": "up01.applyEggChanges.5",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": true,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "d",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"d\"]"
+          ],
+          "deleted": [
+            {
+              "accountId": "acc-a",
+              "eggId": "c"
+            }
+          ],
+          "patched": [],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "b",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            },
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "d",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "d",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "apply same patch again is idempotent"
+    },
+    {
+      "id": "up01.applyEggChanges.6",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"b\"]"
+          ],
+          "deleted": [],
+          "patched": [
+            {
+              "accountId": "acc-a",
+              "id": "b",
+              "set": {
+                "listed": true
+              },
+              "unset": [
+                "nature",
+                "voice"
+              ]
+            }
+          ],
+          "upserted": []
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "provenance": "self-bred",
+          "status": "available"
+        }
+      ],
+      "note": "existing moved with field patch"
+    },
+    {
+      "id": "up01.applyEggChanges.7",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"ghost\"]"
+          ],
+          "deleted": [],
+          "upserted": []
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ]
+    },
+    {
+      "id": "up01.applyEggChanges.8",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"b\"]",
+            "[\"acc-a\",\"b\"]"
+          ],
+          "deleted": [],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "b",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            },
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "a",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "appended duplicate key emitted once"
+    },
+    {
+      "id": "up01.applyEggChanges.9",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [],
+          "deleted": [
+            {
+              "accountId": "acc-a",
+              "eggId": "ghost"
+            }
+          ],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "z",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": false,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            },
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "z",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "z",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "duplicate upserted key"
+    },
+    {
+      "id": "up01.applyEggChanges.10",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [],
+          "deleted": [],
+          "patched": [
+            {
+              "accountId": "acc-a",
+              "id": "a",
+              "set": {
+                "claimBackup": null
+              },
+              "unset": [
+                "listed",
+                "missingField"
+              ]
+            }
+          ],
+          "upserted": []
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "claimBackup": null,
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "patch set null and unset multiple"
+    },
+    {
+      "id": "up01.applyEggChanges.11",
+      "module": "eggPages",
+      "op": "applyEggChanges",
+      "offline": "0",
+      "args": [
+        [
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "a",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "b",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          },
+          {
+            "accountId": "acc-a",
+            "body": "大块头",
+            "confidence": "manual",
+            "eggGameId": 3001,
+            "gameAccountKey": "uid:1",
+            "id": "c",
+            "kind": "ordinary",
+            "labelSource": "manual",
+            "listed": false,
+            "location": "bag",
+            "nature": "平和",
+            "provenance": "self-bred",
+            "status": "available",
+            "voice": "婉转声"
+          }
+        ],
+        {
+          "appended": [
+            "[\"acc-a\",\"a\"]",
+            "[\"acc-a\",\"c\"]"
+          ],
+          "deleted": [],
+          "patched": [],
+          "upserted": [
+            {
+              "accountId": "acc-a",
+              "body": "大块头",
+              "confidence": "manual",
+              "eggGameId": 3001,
+              "gameAccountKey": "uid:1",
+              "id": "b",
+              "kind": "ordinary",
+              "labelSource": "manual",
+              "listed": true,
+              "location": "bag",
+              "nature": "平和",
+              "provenance": "self-bred",
+              "status": "available",
+              "voice": "婉转声"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "b",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": true,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "a",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        },
+        {
+          "accountId": "acc-a",
+          "body": "大块头",
+          "confidence": "manual",
+          "eggGameId": 3001,
+          "gameAccountKey": "uid:1",
+          "id": "c",
+          "kind": "ordinary",
+          "labelSource": "manual",
+          "listed": false,
+          "location": "bag",
+          "nature": "平和",
+          "provenance": "self-bred",
+          "status": "available",
+          "voice": "婉转声"
+        }
+      ],
+      "note": "append moves existing keys to end"
+    },
+    {
+      "id": "up01.encodeEggPageCursor.0",
+      "module": "eggPages",
+      "op": "encodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        {
+          "a": "acc-seller",
+          "g": "group-1",
+          "i": "viewer-egg-106",
+          "o": 106,
+          "v": 12
+        }
+      ],
+      "expect": "eyJ0IjoiZWdncGFnZTEiLCJhIjoiYWNjLXNlbGxlciIsImciOiJncm91cC0xIiwiaSI6InZpZXdlci1lZ2ctMTA2IiwibyI6MTA2LCJ2IjoxMn0"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.0",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZ3JvdXAtMSIsInYiOjEyLCJvIjoxMDYsImEiOiJhY2Mtc2VsbGVyIiwiaSI6InZpZXdlci1lZ2ctMTA2In0"
+      ],
+      "expect": {
+        "a": "acc-seller",
+        "g": "group-1",
+        "i": "viewer-egg-106",
+        "o": 106,
+        "t": "eggpage1",
+        "v": 12
+      }
+    },
+    {
+      "id": "up01.encodeEggPageCursor.1",
+      "module": "eggPages",
+      "op": "encodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        {
+          "a": "账号甲",
+          "g": "组-1",
+          "i": "蛋-1",
+          "o": 0,
+          "v": 1
+        }
+      ],
+      "expect": "eyJ0IjoiZWdncGFnZTEiLCJhIjoi6LSm5Y-355SyIiwiZyI6Iue7hC0xIiwiaSI6Iuibiy0xIiwibyI6MCwidiI6MX0"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.1",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoi57uELTEiLCJ2IjoxLCJvIjowLCJhIjoi6LSm5Y-355SyIiwiaSI6Iuibiy0xIn0"
+      ],
+      "expect": {
+        "a": "账号甲",
+        "g": "组-1",
+        "i": "蛋-1",
+        "o": 0,
+        "t": "eggpage1",
+        "v": 1
+      }
+    },
+    {
+      "id": "up01.encodeEggPageCursor.2",
+      "module": "eggPages",
+      "op": "encodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        {
+          "a": "账号甲",
+          "g": "组-😀",
+          "i": "蛋-😀-x",
+          "o": 0,
+          "v": 9007199254740991
+        }
+      ],
+      "expect": "eyJ0IjoiZWdncGFnZTEiLCJhIjoi6LSm5Y-355SyIiwiZyI6Iue7hC3wn5iAIiwiaSI6Iuibiy3wn5iALXgiLCJvIjowLCJ2Ijo5MDA3MTk5MjU0NzQwOTkxfQ"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.2",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoi57uELfCfmIAiLCJ2Ijo5MDA3MTk5MjU0NzQwOTkxLCJvIjowLCJhIjoi6LSm5Y-355SyIiwiaSI6Iuibiy3wn5iALXgifQ"
+      ],
+      "expect": {
+        "a": "账号甲",
+        "g": "组-😀",
+        "i": "蛋-😀-x",
+        "o": 0,
+        "t": "eggpage1",
+        "v": 9007199254740991
+      }
+    },
+    {
+      "id": "up01.decodeEggPageCursor.3",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.4",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "not base64!!"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.5",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "abc"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.6",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "e30"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.7",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "AAAAA"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.8",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.9",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "W10"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.10",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0Ijoib3RoZXIiLCJnIjoiZyIsInYiOjEsIm8iOjAsImEiOiJhIiwiaSI6ImkifQ"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.11",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiIiwidiI6MSwibyI6MCwiYSI6ImEiLCJpIjoiaSJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.12",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoxMiwidiI6MSwibyI6MCwiYSI6ImEiLCJpIjoiaSJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.13",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOi0xLCJvIjowLCJhIjoiYSIsImkiOiJpIn0"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.14",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEuNSwibyI6MCwiYSI6ImEiLCJpIjoiaSJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.15",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOi0xLCJhIjoiYSIsImkiOiJpIn0"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.16",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOiIyIiwiYSI6ImEiLCJpIjoiaSJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.17",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOjAsImEiOiIiLCJpIjoiaSJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.18",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOjAsImEiOiJhIiwiaSI6OX0"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.19",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOjAsImEiOiJhIiwiaSI6Inh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eCJ9"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.20",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2dnZ2ciLCJ2IjoxLCJvIjowLCJhIjoiYSIsImkiOiJpIn0"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.21",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjkwMDcxOTkyNTQ3NDA5OTIsIm8iOjAsImEiOiJhIiwiaSI6ImkifQ"
+      ],
+      "expect": null
+    },
+    {
+      "id": "up01.decodeEggPageCursor.22",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "__4"
+      ],
+      "expect": null,
+      "note": "invalid utf-8"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.23",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "e30e30"
+      ],
+      "expect": null,
+      "note": "trailing json"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.24",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjEsIm8iOjAsImEiOiJhIiwiaSI6ImkiLCJleHRyYSI6dHJ1ZX0"
+      ],
+      "expect": {
+        "a": "a",
+        "g": "g",
+        "i": "i",
+        "o": 0,
+        "t": "eggpage1",
+        "v": 1
+      },
+      "note": "unknown extra field ignored"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.25",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        "eyJ0IjoiZWdncGFnZTEiLCJnIjoiZyIsInYiOjAsIm8iOjAsImEiOiJhIiwiaSI6ImlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpIn0"
+      ],
+      "expect": null,
+      "note": "boundary lengths ok"
+    },
+    {
+      "id": "up01.decodeEggPageCursor.26",
+      "module": "eggPages",
+      "op": "decodeEggPageCursor",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": null
+    }
+  ]
+}

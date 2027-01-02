@@ -1,0 +1,673 @@
+{
+  "schema": 1,
+  "module": "src/domain/genderRatio.ts",
+  "migrated": true,
+  "goldenDate": "2027-01-01",
+  "frozenWith": "real native bridge (src/shared/rustBridge.js -> rust/bridge/dist/roco.node, ROCO_TS_ORACLE unset); migrated: value expectations verified equal to the original TS-oracle freeze and carried over unchanged; bridge failures recorded as RocoBridgeError{op,reason,message}; pre-bridge JS errors from malformed inputs recorded as {name,message} strictly",
+  "source": {
+    "file": "src/domain/genderRatio.ts",
+    "sha256": "350a316e44eda6534b0e748703e7ce1c3b37f2021df8d735b9929c17fbc4e648",
+    "gitHead": "d6bef285454ac6b1e0f97e799b53113dae59024e",
+    "gitHeadTime": "2027-01-01T17:04:51+08:00",
+    "fileLastCommitTime": "2027-01-01T17:04:51+08:00"
+  },
+  "comparison": "rust/acceptance/golden-harness.mjs encodeValue: object keys sorted; undefined=$undef, NaN/-0/±Infinity=$num, Set=$set, Map=$map; expect is {kind:\"value\"|\"error\"}; callback call log compared when naturesCalls is present",
+  "callbackFixture": "naturesOf is the deterministic stateful sequence stored in entry.callback.seq (same role as batch16 seqA); it is NOT part of the production code",
+  "entryCount": 35,
+  "entries": [
+    {
+      "id": "genderRatio/genderShareOf/S0-undefined-male",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "$undef": true
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.5
+      },
+      "note": "S0: species undefined + 公 -> 缺数据按 5:5 兜底 0.5"
+    },
+    {
+      "id": "genderRatio/genderShareOf/S0-missing-ratio-female",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {},
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.5
+      },
+      "note": "S0: species 缺 genderRatio + 母 -> 0.5"
+    },
+    {
+      "id": "genderRatio/genderShareOf/S1-five-five-male",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 5,
+            "male": 5
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.5
+      },
+      "note": "S1: 5:5 标准比出公 -> 5/(5+5)=0.5"
+    },
+    {
+      "id": "genderRatio/genderShareOf/S1-eight-two-male",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.8
+      },
+      "note": "S1: 8:2 公多出公 -> 8/10=0.8"
+    },
+    {
+      "id": "genderRatio/genderShareOf/S1-eight-two-female",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.2
+      },
+      "note": "S1: 8:2 公多出母 -> 2/10=0.2"
+    },
+    {
+      "id": "genderRatio/genderShareOf/boundary-ten-zero-male-one",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1
+      },
+      "note": "边界: 10:0 全公出公 -> 10/10=1"
+    },
+    {
+      "id": "genderRatio/genderShareOf/reverse-ten-zero-female-zero",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0
+      },
+      "note": "反向: 10:0 全公出母 -> 0/10=0"
+    },
+    {
+      "id": "genderRatio/genderShareOf/boundary-zero-total-fallback",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderShareOf",
+      "op": "genderShareOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 0
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.5
+      },
+      "note": "边界: male+female=0 无有效比例 -> 按缺数据 5:5 兜底 0.5"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S0-undefined-male-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "$undef": true
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: species undefined 缺数据按 5:5，出公 0.5>0.2 -> true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S0-missing-ratio-female-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {},
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: species 缺 genderRatio，出母 0.5>0 -> true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S0-maleCapable-false-only-male-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "maleCapable": false
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S0: 只有 maleCapable=false 无性别比例，种公路线硬排除 -> false"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S0-maleCapable-false-only-female-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "maleCapable": false
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: 只有 maleCapable=false，母本路线不受该标志影响（缺比例按 5:5）-> true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/reverse-zero-male-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 10,
+            "male": 0
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: 0 公（0:10）不参与种公路线 -> false"
+    },
+    {
+      "id": "genderRatio/canProduceGender/boundary-two-eight-scarce-male-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 8,
+            "male": 2
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界: 少公 2:8 出公 share=0.2 不大于阈值 0.2 -> false"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S1-eight-two-male-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: 8:2 公多出公 share=0.8>0.2 -> true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/S1-eight-two-female-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: 8:2 母少但仍可产母 share=0.2>0 -> true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/reverse-ten-zero-female-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: 10:0 全公出母 share=0 -> 母本路线 false"
+    },
+    {
+      "id": "genderRatio/canProduceGender/boundary-ten-zero-male-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界: 10:0 全公出公 share=1>0.2 -> 种公路线 true"
+    },
+    {
+      "id": "genderRatio/canProduceGender/boundary-maleCapable-false-ratio-male-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          },
+          "maleCapable": false
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界/实测 TS 口径: 比例 8:2 看似可出公，但 maleCapable=false 硬标志 -> 种公 false"
+    },
+    {
+      "id": "genderRatio/canProduceGender/boundary-maleCapable-false-ratio-female-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "canProduceGender",
+      "op": "canProduceGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          },
+          "maleCapable": false
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界/实测 TS 口径: maleCapable=false 只作用于种公路线，母本看 share=0.2>0 -> true"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/S0-undefined-female-one",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "$undef": true
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1
+      },
+      "note": "S0: species undefined -> share 0.5 / 0.5 = 1"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/S0-missing-ratio-male-one",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {},
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1
+      },
+      "note": "S0: 缺 genderRatio -> 0.5 / 0.5 = 1"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/S1-eight-two-male",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1.6
+      },
+      "note": "S1: 8:2 出公折算系数 0.8 / 0.5 = 1.6"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/S1-eight-two-female",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0.4
+      },
+      "note": "S1: 8:2 出母折算系数 0.2 / 0.5 = 0.4"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/boundary-five-five-male-one",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 5,
+            "male": 5
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1
+      },
+      "note": "边界: 5:5 标准比折算系数 0.5 / 0.5 = 1"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/boundary-ten-zero-female-zero",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 0
+      },
+      "note": "边界: 10:0 全公出母 share=0 -> 折算系数 0"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/boundary-six-four-male",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 4,
+            "male": 6
+          }
+        },
+        "公"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1.2
+      },
+      "note": "边界: 6:4 出公 share=0.6 -> 系数 0.6 / 0.5 = 1.2"
+    },
+    {
+      "id": "genderRatio/genderFactorOf/boundary-zero-total-female-one",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "genderFactorOf",
+      "op": "genderFactorOf",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 0
+          }
+        },
+        "母"
+      ],
+      "expect": {
+        "kind": "value",
+        "value": 1
+      },
+      "note": "边界: 总比例 0 按缺数据兜底 share=0.5 -> 系数 1"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/S0-undefined-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "$undef": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S0: species undefined 无比例 -> 非标准 false"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/S0-missing-ratio-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {}
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S0: 缺 genderRatio -> false"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/S1-five-five-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 5,
+            "male": 5
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S1: 5:5 标准比 male===female -> false"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/S1-eight-two-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 2,
+            "male": 8
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: 8:2 非标准比 male!==female -> true"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/boundary-seven-seven-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 7,
+            "male": 7
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界: 7:7 不是 10 分制但公母相等 -> false（只看 male!==female）"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/S0-maleCapable-false-only-false",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "maleCapable": false
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S0/实测 TS 口径: 只有 maleCapable=false 无 genderRatio -> false"
+    },
+    {
+      "id": "genderRatio/isSkewedGender/boundary-ten-zero-true",
+      "module": "src/domain/genderRatio.ts",
+      "entry": "isSkewedGender",
+      "op": "isSkewedGender",
+      "args": [
+        {
+          "genderRatio": {
+            "female": 0,
+            "male": 10
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界: 10:0 全公 -> true"
+    }
+  ]
+}

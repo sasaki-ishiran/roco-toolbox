@@ -1,0 +1,465 @@
+{
+  "source": "51f71b70a",
+  "entries": [
+    {
+      "id": "body.0",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": [
+        "small"
+      ]
+    },
+    {
+      "id": "body.1",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.98,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": [
+        "big"
+      ]
+    },
+    {
+      "id": "body.2",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.5,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.3",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 15
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.4",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.98,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 15
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.5",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.5,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.6",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 0,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 0
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.7",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": {
+            "$num": "NaN"
+          }
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.8",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 2,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": {
+            "$num": "Infinity"
+          }
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.9",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": {
+            "$num": "NaN"
+          },
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.10",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10.0000000005
+        }
+      ],
+      "expect": [
+        "small"
+      ]
+    },
+    {
+      "id": "body.11",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.0200000005,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": [
+        "small"
+      ]
+    },
+    {
+      "id": "body.12",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.98,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 19.9999999995
+        }
+      ],
+      "expect": [
+        "big"
+      ]
+    },
+    {
+      "id": "body.13",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.9799999995,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": [
+        "big"
+      ]
+    },
+    {
+      "id": "body.14",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10.000000001
+        }
+      ],
+      "expect": [
+        "small"
+      ]
+    },
+    {
+      "id": "body.15",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.020000001,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": [
+        "small"
+      ]
+    },
+    {
+      "id": "body.16",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.98,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 19.999999999
+        }
+      ],
+      "expect": [
+        "big"
+      ]
+    },
+    {
+      "id": "body.17",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.979999999,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": [
+        "big"
+      ]
+    },
+    {
+      "id": "body.18",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.02,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10.000000002
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.19",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.020000002,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.20",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.98,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 19.999999998
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.21",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1.979999998,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 20
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.22",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1,
+          "heightMax": 1,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.23",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": 1,
+          "heightMax": 2,
+          "heightMin": 3,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.24",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 9,
+          "adultSmallWeight": 10,
+          "heightM": 1,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.25",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 0,
+          "heightM": 1,
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    },
+    {
+      "id": "body.26",
+      "mod": "pcap/bodySizeClass",
+      "op": "classifyBodySize",
+      "args": [
+        {
+          "adultBigWeight": 20,
+          "adultSmallWeight": 10,
+          "heightM": {
+            "$undef": true
+          },
+          "heightMax": 2,
+          "heightMin": 1,
+          "weightKg": 10
+        }
+      ],
+      "expect": []
+    }
+  ]
+}

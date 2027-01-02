@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SeasonEncounter } from '../collector/captureProgress';
-import { getBattleTarget, resetBattleTargetForTest } from '../collector/battleTargetStore';
+import { getBattleTarget, resetBattleTargetForTest, setBattleTarget } from '../collector/battleTargetStore';
+import { resetNearbyTargetsForTest, setNearbyTargets } from '../nearby/nearbyTargetStore';
 import { NearbyBattleCard } from './NearbyBattleCard';
 
 const encounter: SeasonEncounter = {
@@ -25,6 +26,7 @@ const openEditor = () => fireEvent.click(screen.getByTestId('battle-target-toggl
 beforeEach(() => {
   window.localStorage.clear();
   resetBattleTargetForTest();
+  resetNearbyTargetsForTest();
 });
 
 describe('赛季奇遇主角卡（NearbyBattleCard）', () => {
@@ -211,4 +213,19 @@ describe('赛季奇遇主角卡（NearbyBattleCard）', () => {
     fireEvent.click(screen.getByRole('button', { name: '全部满足' }));
     expect(screen.getByTestId('battle-target-miss')).toBeTruthy();
   });
+
+  for (const voiceDb of [100, -100] as const) {
+    test(`声音 ${voiceDb}dB 在无目标 / 蹲守其他精灵 / 属性不匹配时始终强提醒命中`, () => {
+      const { rerender } = render(<NearbyBattleCard encounter={{ ...encounter, voiceDb }} />);
+      expect(screen.getByTestId('battle-target-hit')).toBeTruthy();
+
+      act(() => { setNearbyTargets([9999]); });
+      rerender(<NearbyBattleCard encounter={{ ...encounter, voiceDb }} />);
+      expect(screen.getByTestId('battle-target-hit')).toBeTruthy();
+
+      act(() => { setBattleTarget({ natures: ['胆小'], gender: '母', bodies: ['big'], mode: 'all' }); });
+      rerender(<NearbyBattleCard encounter={{ ...encounter, voiceDb }} />);
+      expect(screen.getByTestId('battle-target-hit')).toBeTruthy();
+    });
+  }
 });

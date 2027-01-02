@@ -34,11 +34,16 @@ const payload = (...records: number[][]) => new Uint8Array([
 ]);
 
 describe('宠物记录里的性格/性别解析', () => {
-  test('按 field7/8/10/15/26/27/47 读性格、性别、等级、身高体重', () => {
+  test('按 field7/8/10/15/26/27/47/93 读宠物详情，缺 field45 时变异值为 0', () => {
     expect(parseOwnedPetDetails(payload(record()))).toEqual([{
       petId: 3583, level: 45, height: 186, weight: 140445,
-      natureId: 7, genderId: 1, bloodId: 10, voiceDb: 84,
+      natureId: 7, genderId: 1, bloodId: 10, mutation: 0, voiceDb: 84,
     }]);
+  });
+
+  test('field45 提供变异值，与 field47 血脉独立', () => {
+    const rows = parseOwnedPetDetails(payload(record({ 45: 8, 47: 24 })));
+    expect(rows).toMatchObject([{ mutation: 8, bloodId: 24 }]);
   });
 
   test('四种爆焰仔样本按性格 id 区分', () => {
