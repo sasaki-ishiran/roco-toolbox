@@ -6,21 +6,21 @@
       "id": "FB-20270102-01",
       "category": "feedback",
       "priority": "P1",
-      "title": "珍稀刷新日历与拓展玩法返回后不再刷新/重挂载主页面（首页保活 + 滚动位置保留）",
+      "title": "4 个拓展玩法返回首页全都不再刷新闪烁（消除 hidden 切回重播 roco-page-in 动画）",
       "status": "test_ready",
-      "source": "团长 r10 实机验收反馈（2027-01-02）",
-      "commit": "7165a007",
-      "note": "r11 已做首页保活不卸载 + 返回恢复滚动位置，待实机复验"
+      "source": "团长 r12 实机验收反馈（2027-01-02）",
+      "commit": "0e6c87bf",
+      "note": "r13 修复 PageTransitionStage 动画结束后移除 roco-page-in，避免 hidden 恢复时重播"
     },
     {
       "id": "FB-20270102-02",
       "category": "feedback",
       "priority": "P1",
-      "title": "4 个拓展玩法二级页（附近奇遇/精灵赐福/家园记录/珍稀日历）升级为样式 B 大圆角窗口画布并全主题适配",
+      "title": "4 个拓展玩法二级页顶栏与「小布助手」通栏无缝平接（消除左上/右上圆角缺口）",
       "status": "test_ready",
-      "source": "团长 r10 实机验收反馈 & 样式 B 拍板（2027-01-02）",
-      "commit": "2242efdb",
-      "note": "保留小布助手通栏，22px 大圆角画布 + 左对齐圆角返回键/标题，全主题变量适配"
+      "source": "团长 r12 实机验收反馈（2027-01-02）",
+      "commit": "0e6c87bf",
+      "note": "r13 保留样式 B 左对齐圆角返回键/大标题与全主题适配，去掉 22px 圆角缺口实现无缝平接"
     },
     {
       "id": "FB-20270102-03",
@@ -45,7 +45,7 @@
       "id": "FB-20270102-04",
       "category": "chore",
       "priority": "P1",
-      "title": "r12 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
+      "title": "r13 验收通过后推进正式站发版 + 正式签名 APK 1.6.5(50) + HTML 推广手册 v4",
       "status": "open",
       "source": "发版排期（2027-01-02）"
     },
@@ -57,7 +57,16 @@
       "status": "test_ready",
       "source": "团长功能建议（2027-01-02）",
       "commit": "9601d820",
-      "note": "r12 已接入全站 online_status_cache 批量主键读取，零上游调用、不改表"
+      "note": "代码已在 r12/r13 上线；需同步补配 CF Pages preview 环境 ROCOM_PATROL_API_KEY 后方可实测点查"
+    },
+    {
+      "id": "FB-20270102-06",
+      "category": "bug",
+      "priority": "P1",
+      "title": "补配 CF Pages preview（测试站）环境的 ROCOM_PATROL_API_KEY 解决点查报「在线查询服务暂未启用」",
+      "status": "open",
+      "source": "团长 r12 实机验收反馈（2027-01-02）",
+      "note": "production 密钥正常（今日配额已跑 100 次），preview 密钥为空或未生效，需团长补配"
     }
   ]
 }
