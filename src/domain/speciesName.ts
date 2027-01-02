@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge.js';
 import type { SpeciesEntry } from './types';
 
 /**
@@ -14,7 +15,7 @@ export function speciesDisplayName(
   entry: Pick<SpeciesEntry, 'name' | 'form' | 'officialName'> | undefined,
   fallback: string,
 ): string {
-  if (!entry) return fallback;
-  if (entry.officialName) return entry.officialName;
-  return entry.form ? `${entry.name}_${entry.form}` : entry.name;
+  const result = invokeOrThrow('speciesDisplayName', [entry && { name: entry.name, form: entry.form, officialName: entry.officialName }, fallback]);
+  if (typeof result === 'string') return result;
+  throw new RocoBridgeError('speciesDisplayName', 'invalid-result');
 }
