@@ -368,15 +368,13 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
       <style>{ANIM_CSS}</style>
       {open ? createPortal(
       <div
-        className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]"
+        className="fixed inset-x-0 bottom-0 z-40 overflow-y-auto overscroll-contain bg-page"
         style={{ top: chromeBox.top, left: chromeBox.left }}
         data-testid="rare-calendar-overlay"
         role="region"
         aria-label="珍稀刷新日历"
       >
-        <div
-          className="min-h-full rounded-t-[22px] bg-page shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
-        >
+        <div className="min-h-full bg-page">
         <SubpageHeader
           title="珍稀刷新日历"
           onBack={onClose}

@@ -165,7 +165,7 @@ function PageTransitionStage({
     <div className="roco-page-stage" data-transitioning={transitioning ? 'true' : undefined}>
       <div
         ref={innerRef}
-        className="roco-page-in"
+        className={transitioning ? 'roco-page-in' : undefined}
         data-nav-dir={navDir}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setTransitioning(false);
@@ -438,14 +438,10 @@ export default function App() {
   const standaloneGroupsView = navigation.blessingFromProfile ? 'blessing' : undefined;
   return (
     <>
-      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab，通栏切浅色托底以承接下方大圆角画布（样式 B）。 */}
+      {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab，与下方二级页顶栏无缝平接（无圆角缺口）。 */}
       <div
         ref={headerRef}
-        className={
-          hideMainTabs
-            ? 'sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]'
-            : 'sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface)_90%,transparent)] backdrop-blur-md'
-        }
+        className="sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] backdrop-blur-md"
         data-testid={hideMainTabs ? 'app-topbar' : 'app-chrome'}
       >
         <header
@@ -512,20 +508,10 @@ export default function App() {
         <PageErrorBoundary key={`page-${navigation.page}`} pageName={PAGE_NAMES[navigation.page]}>
           <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
             <div
-              className={
-                inSubpage
-                  ? 'roco-subpage-fullscreen bg-[color-mix(in_srgb,var(--color-surface-sunken)_82%,var(--color-page)_18%)]'
-                  : undefined
-              }
+              className={inSubpage ? 'roco-subpage-fullscreen bg-page' : undefined}
               data-subpage-fullscreen={inSubpage ? 'true' : undefined}
             >
-              <div
-                className={
-                  inSubpage
-                    ? 'min-h-[calc(100dvh-47px)] rounded-t-[22px] bg-page shadow-[0_-4px_16px_rgba(15,23,42,0.06)]'
-                    : undefined
-                }
-              >
+              <div className={inSubpage ? 'min-h-[calc(100dvh-47px)] bg-page' : undefined}>
               <Suspense fallback={null}>
                 {navigation.page === 'dashboard' ? (
                   <Dashboard onNavigate={navigate} />

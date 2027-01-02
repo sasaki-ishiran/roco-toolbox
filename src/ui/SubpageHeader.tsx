@@ -17,9 +17,9 @@ export interface SubpageHeaderProps {
 }
 
 /**
- * 4 个拓展玩法二级页（附近奇遇 / 精灵赐福 / 家园记录 / 珍稀日历）的统一原生窗口顶栏（样式 B · HarmonyOS NEXT 风格）：
+ * 4 个拓展玩法二级页（附近奇遇 / 精灵赐福 / 家园记录 / 珍稀日历）的统一无缝顶栏（样式 B 精修版）：
  * - 用 `<header data-mat="appbar">` 而非 `div.sticky.top-0`，避免横屏主导航的左栏 CSS 规则误命中；
- * - 顶部 22px 大圆角画布自然托起，左侧圆角方形返回按钮 + 左对齐大字号标题（或附近分段滑块），右侧轻量标识或自定义操作。
+ * - 与顶部「小布助手」通栏无缝平接（无圆角缺口、无双横线），左侧圆角方形返回按钮 + 左对齐大字号标题（或附近分段滑块），右侧轻量标识或自定义操作。
  */
 export function SubpageHeader({
   title,
@@ -36,9 +36,9 @@ export function SubpageHeader({
     <header
       data-mat="appbar"
       data-testid={testId}
-      className={`sticky ${stickyTopClass} z-30 rounded-t-[22px] bg-[color-mix(in_srgb,var(--color-page)_92%,transparent)] backdrop-blur-md`}
+      className={`sticky ${stickyTopClass} z-30 bg-[color-mix(in_srgb,var(--color-surface)_95%,transparent)] shadow-xs backdrop-blur-md`}
     >
-      <div className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 px-3.5 py-2.5`}>
+      <div className={`mx-auto flex ${maxWidthClass} items-center justify-between gap-2 px-3.5 py-2`}>
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <button
             type="button"
