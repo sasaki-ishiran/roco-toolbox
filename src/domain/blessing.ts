@@ -1,3 +1,4 @@
+import type { OnlineStatusPreview } from '../api/onlineStatus';
 import { allNatureNames, species } from '../data/catalog';
 import { SPECIES_CHAR_PINYIN } from '../data/rareShinySpecies';
 import { POKEDEX_ENTRIES } from './pokedex';
@@ -30,6 +31,8 @@ export interface BlessingItem {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需查在线） */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（仅读缓存，不自动查上游） */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;
@@ -51,6 +54,8 @@ export interface BlessingPublishInput {
   gameAccount: string;
   /** 可选：发布者对应游戏账号的数字 UID（用于按需查在线） */
   gameUid?: string | null;
+  /** 可选：发布者游戏 UID 上次被查到的在线状态缓存（仅读缓存，不自动查上游） */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   speciesId: number;
   speciesName: string;
   isShiny: boolean;

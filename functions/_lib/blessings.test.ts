@@ -481,3 +481,60 @@ describe('POST /api/blessings/revoke：批量撤回', () => {
     expect(countRows(ctx.db)).toBe(4);
   });
 });
+
+describe('GET /api/blessings 附带上次被查到的在线状态', () => {
+  test('命中 online_status_cache 时附带 lastOnlineStatus，缺表时优雅降级', async () => {
+    const ctx = await openDb();
+    ctx.db.exec(`
+      CREATE TABLE account_resources (
+        owner_account_id TEXT NOT NULL,
+        game_account_key TEXT NOT NULL,
+        account_name TEXT NOT NULL
+      );
+      CREATE TABLE online_status_cache (
+        game_uid TEXT PRIMARY KEY,
+        online INTEGER NOT NULL,
+        status_text TEXT NOT NULL DEFAULT '',
+        detail_json TEXT NOT NULL DEFAULT '{}',
+        checked_at INTEGER NOT NULL
+      );
+    `);
+    ctx.db
+      .prepare('INSERT INTO account_resources (owner_account_id, game_account_key, account_name) VALUES (?, ?, ?)')
+      .run('acc-a', 'uid:7033299', '哈基米');
+    const checkedAt = Date.UTC(2027, 0, 2, 8, 0, 0);
+    ctx.db
+      .prepare('INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)')
+      .run('7033299', 1, '在线', '{}', checkedAt);
+
+    await call(ctx.env, 'POST', '/api/blessings', {
+      token: TOKEN_A,
+      body: { items: [pet({ petKey: 'uid:7033299:1', gameAccount: '哈基米' })] },
+    });
+    await call(ctx.env, 'POST', '/api/blessings', {
+      token: TOKEN_B,
+      body: { items: [pet({ petKey: 'other:1', gameAccount: '无缓存号' })] },
+    });
+
+    const listRes = await call(ctx.env, 'GET', '/api/blessings', { token: TOKEN_A });
+    expect(listRes.status).toBe(200);
+    const items = listRes.data.items as Array<Record<string, unknown>>;
+    const hit = items.find((item) => item.petKey === 'uid:7033299:1');
+    const miss = items.find((item) => item.petKey === 'other:1');
+    expect(hit?.gameUid).toBe('7033299');
+    expect(hit?.lastOnlineStatus).toEqual({
+      uid: '7033299',
+      online: true,
+      statusText: '在线',
+      checkedAt,
+      expiresAt: checkedAt + 10 * 60 * 1000,
+    });
+    expect(miss?.lastOnlineStatus).toBeUndefined();
+
+    // 缺表时优雅降级
+    ctx.db.exec('DROP TABLE online_status_cache;');
+    const fallback = await call(ctx.env, 'GET', '/api/blessings');
+    expect(fallback.status).toBe(200);
+    expect((fallback.data.items as unknown[]).length).toBe(2);
+  });
+});

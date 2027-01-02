@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { OnlineStatusBadge } from './OnlineStatusBadge';
-import { clearLocalOnlineStatusCache } from '../api/onlineStatus';
+import {
+  clearLocalOnlineStatusCache,
+  ONLINE_STATUS_CACHE_TTL_MS,
+  writeLocalOnlineStatus,
+} from '../api/onlineStatus';
 
 const TOKEN_KEY = 'roco.deviceToken';
 
@@ -133,5 +137,118 @@ describe('OnlineStatusBadge', () => {
       expect(screen.getByTestId('online-status-badge-error').textContent).toContain('请先登录');
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('initialStatus 在 10 分钟有效期内时直接展示状态胶囊且不发请求', () => {
+    const now = Date.now();
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <OnlineStatusBadge
+        uid="uid:123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: true,
+          statusText: '对战中',
+          checkedAt: now - 3 * 60_000,
+          expiresAt: now + 7 * 60_000,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 对战中 · 3分钟前');
+    expect(screen.queryByTestId('online-status-badge-btn')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  test('initialStatus 超过 10 分钟时展示按钮与历史参考（小时前/天前），点击可刷新覆盖', async () => {
+    const now = Date.now();
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          cached: false,
+          charged: 5,
+          balance: 95,
+          status: {
+            uid: '123456789',
+            online: true,
+            statusText: '在线',
+            detail: { uid: '123456789', nick: '小洛克', battleStateName: '', lastLogoutTime: null },
+            checkedAt: now,
+            expiresAt: now + ONLINE_STATUS_CACHE_TTL_MS,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const checked3DaysAgo = now - 3 * 24 * 60 * 60 * 1000;
+    render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          checkedAt: checked3DaysAgo,
+          expiresAt: checked3DaysAgo + ONLINE_STATUS_CACHE_TTL_MS,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('online-status-badge-btn').textContent).toContain('查在线 · 5 积分');
+    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：离线 · 3天前');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('online-status-badge-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 在线 · 刚刚');
+    });
+    expect(screen.queryByTestId('online-status-badge-history')).toBeNull();
+  });
+
+  test('本地缓存与 initialStatus 同时存在时按 checkedAt 取较新一份，且不匹配 UID 时忽略', () => {
+    const now = Date.now();
+    writeLocalOnlineStatus({
+      uid: '123456789',
+      online: true,
+      statusText: '在线',
+      detail: { uid: '123456789', nick: '', battleStateName: '', lastLogoutTime: null },
+      checkedAt: now - 5 * 60_000,
+      expiresAt: now + 5 * 60_000,
+    });
+
+    const { rerender } = render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          checkedAt: now - 60_000,
+          expiresAt: now + 9 * 60_000,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 离线 · 1分钟前');
+
+    clearLocalOnlineStatusCache();
+    rerender(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '999999999',
+          online: true,
+          statusText: '在线',
+          checkedAt: now - 60_000,
+          expiresAt: now + 9 * 60_000,
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('online-status-badge-result')).toBeNull();
+    expect(screen.getByTestId('online-status-badge-btn')).toBeTruthy();
   });
 });

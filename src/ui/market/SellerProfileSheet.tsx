@@ -7,7 +7,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { fetchSellerProfile, type SellerProfile } from '../../api/market';
-import { extractGameUid } from '../../api/onlineStatus';
+import { extractGameUid, type OnlineStatusPreview } from '../../api/onlineStatus';
 import { useBackStackEntry } from '../historyBackStack';
 import { OnlineStatusBadge } from '../OnlineStatusBadge';
 import { marketErrorText } from './marketServerModel';
@@ -28,6 +28,8 @@ export interface SellerProfileSheetProps {
   sellerName: string;
   /** 可选：来自当前挂单蛋快照的卖家游戏 UID（仅用于用户主动点击查在线）。 */
   sellerGameUid?: string | null;
+  /** 可选：列表接口带回的上次在线状态缓存。 */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   onClose: () => void;
 }
 
@@ -53,6 +55,7 @@ export function SellerProfileSheet({
   sellerId,
   sellerName,
   sellerGameUid,
+  lastOnlineStatus,
   onClose,
 }: SellerProfileSheetProps) {
   const titleId = useId();
@@ -184,7 +187,11 @@ export function SellerProfileSheet({
                 </div>
                 {profileOnlineUid ? (
                   <div className="mp1-profile-online" data-testid="seller-profile-online">
-                    <OnlineStatusBadge uid={profileOnlineUid} testId="seller-profile-online-status" />
+                    <OnlineStatusBadge
+                      uid={profileOnlineUid}
+                      initialStatus={lastOnlineStatus}
+                      testId="seller-profile-online-status"
+                    />
                   </div>
                 ) : null}
               </div>

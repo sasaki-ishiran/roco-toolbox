@@ -20,6 +20,8 @@ export const ONLINE_STATUS_UPSTREAM_TIMEOUT_MS = 10_000;
 
 const UPSTREAM_SEARCH_URL = 'https://wegame.shallow.ink/api/v1/games/rocom/ingame/player/search';
 const VALID_UID_RE = /^[1-9]\d{4,19}$/;
+const PREFIXED_UID_RE = /^uid:([1-9]\d{4,19})$/i;
+const CACHE_BATCH_LIMIT = 50;
 
 export interface OnlineStatusDetail {
   uid: string;
@@ -33,6 +35,14 @@ export interface OnlineStatusView {
   online: boolean;
   statusText: string;
   detail: OnlineStatusDetail;
+  checkedAt: number;
+  expiresAt: number;
+}
+
+export interface CachedOnlineStatusSummary {
+  uid: string;
+  online: boolean;
+  statusText: string;
   checkedAt: number;
   expiresAt: number;
 }
@@ -81,6 +91,15 @@ export function normalizeGameUid(raw: unknown): string | null {
   if (typeof raw !== 'string' && typeof raw !== 'number') return null;
   const text = String(raw).trim();
   return VALID_UID_RE.test(text) ? text : null;
+}
+
+/** 兼容纯数字 UID 与 `uid:<digits>` 格式。 */
+export function extractGameUid(raw: unknown): string | null {
+  if (typeof raw !== 'string' && typeof raw !== 'number') return null;
+  const text = String(raw).trim();
+  if (VALID_UID_RE.test(text)) return text;
+  const prefixed = PREFIXED_UID_RE.exec(text);
+  return prefixed ? prefixed[1] : null;
 }
 
 function coerceBool(value: unknown): boolean | null {
@@ -222,6 +241,58 @@ export async function readFreshOnlineStatusCache(
     if (isMissingTableError(error)) return null;
     throw error;
   }
+}
+
+/**
+ * 批量读取全站在线状态缓存（包含超过 10 分钟的历史记录，供列表展示上次被查结果）。
+ *
+ * - 主键 IN (...) 分批查询（每批上限 50 个），极低 D1 行读；
+ * - 绝不调用任何外部上游接口、绝不扣分；
+ * - `online_status_cache` 缺表时优雅降级返回空 Map。
+ */
+export async function loadCachedOnlineStatuses(
+  db: D1Database,
+  rawUids: Iterable<unknown>,
+): Promise<Map<string, CachedOnlineStatusSummary>> {
+  const uniqueUids: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawUids) {
+    const uid = extractGameUid(raw);
+    if (!uid || seen.has(uid)) continue;
+    seen.add(uid);
+    uniqueUids.push(uid);
+  }
+  const result = new Map<string, CachedOnlineStatusSummary>();
+  if (uniqueUids.length === 0) return result;
+
+  try {
+    for (let i = 0; i < uniqueUids.length; i += CACHE_BATCH_LIMIT) {
+      const chunk = uniqueUids.slice(i, i + CACHE_BATCH_LIMIT);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await db
+        .prepare(
+          `SELECT game_uid, online, status_text, checked_at
+             FROM online_status_cache
+            WHERE game_uid IN (${placeholders})`,
+        )
+        .bind(...chunk)
+        .all<Pick<CacheRow, 'game_uid' | 'online' | 'status_text' | 'checked_at'>>();
+      for (const row of res.results ?? []) {
+        const online = row.online === 1;
+        result.set(row.game_uid, {
+          uid: row.game_uid,
+          online,
+          statusText: row.status_text || (online ? '在线' : '离线'),
+          checkedAt: row.checked_at,
+          expiresAt: row.checked_at + ONLINE_STATUS_CACHE_TTL_MS,
+        });
+      }
+    }
+  } catch (error) {
+    if (isMissingTableError(error)) return new Map();
+    throw error;
+  }
+  return result;
 }
 
 async function writeOnlineStatusCache(db: D1Database, view: OnlineStatusView): Promise<void> {

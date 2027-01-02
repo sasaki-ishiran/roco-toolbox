@@ -2,6 +2,7 @@
 import { describe, expect, test, vi } from 'vitest';
 import {
   handleOnlineStatus,
+  loadCachedOnlineStatuses,
   mergeOnlineStatusLedger,
   ONLINE_STATUS_CACHE_TTL_MS,
   ONLINE_STATUS_COST,
@@ -9,7 +10,7 @@ import {
   parseUpstreamOnlineStatus,
 } from './onlineStatus';
 import { handlePoints } from './market/http';
-import { ensurePointsAccount, peekPoints } from './market/store';
+import { createListing, ensurePointsAccount, listListings, peekPoints } from './market/store';
 import { asD1, openFullDb, type SqliteDatabase } from './market/testing/sqliteD1';
 import { sha256Hex, type Env } from './util';
 
@@ -388,5 +389,105 @@ describe('在线状态付费查询接口', () => {
     });
     expect(queryRes.status).toBe(200);
     expect(queryRes.body).toMatchObject({ ok: true, cached: false, charged: 5, balance: 95 });
+  });
+});
+
+describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () => {
+  test('批量读取去重、兼容 uid: 前缀、超过 50 个分批且包含历史过期记录，缺表优雅降级', async () => {
+    const { db, env } = await openDb();
+    const stmt = db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    const uids: string[] = [];
+    for (let i = 0; i < 65; i += 1) {
+      const uid = String(200000000 + i);
+      uids.push(i % 2 === 0 ? `uid:${uid}` : uid);
+      // 既有新鲜缓存也有 3 天前历史缓存
+      const checkedAt = i === 0 ? NOW - 3 * 24 * 60 * 60 * 1000 : NOW - 60_000;
+      stmt.run(uid, i % 3 === 0 ? 0 : 1, i % 3 === 0 ? '离线' : '在线', '{}', checkedAt);
+    }
+
+    const map = await loadCachedOnlineStatuses(env.DB, [
+      ...uids,
+      ...uids.slice(0, 10),
+      'invalid-uid',
+      'market:acc-1',
+      null,
+      undefined,
+    ]);
+    expect(map.size).toBe(65);
+    expect(map.get('200000000')).toEqual({
+      uid: '200000000',
+      online: false,
+      statusText: '离线',
+      checkedAt: NOW - 3 * 24 * 60 * 60 * 1000,
+      expiresAt: NOW - 3 * 24 * 60 * 60 * 1000 + ONLINE_STATUS_CACHE_TTL_MS,
+    });
+    expect(map.get('200000064')).toMatchObject({
+      uid: '200000064',
+      online: true,
+      statusText: '在线',
+      checkedAt: NOW - 60_000,
+    });
+
+    // 缺表时优雅降级返回空 Map
+    db.exec('DROP TABLE online_status_cache;');
+    const fallback = await loadCachedOnlineStatuses(env.DB, ['200000000']);
+    expect(fallback.size).toBe(0);
+  });
+
+  test('集市 listListings 自动带出卖家上次被查到的在线状态且零额外上游调用', async () => {
+    const { db, env } = await openDb();
+    const cachedAt = NOW - 2 * 60 * 1000;
+    db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(TARGET_UID, 1, '对战中', '{}', cachedAt);
+
+    await createListing(env.DB, {
+      accountId: 'acc-seller',
+      eggKey: 'egg-cached-1',
+      price: 20,
+      now: NOW,
+      eggSnapshot: {
+        eggGameId: 3001,
+        nature: '固执',
+        body: '大块头',
+        voice: '婉转声',
+        labelSource: 'system',
+        chuanwo: false,
+        status: 'available',
+        location: 'bag',
+        gameAccountKey: `uid:${TARGET_UID}`,
+      },
+    });
+    await createListing(env.DB, {
+      accountId: 'acc-buyer',
+      eggKey: 'egg-uncached-2',
+      price: 15,
+      now: NOW + 1,
+      eggSnapshot: {
+        eggGameId: 3001,
+        nature: '大胆',
+        body: '小不点',
+        voice: '粗嗓门',
+        labelSource: 'system',
+        chuanwo: false,
+        status: 'available',
+        location: 'bag',
+        gameAccountKey: 'uid:888888888',
+      },
+    });
+
+    const listings = await listListings(env.DB, NOW + 10);
+    const hit = listings.find((item) => item.eggKey === 'egg-cached-1');
+    const miss = listings.find((item) => item.eggKey === 'egg-uncached-2');
+    expect(hit?.lastOnlineStatus).toEqual({
+      uid: TARGET_UID,
+      online: true,
+      statusText: '对战中',
+      checkedAt: cachedAt,
+      expiresAt: cachedAt + ONLINE_STATUS_CACHE_TTL_MS,
+    });
+    expect(miss?.lastOnlineStatus).toBeUndefined();
   });
 });

@@ -1,3 +1,4 @@
+import type { OnlineStatusPreview } from './onlineStatus';
 import { authFetch } from './session';
 
 /**
@@ -27,6 +28,8 @@ export interface MarketListing {
   sellerStats?: SellerStatsView;
   sellerStatus?: SellerStatusView | null;
   priceStats?: PriceStatsView | null;
+  /** 可选：该卖家游戏 UID 上次被查到的在线状态缓存（仅读缓存，不自动查上游）。 */
+  lastOnlineStatus?: OnlineStatusPreview | null;
 }
 
 export type MarketOrderStatus = 'settling' | 'shipped' | 'completed' | 'cancelled';

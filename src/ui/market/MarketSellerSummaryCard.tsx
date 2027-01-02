@@ -1,4 +1,5 @@
 import type { SellerStatsView } from '../../api/market';
+import type { OnlineStatusPreview } from '../../api/onlineStatus';
 import { OnlineStatusBadge } from '../OnlineStatusBadge';
 import { sellerRateText } from './marketBuyerModel';
 
@@ -13,6 +14,8 @@ export interface MarketSellerSummaryCardProps {
   sellerName: string;
   /** 当前蛋快照里的卖家游戏 UID；无有效数字 UID 时 OnlineStatusBadge 自行不渲染。 */
   sellerUid?: string | null;
+  /** 可选：列表接口带回的上次在线状态缓存。 */
+  lastOnlineStatus?: OnlineStatusPreview | null;
   stats?: SellerStatsView | null;
   /** 该卖家当前未被下单的挂单数（sellerActiveCount 口径）。 */
   activeListingCount: number;
@@ -24,6 +27,7 @@ export interface MarketSellerSummaryCardProps {
 export function MarketSellerSummaryCard({
   sellerName,
   sellerUid,
+  lastOnlineStatus,
   stats,
   activeListingCount,
   scheduleText = '',
@@ -68,7 +72,11 @@ export function MarketSellerSummaryCard({
         >
           查看卖家名片 ›
         </button>
-        <OnlineStatusBadge uid={sellerUid} testId="seller-summary-online-status" />
+        <OnlineStatusBadge
+          uid={sellerUid}
+          initialStatus={lastOnlineStatus}
+          testId="seller-summary-online-status"
+        />
       </div>
     </section>
   );

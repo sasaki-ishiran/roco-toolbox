@@ -26,6 +26,16 @@ export interface OnlineStatusView {
   expiresAt: number;
 }
 
+/** 列表接口附带的轻量在线状态缓存（不含 detail，兼容 OnlineStatusView）。 */
+export interface OnlineStatusPreview {
+  uid: string;
+  online: boolean;
+  statusText: string;
+  checkedAt: number;
+  expiresAt: number;
+  detail?: OnlineStatusDetail;
+}
+
 export interface OnlineStatusQueryResult {
   cached: boolean;
   charged: number;

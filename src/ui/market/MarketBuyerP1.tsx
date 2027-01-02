@@ -34,7 +34,7 @@ import { takeMarketIntent } from './marketIntent';
 import { SellerProfileSheet } from './SellerProfileSheet';
 import { MarketSellerSummaryCard } from './MarketSellerSummaryCard';
 import { MarketSiblingEggList } from './MarketSiblingEggList';
-import { extractGameUid } from '../../api/onlineStatus';
+import { extractGameUid, type OnlineStatusPreview } from '../../api/onlineStatus';
 import {
   DELIVERY_LIMITS,
   listingKindOf,
@@ -484,6 +484,7 @@ function EggInfoSection({
       <MarketSellerSummaryCard
         sellerName={row.seller}
         sellerUid={extractGameUid(row.egg.gameAccountKey)}
+        lastOnlineStatus={listing?.lastOnlineStatus}
         stats={stats}
         activeListingCount={sellerActive}
         scheduleText={scheduleText}
@@ -584,6 +585,7 @@ export function MarketBuyerP1({
     id: string;
     name: string;
     gameUid?: string | null;
+    lastOnlineStatus?: OnlineStatusPreview | null;
   } | null>(null);
   const sheetRef = useRef<HTMLElement>(null);
 
@@ -883,6 +885,7 @@ export function MarketBuyerP1({
       id: listing?.accountId ?? row.egg.accountId,
       name: listing?.sellerName?.trim() || row.seller,
       gameUid: extractGameUid(row.egg.gameAccountKey),
+      lastOnlineStatus: listing?.lastOnlineStatus ?? null,
     });
   };
 
@@ -1616,6 +1619,7 @@ export function MarketBuyerP1({
             sellerId={profileSeller.id}
             sellerName={profileSeller.name}
             sellerGameUid={profileSeller.gameUid}
+            lastOnlineStatus={profileSeller.lastOnlineStatus}
             onClose={() => setProfileSeller(null)}
           />
         )

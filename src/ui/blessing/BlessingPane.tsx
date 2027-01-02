@@ -599,6 +599,7 @@ export function BlessingPane({ me, snapshots }: BlessingPaneProps) {
                     </span>
                     <OnlineStatusBadge
                       uid={item.gameUid || (item.mine ? uidByAccount.get(item.gameAccount) : null) || item.gameAccount}
+                      initialStatus={item.lastOnlineStatus}
                       compact
                       testId={`blessing-online-status-${item.id}`}
                     />
