@@ -393,7 +393,7 @@ describe('在线状态付费查询接口', () => {
 });
 
 describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () => {
-  test('批量读取去重、兼容 uid: 前缀、超过 50 个分批且包含历史过期记录，缺表优雅降级', async () => {
+  test('批量读取去重、兼容 uid: 前缀、超过 50 个分批，在线 10 分钟/离线 30 分钟内有效、过期直接过滤，缺表优雅降级', async () => {
     const { db, env } = await openDb();
     const stmt = db.prepare(
       'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
@@ -402,27 +402,33 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
     for (let i = 0; i < 65; i += 1) {
       const uid = String(200000000 + i);
       uids.push(i % 2 === 0 ? `uid:${uid}` : uid);
-      // 既有新鲜缓存也有 3 天前历史缓存
-      const checkedAt = i === 0 ? NOW - 3 * 24 * 60 * 60 * 1000 : NOW - 60_000;
+      // i===0 为 3 天前过期记录（应被过滤）；i===3 为 20 分钟前离线（30 分钟内仍有效）
+      const checkedAt =
+        i === 0 ? NOW - 3 * 24 * 60 * 60 * 1000 : i === 3 ? NOW - 20 * 60 * 1000 : NOW - 60_000;
       stmt.run(uid, i % 3 === 0 ? 0 : 1, i % 3 === 0 ? '离线' : '在线', '{}', checkedAt);
     }
 
-    const map = await loadCachedOnlineStatuses(env.DB, [
-      ...uids,
-      ...uids.slice(0, 10),
-      'invalid-uid',
-      'market:acc-1',
-      null,
-      undefined,
-    ]);
-    expect(map.size).toBe(65);
-    expect(map.get('200000000')).toEqual({
-      uid: '200000000',
+    const map = await loadCachedOnlineStatuses(
+      env.DB,
+      [
+        ...uids,
+        ...uids.slice(0, 10),
+        'invalid-uid',
+        'market:acc-1',
+        null,
+        undefined,
+      ],
+      NOW,
+    );
+    expect(map.size).toBe(64);
+    expect(map.has('200000000')).toBe(false);
+    expect(map.get('200000003')).toEqual({
+      uid: '200000003',
       online: false,
       statusText: '离线',
       lastLogoutTime: null,
-      checkedAt: NOW - 3 * 24 * 60 * 60 * 1000,
-      expiresAt: NOW - 3 * 24 * 60 * 60 * 1000 + ONLINE_STATUS_CACHE_TTL_MS,
+      checkedAt: NOW - 20 * 60 * 1000,
+      expiresAt: NOW - 20 * 60 * 1000 + 30 * 60 * 1000,
     });
     expect(map.get('200000064')).toMatchObject({
       uid: '200000064',
@@ -434,7 +440,7 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
 
     // 缺表时优雅降级返回空 Map
     db.exec('DROP TABLE online_status_cache;');
-    const fallback = await loadCachedOnlineStatuses(env.DB, ['200000000']);
+    const fallback = await loadCachedOnlineStatuses(env.DB, ['200000003'], NOW);
     expect(fallback.size).toBe(0);
   });
 
@@ -459,7 +465,7 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
     );
     stmt.run('300000003', 0, '离线', '{bad-json', NOW - 60_000);
 
-    const map = await loadCachedOnlineStatuses(env.DB, ['300000001', '300000002', '300000003']);
+    const map = await loadCachedOnlineStatuses(env.DB, ['300000001', '300000002', '300000003'], NOW);
     expect(map.get('300000001')?.lastLogoutTime).toBe(1767225600);
     expect(map.get('300000002')?.lastLogoutTime).toBe(1767225600);
     expect(map.get('300000003')?.lastLogoutTime).toBeNull();
@@ -523,7 +529,7 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
       statusText: '离线',
       lastLogoutTime: logoutSec,
       checkedAt: cachedAt,
-      expiresAt: cachedAt + ONLINE_STATUS_CACHE_TTL_MS,
+      expiresAt: cachedAt + 30 * 60 * 1000,
     });
     expect(miss?.lastOnlineStatus).toBeUndefined();
   });

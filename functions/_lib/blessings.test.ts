@@ -502,7 +502,7 @@ describe('GET /api/blessings 附带上次被查到的在线状态', () => {
     ctx.db
       .prepare('INSERT INTO account_resources (owner_account_id, game_account_key, account_name) VALUES (?, ?, ?)')
       .run('acc-a', 'uid:7033299', '哈基米');
-    const checkedAt = Date.UTC(2027, 0, 2, 8, 0, 0);
+    const checkedAt = Date.now() - 60_000;
     ctx.db
       .prepare('INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)')
       .run('7033299', 1, '在线', '{}', checkedAt);
@@ -526,6 +526,7 @@ describe('GET /api/blessings 附带上次被查到的在线状态', () => {
       uid: '7033299',
       online: true,
       statusText: '在线',
+      lastLogoutTime: null,
       checkedAt,
       expiresAt: checkedAt + 10 * 60 * 1000,
     });

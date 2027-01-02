@@ -200,7 +200,7 @@ describe('OnlineStatusBadge', () => {
     );
 
     expect(screen.getByTestId('online-status-badge-btn').textContent).toContain('查在线 · 5 积分');
-    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：离线 · 3天前');
+    expect(screen.queryByTestId('online-status-badge-history')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('online-status-badge-btn'));
@@ -311,12 +311,31 @@ describe('OnlineStatusBadge', () => {
     });
   });
 
-  test('超过 10 分钟历史态：离线且有 lastLogoutTime 展示「上次：离线（X前下线）」，在线态沿用 checkedAt', () => {
+  test('离线 30 分钟内保持直显下线时间；超过有效期（离线>30分钟 / 在线>10分钟）不展示过时提示，只留查询按钮', () => {
     const now = Date.now();
+    const checked20mAgo = now - 20 * 60_000;
+    const logout25mAgo = Math.floor((now - 25 * 60_000) / 1000);
     const checked2hAgo = now - 2 * 60 * 60_000;
     const logout3hAgo = Math.floor((now - 3 * 60 * 60_000) / 1000);
 
+    // 离线 20 分钟（在 30 分钟有效期内）：直接展示
     const { rerender } = render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          lastLogoutTime: logout25mAgo,
+          checkedAt: checked20mAgo,
+          expiresAt: checked20mAgo + 30 * 60_000,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 离线 · 25分钟前下线');
+
+    // 离线超过 30 分钟：不展示过时历史提示，只留查询按钮
+    rerender(
       <OnlineStatusBadge
         uid="123456789"
         initialStatus={{
@@ -325,12 +344,15 @@ describe('OnlineStatusBadge', () => {
           statusText: '离线',
           lastLogoutTime: logout3hAgo,
           checkedAt: checked2hAgo,
-          expiresAt: checked2hAgo + ONLINE_STATUS_CACHE_TTL_MS,
+          expiresAt: checked2hAgo + 30 * 60_000,
         }}
       />,
     );
-    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：离线（3小时前下线）');
+    expect(screen.queryByTestId('online-status-badge-result')).toBeNull();
+    expect(screen.queryByTestId('online-status-badge-history')).toBeNull();
+    expect(screen.getByTestId('online-status-badge-btn').textContent).toContain('查在线 · 5 积分');
 
+    // 在线超过 10 分钟：同样不展示过时历史提示，只留查询按钮
     rerender(
       <OnlineStatusBadge
         uid="123456789"
@@ -344,6 +366,8 @@ describe('OnlineStatusBadge', () => {
         }}
       />,
     );
-    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：对战中 · 2小时前');
+    expect(screen.queryByTestId('online-status-badge-result')).toBeNull();
+    expect(screen.queryByTestId('online-status-badge-history')).toBeNull();
+    expect(screen.getByTestId('online-status-badge-btn').textContent).toContain('查在线 · 5 积分');
   });
 });

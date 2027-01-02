@@ -14,9 +14,14 @@ import { authenticate, type Env, json, newId, rateLimit, readJson } from './util
 
 export const ONLINE_STATUS_COST = 5;
 export const ONLINE_STATUS_CACHE_TTL_MS = 10 * 60 * 1000;
+export const OFFLINE_STATUS_CACHE_TTL_MS = 30 * 60 * 1000;
 export const ONLINE_STATUS_HOURLY_LIMIT = 30;
 export const ONLINE_STATUS_HOUR_MS = 60 * 60 * 1000;
 export const ONLINE_STATUS_UPSTREAM_TIMEOUT_MS = 10_000;
+
+export function cacheTtlForOnlineStatus(online: boolean): number {
+  return online ? ONLINE_STATUS_CACHE_TTL_MS : OFFLINE_STATUS_CACHE_TTL_MS;
+}
 
 const UPSTREAM_SEARCH_URL = 'https://wegame.shallow.ink/api/v1/games/rocom/ingame/player/search';
 const VALID_UID_RE = /^[1-9]\d{4,19}$/;
@@ -186,7 +191,7 @@ export function parseUpstreamOnlineStatus(
       lastLogoutTime,
     },
     checkedAt,
-    expiresAt: checkedAt + ONLINE_STATUS_CACHE_TTL_MS,
+    expiresAt: checkedAt + cacheTtlForOnlineStatus(online),
   };
 }
 
@@ -220,13 +225,14 @@ function parseCachedDetail(
 
 function cacheRowToView(row: CacheRow): OnlineStatusView {
   const detail = parseCachedDetail(row.game_uid, row.detail_json);
+  const online = row.online === 1;
   return {
     uid: row.game_uid,
-    online: row.online === 1,
-    statusText: row.status_text || (row.online === 1 ? '在线' : '离线'),
+    online,
+    statusText: row.status_text || (online ? '在线' : '离线'),
     detail,
     checkedAt: row.checked_at,
-    expiresAt: row.checked_at + ONLINE_STATUS_CACHE_TTL_MS,
+    expiresAt: row.checked_at + cacheTtlForOnlineStatus(online),
   };
 }
 
@@ -245,7 +251,8 @@ export async function readFreshOnlineStatusCache(
       .bind(uid)
       .first<CacheRow>();
     if (!row) return null;
-    if (now - row.checked_at >= ONLINE_STATUS_CACHE_TTL_MS) return null;
+    const ttl = cacheTtlForOnlineStatus(row.online === 1);
+    if (now - row.checked_at >= ttl) return null;
     return cacheRowToView(row);
   } catch (error) {
     if (isMissingTableError(error)) return null;
@@ -254,7 +261,7 @@ export async function readFreshOnlineStatusCache(
 }
 
 /**
- * 批量读取全站在线状态缓存（包含超过 10 分钟的历史记录，供列表展示上次被查结果）。
+ * 批量读取全站在线状态有效缓存（在线 10 分钟、离线 30 分钟；过期直接丢弃，不展示过时提示）。
  *
  * - 主键 IN (...) 分批查询（每批上限 50 个），极低 D1 行读；
  * - 绝不调用任何外部上游接口、绝不扣分；
@@ -263,6 +270,7 @@ export async function readFreshOnlineStatusCache(
 export async function loadCachedOnlineStatuses(
   db: D1Database,
   rawUids: Iterable<unknown>,
+  now = Date.now(),
 ): Promise<Map<string, CachedOnlineStatusSummary>> {
   const uniqueUids: string[] = [];
   const seen = new Set<string>();
@@ -289,6 +297,9 @@ export async function loadCachedOnlineStatuses(
         .all<CacheRow>();
       for (const row of res.results ?? []) {
         const online = row.online === 1;
+        const ttl = cacheTtlForOnlineStatus(online);
+        const expiresAt = row.checked_at + ttl;
+        if (now >= expiresAt) continue;
         const detail = parseCachedDetail(row.game_uid, row.detail_json);
         result.set(row.game_uid, {
           uid: row.game_uid,
@@ -296,7 +307,7 @@ export async function loadCachedOnlineStatuses(
           statusText: row.status_text || (online ? '在线' : '离线'),
           lastLogoutTime: detail.lastLogoutTime,
           checkedAt: row.checked_at,
-          expiresAt: row.checked_at + ONLINE_STATUS_CACHE_TTL_MS,
+          expiresAt,
         });
       }
     }

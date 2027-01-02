@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   extractGameUid,
-  ONLINE_STATUS_CACHE_TTL_MS,
   ONLINE_STATUS_COST,
   OnlineStatusApiError,
+  onlineStatusTtlMs,
   queryOnlineStatus,
   readLocalOnlineStatus,
   type OnlineStatusPreview,
@@ -65,16 +65,15 @@ function pickNewerStatus(
 
 function isFreshStatus(status: OnlineStatusPreview | null, now: number): status is OnlineStatusPreview {
   if (!status) return false;
-  return now < status.expiresAt && now - status.checkedAt < ONLINE_STATUS_CACHE_TTL_MS;
+  return now < status.expiresAt && now - status.checkedAt < onlineStatusTtlMs(status.online);
 }
 
 /**
  * 付费查游戏在线状态通用组件（2027-01-01）。
  *
  * - 绝不自动发请求；只有用户主动点击「查在线 · 5 积分」才调用后端；
- * - 命中本地/服务端 10 分钟共享缓存时直接展示状态胶囊，无需重复点查；
- * - 超过 10 分钟的历史缓存会在「查在线 · 5 积分」旁以轻柔小字展示上次结果，并保留主动刷新入口；
- * - 实时查成功展示「● 在线 · N 分钟前」/「● 离线 · N 分钟前」，并轻提示「已扣 5 积分」；
+ * - 有效期内（在线 10 分钟、离线 30 分钟）直接展示状态胶囊，无需重复点查；
+ * - 超过有效期直接不展示过时记录，干干净净只留「查在线 · 5 积分」按钮，避免误导；
  * - 上游失败、余额不足或未登录均给清晰提示（0 扣分）。
  */
 export function OnlineStatusBadge({
@@ -107,9 +106,7 @@ export function OnlineStatusBadge({
     queriedStatus && extractGameUid(queriedStatus.uid) === normalizedUid ? queriedStatus : null;
   const effectiveStatus = pickNewerStatus(localStatus, matchedInitial, matchedQueried);
   const freshStatus = isFreshStatus(effectiveStatus, now) ? effectiveStatus : null;
-  const historyStatus = !freshStatus && effectiveStatus ? effectiveStatus : null;
   const freshLastLogoutTime = resolveLastLogoutTime(freshStatus);
-  const historyLastLogoutTime = resolveLastLogoutTime(historyStatus);
 
   const handleQuery = async () => {
     if (loading) return;
@@ -179,27 +176,15 @@ export function OnlineStatusBadge({
           </span>
         </span>
       ) : (
-        <>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void handleQuery()}
-            data-testid={`${testId}-btn`}
-            className={`inline-flex items-center justify-center gap-1 rounded-full border border-emerald-600 bg-emerald-600 font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 ${sizeClass}`}
-          >
-            {loading ? '查询中…' : `查在线 · ${ONLINE_STATUS_COST} 积分`}
-          </button>
-          {historyStatus ? (
-            <span
-              className="text-[11px] font-normal text-slate-500"
-              data-testid={`${testId}-history`}
-            >
-              {!historyStatus.online && historyLastLogoutTime != null
-                ? `上次：离线（${formatLogoutAgo(historyLastLogoutTime, now)}）`
-                : `上次：${historyStatus.online ? (historyStatus.statusText || '在线') : '离线'} · ${formatCheckedAgo(historyStatus.checkedAt, now)}`}
-            </span>
-          ) : null}
-        </>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={() => void handleQuery()}
+          data-testid={`${testId}-btn`}
+          className={`inline-flex items-center justify-center gap-1 rounded-full border border-emerald-600 bg-emerald-600 font-bold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60 ${sizeClass}`}
+        >
+          {loading ? '查询中…' : `查在线 · ${ONLINE_STATUS_COST} 积分`}
+        </button>
       )}
       {notice ? (
         <span

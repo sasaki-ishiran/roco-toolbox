@@ -9,6 +9,11 @@ import { authFetch, readToken } from './session';
 
 export const ONLINE_STATUS_COST = 5;
 export const ONLINE_STATUS_CACHE_TTL_MS = 10 * 60 * 1000;
+export const OFFLINE_STATUS_CACHE_TTL_MS = 30 * 60 * 1000;
+
+export function onlineStatusTtlMs(online: boolean): number {
+  return online ? ONLINE_STATUS_CACHE_TTL_MS : OFFLINE_STATUS_CACHE_TTL_MS;
+}
 
 export interface OnlineStatusDetail {
   uid: string;
@@ -81,7 +86,7 @@ const memoryCache = new Map<string, OnlineStatusView>();
 export function readLocalOnlineStatus(uid: string, now = Date.now()): OnlineStatusView | null {
   const entry = memoryCache.get(uid);
   if (!entry) return null;
-  if (now >= entry.expiresAt || now - entry.checkedAt >= ONLINE_STATUS_CACHE_TTL_MS) {
+  if (now >= entry.expiresAt || now - entry.checkedAt >= onlineStatusTtlMs(entry.online)) {
     memoryCache.delete(uid);
     return null;
   }

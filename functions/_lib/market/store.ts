@@ -902,7 +902,7 @@ export async function listListings(db: D1Database, now = Date.now()): Promise<Ma
   const rowUids = parsedSnapshots.map((snapshot) => listingGameUidOf(snapshot));
   const [stats, onlineStatusByUid] = await Promise.all([
     listPriceStats(db, now),
-    loadCachedOnlineStatuses(db, rowUids),
+    loadCachedOnlineStatuses(db, rowUids, now),
   ]);
   const bySpecies = new Map(stats.map((entry) => [entry.eggGameId, entry]));
   return results.map((row, index) => {
