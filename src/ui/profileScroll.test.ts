@@ -46,6 +46,37 @@ describe('rememberProfileScroll', () => {
         525,
       ),
     ).toBeNull();
+    expect(
+      rememberProfileScroll(
+        { page: 'profile', profileSection: 'data' },
+        { page: 'groups', profileSection: 'data', blessingFromProfile: false },
+        525,
+      ),
+    ).toBeNull();
+  });
+
+  test('首页 → 拓展玩法二级页（附近奇遇 / 家园记录 / 精灵赐福）：记住离开前的位置', () => {
+    expect(
+      rememberProfileScroll(
+        { page: 'profile', profileSection: 'data' },
+        { page: 'nearby', profileSection: 'data' },
+        420,
+      ),
+    ).toBe(420);
+    expect(
+      rememberProfileScroll(
+        { page: 'profile', profileSection: 'data' },
+        { page: 'home', profileSection: 'data' },
+        360,
+      ),
+    ).toBe(360);
+    expect(
+      rememberProfileScroll(
+        { page: 'profile', profileSection: 'data' },
+        { page: 'groups', profileSection: 'data', blessingFromProfile: true },
+        280,
+      ),
+    ).toBe(280);
   });
 
   test('顶部（没滚过）不记，避免返回时反而把页面按住', () => {

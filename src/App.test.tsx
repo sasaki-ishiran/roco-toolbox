@@ -293,12 +293,13 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
     expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
     expect(screen.getByTestId('nearby-back-home')).toBeTruthy();
-    // 不应再套外层 profile-page 或 app-version 页脚
-    expect(screen.queryByTestId('profile-page')).toBeNull();
-    expect(screen.queryByTestId('app-version')).toBeNull();
+    // 附近页独立于 profile-page 之外；原首页仅在保活外壳内 hidden 隐藏而不卸载
+    expect(screen.getByTestId('profile-page').contains(screen.getByTestId('nearby-page'))).toBe(false);
+    expect(screen.getByTestId('profile-keepalive-shell')).toHaveAttribute('hidden');
 
     fireEvent.click(screen.getByTestId('nearby-back-home'));
-    await waitFor(() => expect(screen.getByTestId('profile-home')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('hidden'));
+    expect(screen.getByTestId('profile-home')).toBeTruthy();
     expect(screen.getByTestId('app-chrome')).toBeTruthy();
     expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
   });
@@ -394,5 +395,70 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     await waitFor(() => expect(screen.getByTestId('profile-home')).toBeTruthy());
     expect(screen.getByTestId('app-chrome')).toBeTruthy();
     expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
+  });
+
+  test('首页保活（Keep-Alive）：进出附近奇遇 / 家园记录 / 精灵赐福再返回首页时，Profile 同一个实例不卸载重挂', async () => {
+    presetFirstRunSeen();
+    render(<App />);
+    const initialHome = await screen.findByTestId('profile-home', {}, { timeout: 10000 });
+    const shell = screen.getByTestId('profile-keepalive-shell');
+    expect(shell).not.toHaveAttribute('hidden');
+
+    // 1) 附近奇遇
+    fireEvent.click(screen.getByTestId('profile-nearby-more'));
+    await waitFor(() => expect(screen.getByTestId('nearby-page')).toBeTruthy());
+    expect(shell).toHaveAttribute('hidden');
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+    fireEvent.click(screen.getByTestId('nearby-back-home'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+
+    // 2) 家园记录
+    fireEvent.click(screen.getByTestId('home-extra-tile-homeland'));
+    await waitFor(() => expect(screen.getByTestId('home-page')).toBeTruthy());
+    expect(shell).toHaveAttribute('hidden');
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+    fireEvent.click(screen.getByTestId('home-back-to-profile'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+
+    // 3) 精灵赐福
+    fireEvent.click(screen.getByTestId('home-extra-tile-blessing'));
+    await waitFor(() => expect(screen.getByTestId('blessing-subpage')).toBeTruthy());
+    expect(shell).toHaveAttribute('hidden');
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+    fireEvent.click(screen.getByTestId('blessing-back-to-profile'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    expect(screen.getByTestId('profile-home')).toBe(initialHome);
+  });
+
+  test('首页保活滚动恢复：从首页滚到下方进拓展玩法再返回时，恢复离开前的 scrollY', async () => {
+    presetFirstRunSeen();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const scrollHeightDesc = Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight');
+    const scrollYDesc = Object.getOwnPropertyDescriptor(window, 'scrollY');
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(window, 'scrollY', { value: 460, configurable: true });
+    try {
+      render(<App />);
+      await screen.findByTestId('profile-home', {}, { timeout: 10000 });
+      scrollToSpy.mockClear();
+
+      fireEvent.click(screen.getByTestId('home-extra-tile-homeland'));
+      await waitFor(() => expect(screen.getByTestId('home-page')).toBeTruthy());
+      // 进入二级页时应滚到顶部
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
+
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByTestId('home-back-to-profile'));
+      await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('hidden'));
+      // 返回首页时恢复到 460，不被重置回 0
+      expect(scrollToSpy).toHaveBeenCalledTimes(1);
+      expect(scrollToSpy).toHaveBeenCalledWith({ top: 460, left: 0, behavior: 'auto' });
+    } finally {
+      scrollToSpy.mockRestore();
+      if (scrollHeightDesc) Object.defineProperty(document.documentElement, 'scrollHeight', scrollHeightDesc);
+      if (scrollYDesc) Object.defineProperty(window, 'scrollY', scrollYDesc);
+    }
   });
 });

@@ -835,11 +835,10 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
           ? '-mx-4 -mt-3 -mb-5 flex min-h-[calc(100dvh-3.5rem)] flex-col bg-page'
           : 'flex min-h-dvh flex-col bg-page'
       }
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-page) 96%, #0f172a 4%)' }}
       data-testid="nearby-page"
       data-mode={isBattleMode ? 'battle' : 'nearby'}
     >
-      {/* 1. 统一二级页返回顶栏：左简洁箭头 + 居中双模式切换 + 右等宽对称占位 */}
+      {/* 1. 统一二级页悬浮磨砂顶栏：左圆形返回键 + 居中磨砂分段胶囊 + 右等宽对称占位 */}
       <SubpageHeader
         testId="nearby-topbar"
         backTestId="nearby-back-home"
@@ -848,17 +847,16 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
           <div
             role="group"
             aria-label="切换模式"
-            className="flex w-full max-w-[224px] items-center gap-0.5 rounded-full bg-surface-sunken p-0.5"
-            style={{ backgroundColor: 'color-mix(in srgb, var(--color-surface-sunken) 94%, #0f172a 6%)' }}
+            className="flex h-9 w-full max-w-[228px] items-center gap-0.5 rounded-full border border-[color-mix(in_srgb,var(--color-line-soft)_80%,transparent)] bg-[color-mix(in_srgb,var(--color-surface)_78%,transparent)] p-0.5 shadow-sm backdrop-blur-md"
           >
             <button
               type="button"
               aria-pressed={!isBattleMode}
               data-testid="nearby-mode-nearby"
               onClick={() => setCaptureFocus('nearby')}
-              className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
+              className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
                 !isBattleMode
-                  ? 'bg-surface font-semibold text-accent-strong shadow-card'
+                  ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
                   : 'font-medium text-ink-muted'
               }`}
             >
@@ -869,9 +867,9 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
               aria-pressed={isBattleMode}
               data-testid="nearby-mode-battle"
               onClick={() => setCaptureFocus('battle')}
-              className={`min-h-8 flex-1 rounded-full px-2.5 text-caption transition-all ${
+              className={`h-8 flex-1 rounded-full px-3 text-caption transition-all ${
                 isBattleMode
-                  ? 'bg-surface font-semibold text-accent-strong shadow-card'
+                  ? 'bg-accent-soft font-semibold text-accent-strong shadow-sm'
                   : 'font-medium text-ink-muted'
               }`}
             >

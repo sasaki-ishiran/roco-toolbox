@@ -24,6 +24,7 @@ import { Collection } from './ui/Collection';
 import { BattleHudOrb } from './ui/BattleHudOrb';
 import { isDesktopShell } from './collector/nativeCollector';
 import { PageErrorBoundary } from './ui/PageErrorBoundary';
+import { NearbyErrorBoundary } from './ui/NearbyErrorBoundary';
 import { useNearbyOverlayPush } from './nearby/useNearbyOverlayPush';
 import { TabNav } from './ui/TabNav';
 import { readLastTab, saveLastTab } from './ui/lastTab';
@@ -90,6 +91,7 @@ const LazyCollectionGroups = lazy(() =>
   import('./ui/CollectionGroups').then((m) => ({ default: m.CollectionGroups })),
 );
 const LazyProfile = lazy(() => import('./ui/Profile').then((m) => ({ default: m.Profile })));
+const LazyNearby = lazy(() => import('./ui/Nearby').then((m) => ({ default: m.Nearby })));
 
 export type NavDirection = 'forward' | 'backward';
 
@@ -251,6 +253,22 @@ export default function App() {
   // 走独立二级页壳——保留「小布助手」最顶部一行，只隐藏 4 个主 Tab；
   // 6 个核心常用都在原页内跳转（见 navigation.ts）。
   const inSubpage = isSubpageNavigation(navigation);
+  // 首页保活（Keep-Alive）：从首页进入 4 拓展玩法二级页（nearby / home / blessing / 珍稀日历）期间，
+  // 保持已挂载的首页 <LazyProfile> 不卸载（仅 hidden 隐藏），返回首页时直接露出并恢复滚动位置，
+  // 不重挂、不重新拉数、不重播动画；切换到其他一级主 Tab 时正常释放。
+  const isProfilePage = navigation.page === 'profile';
+  const [profileMounted, setProfileMounted] = useState(() => isProfilePage);
+  if (isProfilePage && !profileMounted) {
+    setProfileMounted(true);
+  } else if (!isProfilePage && !inSubpage && profileMounted) {
+    setProfileMounted(false);
+  }
+  const keepProfileAlive = profileMounted && (isProfilePage || inSubpage);
+  // 仅当真正进入首页（从其他一级 Tab 切来）时更新首页转场方向；进入/返回拓展玩法二级页时不改方向，避免重播动画。
+  const profileNavDirRef = useRef<NavDirection>(navDir);
+  if (isProfilePage) {
+    profileNavDirRef.current = navDir;
+  }
   const [rareCalendarOpen, setRareCalendarOpen] = useState(() =>
     typeof document !== 'undefined' && document.documentElement.classList.contains('rare-calendar-open'),
   );
@@ -290,8 +308,10 @@ export default function App() {
   }, [navigate]);
   // 切页面（含看板卡片跳转）时回到页面顶部：否则新页面会沿用上一页的滚动偏移，
   // 跳转落点不准（2026-10-05 修）。用 useLayoutEffect 在浏览器绘制前复位，避免闪现旧位置。
-  // 例外（2026-11-28 FX1 ③）：从「我的」二级分区返回首页时恢复离开前的位置，内容变短就落到最大可滚。
+  // 例外（2026-11-28 FX1 ③ & 2027-01-02 r11）：从二级分区或 4 拓展玩法二级页返回首页时恢复离开前的位置，
+  // 内容变短就落到最大可滚。
   useLayoutEffect(() => {
+    if (typeof window === 'undefined') return;
     const backToProfileHome = navigation.page === 'profile' && navigation.profileSection === 'data';
     const saved = profileScrollY.current;
     if (backToProfileHome && saved != null) {
@@ -375,11 +395,6 @@ export default function App() {
   // 页签曝光：只在页签名变化时上报（同一次进页不重复），引导期间不上报。
   // 「附近」顶栏高亮归「我的」，但埋点必须独立记为 nearby，不能折进 profile。
   useTabViewTracking(navigation.page, navigation.page, Boolean(tour));
-  /** 切页签回顶部：横屏页面各自很长，停在上一个页的滚动位置会显得像内容被吞了（2026-11-21）。 */
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.scrollTo({ top: 0, left: 0 });
-  }, [navigation.page]);
   useEffect(() => {
     // 记住停留的页签：关后台后重开不会莫名其妙回到「导入数据」。
     // **不把四个新 page 字符串直接写进旧键**：旧版安装升级 / 降级都要能理解。
@@ -426,11 +441,11 @@ export default function App() {
       {/* 顶部常显「小布助手」一行；4 个扩展玩法二级页（含珍稀日历）只隐藏 4 主 Tab（6+4，2027-01-01）。 */}
       <div
         ref={headerRef}
-        className="sticky top-0 z-50 bg-white"
+        className="sticky top-0 z-50 bg-[color-mix(in_srgb,var(--color-surface)_90%,transparent)] backdrop-blur-md"
         data-testid={hideMainTabs ? 'app-topbar' : 'app-chrome'}
       >
-        <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-slate-100 bg-white px-4 py-2">
-          <h1 className="roco-text-shimmer text-base font-semibold text-slate-900">小布助手</h1>
+        <header data-mat="appbar" className="flex items-center justify-between gap-2 border-b border-line-soft bg-transparent px-4 py-2">
+          <h1 className="roco-text-shimmer text-base font-semibold text-ink-strong">小布助手</h1>
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
@@ -441,7 +456,7 @@ export default function App() {
               }}
               data-testid="app-refresh"
               title="刷新到最新版本（清掉旧缓存）"
-              className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500 disabled:opacity-50"
+              className="min-h-[30px] rounded-lg border border-line-soft bg-[color-mix(in_srgb,var(--color-surface-sunken)_55%,transparent)] px-2.5 text-xs text-ink-soft transition-colors active:bg-surface-sunken disabled:opacity-50"
               disabled={refreshing}
             >
               {refreshing ? '刷新中…' : '刷新'}
@@ -451,7 +466,7 @@ export default function App() {
               onClick={replayTour}
               data-testid="guide-open"
               data-tour="guide-open"
-              className="min-h-[30px] rounded-lg border border-slate-200 px-2.5 text-xs text-slate-500"
+              className="min-h-[30px] rounded-lg border border-line-soft bg-[color-mix(in_srgb,var(--color-surface-sunken)_55%,transparent)] px-2.5 text-xs text-ink-soft transition-colors active:bg-surface-sunken"
             >
               教程
             </button>
@@ -462,101 +477,112 @@ export default function App() {
         )}
       </div>
       <SnapshotRefreshNotice error={refreshError} refreshedAt={refreshedAt} />
-      {/* 2026-10-06 修复（M3）：不要在渲染体里用「每次渲染都是新引用」的内联箭头组件
-          拼 Record<TabId, ComponentType>——App 任何 state 变化（比如开关更新弹窗）都会
-          让 React 认为页面组件类型变了，把整个页面卸载重挂，页内状态全部丢失。
-          改成条件渲染：组件引用稳定，只有切页签才挂/卸。 */}
-      {/* 页面级错误边界（2026-11-29 摘取 friend PR #24）：只包主内容区，
-          顶部标题 / 页签 / 悬浮球等全局导航留在外面，某页崩溃不会整页白屏。
-          key 用当前页：切页签时边界重新挂载，上一页的错误态不会带到下一页。 */}
-      <PageErrorBoundary key={navigation.page} pageName={PAGE_NAMES[navigation.page]}>
-        {/* 页面切换动画（2026-12-10 用户确认；2026-12-22 加方向转场）：只包路由内容。
-            key 用 navigation.page，切页才会重播；data-nav-dir 供 index.css 决定
-            forward（序号变大）/ backward（序号变小）的位移方向。顶部标题 / 页签 / 悬浮球 / 导入提示都在这层外面。 */}
-        <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
-          <div
-            className={inSubpage ? 'roco-subpage-fullscreen' : undefined}
-            data-subpage-fullscreen={inSubpage ? 'true' : undefined}
-          >
-            <Suspense fallback={null}>
-              {navigation.page === 'dashboard' ? (
-                <Dashboard onNavigate={navigate} />
-              ) : navigation.page === 'home' ? (
-                <div>
-                  <SubpageHeader
-                    title="家园记录"
-                    onBack={() => navigate({ type: 'open-profile', section: 'data' })}
-                    backTestId="home-back-to-profile"
-                  />
-                  <LazyHomeLand
-                    onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
-                    onGoAccount={() => navigate({ type: 'open-profile', section: 'identity' })}
-                  />
-                </div>
-              ) : navigation.page === 'profile' || navigation.page === 'nearby' ? (
+      {/* 首页保活外壳：进入 4 拓展玩法二级页期间仅 hidden 隐藏而不卸载，返回首页零刷新瞬开。 */}
+      {keepProfileAlive ? (
+        <div
+          hidden={!isProfilePage}
+          aria-hidden={!isProfilePage ? true : undefined}
+          data-testid="profile-keepalive-shell"
+        >
+          <PageErrorBoundary pageName={PAGE_NAMES.profile}>
+            <PageTransitionStage pageKey="profile" navDir={profileNavDirRef.current}>
+              <Suspense fallback={null}>
                 <LazyProfile
-                  section={navigation.page === 'nearby' ? 'data' : navigation.profileSection}
-                  dataView={navigation.page === 'nearby' ? 'nearby' : 'import'}
+                  section={isProfilePage ? navigation.profileSection : 'data'}
+                  dataView="import"
                   onNavigate={navigate}
                   onStartTour={startTour}
                 />
-              ) : navigation.page === 'groups' ? (
-                <LazyCollectionGroups
-                  onNavigate={navigate}
-                  marketView={navigation.marketView}
-                  openEggStock={eggStockPending(navigation)}
-                  openPlanDraft={planOpenPending(navigation)}
-                  openBlessing={blessingOpenPending(navigation)}
-                  onPlanOpened={() =>
-                    navigate({ type: 'consume-plan-open', revision: navigation.planOpenRevision })
-                  }
-                  onBlessingOpened={() =>
-                    navigate({ type: 'consume-blessing-open', revision: navigation.blessingOpenRevision })
-                  }
-                  onEggStockOpened={() =>
-                    navigate({ type: 'consume-egg-stock', revision: navigation.eggStockRevision })
-                  }
-                  // 从「我的 → 蛋仓」进来时，蛋仓的「返回」要回「我的」（2026-11-25 U3）；
-                  // 普通从换蛋页进蛋仓不传，仍是回换蛋页。
-                  onEggStockBack={
-                    navigation.eggStockFromProfile
-                      ? () => navigate({ type: 'open-profile', section: 'data' })
-                      : undefined
-                  }
-                  standaloneView={standaloneGroupsView}
-                  onSubpageBack={
-                    standaloneGroupsView
-                      ? () => navigate({ type: 'open-profile', section: 'data' })
-                      : undefined
-                  }
-                />
-              ) : (
-                <div>
-                  {navigation.collectionFromProfile ? (
+              </Suspense>
+            </PageTransitionStage>
+          </PageErrorBoundary>
+        </div>
+      ) : null}
+      {/* 非首页（含 4 拓展玩法二级页与其他一级 Tab）：按 page 独立挂载错误边界与方向转场。 */}
+      {!isProfilePage ? (
+        <PageErrorBoundary key={`page-${navigation.page}`} pageName={PAGE_NAMES[navigation.page]}>
+          <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
+            <div
+              className={inSubpage ? 'roco-subpage-fullscreen' : undefined}
+              data-subpage-fullscreen={inSubpage ? 'true' : undefined}
+            >
+              <Suspense fallback={null}>
+                {navigation.page === 'dashboard' ? (
+                  <Dashboard onNavigate={navigate} />
+                ) : navigation.page === 'home' ? (
+                  <div>
                     <SubpageHeader
-                      title={collectionSubpageTitle(collection)}
+                      title="家园记录"
                       onBack={() => navigate({ type: 'open-profile', section: 'data' })}
-                      backTestId="collection-back-to-profile"
+                      backTestId="home-back-to-profile"
                     />
-                  ) : null}
-                  <Collection
-                    location={collection}
+                    <LazyHomeLand
+                      onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
+                      onGoAccount={() => navigate({ type: 'open-profile', section: 'identity' })}
+                    />
+                  </div>
+                ) : navigation.page === 'nearby' ? (
+                  <NearbyErrorBoundary>
+                    <LazyNearby embedded={false} onNavigate={navigate} />
+                  </NearbyErrorBoundary>
+                ) : navigation.page === 'groups' ? (
+                  <LazyCollectionGroups
                     onNavigate={navigate}
-                    expandedGroupId={expandedGroupId}
-                    onToggleGroup={setExpandedGroupId}
-                    tourActive={Boolean(tour)}
+                    marketView={navigation.marketView}
+                    openEggStock={eggStockPending(navigation)}
+                    openPlanDraft={planOpenPending(navigation)}
+                    openBlessing={blessingOpenPending(navigation)}
+                    onPlanOpened={() =>
+                      navigate({ type: 'consume-plan-open', revision: navigation.planOpenRevision })
+                    }
+                    onBlessingOpened={() =>
+                      navigate({ type: 'consume-blessing-open', revision: navigation.blessingOpenRevision })
+                    }
+                    onEggStockOpened={() =>
+                      navigate({ type: 'consume-egg-stock', revision: navigation.eggStockRevision })
+                    }
+                    // 从「我的 → 蛋仓」进来时，蛋仓的「返回」要回「我的」（2026-11-25 U3）；
+                    // 普通从换蛋页进蛋仓不传，仍是回换蛋页。
+                    onEggStockBack={
+                      navigation.eggStockFromProfile
+                        ? () => navigate({ type: 'open-profile', section: 'data' })
+                        : undefined
+                    }
+                    standaloneView={standaloneGroupsView}
+                    onSubpageBack={
+                      standaloneGroupsView
+                        ? () => navigate({ type: 'open-profile', section: 'data' })
+                        : undefined
+                    }
                   />
-                </div>
-              )}
-            </Suspense>
-          </div>
-        </PageTransitionStage>
-      </PageErrorBoundary>
+                ) : (
+                  <div>
+                    {navigation.collectionFromProfile ? (
+                      <SubpageHeader
+                        title={collectionSubpageTitle(collection)}
+                        onBack={() => navigate({ type: 'open-profile', section: 'data' })}
+                        backTestId="collection-back-to-profile"
+                      />
+                    ) : null}
+                    <Collection
+                      location={collection}
+                      onNavigate={navigate}
+                      expandedGroupId={expandedGroupId}
+                      onToggleGroup={setExpandedGroupId}
+                      tourActive={Boolean(tour)}
+                    />
+                  </div>
+                )}
+              </Suspense>
+            </div>
+          </PageTransitionStage>
+        </PageErrorBoundary>
+      ) : null}
       {changelog.length > 0 ? <ChangelogModal entries={changelog} onClose={closeChangelog} /> : null}
       {/* 首启自动走「先导入一次」主线；其余分段在第一次进入对应页时弹，顶部「教程」重播当前页 */}
       {tour ? (
         <TourOverlay
-          key={tour}
+          key={`tour-${tour}`}
           steps={TOUR_SEGMENTS[tour]}
           onClose={closeTour}
           onEnter={enterTourStep}

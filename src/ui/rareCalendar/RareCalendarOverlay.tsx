@@ -383,7 +383,7 @@ export function RareCalendarOverlay({ open, onClose, snapshots }: RareCalendarOv
         />
         <div className="mx-auto min-h-full max-w-2xl bg-page pb-16 text-ink-strong" data-testid="rare-calendar">
           {/* 账号图例 + 记录异色 + 月份切换条 */}
-          <div className="border-b border-line bg-page/95 px-3 pb-2.5 pt-2.5">
+          <div className="px-3 pb-2 pt-1">
             <div className="flex items-center gap-2">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" data-testid="rare-legend">
                 {accounts.length === 0 ? <span className="text-xs text-ink-muted">导入数据后显示账号</span> : null}
