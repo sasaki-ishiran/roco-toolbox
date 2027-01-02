@@ -420,6 +420,7 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
       uid: '200000000',
       online: false,
       statusText: '离线',
+      lastLogoutTime: null,
       checkedAt: NOW - 3 * 24 * 60 * 60 * 1000,
       expiresAt: NOW - 3 * 24 * 60 * 60 * 1000 + ONLINE_STATUS_CACHE_TTL_MS,
     });
@@ -427,6 +428,7 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
       uid: '200000064',
       online: true,
       statusText: '在线',
+      lastLogoutTime: null,
       checkedAt: NOW - 60_000,
     });
 
@@ -436,12 +438,46 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
     expect(fallback.size).toBe(0);
   });
 
+  test('loadCachedOnlineStatuses 从 detail_json 解析 lastLogoutTime（兼容秒/毫秒与坏 JSON 容错）', async () => {
+    const { db, env } = await openDb();
+    const stmt = db.prepare(
+      'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
+    );
+    stmt.run(
+      '300000001',
+      0,
+      '离线',
+      JSON.stringify({ uid: '300000001', nick: '甲', battleStateName: '', lastLogoutTime: 1767225600 }),
+      NOW - 60_000,
+    );
+    stmt.run(
+      '300000002',
+      0,
+      '离线',
+      JSON.stringify({ last_logout_time: 1767225600000 }),
+      NOW - 60_000,
+    );
+    stmt.run('300000003', 0, '离线', '{bad-json', NOW - 60_000);
+
+    const map = await loadCachedOnlineStatuses(env.DB, ['300000001', '300000002', '300000003']);
+    expect(map.get('300000001')?.lastLogoutTime).toBe(1767225600);
+    expect(map.get('300000002')?.lastLogoutTime).toBe(1767225600);
+    expect(map.get('300000003')?.lastLogoutTime).toBeNull();
+  });
+
   test('集市 listListings 自动带出卖家上次被查到的在线状态且零额外上游调用', async () => {
     const { db, env } = await openDb();
     const cachedAt = NOW - 2 * 60 * 1000;
+    const logoutSec = Math.floor((NOW - 26 * 60 * 1000) / 1000);
     db.prepare(
       'INSERT INTO online_status_cache (game_uid, online, status_text, detail_json, checked_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(TARGET_UID, 1, '对战中', '{}', cachedAt);
+    ).run(
+      TARGET_UID,
+      0,
+      '离线',
+      JSON.stringify({ uid: TARGET_UID, nick: '', battleStateName: '', lastLogoutTime: logoutSec }),
+      cachedAt,
+    );
 
     await createListing(env.DB, {
       accountId: 'acc-seller',
@@ -483,8 +519,9 @@ describe('loadCachedOnlineStatuses 与集市列表附带上次在线状态', () 
     const miss = listings.find((item) => item.eggKey === 'egg-uncached-2');
     expect(hit?.lastOnlineStatus).toEqual({
       uid: TARGET_UID,
-      online: true,
-      statusText: '对战中',
+      online: false,
+      statusText: '离线',
+      lastLogoutTime: logoutSec,
       checkedAt: cachedAt,
       expiresAt: cachedAt + ONLINE_STATUS_CACHE_TTL_MS,
     });

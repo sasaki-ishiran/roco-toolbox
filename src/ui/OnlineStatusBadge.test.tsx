@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { OnlineStatusBadge } from './OnlineStatusBadge';
+import { formatLogoutAgo, OnlineStatusBadge } from './OnlineStatusBadge';
 import {
   clearLocalOnlineStatusCache,
   ONLINE_STATUS_CACHE_TTL_MS,
@@ -250,5 +250,100 @@ describe('OnlineStatusBadge', () => {
     );
     expect(screen.queryByTestId('online-status-badge-result')).toBeNull();
     expect(screen.getByTestId('online-status-badge-btn')).toBeTruthy();
+  });
+
+  test('formatLogoutAgo 按分钟/小时/天正确格式化上次下线时间', () => {
+    const now = Date.UTC(2027, 0, 2, 12, 0, 0);
+    const nowSec = Math.floor(now / 1000);
+    expect(formatLogoutAgo(nowSec - 30, now)).toBe('刚刚下线');
+    expect(formatLogoutAgo(nowSec - 26 * 60, now)).toBe('26分钟前下线');
+    expect(formatLogoutAgo(nowSec - 3 * 3600, now)).toBe('3小时前下线');
+    expect(formatLogoutAgo(nowSec - 2 * 86400, now)).toBe('2天前下线');
+  });
+
+  test('10 分钟内离线态优先展示上次下线时间，兼容顶层 lastLogoutTime 与 detail.lastLogoutTime', async () => {
+    const now = Date.now();
+    const logout26mAgo = Math.floor((now - 26 * 60_000) / 1000);
+
+    // 1. 列表缓存顶层 lastLogoutTime
+    const { unmount } = render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          lastLogoutTime: logout26mAgo,
+          checkedAt: now - 2 * 60_000,
+          expiresAt: now + 8 * 60_000,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 离线 · 26分钟前下线');
+    unmount();
+
+    // 2. 主动查询返回 detail.lastLogoutTime
+    const logout2hAgo = Math.floor((now - 2 * 60 * 60_000) / 1000);
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          cached: false,
+          charged: 5,
+          balance: 95,
+          status: {
+            uid: '555666777',
+            online: false,
+            statusText: '离线',
+            detail: { uid: '555666777', nick: '离线玩家', battleStateName: '', lastLogoutTime: logout2hAgo },
+            checkedAt: now,
+            expiresAt: now + ONLINE_STATUS_CACHE_TTL_MS,
+          },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    ) as unknown as typeof fetch;
+
+    render(<OnlineStatusBadge uid="555666777" />);
+    fireEvent.click(screen.getByTestId('online-status-badge-btn'));
+    await waitFor(() => {
+      expect(screen.getByTestId('online-status-badge-result').textContent).toContain('● 离线 · 2小时前下线');
+    });
+  });
+
+  test('超过 10 分钟历史态：离线且有 lastLogoutTime 展示「上次：离线（X前下线）」，在线态沿用 checkedAt', () => {
+    const now = Date.now();
+    const checked2hAgo = now - 2 * 60 * 60_000;
+    const logout3hAgo = Math.floor((now - 3 * 60 * 60_000) / 1000);
+
+    const { rerender } = render(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: false,
+          statusText: '离线',
+          lastLogoutTime: logout3hAgo,
+          checkedAt: checked2hAgo,
+          expiresAt: checked2hAgo + ONLINE_STATUS_CACHE_TTL_MS,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：离线（3小时前下线）');
+
+    rerender(
+      <OnlineStatusBadge
+        uid="123456789"
+        initialStatus={{
+          uid: '123456789',
+          online: true,
+          statusText: '对战中',
+          lastLogoutTime: logout3hAgo,
+          checkedAt: checked2hAgo,
+          expiresAt: checked2hAgo + ONLINE_STATUS_CACHE_TTL_MS,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('online-status-badge-history').textContent).toBe('上次：对战中 · 2小时前');
   });
 });

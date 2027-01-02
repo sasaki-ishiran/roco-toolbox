@@ -32,6 +32,24 @@ export function formatCheckedAgo(checkedAt: number, now = Date.now()): string {
   return `${days}天前`;
 }
 
+export function formatLogoutAgo(lastLogoutTimeSec: number, now = Date.now()): string {
+  const tsMs = lastLogoutTimeSec >= 1e11 ? lastLogoutTimeSec : lastLogoutTimeSec * 1000;
+  const diffSec = Math.max(0, Math.floor((now - tsMs) / 1000));
+  if (diffSec < 60) return '刚刚下线';
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins}分钟前下线`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}小时前下线`;
+  const days = Math.floor(hours / 24);
+  return `${days}天前下线`;
+}
+
+function resolveLastLogoutTime(status: OnlineStatusPreview | null | undefined): number | null {
+  const raw = status?.lastLogoutTime ?? status?.detail?.lastLogoutTime ?? null;
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return null;
+  return raw >= 1e11 ? Math.floor(raw / 1000) : Math.trunc(raw);
+}
+
 function pickNewerStatus(
   ...candidates: Array<OnlineStatusPreview | null | undefined>
 ): OnlineStatusPreview | null {
@@ -90,6 +108,8 @@ export function OnlineStatusBadge({
   const effectiveStatus = pickNewerStatus(localStatus, matchedInitial, matchedQueried);
   const freshStatus = isFreshStatus(effectiveStatus, now) ? effectiveStatus : null;
   const historyStatus = !freshStatus && effectiveStatus ? effectiveStatus : null;
+  const freshLastLogoutTime = resolveLastLogoutTime(freshStatus);
+  const historyLastLogoutTime = resolveLastLogoutTime(historyStatus);
 
   const handleQuery = async () => {
     if (loading) return;
@@ -151,9 +171,11 @@ export function OnlineStatusBadge({
           </span>
           {' '}
           <span>
-            {freshStatus.online ? (freshStatus.statusText || '在线') : '离线'}
-            {' · '}
-            {formatCheckedAgo(freshStatus.checkedAt, now)}
+            {freshStatus.online
+              ? `${freshStatus.statusText || '在线'} · ${formatCheckedAgo(freshStatus.checkedAt, now)}`
+              : freshLastLogoutTime != null
+                ? `离线 · ${formatLogoutAgo(freshLastLogoutTime, now)}`
+                : `离线 · ${formatCheckedAgo(freshStatus.checkedAt, now)}`}
           </span>
         </span>
       ) : (
@@ -172,7 +194,9 @@ export function OnlineStatusBadge({
               className="text-[11px] font-normal text-slate-500"
               data-testid={`${testId}-history`}
             >
-              {`上次：${historyStatus.online ? (historyStatus.statusText || '在线') : '离线'} · ${formatCheckedAgo(historyStatus.checkedAt, now)}`}
+              {!historyStatus.online && historyLastLogoutTime != null
+                ? `上次：离线（${formatLogoutAgo(historyLastLogoutTime, now)}）`
+                : `上次：${historyStatus.online ? (historyStatus.statusText || '在线') : '离线'} · ${formatCheckedAgo(historyStatus.checkedAt, now)}`}
             </span>
           ) : null}
         </>

@@ -43,6 +43,7 @@ export interface CachedOnlineStatusSummary {
   uid: string;
   online: boolean;
   statusText: string;
+  lastLogoutTime?: number | null;
   checkedAt: number;
   expiresAt: number;
 }
@@ -189,27 +190,36 @@ export function parseUpstreamOnlineStatus(
   };
 }
 
-function cacheRowToView(row: CacheRow): OnlineStatusView {
-  let detail: OnlineStatusDetail = {
-    uid: row.game_uid,
+function parseCachedDetail(
+  gameUid: string,
+  detailJson: string | null | undefined,
+): OnlineStatusDetail {
+  const fallback: OnlineStatusDetail = {
+    uid: gameUid,
     nick: '',
     battleStateName: '',
     lastLogoutTime: null,
   };
+  if (!detailJson) return fallback;
   try {
-    const parsed = JSON.parse(row.detail_json || '{}') as Partial<OnlineStatusDetail>;
-    detail = {
-      uid: typeof parsed.uid === 'string' && parsed.uid ? parsed.uid : row.game_uid,
+    const parsed = JSON.parse(detailJson) as unknown;
+    if (!isRecord(parsed)) return fallback;
+    return {
+      uid: typeof parsed.uid === 'string' && parsed.uid ? parsed.uid : gameUid,
       nick: typeof parsed.nick === 'string' ? parsed.nick : '',
       battleStateName: typeof parsed.battleStateName === 'string' ? parsed.battleStateName : '',
-      lastLogoutTime:
-        typeof parsed.lastLogoutTime === 'number' && Number.isFinite(parsed.lastLogoutTime)
-          ? parsed.lastLogoutTime
-          : null,
+      lastLogoutTime: coerceTimestampSeconds(
+        parsed.lastLogoutTime ?? parsed.last_logout_time ?? parsed.last_offline_time,
+      ),
     };
   } catch {
     // 坏 JSON 时使用默认 detail，不阻断缓存读取
+    return fallback;
   }
+}
+
+function cacheRowToView(row: CacheRow): OnlineStatusView {
+  const detail = parseCachedDetail(row.game_uid, row.detail_json);
   return {
     uid: row.game_uid,
     online: row.online === 1,
@@ -271,18 +281,20 @@ export async function loadCachedOnlineStatuses(
       const placeholders = chunk.map(() => '?').join(', ');
       const res = await db
         .prepare(
-          `SELECT game_uid, online, status_text, checked_at
+          `SELECT game_uid, online, status_text, detail_json, checked_at
              FROM online_status_cache
             WHERE game_uid IN (${placeholders})`,
         )
         .bind(...chunk)
-        .all<Pick<CacheRow, 'game_uid' | 'online' | 'status_text' | 'checked_at'>>();
+        .all<CacheRow>();
       for (const row of res.results ?? []) {
         const online = row.online === 1;
+        const detail = parseCachedDetail(row.game_uid, row.detail_json);
         result.set(row.game_uid, {
           uid: row.game_uid,
           online,
           statusText: row.status_text || (online ? '在线' : '离线'),
+          lastLogoutTime: detail.lastLogoutTime,
           checkedAt: row.checked_at,
           expiresAt: row.checked_at + ONLINE_STATUS_CACHE_TTL_MS,
         });
