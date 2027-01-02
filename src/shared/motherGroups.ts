@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge';
 /**
  * 多人母本资源共享的跨端类型与常量（前后端共用）。
  *
@@ -111,31 +112,14 @@ export interface SharedMotherAccount {
 export function canonicalProductionLines(
   lines: readonly SharedProductionLine[],
 ): SharedProductionLine[] {
-  const byKey = new Map<string, Set<string>>();
-  for (const line of lines) {
-    const key = `${line.eggGameId}|${line.grade}`;
-    const natures = byKey.get(key) ?? new Set<string>();
-    for (const nature of line.natures) {
-      // 存 trim 后的值：带首尾空格会让产线判定永远匹配不上目标性格（2026-10-29 审查 B2-L05）。
-      const trimmed = typeof nature === 'string' ? nature.trim() : '';
-      if (trimmed) natures.add(trimmed);
-    }
-    byKey.set(key, natures);
+  const result = invokeOrThrow('canonicalProductionLines', [lines.map(({ eggGameId, grade, natures }) => ({
+    eggGameId, grade, natures: natures.filter(n => typeof n === 'string').map(n => n.trim()),
+  }))]) as SharedProductionLine[] | null;
+  if (Array.isArray(result)) {
+    for (const line of result) line.natures.sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+    return result;
   }
-  return [...byKey.entries()]
-    .map(([key, natures]) => {
-      const [eggGameId, grade] = key.split('|');
-      return {
-        eggGameId: Number(eggGameId),
-        grade: grade as ProductionLineGrade,
-        natures: [...natures].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
-      };
-    })
-    .sort(
-      (a, b) =>
-        a.eggGameId - b.eggGameId ||
-        PRODUCTION_LINE_GRADES.indexOf(a.grade) - PRODUCTION_LINE_GRADES.indexOf(b.grade),
-    );
+  throw new RocoBridgeError('canonicalProductionLines', 'invalid-result');
 }
 
 export const isProductionLineGrade = (value: unknown): value is ProductionLineGrade =>
@@ -278,9 +262,7 @@ export function isValidIsoTimestamp(value: unknown): value is string {
 
 /** 蛋血脉 ID 规范化：只留正安全整数，去重并升序。 */
 export function canonicalEggGameIds(ids: readonly unknown[]): number[] {
-  const set = new Set<number>();
-  for (const id of ids) {
-    if (typeof id === 'number' && Number.isSafeInteger(id) && id > 0) set.add(id);
-  }
-  return [...set].sort((a, b) => a - b);
+  const result = invokeOrThrow('canonicalEggGameIds', [ids.filter(Number.isSafeInteger)]);
+  if (Array.isArray(result)) return result;
+  throw new RocoBridgeError('canonicalEggGameIds', 'invalid-result');
 }

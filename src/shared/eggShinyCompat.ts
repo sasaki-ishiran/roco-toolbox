@@ -1,3 +1,11 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
+
+/** itemConfId → 同物种异色蛋图标道具编号（大耳帽兜 3121004 用 150703；牵线木偶 3234003 用 150728）。 */
+export const SHINY_EGG_ICON_FALLBACK_ITEM_IDS: Readonly<Record<number, number>> = {
+  420009: 150703,
+  420056: 150728,
+};
+
 /**
  * 2026-12-27 兼容：游戏新增的两种活动异色蛋（大耳帽兜 item 420009 / 牵线木偶 item 420056）。
  *
@@ -13,22 +21,23 @@
 export const KNOWN_SHINY_ACTIVITY_EGG_ITEM_IDS: ReadonlySet<number> = new Set([420009, 420056]);
 export const KNOWN_SHINY_ACTIVITY_EGG_PET_CONF_IDS: ReadonlySet<number> = new Set([3121009, 3234007]);
 
-/** itemConfId → 同物种异色蛋图标道具编号（大耳帽兜 3121004 用 150703；牵线木偶 3234003 用 150728）。 */
-const SHINY_EGG_ICON_FALLBACK_ITEM_IDS: Readonly<Record<number, number>> = {
-  420009: 150703,
-  420056: 150728,
-};
-
 export function isKnownShinyActivityEggItem(itemConfId: number | null | undefined): boolean {
-  return typeof itemConfId === 'number' && KNOWN_SHINY_ACTIVITY_EGG_ITEM_IDS.has(itemConfId);
+  const known = invokeOrThrow('isKnownShinyActivityEggItem', [itemConfId ?? null]);
+  if (typeof known !== 'boolean') throw new RocoBridgeError('isKnownShinyActivityEggItem', 'invalid-result');
+  return known;
 }
 
 export function isKnownShinyActivityEggPetConf(petConfId: number | null | undefined): boolean {
-  return typeof petConfId === 'number' && KNOWN_SHINY_ACTIVITY_EGG_PET_CONF_IDS.has(petConfId);
+  const known = invokeOrThrow('isKnownShinyActivityEggPetConf', [petConfId ?? null]);
+  if (typeof known !== 'boolean') throw new RocoBridgeError('isKnownShinyActivityEggPetConf', 'invalid-result');
+  return known;
 }
 
 export function eggIconFallbackItemId(itemConfId: number | null | undefined): number | undefined {
-  return typeof itemConfId === 'number' ? SHINY_EGG_ICON_FALLBACK_ITEM_IDS[itemConfId] : undefined;
+  const fallback = invokeOrThrow('eggIconFallbackItemId', [itemConfId ?? null]);
+  if (fallback === null) return undefined;
+  if (typeof fallback !== 'number') throw new RocoBridgeError('eggIconFallbackItemId', 'invalid-result');
+  return fallback;
 }
 
 /** 蛋图候选 URL，顺序与 EggArt 的失败回退链一致：特殊蛋物品图 → 异色同物种兜底 → 普通物种图。 */
@@ -37,13 +46,9 @@ export function eggArtCandidates(
   itemConfId: number | undefined,
   ordinaryIconUrl: string | undefined,
 ): string[] {
-  const itemUrl = (id: number) => `https://wiki.biligame.com/nrc/Special:Redirect/file/Item_${id}.png`;
-  const urls: string[] = [];
-  if (kind !== 'ordinary' && typeof itemConfId === 'number' && itemConfId > 0) urls.push(itemUrl(itemConfId));
-  if (kind === 'shiny') {
-    const fallback = eggIconFallbackItemId(itemConfId);
-    if (fallback) urls.push(itemUrl(fallback));
+  const urls = invokeOrThrow('eggArtCandidates', [kind ?? null, itemConfId ?? null, ordinaryIconUrl ?? null]);
+  if (!Array.isArray(urls) || urls.some((url) => typeof url !== 'string')) {
+    throw new RocoBridgeError('eggArtCandidates', 'invalid-result');
   }
-  if (ordinaryIconUrl) urls.push(ordinaryIconUrl);
-  return [...new Set(urls)];
+  return urls as string[];
 }

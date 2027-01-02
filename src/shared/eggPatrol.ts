@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge';
 import { bodyMedalOf } from './bodySize.js';
 import { matchesVoiceOption } from '../domain/petFilters';
 
@@ -18,6 +19,8 @@ export interface PatrolTask {
   voice: string;
 }
 export interface PatrolParent {
+  mutationName?: string;
+  mutationType?: number | null;
   petId: string;
   nestId: string | null;
   roundedNestId?: number;
@@ -31,10 +34,6 @@ export interface PatrolParent {
   heightCm: number | null;
   /** 亲本所在小窝的家具配置 id：1001072 = 学院小窝（绿窝）。 */
   nestConfigId?: number | null;
-  /** 亲本变异名：普通 / 异色 / 炫彩…（没给时可由 mutation_type 推导）。 */
-  mutationName?: string;
-  /** 亲本变异类型位掩码（1 = 异色，8 = 炫彩）；用于 name 为空时兜底。 */
-  mutationType?: number | null;
   /** 个体三维（home/info 的 talent_add_value 补齐；最多三项，缺失就没有这个字段）。 */
   individualBonuses?: { name: string; value: number }[];
 }
@@ -70,94 +69,10 @@ export interface PatrolTaskStatus {
   status: 'pending' | 'ok' | 'queued' | 'error' | 'quota' | 'placed' | 'produced' | 'ambiguous' | 'quiet';
   notification: 'pending' | 'leased' | 'sent' | 'failed' | 'unbound' | null;
 }
-type ObjectValue = Record<string, unknown>;
 
 /** 家园小窝的家具配置 id：1001072 = 学院小窝（绿窝），1001071 = 普通小窝。 */
 export const ACADEMY_NEST_CONFIG_ID = 1001072;
 export const ORDINARY_NEST_CONFIG_ID = 1001071;
-
-function object(value: unknown): ObjectValue {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('家园场景格式无效');
-  return value as ObjectValue;
-}
-function exactId(value: unknown): string {
-  if (typeof value === 'string' && value.length > 0 && value.length <= 128) return value;
-  if (typeof value === 'number' && Number.isSafeInteger(value)) return String(value);
-  throw new Error('家园场景标识无效');
-}
-function optionalNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-function optionalInteger(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
-}
-const MUTATION_TYPE_SHINY = 1;
-const MUTATION_TYPE_COLORFUL = 8;
-
-export function mutationTypeOf(value: unknown): number | null {
-  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
-}
-
-/**
- * 变异名解析：`mutation_name` 非空时原样（去首尾空白）优先；
- * 名称为空/缺失时按 `mutation_type` 位掩码兜底（1 = 异色，8 = 炫彩，9 = 异色炫彩）。
- */
-export function mutationNameFrom(name: unknown, type: unknown): string | undefined {
-  const text = typeof name === 'string' ? name.trim() : '';
-  if (text) return text;
-  const bits = typeof type === 'number' && Number.isSafeInteger(type) ? type : 0;
-  const shiny = (bits & MUTATION_TYPE_SHINY) !== 0;
-  const colorful = (bits & MUTATION_TYPE_COLORFUL) !== 0;
-  if (shiny && colorful) return '异色炫彩';
-  if (shiny) return '异色';
-  if (colorful) return '炫彩';
-  return undefined;
-}
-
-/** 异色判定：变异名包含「异色」或 mutation_type 带 bit1；普通 / 炫彩不算。 */
-export function isShinyMutation(name: string | undefined, type?: number | null): boolean {
-  if ((name ?? '').trim().includes('异色')) return true;
-  return typeof type === 'number' && Number.isSafeInteger(type) && (type & MUTATION_TYPE_SHINY) !== 0;
-}
-function optionalNest(value: ObjectValue): string | null {
-  const exact = value.furniture_guid_exact;
-  if (typeof exact === 'string' && exact.length > 0) return exact;
-  const furniture = value.furniture;
-  const nested = furniture && typeof furniture === 'object' && !Array.isArray(furniture)
-    ? (furniture as ObjectValue).furniture_guid : undefined;
-  const candidate = exact ?? nested ?? value.furniture_guid;
-  if (candidate === undefined || candidate === null || candidate === '') return null;
-  if (typeof candidate === 'number' && Number.isFinite(candidate) && !Number.isSafeInteger(candidate)) return null;
-  return exactId(candidate);
-}
-function nestConfigIdOf(raw: ObjectValue): number | null {
-  const furniture = raw.furniture;
-  if (furniture && typeof furniture === 'object' && !Array.isArray(furniture)) {
-    const configId = optionalInteger((furniture as ObjectValue).furniture_config_id);
-    if (configId !== null) return configId;
-  }
-  return optionalInteger(raw.furniture_config_id);
-}
-function parent(value: unknown): PatrolParent {
-  const raw = object(value);
-  const nestId = optionalNest(raw);
-  const mutationType = mutationTypeOf(raw.mutation_type);
-  const mutationName = mutationNameFrom(raw.mutation_name, mutationType);
-  return {
-    petId: exactId(raw.pet_gid),
-    nestId,
-    speciesGameId: optionalInteger(raw.pet_cfg_id),
-    natureId: optionalInteger(raw.nature),
-    voiceDb: optionalNumber(raw.voice),
-    weightKg: null,
-    heightCm: null,
-    nestConfigId: nestConfigIdOf(raw),
-    ...(mutationName === undefined ? {} : { mutationName }),
-    ...(mutationType === null ? {} : { mutationType }),
-    ...(nestId === null && typeof raw.furniture_guid === 'number' && Number.isFinite(raw.furniture_guid)
-      ? { roundedNestId: raw.furniture_guid } : {}),
-  };
-}
 
 /**
  * 解析家园场景。
@@ -166,95 +81,13 @@ function parent(value: unknown): PatrolParent {
  * 所以按 pet_gid 关联一次补进去（2026-11-18：巡查改为按蛋目标判定，不再只认亲本编号）。
  */
 export function parsePatrolScene(raw: unknown, now: number): PatrolScene {
-  const root = object(raw);
-  if (root.code !== 0) throw new Error('家园场景读取失败');
-  const data = object(root.data);
-  const scene = object(data.home_scene_info);
-  if (scene.snapshot_status !== 'valid' || !Array.isArray(scene.eggs) ||
-      !Number.isSafeInteger(scene.egg_count) || scene.egg_count !== scene.eggs.length ||
-      !Number.isFinite(now) || now <= 0) throw new Error('家园场景尚未完整');
-  const weightByPetId = new Map<string, number>();
-  const heightByPetId = new Map<string, number>();
-  const mutationByPetId = new Map<string, { name?: string; type?: number | null }>();
-  if (Array.isArray(scene.home_pets)) {
-    for (const value of scene.home_pets) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-      const pet = value as ObjectValue;
-      let petId: string;
-      try {
-        petId = exactId(pet.pet_gid);
-      } catch {
-        continue;
-      }
-      const grams = optionalNumber(pet.weight);
-      if (grams !== null && grams > 0) weightByPetId.set(petId, grams / 1000);
-      const height = optionalNumber(pet.height);
-      if (height !== null && height > 0) heightByPetId.set(petId, height);
-      const mutationType = mutationTypeOf(pet.mutation_type);
-      const mutationName = mutationNameFrom(pet.mutation_name, mutationType);
-      if (mutationName !== undefined || mutationType !== null) {
-        mutationByPetId.set(petId, {
-          ...(mutationName === undefined ? {} : { name: mutationName }),
-          ...(mutationType === null ? {} : { type: mutationType }),
-        });
-      }
-    }
+  const result = invokeOrThrow('parsePatrolScene', [raw, now]) as PatrolScene | {error: string} | null;
+  if (result && typeof result === 'object' && 'error' in result) {
+    if (typeof result.error !== 'string') throw new RocoBridgeError('parsePatrolScene', 'invalid-result');
+    throw new Error(result.error);
   }
-  /** 补齐只在 home_pets 里的字段；亲本自身已带的 mutation_name 优先，不被 home_pets 覆盖。 */
-  const withHomePetDetails = (value: PatrolParent): PatrolParent => {
-    value.weightKg = weightByPetId.get(value.petId) ?? null;
-    value.heightCm = heightByPetId.get(value.petId) ?? null;
-    const homeMutation = mutationByPetId.get(value.petId);
-    if (value.mutationName === undefined && homeMutation?.name !== undefined) {
-      value.mutationName = homeMutation.name;
-    }
-    if ((value.mutationType === undefined || value.mutationType === null) && homeMutation?.type != null) {
-      value.mutationType = homeMutation.type;
-    }
-    return value;
-  };
-  const eggs = scene.eggs.map(value => {
-    const rawEgg = object(value);
-    const actorId = exactId(rawEgg.actor_id);
-    const nestId = exactId(rawEgg.nest_furniture_guid);
-    const mother = rawEgg.mother_candidate === null || rawEgg.mother_candidate === undefined
-      ? null : parent(rawEgg.mother_candidate);
-    if (!Array.isArray(rawEgg.father_candidates)) throw new Error('亲本信息不完整');
-    const fathers = rawEgg.father_candidates.map(parent);
-    if (new Set(fathers.map(father => father.petId)).size !== fathers.length) throw new Error('亲本信息重复');
-    for (const value of mother ? [mother, ...fathers] : fathers) {
-      withHomePetDetails(value);
-    }
-    const eggMutationType = optionalInteger(rawEgg.mutation_type);
-    return {
-      actorId, nestId, mother, fathers,
-      biologicalParentageConfirmed: rawEgg.biological_parentage_confirmed === true,
-      nestConfigId: optionalInteger(rawEgg.nest_furniture_config_id),
-      mutationName: mutationNameFrom(rawEgg.mutation_name, eggMutationType) ?? '',
-      mutationType: eggMutationType,
-    };
-  });
-  if (new Set(eggs.map(egg => egg.actorId)).size !== eggs.length) throw new Error('蛋实例重复');
-  const pairs: PatrolPair[] = [];
-  let skippedPairs = 0;
-  if (Array.isArray(scene.breeding_pairs)) {
-    for (const value of scene.breeding_pairs) {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) { skippedPairs++; continue; }
-      const raw = value as ObjectValue;
-      if (!raw.female) { skippedPairs++; continue; }
-      try {
-        const mother = withHomePetDetails(parent(raw.female));
-        const rawFathers = Array.isArray(raw.male_partners) ? raw.male_partners : [];
-        const fathers = rawFathers.map(value => withHomePetDetails(parent(value)));
-        if (fathers.length) pairs.push({ mother, fathers });
-        else skippedPairs++;
-      } catch {
-        // 单条配窝的脏数据只跳过它自己，不能让整个账号的巡查静默停摆（R1-M02）
-        skippedPairs++;
-      }
-    }
-  }
-  return { eggs, pairs, capturedAt: now, skippedPairs };
+  if (result && Array.isArray(result.eggs) && Array.isArray(result.pairs) && Number.isFinite(result.capturedAt)) return result;
+  throw new RocoBridgeError('parsePatrolScene', 'invalid-result');
 }
 
 /** 亲本体型档位：按体重与物种阈值判，缺体重就判不了（返回空串）。 */
@@ -354,6 +187,24 @@ export function observeSceneEggs(
 }
 
 export function patrolWindowOpen(timestamp: number): boolean {
-  const hour = new Date(timestamp + 8 * 60 * 60 * 1000).getUTCHours();
-  return hour >= 8;
+  const result = invokeOrThrow('patrolWindowOpen', [timestamp]);
+  if (typeof result === 'boolean') return result;
+  throw new RocoBridgeError('patrolWindowOpen', 'invalid-result');
+}
+
+export function mutationTypeOf(value: unknown): number | null {
+  const v = invokeOrThrow('mutationTypeOf', [value]);
+  if (typeof v === 'number' || v === null) return v;
+  throw new RocoBridgeError('mutationTypeOf','invalid-result');
+}
+export function mutationNameFrom(name: unknown, type: unknown): string | undefined {
+  const v = invokeOrThrow('mutationNameFrom', [name, type]);
+  if (v === null) return undefined;
+  if (typeof v === 'string') return v;
+  throw new RocoBridgeError('mutationNameFrom','invalid-result');
+}
+export function isShinyMutation(name: string | undefined, type?: number | null): boolean {
+  const v = invokeOrThrow('isShinyMutation', [name, type]);
+  if (typeof v === 'boolean') return v;
+  throw new RocoBridgeError('isShinyMutation','invalid-result');
 }

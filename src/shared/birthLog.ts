@@ -1,6 +1,7 @@
+import { invokeOrThrow, RocoBridgeError } from './rustBridge.js';
 import type { EggParentsInfo } from './eggMatching';
 import type { PatrolEgg, PatrolObservation, PatrolTask } from './eggPatrol';
-import { isGreenNestEgg, mergeParentsInfo, parentsInfo, type EggLabelIndex } from './eggParentInfo';
+import { labelIndexArg, type EggLabelIndex } from './eggParentInfo';
 import type { EggWorkflowState } from './eggWorkflow';
 
 /**
@@ -55,6 +56,13 @@ export interface HomeEggBirthOptions {
   minConfirmRefreshMs?: number;
 }
 
+/** Rust 的 project 约定：无变化时返回 null，调用方复用原对象；有变化时返回变更后的 state。 */
+function stateOf(op: string, previous: EggWorkflowState, value: unknown): EggWorkflowState {
+  if (value === null || value === undefined) return previous;
+  if (typeof value !== 'object') throw new RocoBridgeError(op, 'invalid-result');
+  return value as EggWorkflowState;
+}
+
 /**
  * 家园蛋 → 生蛋记录（2026-12-18 泛化自 `recordBirthFromPatrol`）：
  * - 同一账号 + 游戏号 + 同一 `actorId`（或同窝同物种）的未取走记录只刷新，不新建；
@@ -67,60 +75,8 @@ export function recordBirthFromHomeEgg(
   index?: EggLabelIndex,
   options: HomeEggBirthOptions = {},
 ): EggWorkflowState {
-  const { accountId, gameAccountKey, eggGameId, egg, now } = input;
-  const parents = parentsInfo(egg, index);
-  const greenNest = isGreenNestEgg(egg, parents);
-  const log = previous.birthLog ?? [];
-
-  const current = log.find(record => record.accountId === accountId &&
-    record.gameAccountKey === gameAccountKey &&
-    record.takenAt === undefined &&
-    ((record.actorId !== undefined && record.actorId === egg.actorId) ||
-      (record.nestKey === egg.nestId && record.eggGameId === eggGameId)));
-
-  if (!current) {
-    const record: BirthRecord = {
-      id: `birth:${JSON.stringify([gameAccountKey, egg.actorId, now])}`,
-      accountId,
-      gameAccountKey,
-      eggGameId,
-      actorId: egg.actorId,
-      nestKey: egg.nestId,
-      parents: parents ?? {},
-      greenNest,
-      firstSeenAt: now,
-      lastConfirmedAt: now,
-    };
-    // 同一窝位换成了另一个物种的蛋：旧记录一定已经不在家园，先按巡查发现收口再新增。
-    const logWithClosed = log.map(existing =>
-      existing.accountId === accountId && existing.gameAccountKey === gameAccountKey &&
-      existing.takenAt === undefined && existing.nestKey === egg.nestId && existing.eggGameId !== eggGameId
-        ? { ...existing, takenAt: now, takenAtSource: 'patrol' as const, takenAtApprox: true }
-        : existing);
-    return { ...previous, birthLog: [...logWithClosed, record] };
-  }
-
-  const minRefresh = options.minConfirmRefreshMs ?? 0;
-  const refreshDue = minRefresh <= 0 || now - current.lastConfirmedAt >= minRefresh;
-  const mergedParents = mergeParentsInfo(current.parents, parents);
-  const next: BirthRecord = {
-    ...current,
-    // 首次发现只写一次；旧记录缺时间（迁移前）时用当时已知的确认时间补一次。
-    firstSeenAt: current.firstSeenAt > 0 ? current.firstSeenAt : now,
-    lastConfirmedAt: refreshDue ? Math.max(current.lastConfirmedAt, now) : current.lastConfirmedAt,
-    ...(current.actorId === undefined && egg.actorId ? { actorId: egg.actorId } : {}),
-    // 2026-12-19：父母按 id/角色合并补缺（名字/高重/缺失字段），已有非空值不覆盖。
-    ...(mergedParents ? { parents: mergedParents } : {}),
-    ...(current.greenNest === undefined ? { greenNest } : {}),
-  };
-  if (next.firstSeenAt === current.firstSeenAt &&
-      next.lastConfirmedAt === current.lastConfirmedAt &&
-      next.actorId === current.actorId &&
-      next.greenNest === current.greenNest &&
-      JSON.stringify(next.parents) === JSON.stringify(current.parents)) {
-    return previous;
-  }
-  return { ...previous, birthLog: log.map(record => record.id === current.id ? next : record) };
+  const value = invokeOrThrow('recordBirthFromHomeEgg', [previous, input, labelIndexArg(index), options ?? null]);
+  return stateOf('recordBirthFromHomeEgg', previous, value);
 }
 
 /** 一次巡查看到的蛋 → 生蛋记录（同一颗只更新最近确认）。 */
@@ -132,14 +88,8 @@ export function recordBirthFromPatrol(
   now: number,
   index?: EggLabelIndex,
 ): EggWorkflowState {
-  if (observation.status !== 'produced' || observation.actorId !== egg.actorId) return previous;
-  return recordBirthFromHomeEgg(previous, {
-    accountId: task.producerAccountId,
-    gameAccountKey: `uid:${task.uid}`,
-    eggGameId: task.eggGameId,
-    egg,
-    now,
-  }, index);
+  const value = invokeOrThrow('recordBirthFromPatrol', [previous, task, observation, egg, now, labelIndexArg(index)]);
+  return stateOf('recordBirthFromPatrol', previous, value);
 }
 
 /**
@@ -155,17 +105,8 @@ export function markBirthDeparted(
   presentNestKeys: readonly string[],
   now: number,
 ): EggWorkflowState {
-  const gameAccountKey = `uid:${uid}`;
-  const present = new Set(presentNestKeys);
-  let changed = false;
-  const log = (previous.birthLog ?? []).map(record => {
-    if (record.accountId !== accountId || record.gameAccountKey !== gameAccountKey) return record;
-    if (record.takenAt !== undefined) return record;
-    if (present.has(record.nestKey)) return record;
-    changed = true;
-    return { ...record, takenAt: now, takenAtSource: 'patrol' as const, takenAtApprox: true };
-  });
-  return changed ? { ...previous, birthLog: log } : previous;
+  const value = invokeOrThrow('markBirthDeparted', [previous, accountId, uid, [...presentNestKeys], now]);
+  return stateOf('markBirthDeparted', previous, value);
 }
 
 /** 采集里能用来回填的最小信息。 */
@@ -188,52 +129,20 @@ export function backfillBirthTakenAt(
   gameAccountKey: string,
   captured: readonly CapturedEggTime[],
 ): { state: EggWorkflowState; filled: number } {
-  const times = new Map<number, number[]>();
-  for (const egg of captured) {
-    if (!egg.obtainedAt) continue;
-    const at = Date.parse(egg.obtainedAt);
-    if (!Number.isFinite(at)) continue;
-    times.set(egg.eggGameId, [...(times.get(egg.eggGameId) ?? []), at]);
+  const outcome = invokeOrThrow('backfillBirthTakenAt', [previous, accountId, gameAccountKey, [...captured]]) as
+    | { state: EggWorkflowState | null; filled: number }
+    | null
+    | undefined;
+  if (!outcome || typeof outcome !== 'object' || typeof outcome.filled !== 'number') {
+    throw new RocoBridgeError('backfillBirthTakenAt', 'invalid-result');
   }
-  if (times.size === 0) return { state: previous, filled: 0 };
-
-  let filled = 0;
-  const log = (previous.birthLog ?? []).map(record => record);
-  for (const [eggGameId, list] of times) {
-    const pending = log
-      .filter(record => record.accountId === accountId && record.gameAccountKey === gameAccountKey &&
-        record.eggGameId === eggGameId && record.takenAt !== undefined && record.takenAtSource !== 'capture')
-      .sort((a, b) => (a.takenAt ?? 0) - (b.takenAt ?? 0) || a.firstSeenAt - b.firstSeenAt);
-    if (!pending.length) continue;
-    const sorted = [...list].sort((a, b) => a - b);
-    const pairs = Math.min(pending.length, sorted.length);
-    for (let i = 0; i < pairs; i += 1) {
-      const record = pending[i];
-      const position = log.findIndex(item => item.id === record.id);
-      log[position] = {
-        ...record,
-        takenAt: sorted[i],
-        takenAtSource: 'capture',
-        takenAtApprox: false,
-      };
-      filled += 1;
-    }
-    // 对不上的记录保留「巡查发现」，明确标成「约」。
-    for (let i = pairs; i < pending.length; i += 1) {
-      const record = pending[i];
-      if (record.takenAtApprox === true) continue;
-      const position = log.findIndex(item => item.id === record.id);
-      log[position] = { ...record, takenAtApprox: true };
-    }
-  }
-  return { state: filled > 0 ? { ...previous, birthLog: log } : previous, filled };
+  return { state: stateOf('backfillBirthTakenAt', previous, outcome.state), filled: outcome.filled };
 }
 
 /** 用户手动删单条（记错了）；不影响蛋仓。 */
 export function deleteBirthRecord(previous: EggWorkflowState, accountId: string, recordId: string): EggWorkflowState {
-  const log = previous.birthLog ?? [];
-  const next = log.filter(record => !(record.accountId === accountId && record.id === recordId));
-  return next.length === log.length ? previous : { ...previous, birthLog: next };
+  const value = invokeOrThrow('deleteBirthRecord', [previous, accountId, recordId]);
+  return stateOf('deleteBirthRecord', previous, value);
 }
 
 /** 当前角色下的生蛋记录（展示 / 匹配共用）。 */
@@ -242,6 +151,7 @@ export function birthLogOf(
   accountId: string,
   gameAccountKey?: string,
 ): BirthRecord[] {
-  return (state.birthLog ?? []).filter(record => record.accountId === accountId &&
-    (gameAccountKey === undefined || record.gameAccountKey === gameAccountKey));
+  const result = invokeOrThrow('birthLogOf', [state, accountId, gameAccountKey ?? null]);
+  if (!Array.isArray(result)) throw new RocoBridgeError('birthLogOf', 'invalid-result');
+  return result as BirthRecord[];
 }

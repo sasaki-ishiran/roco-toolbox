@@ -78,6 +78,8 @@ final class IdentityRescue {
             WebSettings settings = webView.getSettings();
             settings.setJavaScriptEnabled(true);
             settings.setDomStorageEnabled(true);
+            // SHELLSCALE：文字不跟随系统字体大小（密度基准由 MainActivity 全局锁）
+            settings.setTextZoom(100);
             webView.setAlpha(0f);
             webView.setWebViewClient(new WebViewClient() {
                 @Override public void onPageFinished(WebView view, String url) {
