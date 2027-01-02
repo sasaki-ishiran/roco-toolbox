@@ -90,6 +90,7 @@ export function CollectionGroups({
             title="精灵赐福"
             onBack={backToHome}
             backTestId="blessing-back-to-profile"
+            stickyTopClass="top-0"
           />
         ) : null}
         <section

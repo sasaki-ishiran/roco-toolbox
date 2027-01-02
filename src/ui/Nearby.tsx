@@ -842,6 +842,7 @@ export function Nearby({ onNavigate, embedded = false }: NearbyProps) {
       <SubpageHeader
         testId="nearby-topbar"
         backTestId="nearby-back-home"
+        stickyTopClass={embedded ? 'top-[47px]' : 'top-0'}
         onBack={() => onNavigate({ type: 'open-profile', section: 'data' })}
         center={
           <div

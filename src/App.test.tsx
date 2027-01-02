@@ -293,12 +293,12 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     expect(screen.getByRole('heading', { name: '小布助手' })).toBeTruthy();
     expect(screen.queryByTestId('tab-nav-segments')).toBeNull();
     expect(screen.getByTestId('nearby-back-home')).toBeTruthy();
-    // 附近页独立于 profile-page 之外；原首页仅在保活外壳内 hidden 隐藏而不卸载
+    // 附近页独立于 profile-page 之外；原首页留在下方保活层不设 display:none，避免返回重排闪烁
     expect(screen.getByTestId('profile-page').contains(screen.getByTestId('nearby-page'))).toBe(false);
-    expect(screen.getByTestId('profile-keepalive-shell')).toHaveAttribute('hidden');
+    expect(screen.getByTestId('profile-keepalive-shell')).toHaveAttribute('aria-hidden', 'true');
 
     fireEvent.click(screen.getByTestId('nearby-back-home'));
-    await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('hidden'));
+    await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('aria-hidden'));
     expect(screen.getByTestId('profile-home')).toBeTruthy();
     expect(screen.getByTestId('app-chrome')).toBeTruthy();
     expect(screen.getByTestId('tab-nav-segments')).toBeTruthy();
@@ -402,33 +402,36 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
     render(<App />);
     const initialHome = await screen.findByTestId('profile-home', {}, { timeout: 10000 });
     const shell = screen.getByTestId('profile-keepalive-shell');
-    expect(shell).not.toHaveAttribute('hidden');
+    expect(shell).not.toHaveAttribute('aria-hidden');
 
     // 1) 附近奇遇
     fireEvent.click(screen.getByTestId('profile-nearby-more'));
     await waitFor(() => expect(screen.getByTestId('nearby-page')).toBeTruthy());
-    expect(shell).toHaveAttribute('hidden');
+    expect(shell).toHaveAttribute('aria-hidden', 'true');
+    expect(shell).not.toHaveAttribute('hidden');
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
     fireEvent.click(screen.getByTestId('nearby-back-home'));
-    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('aria-hidden'));
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
 
     // 2) 家园记录
     fireEvent.click(screen.getByTestId('home-extra-tile-homeland'));
     await waitFor(() => expect(screen.getByTestId('home-page')).toBeTruthy());
-    expect(shell).toHaveAttribute('hidden');
+    expect(shell).toHaveAttribute('aria-hidden', 'true');
+    expect(shell).not.toHaveAttribute('hidden');
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
     fireEvent.click(screen.getByTestId('home-back-to-profile'));
-    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('aria-hidden'));
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
 
     // 3) 精灵赐福
     fireEvent.click(screen.getByTestId('home-extra-tile-blessing'));
     await waitFor(() => expect(screen.getByTestId('blessing-subpage')).toBeTruthy());
-    expect(shell).toHaveAttribute('hidden');
+    expect(shell).toHaveAttribute('aria-hidden', 'true');
+    expect(shell).not.toHaveAttribute('hidden');
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
     fireEvent.click(screen.getByTestId('blessing-back-to-profile'));
-    await waitFor(() => expect(shell).not.toHaveAttribute('hidden'));
+    await waitFor(() => expect(shell).not.toHaveAttribute('aria-hidden'));
     expect(screen.getByTestId('profile-home')).toBe(initialHome);
   });
 
@@ -446,15 +449,14 @@ describe('方案 A：一级 4 主页保留主 Tab，二级小功能页独立全�
 
       fireEvent.click(screen.getByTestId('home-extra-tile-homeland'));
       await waitFor(() => expect(screen.getByTestId('home-page')).toBeTruthy());
-      // 进入二级页时应滚到顶部
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
+      // 拓展玩法以 fixed 独立浮层覆盖，绝不重置底层 window 滚动位
+      expect(scrollToSpy).not.toHaveBeenCalled();
 
       scrollToSpy.mockClear();
       fireEvent.click(screen.getByTestId('home-back-to-profile'));
-      await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('hidden'));
-      // 返回首页时恢复到 460，不被重置回 0
-      expect(scrollToSpy).toHaveBeenCalledTimes(1);
-      expect(scrollToSpy).toHaveBeenCalledWith({ top: 460, left: 0, behavior: 'auto' });
+      await waitFor(() => expect(screen.getByTestId('profile-keepalive-shell')).not.toHaveAttribute('aria-hidden'));
+      // 返回首页时底层 window 原本就在 460，不额外调用 scrollTo(0)
+      expect(scrollToSpy).not.toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' });
     } finally {
       scrollToSpy.mockRestore();
       if (scrollHeightDesc) Object.defineProperty(document.documentElement, 'scrollHeight', scrollHeightDesc);

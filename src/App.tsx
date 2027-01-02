@@ -306,22 +306,35 @@ export default function App() {
     window.addEventListener('roco-share', onShare);
     return () => window.removeEventListener('roco-share', onShare);
   }, [navigate]);
+  // 4 个拓展玩法二级页均采用与珍稀日历相同的 fixed 独立浮层覆盖在首页之上：
+  // 打开期间锁定底层 body 滚动，不把首页设为 display:none，彻底避免返回时重排/重播子动画闪烁。
+  useEffect(() => {
+    if (!inSubpage || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [inSubpage]);
   // 切页面（含看板卡片跳转）时回到页面顶部：否则新页面会沿用上一页的滚动偏移，
   // 跳转落点不准（2026-10-05 修）。用 useLayoutEffect 在浏览器绘制前复位，避免闪现旧位置。
-  // 例外（2026-11-28 FX1 ③ & 2027-01-02 r11）：从二级分区或 4 拓展玩法二级页返回首页时恢复离开前的位置，
-  // 内容变短就落到最大可滚。
+  // 例外：进入/离开拓展玩法 fixed 浮层时，底层 window 滚动位完全保留不动，绝不调用 scrollTo(0)。
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return;
+    if (inSubpage) return;
     const backToProfileHome = navigation.page === 'profile' && navigation.profileSection === 'data';
     const saved = profileScrollY.current;
     if (backToProfileHome && saved != null) {
       profileScrollY.current = null;
       const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-      window.scrollTo({ top: restoreProfileScroll(saved, maxScroll), left: 0, behavior: 'auto' });
+      const target = restoreProfileScroll(saved, maxScroll);
+      if (window.scrollY !== target) {
+        window.scrollTo({ top: target, left: 0, behavior: 'auto' });
+      }
       return;
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [navigation.page, navigation.profileSection]);
+  }, [navigation.page, navigation.profileSection, inSubpage]);
   // 更新内容弹窗：启动时算一次「本机没看过的更新」，点「知道了」后记住已读（2026-10-05 起固定做法）
   // 引导与更新弹窗不叠加：还有任一分段待引导时先不讲更新，等下次启动再看（同教程互斥的处理）
   const [changelog, setChangelog] = useState(() =>
@@ -482,10 +495,9 @@ export default function App() {
         )}
       </div>
       <SnapshotRefreshNotice error={refreshError} refreshedAt={refreshedAt} />
-      {/* 首页保活外壳：进入 4 拓展玩法二级页期间仅 hidden 隐藏而不卸载，返回首页零刷新瞬开。 */}
+      {/* 首页保活外壳：进入 4 拓展玩法二级页期间始终保持挂载与可见（不设 display:none），由上方 fixed 浮层覆盖，返回瞬间原样露出零闪烁。 */}
       {keepProfileAlive ? (
         <div
-          hidden={!isProfilePage}
           aria-hidden={!isProfilePage ? true : undefined}
           data-testid="profile-keepalive-shell"
         >
@@ -503,15 +515,19 @@ export default function App() {
           </PageErrorBoundary>
         </div>
       ) : null}
-      {/* 非首页（含 4 拓展玩法二级页与其他一级 Tab）：按 page 独立挂载错误边界与方向转场。 */}
+      {/* 非首页（含 4 拓展玩法二级页与其他一级 Tab）：拓展玩法采用与珍稀日历一致的 fixed 浮层覆盖在 47px 通栏下方。 */}
       {!isProfilePage ? (
         <PageErrorBoundary key={`page-${navigation.page}`} pageName={PAGE_NAMES[navigation.page]}>
           <PageTransitionStage key={navigation.page} pageKey={navigation.page} navDir={navDir}>
             <div
-              className={inSubpage ? 'roco-subpage-fullscreen bg-page' : undefined}
+              className={
+                inSubpage
+                  ? 'roco-subpage-fullscreen fixed inset-x-0 bottom-0 top-[47px] z-40 overflow-y-auto overscroll-contain bg-page'
+                  : undefined
+              }
               data-subpage-fullscreen={inSubpage ? 'true' : undefined}
             >
-              <div className={inSubpage ? 'min-h-[calc(100dvh-47px)] bg-page' : undefined}>
+              <div className={inSubpage ? 'min-h-full bg-page' : undefined}>
               <Suspense fallback={null}>
                 {navigation.page === 'dashboard' ? (
                   <Dashboard onNavigate={navigate} />
@@ -521,6 +537,7 @@ export default function App() {
                       title="家园记录"
                       onBack={() => navigate({ type: 'open-profile', section: 'data' })}
                       backTestId="home-back-to-profile"
+                      stickyTopClass="top-0"
                     />
                     <LazyHomeLand
                       onGoImport={() => navigate({ type: 'open-profile', section: 'data' })}
