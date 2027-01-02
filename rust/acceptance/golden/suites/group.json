@@ -1,0 +1,1639 @@
+{
+  "schema": 1,
+  "source": "T-20270101-02 pre-migration shared module outputs",
+  "entries": [
+    {
+      "id": "shared.motherVoicesForTargetMode.0",
+      "module": "collectionGroups",
+      "op": "motherVoicesForTargetMode",
+      "offline": "0",
+      "args": [
+        "single"
+      ],
+      "expect": [
+        "婉转声",
+        "粗嗓门"
+      ]
+    },
+    {
+      "id": "shared.motherVoicesForTargetMode.1",
+      "module": "collectionGroups",
+      "op": "motherVoicesForTargetMode",
+      "offline": "0",
+      "args": [
+        "perfect"
+      ],
+      "expect": [
+        "+100",
+        "-100"
+      ]
+    },
+    {
+      "id": "shared.motherVoicesForTargetMode.2",
+      "module": "collectionGroups",
+      "op": "motherVoicesForTargetMode",
+      "offline": "0",
+      "args": [
+        "medal"
+      ],
+      "expect": [
+        "婉转声",
+        "粗嗓门"
+      ]
+    },
+    {
+      "id": "shared.motherCriteriaIdOf.0",
+      "module": "collectionGroups",
+      "op": "motherCriteriaIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": []
+        }
+      ],
+      "expect": "mother-v3-cab0fc5e"
+    },
+    {
+      "id": "shared.motherCriteriaIdOf.1",
+      "module": "collectionGroups",
+      "op": "motherCriteriaIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": "female-huge-voice100-v3"
+    },
+    {
+      "id": "shared.motherCriteriaIdOf.2",
+      "module": "collectionGroups",
+      "op": "motherCriteriaIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "小不点",
+            "大块头",
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "natureOverrides": {
+            "3": [
+              "胆小"
+            ],
+            "90": [
+              "勇敢",
+              "勇敢",
+              "开朗"
+            ]
+          },
+          "requireRecommendedNatures": true,
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": "mother-v3-f4676a33"
+    },
+    {
+      "id": "shared.natureOverridesSignature.0",
+      "module": "collectionGroups",
+      "op": "natureOverridesSignature",
+      "offline": "0",
+      "args": [],
+      "expect": ""
+    },
+    {
+      "id": "shared.natureOverridesSignature.1",
+      "module": "collectionGroups",
+      "op": "natureOverridesSignature",
+      "offline": "0",
+      "args": [
+        {}
+      ],
+      "expect": ""
+    },
+    {
+      "id": "shared.natureOverridesSignature.2",
+      "module": "collectionGroups",
+      "op": "natureOverridesSignature",
+      "offline": "0",
+      "args": [
+        {
+          "3": [
+            "胆小"
+          ],
+          "90": [
+            "勇敢",
+            "勇敢",
+            "开朗"
+          ]
+        }
+      ],
+      "expect": "3:胆小|90:勇敢/开朗"
+    },
+    {
+      "id": "shared.motherTargetLabel.0",
+      "module": "collectionGroups",
+      "op": "motherTargetLabel",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": []
+        }
+      ],
+      "expect": "母 · 体型不限 · 声音不限 · 满分双牌"
+    },
+    {
+      "id": "shared.motherTargetLabel.1",
+      "module": "collectionGroups",
+      "op": "motherTargetLabel",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": "母 · 大块头 · +100 · 满分双牌"
+    },
+    {
+      "id": "shared.motherTargetLabel.2",
+      "module": "collectionGroups",
+      "op": "motherTargetLabel",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "requireRecommendedNatures": true,
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": "母 · 大块头 · +100 · 满分双牌 · 推荐性格"
+    },
+    {
+      "id": "shared.studSlotSetIdOf.0",
+      "module": "collectionGroups",
+      "op": "studSlotSetIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": []
+        }
+      ],
+      "expect": "stud-fb79c496"
+    },
+    {
+      "id": "shared.studSlotSetIdOf.1",
+      "module": "collectionGroups",
+      "op": "studSlotSetIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": "stud-38838f5b"
+    },
+    {
+      "id": "shared.studSlotSetIdOf.2",
+      "module": "collectionGroups",
+      "op": "studSlotSetIdOf",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "小粗",
+              "groupId": 20,
+              "natureId": 2,
+              "natureName": "勇敢"
+            },
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": "stud-661d3449"
+    },
+    {
+      "id": "shared.slotKeyOf.0",
+      "module": "collectionGroups",
+      "op": "slotKeyOf",
+      "offline": "0",
+      "args": [
+        {
+          "grade": "大婉",
+          "groupId": 3,
+          "natureId": 2,
+          "natureName": "勇敢"
+        }
+      ],
+      "expect": "3:2:大婉"
+    },
+    {
+      "id": "shared.slotKeyOf.1",
+      "module": "collectionGroups",
+      "op": "slotKeyOf",
+      "offline": "0",
+      "args": [
+        {
+          "grade": "小粗",
+          "groupId": 20,
+          "natureId": 2,
+          "natureName": "勇敢"
+        }
+      ],
+      "expect": "20:2:小粗"
+    },
+    {
+      "id": "shared.motherTargetKey.0",
+      "module": "collectionGroups",
+      "op": "motherTargetKey",
+      "offline": "0",
+      "args": [
+        0
+      ],
+      "expect": "mother:0"
+    },
+    {
+      "id": "shared.motherTargetKey.1",
+      "module": "collectionGroups",
+      "op": "motherTargetKey",
+      "offline": "0",
+      "args": [
+        900
+      ],
+      "expect": "mother:900"
+    },
+    {
+      "id": "shared.studTargetKey.0",
+      "module": "collectionGroups",
+      "op": "studTargetKey",
+      "offline": "0",
+      "args": [
+        {
+          "grade": "大婉",
+          "groupId": 3,
+          "natureId": 2,
+          "natureName": "勇敢"
+        }
+      ],
+      "expect": "stud:3:2:大婉"
+    },
+    {
+      "id": "shared.studTargetKey.1",
+      "module": "collectionGroups",
+      "op": "studTargetKey",
+      "offline": "0",
+      "args": [
+        {
+          "grade": "小粗",
+          "groupId": 20,
+          "natureId": 2,
+          "natureName": "勇敢"
+        }
+      ],
+      "expect": "stud:20:2:小粗"
+    },
+    {
+      "id": "shared.defaultMotherTarget.0",
+      "module": "collectionGroups",
+      "op": "defaultMotherTarget",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": {
+        "bodies": [
+          "大块头"
+        ],
+        "catalogVersion": "",
+        "criteriaId": "female-huge-voice100-v3",
+        "kind": "mother",
+        "mode": "perfect",
+        "voices": [
+          "+100"
+        ]
+      }
+    },
+    {
+      "id": "shared.defaultMotherTarget.1",
+      "module": "collectionGroups",
+      "op": "defaultMotherTarget",
+      "offline": "0",
+      "args": [
+        "1"
+      ],
+      "expect": {
+        "bodies": [
+          "大块头"
+        ],
+        "catalogVersion": "1",
+        "criteriaId": "female-huge-voice100-v3",
+        "kind": "mother",
+        "mode": "perfect",
+        "voices": [
+          "+100"
+        ]
+      }
+    },
+    {
+      "id": "shared.emptyStudTarget.0",
+      "module": "collectionGroups",
+      "op": "emptyStudTarget",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": {
+        "catalogVersion": "",
+        "kind": "stud",
+        "mode": "perfect",
+        "slots": []
+      }
+    },
+    {
+      "id": "shared.emptyStudTarget.1",
+      "module": "collectionGroups",
+      "op": "emptyStudTarget",
+      "offline": "0",
+      "args": [
+        "1"
+      ],
+      "expect": {
+        "catalogVersion": "1",
+        "kind": "stud",
+        "mode": "perfect",
+        "slots": []
+      }
+    },
+    {
+      "id": "shared.demandLimitPerMember.0",
+      "module": "collectionGroups",
+      "op": "demandLimitPerMember",
+      "offline": "0",
+      "args": [
+        0
+      ],
+      "expect": 10
+    },
+    {
+      "id": "shared.demandLimitPerMember.1",
+      "module": "collectionGroups",
+      "op": "demandLimitPerMember",
+      "offline": "0",
+      "args": [
+        1
+      ],
+      "expect": 10
+    },
+    {
+      "id": "shared.demandLimitPerMember.2",
+      "module": "collectionGroups",
+      "op": "demandLimitPerMember",
+      "offline": "0",
+      "args": [
+        2
+      ],
+      "expect": 20
+    },
+    {
+      "id": "shared.demandLimitPerMember.3",
+      "module": "collectionGroups",
+      "op": "demandLimitPerMember",
+      "offline": "0",
+      "args": [
+        7
+      ],
+      "expect": 40
+    },
+    {
+      "id": "shared.isDemandGender.0",
+      "module": "collectionGroups",
+      "op": "isDemandGender",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isDemandGender.1",
+      "module": "collectionGroups",
+      "op": "isDemandGender",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandGender.2",
+      "module": "collectionGroups",
+      "op": "isDemandGender",
+      "offline": "0",
+      "args": [
+        "公"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandGender.3",
+      "module": "collectionGroups",
+      "op": "isDemandGender",
+      "offline": "0",
+      "args": [
+        "甲"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isDemandVoice.0",
+      "module": "collectionGroups",
+      "op": "isDemandVoice",
+      "offline": "0",
+      "args": [
+        100
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isDemandVoice.1",
+      "module": "collectionGroups",
+      "op": "isDemandVoice",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandVoice.2",
+      "module": "collectionGroups",
+      "op": "isDemandVoice",
+      "offline": "0",
+      "args": [
+        "+100"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandVoice.3",
+      "module": "collectionGroups",
+      "op": "isDemandVoice",
+      "offline": "0",
+      "args": [
+        "小粗"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isDemandBody.0",
+      "module": "collectionGroups",
+      "op": "isDemandBody",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isDemandBody.1",
+      "module": "collectionGroups",
+      "op": "isDemandBody",
+      "offline": "0",
+      "args": [
+        ""
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandBody.2",
+      "module": "collectionGroups",
+      "op": "isDemandBody",
+      "offline": "0",
+      "args": [
+        "满体重"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isDemandBody.3",
+      "module": "collectionGroups",
+      "op": "isDemandBody",
+      "offline": "0",
+      "args": [
+        "体"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.demandKeyOf.0",
+      "module": "collectionGroups",
+      "op": "demandKeyOf",
+      "offline": "0",
+      "args": [
+        {
+          "body": "",
+          "eggGameId": 1,
+          "gender": "",
+          "nature": "",
+          "voice": ""
+        }
+      ],
+      "expect": "1::::"
+    },
+    {
+      "id": "shared.demandKeyOf.1",
+      "module": "collectionGroups",
+      "op": "demandKeyOf",
+      "offline": "0",
+      "args": [
+        {
+          "body": "大块头",
+          "eggGameId": 2,
+          "gender": "母",
+          "nature": "勇敢",
+          "voice": "+100"
+        }
+      ],
+      "expect": "2:勇敢:母:大块头:+100"
+    },
+    {
+      "id": "shared.isValidDemandNatures.0",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidDemandNatures.1",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        []
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidDemandNatures.2",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        [
+          "开朗"
+        ]
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidDemandNatures.3",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        [
+          " "
+        ]
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidDemandNatures.4",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        [
+          "开朗",
+          "开朗"
+        ]
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidDemandNatures.5",
+      "module": "collectionGroups",
+      "op": "isValidDemandNatures",
+      "offline": "0",
+      "args": [
+        [
+          "勇敢",
+          "勇敢",
+          "勇敢",
+          "勇敢",
+          "勇敢",
+          "勇敢",
+          "勇敢"
+        ]
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isCollectionGroupType.0",
+      "module": "collectionGroups",
+      "op": "isCollectionGroupType",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isCollectionGroupType.1",
+      "module": "collectionGroups",
+      "op": "isCollectionGroupType",
+      "offline": "0",
+      "args": [
+        "mother"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isCollectionGroupType.2",
+      "module": "collectionGroups",
+      "op": "isCollectionGroupType",
+      "offline": "0",
+      "args": [
+        "stud"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isCollectionGroupType.3",
+      "module": "collectionGroups",
+      "op": "isCollectionGroupType",
+      "offline": "0",
+      "args": [
+        "other"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetMode.0",
+      "module": "collectionGroups",
+      "op": "isTargetMode",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetMode.1",
+      "module": "collectionGroups",
+      "op": "isTargetMode",
+      "offline": "0",
+      "args": [
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetMode.2",
+      "module": "collectionGroups",
+      "op": "isTargetMode",
+      "offline": "0",
+      "args": [
+        "medal"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetMode.3",
+      "module": "collectionGroups",
+      "op": "isTargetMode",
+      "offline": "0",
+      "args": [
+        "perfect"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetMode.4",
+      "module": "collectionGroups",
+      "op": "isTargetMode",
+      "offline": "0",
+      "args": [
+        "other"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGrade.0",
+      "module": "collectionGroups",
+      "op": "isTargetGrade",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGrade.1",
+      "module": "collectionGroups",
+      "op": "isTargetGrade",
+      "offline": "0",
+      "args": [
+        "大婉"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGrade.2",
+      "module": "collectionGroups",
+      "op": "isTargetGrade",
+      "offline": "0",
+      "args": [
+        "大粗"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGrade.3",
+      "module": "collectionGroups",
+      "op": "isTargetGrade",
+      "offline": "0",
+      "args": [
+        "小"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetReady.0",
+      "module": "collectionGroups",
+      "op": "isTargetReady",
+      "offline": "0",
+      "args": [
+        "mother",
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetReady.1",
+      "module": "collectionGroups",
+      "op": "isTargetReady",
+      "offline": "0",
+      "args": [
+        "mother",
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetReady.2",
+      "module": "collectionGroups",
+      "op": "isTargetReady",
+      "offline": "0",
+      "args": [
+        "stud",
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetReady.3",
+      "module": "collectionGroups",
+      "op": "isTargetReady",
+      "offline": "0",
+      "args": [
+        "stud",
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidNatureOverrides.0",
+      "module": "collectionGroups",
+      "op": "isValidNatureOverrides",
+      "offline": "0",
+      "args": [
+        null
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidNatureOverrides.1",
+      "module": "collectionGroups",
+      "op": "isValidNatureOverrides",
+      "offline": "0",
+      "args": [
+        {}
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidNatureOverrides.2",
+      "module": "collectionGroups",
+      "op": "isValidNatureOverrides",
+      "offline": "0",
+      "args": [
+        {
+          "3": [
+            "胆小"
+          ],
+          "90": [
+            "勇敢",
+            "勇敢",
+            "开朗"
+          ]
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidNatureOverrides.3",
+      "module": "collectionGroups",
+      "op": "isValidNatureOverrides",
+      "offline": "0",
+      "args": [
+        {
+          "0": [
+            ""
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidNatureOverrides.4",
+      "module": "collectionGroups",
+      "op": "isValidNatureOverrides",
+      "offline": "0",
+      "args": [
+        {
+          "a": 1
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidMotherTarget.0",
+      "module": "collectionGroups",
+      "op": "isValidMotherTarget",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": []
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidMotherTarget.1",
+      "module": "collectionGroups",
+      "op": "isValidMotherTarget",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "+100"
+          ]
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidMotherTarget.2",
+      "module": "collectionGroups",
+      "op": "isValidMotherTarget",
+      "offline": "0",
+      "args": [
+        {
+          "bodies": [
+            "大块头"
+          ],
+          "catalogVersion": "1",
+          "criteriaId": "a",
+          "kind": "mother",
+          "mode": "perfect",
+          "voices": [
+            "bad"
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidStudTarget.0",
+      "module": "collectionGroups",
+      "op": "isValidStudTarget",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": []
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidStudTarget.1",
+      "module": "collectionGroups",
+      "op": "isValidStudTarget",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isValidStudTarget.2",
+      "module": "collectionGroups",
+      "op": "isValidStudTarget",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            },
+            {
+              "grade": "大婉",
+              "groupId": 3,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isValidStudTarget.3",
+      "module": "collectionGroups",
+      "op": "isValidStudTarget",
+      "offline": "0",
+      "args": [
+        {
+          "catalogVersion": "1",
+          "kind": "stud",
+          "mode": "perfect",
+          "slots": [
+            {
+              "grade": "大婉",
+              "groupId": 0,
+              "natureId": 2,
+              "natureName": "勇敢"
+            }
+          ]
+        }
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.remoteHomeFromScene.0",
+      "module": "homePairs",
+      "op": "remoteHomeFromScene",
+      "offline": "0",
+      "args": [
+        "0",
+        "",
+        {
+          "capturedAt": 0,
+          "eggs": [],
+          "pairs": []
+        },
+        "rc"
+      ],
+      "expect": {
+        "accountName": "",
+        "capturedAt": "1970-01-01T00:00:00.000Z",
+        "pairs": [],
+        "sceneEggs": [],
+        "source": "rc",
+        "uid": "0"
+      }
+    },
+    {
+      "id": "shared.remoteHomeFromScene.1",
+      "module": "homePairs",
+      "op": "remoteHomeFromScene",
+      "offline": "0",
+      "args": [
+        "2",
+        "甲",
+        {
+          "capturedAt": 1234567890123,
+          "eggs": [
+            {
+              "actorId": "a",
+              "nestId": "n"
+            },
+            {
+              "actorId": "b",
+              "nestConfigId": 3,
+              "nestId": "m"
+            }
+          ],
+          "pairs": [
+            {
+              "id": "p"
+            }
+          ]
+        },
+        "patrol"
+      ],
+      "expect": {
+        "accountName": "甲",
+        "capturedAt": "2009-02-13T23:31:30.123Z",
+        "pairs": [
+          {
+            "id": "p"
+          }
+        ],
+        "sceneEggs": [
+          {
+            "actorId": "a",
+            "furnitureGuid": "n",
+            "npcConfigId": null
+          },
+          {
+            "actorId": "b",
+            "furnitureGuid": "m",
+            "npcConfigId": 3
+          }
+        ],
+        "source": "patrol",
+        "uid": "2"
+      }
+    },
+    {
+      "id": "shared.isEavonOffline.0",
+      "module": "eavonOffline",
+      "op": "isEavonOffline",
+      "offline": "0",
+      "args": [],
+      "expect": false
+    },
+    {
+      "id": "shared.isEavonOffline.1",
+      "module": "eavonOffline",
+      "op": "isEavonOffline",
+      "offline": "1",
+      "args": [],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.82",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        null,
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.83",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大块头",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.84",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小不点",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.85",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "婉转声",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.86",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "+100",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.87",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "粗嗓门",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.88",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "-100",
+        "single"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.89",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大婉",
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.90",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小婉",
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.91",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大粗",
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.92",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小粗",
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.93",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "",
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.94",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        100,
+        "single"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.95",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        null,
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.96",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大块头",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.97",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小不点",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.98",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "婉转声",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.99",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "+100",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.100",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "粗嗓门",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.101",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "-100",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.102",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大婉",
+        "medal"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.103",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小婉",
+        "medal"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.104",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大粗",
+        "medal"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.105",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小粗",
+        "medal"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.106",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "",
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.107",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        100,
+        "medal"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.108",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        null,
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.109",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大块头",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.110",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小不点",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.111",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "婉转声",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.112",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "+100",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.113",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "粗嗓门",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.114",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "-100",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.115",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大婉",
+        "perfect"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.116",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小婉",
+        "perfect"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.117",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "大粗",
+        "perfect"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.118",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "小粗",
+        "perfect"
+      ],
+      "expect": true
+    },
+    {
+      "id": "shared.isTargetGradeForMode.119",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        "",
+        "perfect"
+      ],
+      "expect": false
+    },
+    {
+      "id": "shared.isTargetGradeForMode.120",
+      "module": "collectionGroups",
+      "op": "isTargetGradeForMode",
+      "offline": "0",
+      "args": [
+        100,
+        "perfect"
+      ],
+      "expect": false
+    }
+  ]
+}

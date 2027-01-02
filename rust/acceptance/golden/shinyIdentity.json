@@ -1,0 +1,768 @@
+{
+  "schema": 1,
+  "module": "src/domain/shinyIdentity.ts",
+  "migrated": true,
+  "goldenDate": "2027-01-01",
+  "frozenWith": "real native bridge (src/shared/rustBridge.js -> rust/bridge/dist/roco.node, ROCO_TS_ORACLE unset); migrated: value expectations verified equal to the original TS-oracle freeze and carried over unchanged; bridge failures recorded as RocoBridgeError{op,reason,message}; pre-bridge JS errors from malformed inputs recorded as {name,message} strictly",
+  "source": {
+    "file": "src/domain/shinyIdentity.ts",
+    "sha256": "0e5b36783420aaa8f596d0c22ff1934c3e80a4a3a853c8b91de70db4b8ba7e04",
+    "gitHead": "d6bef285454ac6b1e0f97e799b53113dae59024e",
+    "gitHeadTime": "2027-01-01T17:04:51+08:00",
+    "fileLastCommitTime": "2027-01-01T17:04:51+08:00"
+  },
+  "comparison": "rust/acceptance/golden-harness.mjs encodeValue: object keys sorted; undefined=$undef, NaN/-0/±Infinity=$num, Set=$set, Map=$map; expect is {kind:\"value\"|\"error\"}; callback call log compared when naturesCalls is present",
+  "callbackFixture": "naturesOf is the deterministic stateful sequence stored in entry.callback.seq (same role as batch16 seqA); it is NOT part of the production code",
+  "entryCount": 35,
+  "entries": [
+    {
+      "id": "shinyIdentity/isLordShinyForm/S0-empty-object",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isLordShinyForm",
+      "op": "isLordShinyForm",
+      "args": [
+        {}
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "S0: 空对象，无 isLordEvolution 且 form 缺省 -> false"
+    },
+    {
+      "id": "shinyIdentity/isLordShinyForm/S1-lord-flag-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isLordShinyForm",
+      "op": "isLordShinyForm",
+      "args": [
+        {
+          "isLordEvolution": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: isLordEvolution=true（form 缺省）-> true"
+    },
+    {
+      "id": "shinyIdentity/isLordShinyForm/boundary-form-trimmed",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isLordShinyForm",
+      "op": "isLordShinyForm",
+      "args": [
+        {
+          "form": "  首领形态  "
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界: 旧数据 form 带首尾空格「  首领形态  」，trim 后等于首领形态 -> true"
+    },
+    {
+      "id": "shinyIdentity/isLordShinyForm/reverse-normal-form-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isLordShinyForm",
+      "op": "isLordShinyForm",
+      "args": [
+        {
+          "form": "普通形态",
+          "isLordEvolution": false
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: 普通形态 + isLordEvolution=false -> false"
+    },
+    {
+      "id": "shinyIdentity/isLordShinyForm/boundary-flag-wins-over-normal-form",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isLordShinyForm",
+      "op": "isLordShinyForm",
+      "args": [
+        {
+          "form": "普通形态",
+          "isLordEvolution": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界: isLordEvolution=true 优先于普通形态文案 -> true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyForm/S0-empty-object-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyForm",
+      "op": "isTrueShinyForm",
+      "args": [
+        {}
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: 空对象不是首领形态 -> 可参与异色形态 true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyForm/reverse-lord-flag-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyForm",
+      "op": "isTrueShinyForm",
+      "args": [
+        {
+          "form": "普通形态",
+          "isLordEvolution": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: isLordEvolution=true -> 非可参与异色形态 false"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyForm/boundary-lord-form-trimmed-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyForm",
+      "op": "isTrueShinyForm",
+      "args": [
+        {
+          "form": " 首领形态 "
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界: form 前后空格「 首领形态 」trim 后为首领形态 -> false"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyForm/S1-multi-form-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyForm",
+      "op": "isTrueShinyForm",
+      "args": [
+        {
+          "form": "磨损的样子",
+          "isLordEvolution": false
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: 多形态「磨损的样子」不是首领形态 -> true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyForm/boundary-null-form-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyForm",
+      "op": "isTrueShinyForm",
+      "args": [
+        {
+          "form": null
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "边界: form=null 无首领标记 -> true"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/S1-hasShiny-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {
+          "hasShiny": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: hasShiny=true 且非首领形态 -> true"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/reverse-hasShiny-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {
+          "hasShiny": false
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: hasShiny=false 明确登记不可异色 -> false"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/S0-hasShiny-undefined-fallback-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {}
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: hasShiny 缺省 undefined，按「未知但允许」兜底 -> true"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/boundary-lord-form-trimmed-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {
+          "form": " 首领形态 ",
+          "hasShiny": true,
+          "isLordEvolution": false
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界: hasShiny=true 但 form 带空格的首领形态 -> false"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/boundary-lord-flag-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {
+          "form": "普通形态",
+          "hasShiny": true,
+          "isLordEvolution": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "边界: hasShiny=true 但 isLordEvolution=true -> 首领形态不可参与 false"
+    },
+    {
+      "id": "shinyIdentity/isShinyCapableSpecies/S0-normal-form-hasShiny-undefined-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isShinyCapableSpecies",
+      "op": "isShinyCapableSpecies",
+      "args": [
+        {
+          "form": "普通形态",
+          "hasShiny": {
+            "$undef": true
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: 普通形态 + hasShiny=undefined -> 未知但允许 true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/S0-not-shiny-skips-map-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 1,
+          "isShiny": false
+        },
+        {
+          "$map": [
+            [
+              1,
+              {
+                "gameId": 1,
+                "hasShiny": true,
+                "isLordEvolution": true
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向/S0: pet.isShiny=false 即使图鉴条目是首领形态也直接 false（不查图鉴）"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/S1-shiny-normal-entry-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 1,
+          "isShiny": true
+        },
+        {
+          "$map": [
+            [
+              1,
+              {
+                "form": "普通形态",
+                "gameId": 1,
+                "hasShiny": true
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: isShiny=true + 图鉴正常可异色条目 -> true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/reverse-shiny-lord-entry-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 2,
+          "isShiny": true
+        },
+        {
+          "$map": [
+            [
+              2,
+              {
+                "form": " 首领形态 ",
+                "gameId": 2,
+                "hasShiny": true,
+                "isLordEvolution": true
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: isShiny=true 但图鉴条目为首领形态 -> false"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/reverse-shiny-hasShiny-false-false",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 3,
+          "isShiny": true
+        },
+        {
+          "$map": [
+            [
+              3,
+              {
+                "form": "普通形态",
+                "gameId": 3,
+                "hasShiny": false
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": false
+      },
+      "note": "反向: isShiny=true 但图鉴登记 hasShiny=false -> false"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/S0-shiny-uncatalogued-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 999,
+          "isShiny": true
+        },
+        {
+          "$map": [
+            [
+              1,
+              {
+                "gameId": 1,
+                "hasShiny": true
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S0: isShiny=true + 图鉴未收录该 gameId（entry undefined）-> 按自身异色标记 true"
+    },
+    {
+      "id": "shinyIdentity/isTrueShinyPet/S1-shiny-alternate-form-true",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "isTrueShinyPet",
+      "op": "isTrueShinyPet",
+      "args": [
+        {
+          "gameId": 4,
+          "isShiny": true
+        },
+        {
+          "$map": [
+            [
+              4,
+              {
+                "form": "磨损的样子",
+                "gameId": 4,
+                "hasShiny": true
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": true
+      },
+      "note": "S1: isShiny=true + 图鉴多形态（非首领）条目 -> 各形态独立，true"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/S0-undefined-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "$undef": true
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": null
+      },
+      "note": "S0: entry undefined -> null"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/S0-eggGameId-null-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "eggGameId": null,
+          "evolutionId": "10x",
+          "gameId": 10,
+          "key": "k10"
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": null
+      },
+      "note": "S0: eggGameId=null（无蛋归属形态）即使有 evolutionId 也返回 null"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/S1-evolutionId",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "eggGameId": 11,
+          "evolutionId": "13b",
+          "gameId": 11,
+          "key": "k11"
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "11:13b"
+      },
+      "note": "S1: 有 eggGameId 与 evolutionId -> `${eggGameId}:${evolutionId}` = 11:13b"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/boundary-key-fallback",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "eggGameId": 11,
+          "evolutionId": {
+            "$undef": true
+          },
+          "gameId": 13,
+          "key": "k13"
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "11:k13"
+      },
+      "note": "边界: 无 evolutionId，落到 key -> 11:k13"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/boundary-gameId-fallback",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "eggGameId": 12,
+          "evolutionId": {
+            "$undef": true
+          },
+          "gameId": 14,
+          "key": {
+            "$undef": true
+          }
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "12:14"
+      },
+      "note": "边界: 无 evolutionId 且 key undefined，落到 gameId -> 12:14"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/boundary-zero-egg-id-is-not-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "eggGameId": 0,
+          "evolutionId": "0e",
+          "gameId": 0,
+          "key": "k0"
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "0:0e"
+      },
+      "note": "边界: eggGameId=0 不是 null/undefined（仅 == null 才返回 null）-> 0:0e"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageKey/S0-missing-eggGameId-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageKey",
+      "op": "shinyLineageKey",
+      "args": [
+        {
+          "gameId": 9,
+          "key": "k9"
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": null
+      },
+      "note": "S0: entry 缺 eggGameId（undefined）-> null"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/S0-missing-gameId-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 999
+        },
+        {
+          "$map": [
+            [
+              11,
+              {
+                "eggGameId": 11,
+                "evolutionId": "13b",
+                "gameId": 11,
+                "key": "k11"
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": null
+      },
+      "note": "S0: Map 中无该 pet.gameId -> entry undefined -> null"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/S1-evolutionId",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 11
+        },
+        {
+          "$map": [
+            [
+              11,
+              {
+                "eggGameId": 11,
+                "evolutionId": "13b",
+                "gameId": 11,
+                "key": "k11"
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "11:13b"
+      },
+      "note": "S1: Map 命中且 entry 有 eggGameId+evolutionId -> 11:13b"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/boundary-key-fallback",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 13
+        },
+        {
+          "$map": [
+            [
+              13,
+              {
+                "eggGameId": 11,
+                "evolutionId": {
+                  "$undef": true
+                },
+                "gameId": 13,
+                "key": "k13"
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "11:k13"
+      },
+      "note": "边界: Map 命中但无 evolutionId，落到 key -> 11:k13"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/boundary-gameId-fallback",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 14
+        },
+        {
+          "$map": [
+            [
+              14,
+              {
+                "eggGameId": 12,
+                "evolutionId": {
+                  "$undef": true
+                },
+                "gameId": 14,
+                "key": {
+                  "$undef": true
+                }
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "12:14"
+      },
+      "note": "边界: Map 命中且 evolutionId/key 都缺，落到 gameId -> 12:14"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/S0-eggGameId-null-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 15
+        },
+        {
+          "$map": [
+            [
+              15,
+              {
+                "eggGameId": null,
+                "evolutionId": "15",
+                "gameId": 15,
+                "key": "k15"
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": null
+      },
+      "note": "S0: Map 命中但 eggGameId=null -> null"
+    },
+    {
+      "id": "shinyIdentity/shinyLineageOfPet/boundary-zero-egg-id-is-not-null",
+      "module": "src/domain/shinyIdentity.ts",
+      "entry": "shinyLineageOfPet",
+      "op": "shinyLineageOfPet",
+      "args": [
+        {
+          "gameId": 0
+        },
+        {
+          "$map": [
+            [
+              0,
+              {
+                "eggGameId": 0,
+                "evolutionId": "0e",
+                "gameId": 0,
+                "key": "k0"
+              }
+            ]
+          ]
+        }
+      ],
+      "expect": {
+        "kind": "value",
+        "value": "0:0e"
+      },
+      "note": "边界: gameId=0/eggGameId=0 有效（非 nullish）-> 0:0e"
+    }
+  ]
+}
