@@ -46,8 +46,10 @@
       "category": "chore",
       "priority": "P1",
       "title": "正式站发版 + 正式签名 APK 1.6.5(50) + 知识库同步 + 小阿布群内更新公告",
-      "status": "in_progress",
-      "source": "团长 2027-01-02 正式发版授权"
+      "status": "verified",
+      "source": "团长 2027-01-02 正式发版授权",
+      "commit": "92bcd3aa",
+      "note": "CF/HK 正式站 index-Cb-rg0jv.js 双核回读一致，APK 1.6.5(50) 上传校验通过，小阿布知识库同步且群公告已发送"
     },
     {
       "id": "FB-20270102-05",
