@@ -48,8 +48,8 @@
       "title": "正式站发版 + 正式签名 APK 1.6.5(50) + 知识库同步 + 小阿布群内更新公告",
       "status": "verified",
       "source": "团长 2027-01-02 正式发版授权",
-      "commit": "92bcd3aa",
-      "note": "CF/HK 正式站 index-Cb-rg0jv.js 双核回读一致，APK 1.6.5(50) 上传校验通过，小阿布知识库同步且群公告已发送"
+      "commit": "57eac45d",
+      "note": "release@92bcd3aa：CF/HK 正式站 index-Cb-rg0jv.js 双核回读一致，APK 1.6.5(50) 上传校验通过，小阿布知识库同步且群公告已发送"
     },
     {
       "id": "FB-20270102-05",
