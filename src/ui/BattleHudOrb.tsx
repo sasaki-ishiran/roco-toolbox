@@ -16,7 +16,9 @@ import type { SeasonEncounter } from '../collector/captureProgress';
 import { KIND_LABELS, kindsOf, type RareKind } from '../pcap/rareRules';
 import { useNearbyTargets } from '../nearby/nearbyTargetStore';
 import { encounterHitsUnifiedTarget } from '../nearby/unifiedTarget';
+import { isRustBridgeReady } from '../shared/rustBridge';
 import { createModuleStore } from './createModuleStore';
+import { useRustBridgeReady } from './useRustBridgeReady';
 
 /**
  * 战斗采集悬浮球（2026-11-07 剥离，2026-11-08 改为系统级）。
@@ -107,13 +109,15 @@ export function battleOverlayFields(encounter: SeasonEncounter | null): BattleOv
   fields.push({ text: `${encounter.level}级`, row: 1 });
 
   const bodyKinds = encounter.bodyKinds ?? [];
-  const kinds = encounter.kinds ?? kindsOf({
-    mutation: encounter.mutation ?? 0,
-    glassType: 0,
-    small: bodyKinds.includes('small'),
-    big: bodyKinds.includes('big'),
-    voiceDb: encounter.voiceDb ?? 0,
-  });
+  const kinds = encounter.kinds ?? (isRustBridgeReady()
+    ? kindsOf({
+        mutation: encounter.mutation ?? 0,
+        glassType: 0,
+        small: bodyKinds.includes('small'),
+        big: bodyKinds.includes('big'),
+        voiceDb: encounter.voiceDb ?? 0,
+      })
+    : []);
 
   // 第二行先亮稀有/变异彩色徽章
   for (const kind of kinds) {
@@ -202,11 +206,12 @@ export function BattleHudOrb() {
   const snapshot = useNearbySnapshot();
   const target = useBattleTarget();
   const targets = useNearbyTargets();
+  const bridgeReady = useRustBridgeReady();
   const encounter = snapshot?.encounter ?? null;
   // 统一提醒目标：精灵名单 + 属性条件共同判定，跑图与奇遇战同一口径。
-  const hit = encounterHitsUnifiedTarget(encounter, targets, target);
+  const hit = bridgeReady ? encounterHitsUnifiedTarget(encounter, targets, target) : false;
   const capturing = state?.phase === 'capturing';
-  const fields = useMemo(() => battleOverlayFields(encounter), [encounter]);
+  const fields = useMemo(() => battleOverlayFields(encounter), [encounter, bridgeReady]);
   const fieldsKey = JSON.stringify(fields);
   const fieldsRef = useRef(fields);
   fieldsRef.current = fields;

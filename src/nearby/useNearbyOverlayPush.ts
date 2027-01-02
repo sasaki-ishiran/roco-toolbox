@@ -15,6 +15,8 @@ import {
 import { resolveOverlayPanels } from './overlayMode';
 import { buildNearbyOverlayPayload, mergeOverlayFields, type NearbyOverlayPayload } from './overlayPayload';
 import { useNearbyOverlayPanelsManual } from './overlayPanels';
+import { isRustBridgeReady } from '../shared/rustBridge';
+import { useRustBridgeReady } from '../ui/useRustBridgeReady';
 
 declare global {
   interface Window {
@@ -63,6 +65,7 @@ const STATE_POLL_MS = 800;
  */
 export function useNearbyOverlayPush(): void {
   const supported = hasNearbyOverlayShell();
+  const bridgeReady = useRustBridgeReady();
   const [state, setState] = useState<CollectorState | null>(null);
   // 换局后旧会话的附近数据不再推给壳（O-9）；同一会话停更时保留最后一帧并标「已暂停」，
   // 不再像以前那样把 self / pets 清空导致窗口变空（2026-11-28）。
@@ -153,7 +156,7 @@ export function useNearbyOverlayPush(): void {
 
   // 跟随采集状态推送（与页面是否挂载无关）
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !bridgeReady) return;
     // 面板实际显隐 = 手动设置优先，否则跟随采集模式；签名变化（含切换模式）立即重推一次
     const panels = resolveOverlayPanels(focus, manualPanels);
     const signature = `${panels.battle}-${panels.nearby}`;
@@ -261,7 +264,7 @@ export function useNearbyOverlayPush(): void {
       }
     }
     push(true);
-  }, [supported, capturing, paused, snapshot, focus, manualPanels, filter, target, targets, appearance]);
+  }, [supported, bridgeReady, capturing, paused, snapshot, focus, manualPanels, filter, target, targets, appearance]);
 
   // 页面卸载 / 重载兜底收起，避免壳停在最后一帧
   useEffect(() => {
@@ -271,6 +274,7 @@ export function useNearbyOverlayPush(): void {
       lastPayload.current = null;
       if (!pushed.current) return;
       pushed.current = false;
+      if (!isRustBridgeReady()) return;
       void pushNearbyOverlayToShell(buildNearbyOverlayPayload({
         capturing: false,
         hasKey: latest.current.hasKey,

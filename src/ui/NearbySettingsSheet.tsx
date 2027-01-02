@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { track } from '../api/analytics';
+import { useRustBridgeReady } from './useRustBridgeReady';
 import {
   isBattleTargetEmpty,
   setBattleTarget,
@@ -87,7 +88,8 @@ function NearbySettingsSheetContent({
     ? resolveDesktopOverlayPanels(manualPanels)
     : resolveOverlayPanels(captureFocus, manualPanels);
   const shellSupported = hasNearbyOverlayShell() || (desktop && isDesktopOverlaySupported());
-  const battleSet = !isBattleTargetEmpty(battleTarget);
+  const bridgeReady = useRustBridgeReady();
+  const battleSet = bridgeReady ? !isBattleTargetEmpty(battleTarget) : false;
 
   const targetMatches = useMemo(() => {
     const keyword = targetQuery.trim();

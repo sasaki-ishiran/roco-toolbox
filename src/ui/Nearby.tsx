@@ -38,19 +38,18 @@ import {
 } from '../nearby/nearbyTargetStore';
 import {
   encounterHitsUnifiedTarget,
-  nearbyPetHitsUnifiedTarget,
+  nearbyPetsHitUnifiedTarget,
 } from '../nearby/unifiedTarget';
 import { buildRadar, DEFAULT_RADAR_RADIUS_M, type RadarData } from '../pcap/nearbyRadar';
 import { worldMapForScene } from '../pcap/worldMap';
 import { createSelfEstimate, updateSelfEstimate } from '../pcap/selfOdometry';
 import {
-  composeNearbyRows,
-  isHighValuePet,
-  pruneRetained,
-  retainablePets,
+  updateNearbyFrame,
   type RetainedEntry,
 } from '../pcap/nearbyRetain';
 import { rareAlertTitle } from '../pcap/rareRules';
+import { isRustBridgeReady } from '../shared/rustBridge';
+import { useRustBridgeReady } from './useRustBridgeReady';
 import type { NavigationIntent } from './navigation';
 import { NearbyAlertSummaryCard } from './NearbyAlertSummaryCard';
 import { NearbyBattleCard, type EncounterHistoryEntry } from './NearbyBattleCard';
@@ -452,14 +451,26 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
   const selfRef = useRef(createSelfEstimate());
   const [self, setSelf] = useState<{ x: number; y: number } | null>(null);
   const [alert, setAlert] = useState<{ title: string; lines: string[] } | null>(null);
+  const bridgeReady = useRustBridgeReady();
 
-  const classify = useMemo(
-    () => (pet: LiveNearbyPet) => ({
-      highValue: isHighValuePet(pet)
-        || nearbyPetHitsUnifiedTarget(pet, targets, battleTarget),
-    }),
-    [targets, battleTarget],
-  );
+  // 采集帧与常驻行可能同 key 不同属性。按对象引用复用结果，不按物种或 key 合并。
+  // WASM 尚未完成异步预热时返回空映射，就绪后随 bridgeReady 自动重算，绝不抛错白屏。
+  const matchPets = useCallback((batch: readonly LiveNearbyPet[]) => {
+    const hits = new Map<LiveNearbyPet, boolean>();
+    if (bridgeReady && batch.length) {
+      const flags = nearbyPetsHitUnifiedTarget(batch, targets, battleTarget);
+      batch.forEach((pet, i) => hits.set(pet, flags[i]));
+    }
+    return hits;
+  }, [bridgeReady, targets, battleTarget]);
+  const frameHits = useMemo(() => matchPets(snapshot?.pets ?? []), [snapshot?.pets, matchPets]);
+  const rowHits = useMemo(() => {
+    const missing = rows.map((row) => row.pet).filter((pet) => !frameHits.has(pet));
+    if (!missing.length) return frameHits;
+    const hits = matchPets(missing);
+    frameHits.forEach((hit, pet) => hits.set(pet, hit));
+    return hits;
+  }, [rows, frameHits, matchPets]);
 
   // 名单被清空时，范围不能停在「仅看指定精灵」：退回「全部精灵」
   useEffect(() => {
@@ -476,7 +487,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
 
   // 刷新常驻表与展示列表（高价值离开视野保留 10 分钟；换会话清空上一局）
   useEffect(() => {
-    if (!snapshot) return;
+    if (!snapshot || !bridgeReady) return;
     const now = Date.now();
     let base = retainedRef.current;
     let shown = rowsRef.current;
@@ -487,40 +498,42 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
       base = [];
       shown = [];
     }
-    const retained = pruneRetained(base, retainablePets(snapshot.pets, classify), now, classify);
+    const { retained, rows: next } = updateNearbyFrame(shown, base, snapshot.pets, now, frameHits);
     retainedRef.current = retained;
     writeNearbyRetained(retained);
-    const next = composeNearbyRows(shown, retained, snapshot.pets, now, classify);
     rowsRef.current = next;
     setRows(next);
-  }, [snapshot, classify]);
+  }, [snapshot, bridgeReady, frameHits]);
 
   // 30s 定期清理到期常驻记录
   useEffect(() => {
     const timer = window.setInterval(() => {
+      if (!isRustBridgeReady()) return;
       const retained = readNearbyRetained();
       const snap = readNearbySnapshot();
       if (!snap || retained.length === 0) return;
       const now = Date.now();
-      const nextRetained = pruneRetained(retained, retainablePets(snap.pets, classify), now, classify);
+      // 定时器读取的可能是下一帧，不能借用渲染时的分类结果。
+      const { retained: nextRetained, rows: next } = updateNearbyFrame(
+        rowsRef.current, retained, snap.pets, now, matchPets(snap.pets),
+      );
       retainedRef.current = nextRetained;
       writeNearbyRetained(nextRetained);
-      const next = composeNearbyRows(rowsRef.current, nextRetained, snap.pets, now, classify);
       rowsRef.current = next;
       setRows(next);
     }, 30_000);
     return () => window.clearInterval(timer);
-  }, [classify]);
+  }, [matchPets]);
 
   // 强提醒通知与页内警示
   useEffect(() => {
-    if (!rareAlertOn || !snapshot) return;
+    if (!rareAlertOn || !snapshot || !bridgeReady) return;
     // 统一提醒目标：同一份名单 + 属性条件同时作用于跑图附近精灵与赛季奇遇守卫。
     // 原有「±100dB / 双牌稀有」提醒继续保留（alertReason），两者命中都走同一条强提醒。
     type AlertCandidate = { key: string; rare: string | null; hit: boolean; line: string };
     const candidates: AlertCandidate[] = snapshot.pets.map((pet) => {
       const rare = pet.alertReason;
-      const targetHit = nearbyPetHitsUnifiedTarget(pet, targets, battleTarget);
+      const targetHit = frameHits.get(pet) === true;
       return {
         key: pet.key,
         rare,
@@ -554,7 +567,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
     const title = targetOnly ? '提醒目标命中！' : rareAlertTitle(fresh.length);
     setAlert({ title, lines });
     void notifyRareAlert(title, lines.join('\n')).catch(() => {});
-  }, [snapshot, rareAlertOn, targets, battleTarget]);
+  }, [snapshot, rareAlertOn, bridgeReady, targets, battleTarget, frameHits]);
 
   const pets = snapshot?.pets ?? [];
   const encounter = snapshot?.encounter ?? null;
@@ -577,14 +590,23 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
   const captureSelf = snapshot?.self ?? null;
   const selfSource = snapshot?.selfSource ?? (captureSelf ? 'packet' : 'none');
   const estimatedSelf = snapshot?.estimatedSelf ?? self;
-  const radar = useMemo(
-    () => buildRadar(pets, {
-      origin: captureSelf ?? estimatedSelf,
-      radiusM: DEFAULT_RADAR_RADIUS_M,
-      trustOrigin: Boolean(captureSelf),
-      heading: snapshot?.selfHeading ?? null,
-    }),
-    [pets, estimatedSelf, captureSelf, snapshot?.selfHeading],
+  const radar = useMemo<RadarData>(
+    () => (bridgeReady
+      ? buildRadar(pets, {
+          origin: captureSelf ?? estimatedSelf,
+          radiusM: DEFAULT_RADAR_RADIUS_M,
+          trustOrigin: Boolean(captureSelf),
+          heading: snapshot?.selfHeading ?? null,
+        })
+      : {
+          origin: captureSelf ?? estimatedSelf ?? null,
+          heading: snapshot?.selfHeading ?? null,
+          maxDistanceM: DEFAULT_RADAR_RADIUS_M,
+          points: [],
+          unplaced: [],
+          outsideRadius: 0,
+        }),
+    [bridgeReady, pets, estimatedSelf, captureSelf, snapshot?.selfHeading],
   );
 
   const rareCount = pets.filter((pet) => pet.rare).length;
@@ -697,12 +719,12 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
     const focus: RetainedEntry[] = [];
     const normal: RetainedEntry[] = [];
     for (const row of filtered) {
-      const isTarget = nearbyPetHitsUnifiedTarget(row.pet, targets, battleTarget);
+      const isTarget = rowHits.get(row.pet) === true;
       if (isFocusNearbyRow(row, isTarget)) focus.push(row);
       else normal.push(row);
     }
     return { focusRows: focus, normalRows: normal };
-  }, [filtered, targets, battleTarget]);
+  }, [filtered, rowHits]);
 
   const fullscreenRows = useMemo(() => {
     const source = filter === 'target'
@@ -747,6 +769,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
   };
 
   const pushOverlay = () => {
+    if (!isRustBridgeReady()) return;
     const latest = overlaySource.current;
     void pushNearbyOverlay(buildNearbyOverlayPayload({
       capturing: true,
@@ -1195,7 +1218,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
                     <NearbyRowItem
                       key={row.key}
                       row={row}
-                      isTarget={nearbyPetHitsUnifiedTarget(row.pet, targets, battleTarget)}
+                      isTarget={rowHits.get(row.pet) === true}
                       point={pointByKey.get(row.key)}
                       open={expandedKey === row.key}
                       onToggle={toggleExpanded}
@@ -1232,7 +1255,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
                       <NearbyRowItem
                         key={row.key}
                         row={row}
-                        isTarget={nearbyPetHitsUnifiedTarget(row.pet, targets, battleTarget)}
+                        isTarget={rowHits.get(row.pet) === true}
                         point={pointByKey.get(row.key)}
                         open={expandedKey === row.key}
                         onToggle={toggleExpanded}
@@ -1440,7 +1463,7 @@ export function Nearby({ onNavigate, embedded = false, hideHeader = false }: Nea
                     <NearbyRowItem
                       key={row.key}
                       row={row}
-                      isTarget={nearbyPetHitsUnifiedTarget(row.pet, targets, battleTarget)}
+                      isTarget={rowHits.get(row.pet) === true}
                       point={pointByKey.get(row.key)}
                       open={expandedKey === row.key}
                       onToggle={toggleExpanded}

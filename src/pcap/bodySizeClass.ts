@@ -1,3 +1,4 @@
+import { invokeOrThrow, RocoBridgeError } from '../shared/rustBridge';
 import { resolveBodySize } from '../shared/bodySize';
 
 /**
@@ -17,9 +18,6 @@ import { resolveBodySize } from '../shared/bodySize';
 /** 区间两端各内缩的比例（游戏的真实阈值就是按它算的）。 */
 export const EXTREME_TRIM_RATIO = 0.02;
 
-/** 浮点误差容忍：真实数据是 0.001kg / 1cm 粒度，这个量级不会误伤。 */
-const EPSILON = 1e-9;
-
 export interface BodySizeInput {
   /** 体重（kg） */
   weightKg: number;
@@ -35,23 +33,12 @@ export interface BodySizeInput {
   heightMax: number;
 }
 
-const allFinite = (values: number[]): boolean => values.every((value) => Number.isFinite(value));
-
 /** 命中 `small` / `big` 之一或都不命中；数据不全时返回空数组（判不了不猜）。 */
 export function classifyBodySize(input: BodySizeInput): Array<'small' | 'big'> {
-  const { weightKg, heightM, adultSmallWeight, adultBigWeight, heightMin, heightMax } = input;
-  if (!allFinite([weightKg, heightM, adultSmallWeight, adultBigWeight, heightMin, heightMax])) return [];
-  if (!(weightKg > 0) || !(heightM > 0)) return [];
-  if (!(adultSmallWeight > 0) || !(adultBigWeight > adultSmallWeight)) return [];
-  if (!(heightMax > heightMin)) return [];
-
-  const heightSpan = heightMax - heightMin;
-  const smallHeight = heightMin + heightSpan * EXTREME_TRIM_RATIO;
-  const bigHeight = heightMax - heightSpan * EXTREME_TRIM_RATIO;
-
-  if (weightKg <= adultSmallWeight + EPSILON && heightM <= smallHeight + EPSILON) return ['small'];
-  if (weightKg >= adultBigWeight - EPSILON && heightM >= bigHeight - EPSILON) return ['big'];
-  return [];
+  const result = invokeOrThrow('classifyBodySize', [input]);
+  if (Array.isArray(result) && (result.length === 0 ||
+    (result.length === 1 && (result[0] === 'small' || result[0] === 'big')))) return result;
+  throw new RocoBridgeError('classifyBodySize', 'invalid-result');
 }
 
 export interface WeightRange {

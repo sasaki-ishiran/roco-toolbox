@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { isBattleTargetEmpty, useBattleTarget } from '../collector/battleTargetStore';
+import { useRustBridgeReady } from './useRustBridgeReady';
 import { useRareAlert } from '../collector/rareAlertStore';
 import { species } from '../data/catalog';
 import { useNearbyFilter } from '../nearby/nearbyFilterStore';
@@ -122,8 +123,9 @@ export function NearbyAlertSummaryCard({
   ].filter((value) => value !== '');
   const conditionText = targetValues.length > 0 ? targetValues.join(' · ') : '未设置';
 
+  const bridgeReady = useRustBridgeReady();
   const hasSpecies = targetNames.length > 0 || effectiveTargets > 0;
-  const hasCondition = !isBattleTargetEmpty(target);
+  const hasCondition = bridgeReady ? !isBattleTargetEmpty(target) : targetValues.length > 0;
   const anyActive = rareAlert || range !== 'all' || hasSpecies || hasCondition;
 
   const chipClass = (active: boolean) =>

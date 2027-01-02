@@ -1,6 +1,7 @@
 import { convertPcapBytes } from '../pcap-decoder/tools/pcap-json-app/src/core';
 import { isCollectorCaptureUrl, MAX_CAPTURE_BYTES } from './collectorUrl';
 import { inspectCaptureBytes } from '../collector/inspectCapture';
+import { initRustBridge } from '../shared/rustBridge';
 
 // The decoder is shared with the existing import flow, not a second protocol model.
 // Worker 长驻复用（2026-11-08）：同一 Worker 会连续处理多轮请求，必须带 id 回包，
@@ -18,6 +19,7 @@ self.onmessage = async (event: MessageEvent<{ id?: number; bytes?: Uint8Array; u
       bytes = new Uint8Array(await response.arrayBuffer());
     }
     if (!bytes || bytes.byteLength > MAX_CAPTURE_BYTES) throw new Error('抓包为空或超过 128MiB');
+    if (event.data.mode !== 'inspect') await initRustBridge();
     const value = event.data.mode === 'inspect'
       ? await inspectCaptureBytes(bytes, {
         windowBytes: event.data.windowBytes,

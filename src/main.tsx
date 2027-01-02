@@ -22,6 +22,7 @@ import {
 import { reloadWhenUpdated } from './pwa/autoUpdate';
 import { NativeDecoderPage } from './nativeDecoder/NativeDecoderPage';
 import { isNativeDecoderMode } from './nativeDecoder/nativeDecoderMode';
+import { initRustBridge } from './shared/rustBridge';
 
 // 首屏渲染前先把 <html data-theme> 写上，避免先闪原生色再跳成用户选的档。
 applyTheme(readTheme());
@@ -71,6 +72,8 @@ if ('serviceWorker' in navigator) {
  * 生产构建里 DEV 恒为 false，这个分支连同 `src/dev/**` 都不会进包。
  */
 async function bootstrap(): Promise<void> {
+  // 后台预热独立 .wasm 资产（非阻塞，不拖慢首屏渲染）
+  void initRustBridge().catch(() => {});
   /**
    * 页面内标注工具（S22，2026-12-06）：只有测试站构建才注入。
    *
